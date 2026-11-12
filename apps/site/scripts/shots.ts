@@ -64,7 +64,7 @@ const REPORT = {
       measures: [{ key: "total", label: "Invoiced", format: "money" }],
       rows: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"].map((month, i) =>
         ({ month, total: [96, 104, 121, 98, 132, 117, 84, 91, 139, 158, 145][i]! * 1000 })) },
-    { kind: "table", title: "Top customers", columns: ["Customer", "Invoiced"], groupBy: ["Customer"], partial: false, total: 1284650,
+    { kind: "table", title: "Top customers", columns: ["Customer", "Invoiced"], groupBy: [], partial: false, total: null,
       rows: [["Nordic Handling AS", 186420], ["Baltic Pack Logistics", 154300], ["Rhein Paletten GmbH", 121870], ["Atlas Agro Coop", 98560]]
         .map(([c, v]) => ({ Customer: c, Invoiced: v })) },
   ],
@@ -98,7 +98,7 @@ export const SHOTS: Shot[] = [
   { name: "project-tracking-3", app: "staff", path: (d) => `/${d.slug}/configs/${d.requestId}`, fixtures: { "timeline/documents": { quotations: [] }, "configs/progress": { changed: false } } },
   // Reports: the report, its figures, the chat that made it.
   { name: "reports", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT } },
-  { name: "reports-1", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
+  { name: "reports-1", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, clip: { x: 272, y: 52, width: 1008, height: 260 } },
   { name: "reports-2", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, clip: { x: 272, y: 300, width: 1008, height: 500 } },
   { name: "reports-3", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, prepare: assistant },
   // Ask your SAP: the chat with a total computed by SAP and a proposed change; External AI.

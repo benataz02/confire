@@ -47,7 +47,7 @@ const parts = t.mail.body.split(/(\[[^\]]+\])/).map((p) => {
       </table>
       <div class="hero-foot">
         <span class="stamp"><Icon name="sys-enter-2" />{t.posted}</span>
-        <div class="totals"><div><span class="muted">{t.total}</span><span class="grand num">{amount(lang, total, true)}</span></div></div>
+        <div class="totals"><div><span class="muted">{t.total}</span><span class="grand num">{amount(lang, total, true)}</span></div><small class="muted">{dict[lang].footer.illustrative}</small></div>
       </div>
     </div>
   </section>

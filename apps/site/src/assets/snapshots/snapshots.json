@@ -122,26 +122,26 @@
   "reports": {
     "app": "staff",
     "path": "/demo-conveyors/reports/:id",
-    "capturedAt": "2026-11-12T07:22:47.532Z",
-    "commit": "53cc110"
+    "capturedAt": "2026-11-12T07:41:05.181Z",
+    "commit": "8f538c0"
   },
   "reports-1": {
     "app": "staff",
     "path": "/demo-conveyors/reports/:id",
-    "capturedAt": "2026-11-12T07:22:49.621Z",
-    "commit": "53cc110"
+    "capturedAt": "2026-11-12T07:41:07.260Z",
+    "commit": "8f538c0"
   },
   "reports-2": {
     "app": "staff",
     "path": "/demo-conveyors/reports/:id",
-    "capturedAt": "2026-11-12T07:22:51.689Z",
-    "commit": "53cc110"
+    "capturedAt": "2026-11-12T07:41:09.330Z",
+    "commit": "8f538c0"
   },
   "reports-3": {
     "app": "staff",
     "path": "/demo-conveyors/reports/:id",
-    "capturedAt": "2026-11-12T07:23:25.105Z",
-    "commit": "53cc110"
+    "capturedAt": "2026-11-12T07:41:42.702Z",
+    "commit": "8f538c0"
   },
   "ask-your-sap": {
     "app": "staff",

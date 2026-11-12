@@ -88,7 +88,7 @@ export const eu: Dict = {
     question: "Zenbat fakturatu diogu Nordic Handlingi aurten? Eta luzatu bere eskaintza irekia abenduaren 15era arte.",
     answer: "2026an fakturatua, SAPek batua:",
     figure: "186.420,00 EUR",
-    figureNote: "9 faktura · SAP Business One",
+    figureNote: "9 faktura · SAP Business One · adierazgarria",
     proposal: {
       title: "10482 eskaintza · proposatutako aldaketa",
       field: "Baliozkoa noiz arte",
@@ -109,7 +109,7 @@ export const eu: Dict = {
     items: [
       {
         role: "Zuzendaritza",
-        pain: "“Eskaintzak bi pertsonaren menpe daude, eta ez dakit zer dagoen bidean.”",
+        pain: "Eskaintzak bi pertsonaren menpe daude, eta ez da ikusten zer dagoen bidean.",
         shows: "Eskaintza guztiak irizpide berarekin preziatuak zure SAPeko datuetatik, eta irekita, eskatuta eta fakturatuta dagoena begi-kolpe batean.",
         shot: {
           name: "sap-quotations",
@@ -118,7 +118,7 @@ export const eu: Dict = {
       },
       {
         role: "Salmenta-zuzendaritza",
-        pain: "“Nire taldeak egunak ematen ditu eskaintzekin, eta bezeroak atzetik dabiltza egoera jakiteko.”",
+        pain: "Taldeak egunak ematen ditu eskaintzekin, eta bezeroak atzetik dabiltza egoera jakiteko.",
         shows: "Eskaintzak egun berean, prezioak kopuruka eskura, eta bezeroak beren eskaerak atarian jarraitzen.",
         shot: {
           name: "configurator-2",
@@ -127,7 +127,7 @@ export const eu: Dict = {
       },
       {
         role: "Ingeniaritza",
-        pain: "“Eskaintza guztiak niregana iristen dira, nik bakarrik ezagutzen ditudalako arauak.”",
+        pain: "Eskaintza guztiak arauak ezagutzen dituen ingeniari bakarrarengana iristen dira.",
         shows: "Zure arauak konfigurazio guztiak egiaztatzen dituen modelo batean, salmentak zu gabe eskaintza egin dezan.",
         shot: {
           name: "configurator-3",
@@ -136,7 +136,7 @@ export const eu: Dict = {
       },
       {
         role: "IT",
-        pain: "“Beste tresna bat SAPerako sarbidea eta suebakian zulo bat eskatzen.”",
+        pain: "Beste tresna bat, SAPerako sarbidea eta suebakian zulo bat eskatzen dituena.",
         shows: "SAPeko saioa zure zerbitzarian gordetzen duen agente bat, zerrenda itxi bat birbidaltzen duena eta sarrerako atakarik behar ez duena.",
         shot: {
           name: "security-1",
@@ -391,7 +391,7 @@ export const eu: Dict = {
       metaDescription: "SAP Business Oneko txostenak hitzez eskatuak: Confireren laguntzaileak egiten ditu, SAPek kalkulatzen ditu zifra guztiak, eta iragazki-barrarekin eta hasierako orrian lauza batekin gordetzen dituzu.",
       benefits: [
         { title: "SAPek kalkulatutako zifrak", body: "Guztizkoak eta zenbaketak SAPek berak kalkulatzen ditu; AAk ez du inoiz bere kabuz batzen.", alt: "Txosten baten zifra nagusiak: aurten fakturatua eta eskaintza irekiak." },
-        { title: "Grafikoak eta taulak, iragazteko prest", body: "Txosten bakoitzak bere iragazki-barra gordetzen du, beraz txosten berak hurrengo hilabeteko galderari ere erantzuten dio.", alt: "Hilabeteko fakturen barra-grafikoa eta bezero nagusien taula." },
+        { title: "Gordetzen dituzun grafikoak eta taulak", body: "Txosten bat bere grafiko eta taulekin gordetzen da; ireki hurrengo hilabetean eta egun horretako SAPeko datuekin exekutatzen da berriro.", alt: "Hilabeteko fakturen barra-grafikoa eta bezero nagusien taula." },
         { title: "Galdetuz aldatzen da", body: "Ireki txostenaren txata eta esan zer aldatu; orria zifra berriekin marrazten da berriro.", alt: "Txosten bat, egin zuen txataren ondoan." },
       ],
       faq: [

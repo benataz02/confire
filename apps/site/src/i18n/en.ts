@@ -89,7 +89,7 @@ export const en = {
     question: "What did we invoice Nordic Handling this year? And move their open quotation to valid until 15 December.",
     answer: "Invoiced in 2026, totalled by SAP:",
     figure: "EUR 186,420.00",
-    figureNote: "9 invoices · SAP Business One",
+    figureNote: "9 invoices · SAP Business One · illustrative",
     proposal: {
       title: "Quotation 10482 · proposed change",
       field: "Valid until",
@@ -110,7 +110,7 @@ export const en = {
     items: [
       {
         role: "Owner or CEO",
-        pain: "“Quotes depend on two people, and I can't see what is in the pipeline.”",
+        pain: "Quotes depend on two people, and the pipeline is hard to see.",
         shows: "Every quotation priced the same way from your SAP data, and what is open, ordered and invoiced at a glance.",
         shot: {
           name: "sap-quotations",
@@ -119,7 +119,7 @@ export const en = {
       },
       {
         role: "Head of sales",
-        pain: "“My team spends days on quotes, and customers chase us for the status.”",
+        pain: "The team spends days on quotes, and customers chase for the status.",
         shows: "Quotations out the same day, prices per quantity at hand, and customers following their own orders in the portal.",
         shot: {
           name: "configurator-2",
@@ -128,7 +128,7 @@ export const en = {
       },
       {
         role: "Engineering",
-        pain: "“Every quote comes to me, because only I know the rules.”",
+        pain: "Every quote lands on the one engineer who knows the rules.",
         shows: "Your rules in a model that checks every configuration, so sales can quote without you.",
         shot: {
           name: "configurator-3",
@@ -137,7 +137,7 @@ export const en = {
       },
       {
         role: "IT",
-        pain: "“Another tool asking for SAP access and a hole in the firewall.”",
+        pain: "Another tool asking for SAP access and a hole in the firewall.",
         shows: "An agent that keeps the SAP login on your server, forwards an allowlist and needs no inbound port.",
         shot: {
           name: "security-1",
@@ -392,7 +392,7 @@ export const en = {
       metaDescription: "SAP Business One reports asked for in words: Confire's assistant builds them, SAP computes every figure, and you keep them with a filter bar and a tile on your home page.",
       benefits: [
         { title: "Figures SAP computed", body: "Totals and counts are computed by SAP itself, never added up by the AI.", alt: "A report's key figures: invoiced this year and open quotations." },
-        { title: "Charts and tables, ready to filter", body: "Each report keeps its filter bar, so the same report answers next month's question too.", alt: "A bar chart of invoices by month and a table of top customers." },
+        { title: "Charts and tables you keep", body: "A report is saved with its charts and tables; open it next month and it runs again on that day's SAP data.", alt: "A bar chart of invoices by month and a table of top customers." },
         { title: "Changed by asking", body: "Open the report's chat and say what to change; the page redraws with the new figures.", alt: "A report beside the chat that built it." },
       ],
       faq: [

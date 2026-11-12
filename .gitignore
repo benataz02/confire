@@ -26,3 +26,4 @@ apps/site/.astro/
 
 # impeccable scratch (screenshots, drafts)
 .impeccable/tmp/
+.impeccable/review/

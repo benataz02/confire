@@ -90,7 +90,7 @@ export const es: Dict = {
     question: "¿Cuánto hemos facturado a Nordic Handling este año? Y amplía su oferta abierta hasta el 15 de diciembre.",
     answer: "Facturado en 2026, sumado por SAP:",
     figure: "186.420,00 EUR",
-    figureNote: "9 facturas · SAP Business One",
+    figureNote: "9 facturas · SAP Business One · ilustrativo",
     proposal: {
       title: "Oferta 10482 · cambio propuesto",
       field: "Válida hasta",
@@ -111,7 +111,7 @@ export const es: Dict = {
     items: [
       {
         role: "Gerencia",
-        pain: "“Las ofertas dependen de dos personas y no veo qué hay en cartera.”",
+        pain: "Las ofertas dependen de dos personas y la cartera no se ve.",
         shows: "Cada oferta con el mismo criterio de precio a partir de sus datos de SAP, y lo abierto, pedido y facturado de un vistazo.",
         shot: {
           name: "sap-quotations",
@@ -120,7 +120,7 @@ export const es: Dict = {
       },
       {
         role: "Dirección comercial",
-        pain: "“Mi equipo pasa días con las ofertas y los clientes nos persiguen para saber el estado.”",
+        pain: "El equipo pasa días con las ofertas y los clientes persiguen para saber el estado.",
         shows: "Ofertas el mismo día, precios por cantidad a mano y clientes siguiendo sus propios pedidos en el portal.",
         shot: {
           name: "configurator-2",
@@ -129,7 +129,7 @@ export const es: Dict = {
       },
       {
         role: "Ingeniería",
-        pain: "“Todas las ofertas acaban en mí, porque solo yo conozco las reglas.”",
+        pain: "Todas las ofertas acaban en el único ingeniero que conoce las reglas.",
         shows: "Sus reglas en un modelo que valida cada configuración, para que ventas oferte sin usted.",
         shot: {
           name: "configurator-3",
@@ -138,7 +138,7 @@ export const es: Dict = {
       },
       {
         role: "Sistemas",
-        pain: "“Otra herramienta pidiendo acceso a SAP y un agujero en el cortafuegos.”",
+        pain: "Otra herramienta que pide acceso a SAP y un agujero en el cortafuegos.",
         shows: "Un agente que guarda el usuario de SAP en su servidor, reenvía una lista cerrada y no necesita puertos de entrada.",
         shot: {
           name: "security-1",
@@ -393,7 +393,7 @@ export const es: Dict = {
       metaDescription: "Informes de SAP Business One pedidos con palabras: el asistente de Confire los crea, SAP calcula cada cifra y usted los guarda con barra de filtros y un mosaico en su inicio.",
       benefits: [
         { title: "Cifras calculadas por SAP", body: "Totales y recuentos los calcula el propio SAP; la IA nunca suma por su cuenta.", alt: "Las cifras clave de un informe: facturado este año y ofertas abiertas." },
-        { title: "Gráficos y tablas, listos para filtrar", body: "Cada informe guarda su barra de filtros, así que el mismo informe responde también la pregunta del mes que viene.", alt: "Un gráfico de barras de facturas por mes y una tabla de los principales clientes." },
+        { title: "Gráficos y tablas que se guardan", body: "Un informe se guarda con sus gráficos y tablas; ábralo el mes que viene y se vuelve a ejecutar con los datos de SAP de ese día.", alt: "Un gráfico de barras de facturas por mes y una tabla de los principales clientes." },
         { title: "Se cambia preguntando", body: "Abra el chat del informe y diga qué cambiar; la página se redibuja con las nuevas cifras.", alt: "Un informe junto al chat que lo creó." },
       ],
       faq: [
