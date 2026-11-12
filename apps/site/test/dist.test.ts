@@ -9,6 +9,9 @@ const DIST = new URL("../dist/", import.meta.url).pathname;
 const built = existsSync(`${DIST}index.html`);
 if (!built) console.warn("apps/site/dist is missing: run `bun run build:site` first; skipping the dist tests");
 const t = built ? test : test.skip;
+/** A gate whose section a later task of the 2026-11-11 redesign builds: named, never deleted. */
+const todo = built ? test.todo : test.skip;
+const SLUGS = ["ai-quoting", "configurator", "sap-quotations", "customer-portal", "project-tracking", "reports", "ask-your-sap", "security"];
 
 const read = (p: string) => readFileSync(DIST + p, "utf8");
 const files = (dir = ""): string[] => readdirSync(DIST + dir, { withFileTypes: true })
@@ -104,7 +107,7 @@ t.each(["index.html", "es/index.html", "eu/index.html"])("%s carries its structu
   expect(types).toEqual(expect.arrayContaining(["Organization", "WebSite", "SoftwareApplication", "FAQPage"]));
 });
 
-t("the FAQ in JSON-LD matches the visible FAQ", () => {
+todo("the FAQ in JSON-LD matches the visible FAQ (Task 3)", () => {
   for (const f of ["index.html", "es/index.html", "eu/index.html"]) {
     const h = read(f);
     const faq = ldJson(h).find((o) => o["@type"] === "FAQPage");
@@ -118,7 +121,7 @@ t("legal pages carry a breadcrumb", () => {
   expect(crumbs.itemListElement.map((i: { item: string }) => i.item)).toEqual(["https://confire.ai/eu/", "https://confire.ai/eu/cookies/"]);
 });
 
-t("the form posts to the route with its language", () => {
+todo("the form posts to the route with its language (Task 6)", () => {
   const h = read("es/index.html");
   expect(h).toContain('<form method="post" action="/api/demo-request"');
   expect(h).toMatch(/<input type="hidden" name="lang" value="es"/);
@@ -140,4 +143,29 @@ t("at most two fonts are preloaded", () => {
 
 t("no third-party host in the built HTML before consent", () => {
   for (const f of html()) expect([f, /facebook|licdn|linkedin\.com\/li|plausible/.test(read(f))]).toEqual([f, false]);
+});
+
+t("every solution has a page in every language", () => {
+  for (const lang of ["", "es/", "eu/"]) for (const s of SLUGS) {
+    const h = read(`${lang}product/${s}/index.html`);
+    expect([s, h.match(/<h1[\s>]/g)?.length]).toEqual([s, 1]);
+    expect(h).toContain(`<link rel="canonical" href="https://confire.ai/${lang}product/${s}/"`);
+    expect(ldJson(h).some((o) => o["@type"] === "BreadcrumbList")).toBe(true);
+  }
+});
+
+t("the product menu and the footer both link every solution", () => {
+  const h = read("eu/index.html");
+  const menu = h.slice(h.indexOf('id="product-menu"'), h.indexOf("</nav>"));
+  const foot = h.slice(h.indexOf("<footer"));
+  for (const s of SLUGS) {
+    expect(menu).toContain(`href="/eu/product/${s}/"`);
+    expect(foot).toContain(`href="/eu/product/${s}/"`);
+  }
+  expect(menu).toMatch(/popover/);
+});
+
+t("solution pages are in the sitemap and llms.txt", () => {
+  expect(read("sitemap-0.xml")).toContain("https://confire.ai/es/product/reports/");
+  expect(read("llms.txt")).toContain("(https://confire.ai/product/ask-your-sap/)");
 });

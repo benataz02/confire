@@ -1,0 +1,31 @@
+---
+import Base from "../../../layouts/Base.astro";
+import Sheet from "../../../components/Sheet.astro";
+import { dict, LANGS, type Lang } from "../../../i18n/index.ts";
+import { localePath } from "../../../lib/urls.ts";
+import { SOLUTIONS, solutionPath, type SolutionSlug } from "../../../solutions.ts";
+
+// One page per solution (spec 2026-11-11 §7), /product/<slug>/ in every language.
+export const getStaticPaths = () => LANGS.flatMap((lang) => SOLUTIONS.map((solution) =>
+  ({ params: { lang: lang === "en" ? undefined : lang, solution }, props: { lang, solution } })));
+
+const { lang, solution } = Astro.props as { lang: Lang; solution: SolutionSlug };
+const t = dict[lang], s = t.solutions[solution];
+const site = Astro.site!.href.replace(/\/$/, "");
+const home = localePath(lang, "/"), path = solutionPath(solution);
+const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+  { "@type": "ListItem", position: 1, name: "Confire", item: site + home },
+  { "@type": "ListItem", position: 2, name: s.name, item: site + localePath(lang, path) },
+] };
+---
+<Base lang={lang} path={path} title={`${s.title} · Confire`} description={s.lead} jsonLd={[crumbs]}>
+  <div class="page">
+    <div class="wrap">
+      <nav class="crumbs" aria-label="Breadcrumb"><a href={home}>Confire</a> / <span aria-current="page">{s.name}</span></nav>
+      <Sheet title={s.name}>
+        <h1>{s.title}</h1>
+        <p class="lead" style="margin-top:1rem">{s.lead}</p>
+      </Sheet>
+    </div>
+  </div>
+</Base>

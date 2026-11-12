@@ -1,6 +1,7 @@
 ---
 import sap from "../generated/sap.css?raw";
 import "../styles/tokens.css";
+import "../styles/document.css";
 import "../styles/components.css";
 import ShellBar from "../components/ShellBar.astro";
 import Footer from "../components/Footer.astro";
@@ -63,7 +64,7 @@ const consent = Boolean(SITE.metaPixelId || SITE.linkedinPartnerId);
   {/* Cookieless and EU-hosted: counts every visitor without consent (spec §10). */}
   {SITE.plausibleScript && <script is:inline defer data-domain="confire.ai" src={SITE.plausibleScript}></script>}
 </head>
-<body data-conversion={conversion ? "" : undefined}>
+<body class="ground" data-conversion={conversion ? "" : undefined}>
   <a class="skip" href="#main">{dict[lang].skip}</a>
   <ShellBar lang={lang} path={path} langs={langs} />
   <main id="main"><slot /></main>

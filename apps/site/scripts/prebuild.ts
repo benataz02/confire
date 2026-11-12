@@ -7,8 +7,8 @@ import { mkdir, copyFile } from "node:fs/promises";
 
 /** The mockup's sprite, plus what pages have needed since. */
 export const ICONS = [
-  "ai", "arrow-right", "attachment", "connected", "decision", "document-text", "email", "globe", "it-host",
-  "list", "locked", "menu2", "navigation-down-arrow", "product", "sales-quote", "share-2", "shield", "sys-enter-2",
+  "ai", "arrow-right", "attachment", "bar-chart", "connected", "customer", "da", "decision", "document-text", "email", "globe", "it-host",
+  "list", "locked", "menu2", "navigation-down-arrow", "process", "product", "sales-quote", "share-2", "shield", "sys-enter-2",
 ] as const;
 
 const FONTS = ["72-Regular", "72-Bold", "72-Black", "72-Light"];

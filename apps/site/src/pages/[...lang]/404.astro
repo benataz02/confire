@@ -10,10 +10,10 @@ const t = dict[lang].notFound;
 ---
 <Base lang={lang} path="/404/" title={`${t.title} · Confire`} description={t.description} noindex>
   <section class="page">
-    <div class="wrap">
+    <div class="wrap"><div class="sheet">
       <h1>{t.heading}</h1>
       <p class="lead">{t.text}</p>
-      <a class="btn em lg" href={localePath(lang, "/")}>{t.back}</a>
-    </div>
+      <a class="btn btn--emph btn--lg" href={localePath(lang, "/")}>{t.back}</a>
+    </div></div>
   </section>
 </Base>

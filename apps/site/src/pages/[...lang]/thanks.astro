@@ -10,11 +10,11 @@ const t = dict[lang].thanks;
 ---
 <Base lang={lang} path="/thanks/" title={`${t.title} · Confire`} description={t.description} noindex conversion>
   <section class="page">
-    <div class="wrap">
+    <div class="wrap"><div class="sheet">
       <h1>{t.heading}</h1>
       <p class="lead">{t.text}</p>
-      <a class="btn em lg" href={localePath(lang, "/")}>{t.back}</a>
-    </div>
+      <a class="btn btn--emph btn--lg" href={localePath(lang, "/")}>{t.back}</a>
+    </div></div>
   </section>
 </Base>
 <script>

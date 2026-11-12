@@ -29,9 +29,11 @@ const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", it
   <section class="page">
     <div class="wrap">
       <nav class="crumbs" aria-label="Breadcrumb"><a href={home}>Confire</a> / <span aria-current="page">{entry.data.title}</span></nav>
+      <div class="sheet">
       <h1>{entry.data.title}</h1>
       <div class="prose"><Content /></div>
       {SITE.contactEmail && <p class="prose"><b>{t.footer.contact}:</b> <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a></p>}
+      </div>
     </div>
   </section>
 </Base>
