@@ -1,0 +1,69 @@
+---
+import { amount, dict, type Lang } from "../i18n/index.ts";
+import { localePath } from "../lib/urls.ts";
+
+// The offer (spec 2026-11-11 §6.10, §8): a quotation addressed to the visitor, whose header fields
+// are the demo form. It closes every page, so every "Book a demo" is #demo on the page it is on.
+// The select values are apps/server/src/demo-request.ts' ERP/VOLUME/ROLE (the dist test pins them).
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = dict[lang].demo;
+const selects = [["erp", t.erp], ["volume", t.volume], ["role", t.role]] as const;
+---
+<div class="band offer-band">
+  <div class="wrap">
+    <section class="sheet offer" id="demo" aria-labelledby="demo-title">
+      <header class="letterhead"><span class="lh-title">{t.docTitle}</span><span class="lh-no">{t.to}</span></header>
+      <h2 id="demo-title">{t.title}</h2>
+      <table class="lines">
+        <thead><tr><th>{t.cols.text}</th><th class="num">{t.cols.qty}</th><th class="num">{t.cols.price}</th></tr></thead>
+        <tbody><tr><td>{t.line}</td><td class="num">{t.duration}</td><td class="num">{amount(lang, 0, true)}</td></tr></tbody>
+      </table>
+      <form method="post" action="/api/demo-request">
+        <input type="hidden" name="lang" value={lang}>
+        <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <label class="field"><span>{t.name}</span><input name="name" autocomplete="name" maxlength="200" required></label>
+        <label class="field"><span>{t.email}</span><input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+        <label class="field"><span>{t.company}</span><input name="company" autocomplete="organization" maxlength="200" required></label>
+        {selects.map(([name, s]) => (
+          <label class="field"><span>{s.label}</span>
+            <select name={name} required>
+              <option value="">{s.choose}</option>
+              {Object.entries(s.options).map(([v, l]) => <option value={v}>{l}</option>)}
+            </select>
+          </label>
+        ))}
+        <p class="not-b1" role="note">{t.notB1}</p>
+        <label class="field full"><span>{t.message} <i>({t.optional})</i></span><textarea name="message" maxlength="5000" rows="3"></textarea></label>
+        <div class="submit-row">
+          <p class="muted small">{t.privacy} <a href={localePath(lang, "/privacy/")}>{t.privacyLink}</a></p>
+          <button class="btn btn--emph btn--lg" type="submit" data-sending={t.sending}><span>{t.submit}</span></button>
+        </div>
+      </form>
+      <ul class="remarks">{t.terms.map((x) => <li>{x}</li>)}</ul>
+    </section>
+  </div>
+</div>
+<script>
+  // Losing a demo request is the anti-goal (spec 2026-10-30 §4): until /thanks/ confirms it arrived,
+  // this tab keeps what was typed, so /demo-error/'s "Back to the form" finds it filled in again. The
+  // submit waits on the mail (demo-request.ts), so the button says so and refuses a second click.
+  const KEY = "confire:demo";
+  const form = document.querySelector<HTMLFormElement>("#demo form")!;
+  const button = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  const label = button.querySelector("span")!, idle = label.textContent;
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(sessionStorage.getItem(KEY) ?? "{}") as Record<string, string>)) {
+      const el = form.elements.namedItem(k);
+      if (el && "value" in el) el.value = v;
+    }
+  } catch {}
+  form.addEventListener("submit", () => {
+    const fields = [...new FormData(form)].filter(([k]) => k !== "lang" && k !== "website");
+    try { sessionStorage.setItem(KEY, JSON.stringify(Object.fromEntries(fields))) } catch {}
+    button.disabled = true;
+    label.textContent = button.dataset.sending!;
+  });
+  // Back from the next page restores this one from the bfcache, button and all.
+  addEventListener("pageshow", () => { button.disabled = false; label.textContent = idle });
+</script>

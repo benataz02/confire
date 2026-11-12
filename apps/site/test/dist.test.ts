@@ -123,11 +123,17 @@ t("legal pages carry a breadcrumb", () => {
   expect(crumbs.itemListElement.map((i: { item: string }) => i.item)).toEqual(["https://confire.ai/eu/", "https://confire.ai/eu/cookies/"]);
 });
 
-todo("the form posts to the route with its language (Task 6)", () => {
-  const h = read("es/index.html");
-  expect(h).toContain('<form method="post" action="/api/demo-request"');
-  expect(h).toMatch(/<input type="hidden" name="lang" value="es"/);
-  expect(h).toMatch(/<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/);
+t("every page ends in the offer sheet, and its selects match the route", () => {
+  for (const f of ["es/index.html", "es/product/reports/index.html"]) {
+    const h = read(f);
+    expect(h).toContain('<form method="post" action="/api/demo-request"');
+    expect(h).toMatch(/<input type="hidden" name="lang" value="es"/);
+    expect(h).toMatch(/<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/);
+    for (const v of ["b1", "b1-beas", "sap-other", "other", "lt10", "10-50", "50-200", "gt200", "management", "sales", "engineering", "it"]) {
+      expect([f, v, h.includes(`<option value="${v}"`)]).toEqual([f, v, true]);
+    }
+    for (const n of ["name", "email", "company", "erp", "volume", "role"]) expect(h).toMatch(new RegExp(`name="${n}"[^>]*required`));
+  }
 });
 
 t("first view stays under 200 KB gzipped before consent", () => {

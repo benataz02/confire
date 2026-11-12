@@ -38,12 +38,15 @@
 .st-ai { color: var(--ai-ink); background: var(--ai-wash) }
 .st-ai .ico { fill: var(--ai-ink) }
 
-/* ---------- Form ---------- */
-form { display: grid; gap: 1.125rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); align-content: start }
-.f { display: grid; gap: .375rem; min-width: 0 }
-.f.full { grid-column: 1 / -1 }
-.f label { font-size: var(--sapFontSize); color: var(--sapContent_LabelColor) }
-.f label i { color: var(--sapNegativeTextColor); font-style: normal }
+/* ---------- The offer: a quotation addressed to the visitor, its header fields the form ---------- */
+.offer-band { padding-bottom: clamp(3rem, 2rem + 4vw, 6rem) }
+.offer { max-width: 53.75rem; margin: 0 auto }
+.offer h2 { margin-bottom: 1.5rem }
+.offer .lines { margin-bottom: 2rem }
+.offer form { display: grid; gap: 1.125rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); align-content: start }
+.offer .field { gap: .375rem }
+.offer .field.full, .not-b1, .submit-row { grid-column: 1 / -1 }
+.offer .field i { font-style: normal; font-weight: 400 }
 input, select, textarea { font: inherit; font-size: var(--sapFontLargeSize); color: var(--sapTextColor); background: var(--sapField_Background);
   border: 1px solid var(--sapField_BorderColor); border-radius: 4px; padding: .625rem .75rem; min-height: 2.75rem; width: 100%; transition: border-color .2s, box-shadow .2s }
 input:hover, select:hover, textarea:hover { border-color: var(--sapField_Hover_BorderColor) }
@@ -51,8 +54,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--s
 textarea { min-height: 6rem; resize: vertical }
 ::placeholder { color: var(--sapField_PlaceholderTextColor); opacity: 1 }
 :is(input, select, textarea):user-invalid { border-color: var(--sapField_InvalidColor) }
+/* Not SAP Business One: the honest note, by :has(). Without :has() it stays hidden; nothing else changes. */
+.not-b1 { display: none; margin: -.25rem 0 0; padding: .75rem 1rem; border-radius: 4px; font-size: var(--sapFontSize);
+  color: var(--sapInformativeTextColor, var(--sapTextColor)); background: color-mix(in srgb, var(--sapInformativeElementColor) 10%, transparent) }
+#demo:has(select[name=erp] :is([value=other], [value=sap-other]):checked) .not-b1 { display: block }
 .trap { position: absolute; left: -9999px }
-.submit-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between }
+.submit-row { display: flex; flex-wrap: wrap-reverse; gap: 1rem; align-items: center; justify-content: space-between; margin-top: .5rem }
+.offer .remarks { list-style: none; padding-left: 0; display: grid; gap: .25rem }
+.offer .remarks li::before { content: "·"; margin-right: .5rem }
 
 /* ---------- Plain pages: legal texts, thanks, errors, each one sheet ---------- */
 .page { padding: clamp(2rem, 1rem + 4vw, 5rem) 0 }

@@ -1,6 +1,7 @@
 ---
 import Base from "../../../layouts/Base.astro";
 import Sheet from "../../../components/Sheet.astro";
+import DemoSheet from "../../../components/DemoSheet.astro";
 import { dict, LANGS, type Lang } from "../../../i18n/index.ts";
 import { localePath } from "../../../lib/urls.ts";
 import { SOLUTIONS, solutionPath, type SolutionSlug } from "../../../solutions.ts";
@@ -28,4 +29,5 @@ const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", it
       </Sheet>
     </div>
   </div>
+  <DemoSheet lang={lang} />
 </Base>

@@ -9,6 +9,7 @@ import Roles from "../../components/home/Roles.astro";
 import Work from "../../components/home/Work.astro";
 import Founder from "../../components/home/Founder.astro";
 import Faq from "../../components/home/Faq.astro";
+import DemoSheet from "../../components/DemoSheet.astro";
 import "../../styles/home.css";
 import { dict, LANGS, type Lang } from "../../i18n/index.ts";
 import { localePath } from "../../lib/urls.ts";
@@ -42,4 +43,5 @@ const jsonLd = [
   <Work lang={lang} />
   <Founder lang={lang} />
   <Faq lang={lang} />
+  <DemoSheet lang={lang} />
 </Base>

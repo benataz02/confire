@@ -64,7 +64,7 @@ t("no horizontal scroll at any width, in Morning or Evening", async () => {
   expect(overflows).toEqual([]);
 }, 120_000);
 
-todo("(Task 6) with JavaScript off the page and the form work, and nothing asks for consent", async () => {
+t("with JavaScript off the page and the form work, and nothing asks for consent", async () => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto(server.url.href);
@@ -143,4 +143,14 @@ t("picking a tab shows its panel and hides the others, JavaScript off", async ()
   expect(await page.locator("#panel-reports").isVisible()).toBe(true);
   expect(await page.locator("#panel-ai-quoting").isVisible()).toBe(false);
   await context.close();
+});
+
+t("choosing another ERP shows the honest note; the form still submits", async () => {
+  const page = await browser.newPage();
+  await page.goto(`${origin}/#demo`);
+  expect(await page.locator("#demo .not-b1").isVisible()).toBe(false);
+  await page.selectOption("#demo select[name=erp]", "other");
+  expect(await page.locator("#demo .not-b1").isVisible()).toBe(true);
+  expect(await page.locator("#demo button[type=submit]").isEnabled()).toBe(true);
+  await page.close();
 });
