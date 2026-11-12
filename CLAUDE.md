@@ -250,8 +250,9 @@ only, in both apps (`@confire/ui/PrintActions.tsx`).
 
 There is no bot check and no supplier branding on sign-in: account mail is always Confire's. The pages
 before an app (sign-in, sign-up, password, Where to?, setup, the portal's invitation pages) share one
-frame, `@confire/ui/auth/AuthLayout.tsx` (`docs/superpowers/specs/2026-10-31-auth-pages-redesign-design.md`):
-the marketing site's look over UI5's theme, every colour a Horizon variable, fields native in a real
+frame, `@confire/ui/auth/AuthLayout.tsx` (`docs/superpowers/specs/2026-10-31-auth-pages-redesign-design.md`,
+restyled by `2026-11-11-site-and-auth-redesign-design.md` §10): the site's sheet of paper on its deep-blue
+ground over UI5's theme (the ground is one `color-mix()` valid in both themes), every colour a Horizon variable, fields native in a real
 `<form>` so password managers fill them (UI5's Input has no `autocomplete`). The theme follows the OS
 (Horizon Auto) until a user picks one in the user menu (`appearance.ts`). Each `main.tsx` awaits it
 before its first render: UI5 always boots in Morning, because the bundle runs UI5's shared chunks
@@ -280,12 +281,13 @@ deployment serves).
 
 ## The marketing site
 
-`apps/site` is `confire.ai` (`docs/superpowers/specs/2026-10-30-marketing-site-design.md`): Astro,
+`apps/site` is `confire.ai` (`docs/superpowers/specs/2026-10-30-marketing-site-design.md`, its look and
+pages replaced by `2026-11-11-site-and-auth-redesign-design.md`): Astro,
 static HTML and CSS with no framework runtime and **no UI5** (its components render only in a browser,
 so a crawler would see empty tags). The Fiori look comes from SAP's own files:
 `scripts/prebuild.ts` prunes Horizon's variables (`sap_horizon` / `sap_horizon_dark`) to the ones the
 site's CSS uses. It writes them into `src/generated/sap.css`, which `Base.astro` inlines, following
-`prefers-color-scheme`, with `.evening` for the dark security band. It also copies the 72 fonts and
+`prefers-color-scheme`. It also copies the 72 fonts and
 inlines the icons' SVG paths. **Every colour is a SAP variable or a `color-mix()` of them.** The
 prebuild fails the build on a raw colour, and the variable list it writes (`brand-contract.txt`) is
 what a future `brand.css` overrides. Copy is one typed dictionary per language (`src/i18n/{en,es,eu}.ts`,
@@ -294,7 +296,23 @@ English's shape is the type, so a missing key is a type error); long pages are M
 an `Accept-Language` redirect. Unlike the SPAs it has a build setting (`site`): canonicals, hreflang
 and the sitemap are absolute. `src/site.config.ts` holds the undecided values (contact address,
 Plausible, pixel IDs); empty renders nothing. Ad pixels load only after consent (`Consent.astro`,
-`lib/consent.ts`); the only JS is that and Plausible.
+`lib/consent.ts`); the only JS is that, Plausible and the demo form's draft keeper.
+
+**The page is one SAP quotation being written** (`.impeccable/` holds the direction; `DESIGN.md` the
+system): sheets of paper (`Sheet.astro`, `styles/document.css`: letterhead, fields, line table,
+totals, stamp, attachment) on a ground mixed from brand blue and Horizon's shadow colour. The home's
+hero is the quotation (HTML, animated once in CSS); the Product menu, the home's switcher (radio inputs
+and `:checked`) and a page per solution (`/product/<slug>/`) come from `src/solutions.ts` (`SOLUTIONS`,
+`NEIGHBOURS`) and `solutions[slug]` in the dictionaries. Every page closes with the offer, a quotation
+addressed to the visitor whose fields are the demo form (`DemoSheet.astro`): ERP, quotations per month
+and role qualify it, and the server's pure `demoFit` tags the mail's subject `[call]`/`[email]`/`[not-b1]`
+— an unknown or missing answer is mailed, never refused, since the site deploys apart from the server.
+**Product screens are real captures**: `bun run seed:demo` makes a demo workspace ("Norvia Conveyors",
+everything invented; it runs under the test preload so it never mails), and with the app running
+`CHROME=… bun --cwd apps/site snapshots` writes `src/assets/snapshots/<name>-{light,dark}.png` and
+`snapshots.json` (`scripts/shots.ts` lists them; live SAP reads are page.route fixtures). The PNGs are
+committed; `Snapshot.astro` serves AVIF/WebP with the dark one by the OS, and a dist test refuses any
+page still drawing its pending placeholder.
 
 It **deploys on its own** (`.github/workflows/site.yml` → `deploy/site.sh`, DEPLOY.md §16): Caddy
 serves `~/site/current`, a link each deploy switches, so a copy fix is never an app release. The demo

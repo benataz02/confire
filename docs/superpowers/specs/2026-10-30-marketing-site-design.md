@@ -1,5 +1,7 @@
 # The marketing site: confire.ai
 
+> Its look, home page and form were replaced by `2026-11-11-site-and-auth-redesign-design.md`; its technology, SEO, consent and deploy sections stand.
+
 2026-10-30. Status: design, not built. The approved look is
 `2026-10-30-marketing-site-mockup.html` (beside this file). It loads SAP's theme files, the 72 fonts
 and an icon sprite from `/files/…`: the brainstorm companion served those, so opened on its own it

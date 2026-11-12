@@ -23,3 +23,6 @@ apps/agent/print/obj/
 apps/site/src/generated/
 apps/site/public/fonts/
 apps/site/.astro/
+
+# impeccable scratch (screenshots, drafts)
+.impeccable/tmp/

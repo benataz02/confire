@@ -1,5 +1,7 @@
 # The auth pages, redesigned
 
+> Restyled by `2026-11-11-site-and-auth-redesign-design.md` §10 (the sheet on the site's ground); every behaviour here stands.
+
 2026-10-31. Status: built 2026-10-31. The approved look is `2026-10-31-auth-pages-mockup.html`
 (beside this file): every page in its final layout, in Morning and Evening (the switch at its top).
 Like the marketing site's mockup, it loads SAP's theme files, the 72 fonts, two icon sprites and the
