@@ -134,3 +134,13 @@ t("without JavaScript the Product menu opens and the pill is visible at 360", as
   expect(await page.locator("#product-menu a").first().isVisible()).toBe(true);
   await context.close();
 });
+
+t("picking a tab shows its panel and hides the others, JavaScript off", async () => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`${origin}/`);
+  await page.locator('label[for="tab-reports"]').click();
+  expect(await page.locator("#panel-reports").isVisible()).toBe(true);
+  expect(await page.locator("#panel-ai-quoting").isVisible()).toBe(false);
+  await context.close();
+});

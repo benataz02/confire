@@ -1,0 +1,32 @@
+---
+import type { ImageMetadata } from "astro";
+import { getImage } from "astro:assets";
+
+// A real product screen (spec 2026-11-11 §9): `<name>-light.png` and `-dark.png` under
+// src/assets/snapshots, written by `bun --cwd apps/site snapshots`. The dark one follows the OS
+// like the page; without it the light one serves both. Without either, an empty sheet stands in,
+// which the dist test refuses to ship.
+interface Props { name: string; alt: string; eager?: boolean; sizes?: string }
+const { name, alt, eager = false, sizes = "(min-width: 1024px) 46rem, 100vw" } = Astro.props;
+const files = import.meta.glob<{ default: ImageMetadata }>("../assets/snapshots/*.png", { eager: true });
+const light = files[`../assets/snapshots/${name}-light.png`]?.default;
+const dark = files[`../assets/snapshots/${name}-dark.png`]?.default ?? light;
+const WIDTHS = [640, 960, 1280];
+const set = async (src: ImageMetadata, format: "avif" | "webp") =>
+  (await getImage({ src, format, widths: WIDTHS.filter((w) => w <= src.width) })).srcSet.attribute;
+const sources = light && dark ? [
+  { media: "(prefers-color-scheme: dark)", type: "image/avif", srcset: await set(dark, "avif") },
+  { media: "(prefers-color-scheme: dark)", type: "image/webp", srcset: await set(dark, "webp") },
+  { type: "image/avif", srcset: await set(light, "avif") },
+  { type: "image/webp", srcset: await set(light, "webp") },
+] : [];
+const img = light && (await getImage({ src: light, format: "webp", width: Math.min(1280, light.width) }));
+---
+{light && img ? (
+  <picture class="snap">
+    {sources.map((s) => <source media={s.media} type={s.type} srcset={s.srcset} sizes={sizes} />)}
+    <img src={img.src} alt={alt} width={light.width} height={light.height} loading={eager ? "eager" : "lazy"} decoding="async" />
+  </picture>
+) : (
+  <div class="snap snap--pending" role="img" aria-label={alt}><span></span><span></span><span></span></div>
+)}

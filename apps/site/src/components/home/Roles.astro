@@ -1,0 +1,26 @@
+---
+import Snapshot from "../Snapshot.astro";
+import { dict, type Lang } from "../../i18n/index.ts";
+
+// By role (spec 2026-11-11 §6.6): one exclusive group, the pain in that person's words, what
+// Confire shows them, one small snapshot. <details name> needs no script; without it they open alone.
+interface Props { lang: Lang }
+const d = dict[Astro.props.lang], t = d.roles;
+---
+<section class="band" id="roles" aria-labelledby="roles-title">
+  <div class="wrap">
+    <h2 class="band-title" id="roles-title">{t.title}</h2>
+    <div class="sheet roles">
+      {t.items.map((r, i) => (
+        <details name="role" open={i === 0}>
+          <summary>{r.role}</summary>
+          <div class="role">
+            <div><p class="pain">{r.pain}</p><p>{r.shows}</p></div>
+            <Snapshot name={r.shot.name} alt={r.shot.alt} sizes="(min-width: 1024px) 28rem, 100vw" />
+          </div>
+        </details>
+      ))}
+    </div>
+    <a class="btn btn--primary btn--lg band-action" href="#demo">{d.nav.demo}</a>
+  </div>
+</section>

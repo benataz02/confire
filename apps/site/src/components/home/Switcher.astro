@@ -1,0 +1,37 @@
+---
+import Icon from "../Icon.astro";
+import Snapshot from "../Snapshot.astro";
+import { dict, type Lang } from "../../i18n/index.ts";
+import { localePath } from "../../lib/urls.ts";
+import { SOLUTIONS, SOLUTION_ICON, solutionPath } from "../../solutions.ts";
+
+// The solution switcher (spec 2026-11-11 §6.4): radio inputs and :checked, so it needs no script
+// and every tab's words are in the HTML. Hidden panels' images are lazy, so they load when shown.
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const d = dict[lang];
+// One rule per solution: CSS cannot pair "the checked input" with "its panel" without naming both.
+const css = SOLUTIONS.map((s) => `#tab-${s}:checked~.panels #panel-${s}{display:grid}` +
+  `#tab-${s}:checked~.tabs label[for=tab-${s}]{background:var(--paper);color:var(--sapLinkColor)}` +
+  `#tab-${s}:focus-visible~.tabs label[for=tab-${s}]{outline:var(--sapContent_FocusWidth) solid var(--on-ground);outline-offset:2px}`).join("");
+---
+<section class="band" id="solutions" aria-labelledby="solutions-title">
+  <style is:inline set:html={css}></style>
+  <div class="wrap switcher">
+    <h2 class="band-title" id="solutions-title">{d.switcher.title}</h2>
+    {SOLUTIONS.map((s, i) => <input type="radio" name="solution" id={`tab-${s}`} class="tab-input" checked={i === 0} />)}
+    <div class="tabs">{SOLUTIONS.map((s) => <label for={`tab-${s}`}><Icon name={SOLUTION_ICON[s]} />{d.solutions[s].name}</label>)}</div>
+    <div class="panels">
+      {SOLUTIONS.map((s) => (
+        <div class="sheet panel" id={`panel-${s}`}>
+          <div class="panel-text">
+            <h3>{d.solutions[s].tab.headline}</h3>
+            <p>{d.solutions[s].tab.body}</p>
+            <a href={localePath(lang, solutionPath(s))}>{d.solutions[s].more}<Icon name="arrow-right" /></a>
+          </div>
+          <Snapshot name={s} alt={d.solutions[s].shot} />
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

@@ -197,3 +197,20 @@ t("nothing on the home page claims customers or numbers we do not have", () => {
 t("the founder shows no private contact", () => {
   for (const f of html()) expect([f, /gmail\.com|hotmail|outlook\.com|\+34\s?\d/i.test(read(f))]).toEqual([f, false]);
 });
+
+t("the switcher holds every solution's text and link without scripts", () => {
+  const h = read("es/index.html");
+  const sw = h.slice(h.indexOf('id="solutions"'), h.indexOf('id="ask"'));
+  expect((sw.match(/<input type="radio" name="solution"/g) ?? []).length).toBe(8);
+  expect((sw.match(/ checked/g) ?? []).length).toBe(1);
+  for (const s of SLUGS) expect(sw).toContain(`href="/es/product/${s}/"`);
+});
+
+t("roles are one exclusive group of four", () => {
+  const h = read("index.html");
+  expect((h.match(/<details name="role"/g) ?? []).length).toBe(4);
+});
+
+t("no sentence builds reports over MCP", () => {
+  for (const f of html()) expect([f, /reports?[^.]{0,60}\b(over|through|via|with)\s+MCP/i.test(read(f))]).toEqual([f, false]);
+});
