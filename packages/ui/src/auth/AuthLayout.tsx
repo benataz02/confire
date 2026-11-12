@@ -18,8 +18,6 @@ export function AuthLayout({ brand, foot, wide, children }: {
 }) {
   return (
     <div className="auth">
-      <span className="auth-glow auth-glow--brand" aria-hidden="true" />
-      <span className="auth-glow auth-glow--ai" aria-hidden="true" />
       <header className="auth-shell">
         <div className="auth-shell__in">{brand}<LanguageMenu /></div>
       </header>

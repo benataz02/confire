@@ -34,7 +34,7 @@
 @media (min-width: 1440px) { :root { --pad: 3rem } }
 /* Recomputed per scope: a custom property holding var() resolves where it is declared (§5.2).
    The ground is one formula in both schemes (spec 2026-11-11 §5): brand blue half-mixed with
-   Horizon's shadow colour is deep blue in Morning (#11539d) and in Evening (#003879), and the
+   Horizon's shadow colour is deep blue in Morning (#11529d) and in Evening (#003879), and the
    emphasized button's text is white in both. packages/ui/src/auth/AuthLayout.css repeats it. */
 body {
   --ground: color-mix(in srgb, var(--sapBrandColor) 50%, var(--sapContent_ShadowColor));
