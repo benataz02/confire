@@ -101,7 +101,7 @@
 .turn { margin: 0 0 1.25rem }
 .who { display: flex; align-items: center; gap: .375rem; font: 700 var(--sapFontSmallSize) var(--sapFontHeaderFamily); color: var(--sapContent_LabelColor); margin-bottom: .25rem }
 .turn--you { padding: .75rem 1rem; border-radius: 4px; background: var(--sapBackgroundColor) }
-.turn--ai { padding-left: 1rem; box-shadow: inset 2px 0 var(--sapAssistant_Background) }
+.turn--ai { padding-left: 0 }
 .figure { display: grid; margin: .5rem 0 1rem }
 .figure b { font: 900 clamp(1.75rem, 1.25rem + 1.4vw, 2.25rem)/1.1 var(--sapFontFamily); letter-spacing: -0.02em; color: var(--sapTitleColor); font-variant-numeric: tabular-nums }
 .figure span { font-size: var(--sapFontSmallSize); color: var(--sapContent_LabelColor) }

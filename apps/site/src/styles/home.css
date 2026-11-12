@@ -24,7 +24,6 @@ mark sup { font-size: .65em; margin-left: .15em; vertical-align: .5em; line-heig
 .hero .lines th { border-top: 1px solid var(--rule) }
 .hero .lines .empty td { height: 2.75rem }
 .hero .is-ai td { background: var(--ai-wash) }
-.hero .is-ai td:first-child { box-shadow: inset 2px 0 var(--sapAssistant_Background) }
 .line--writing { display: inline-block; position: relative }
 .line--writing::after { content: ""; position: absolute; right: -4px; top: .1em; bottom: .1em; width: 2px; background: var(--sapAssistant_Background); opacity: 0 }
 .filled { display: flex; align-items: center; gap: .25rem; margin-top: .125rem; font-size: var(--sapFontSmallSize); font-weight: 700 }

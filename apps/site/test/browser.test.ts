@@ -10,8 +10,6 @@ const DIST = new URL("../dist/", import.meta.url).pathname;
 const run = Boolean(process.env.CHROME) && existsSync(`${DIST}index.html`);
 if (!run) console.warn("browser tests skipped: set CHROME and run `bun run build:site` first");
 const t = run ? test : test.skip;
-/** A check whose section a later task of the 2026-11-11 redesign builds: named, never deleted. */
-const todo = run ? test.todo : test.skip;
 
 /** WCAG contrast of two colours the page normalised to "rgb(r, g, b)" (`rgbOf`, in the page). */
 const contrast = (a: string, b: string) => {

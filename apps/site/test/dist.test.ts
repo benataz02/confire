@@ -9,8 +9,6 @@ const DIST = new URL("../dist/", import.meta.url).pathname;
 const built = existsSync(`${DIST}index.html`);
 if (!built) console.warn("apps/site/dist is missing: run `bun run build:site` first; skipping the dist tests");
 const t = built ? test : test.skip;
-/** A gate whose section a later task of the 2026-11-11 redesign builds: named, never deleted. */
-const todo = built ? test.todo : test.skip;
 const SLUGS = ["ai-quoting", "configurator", "sap-quotations", "customer-portal", "project-tracking", "reports", "ask-your-sap", "security"];
 
 const read = (p: string) => readFileSync(DIST + p, "utf8");
