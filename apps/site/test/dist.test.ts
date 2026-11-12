@@ -220,3 +220,10 @@ t("roles are one exclusive group of four", () => {
 t("no sentence builds reports over MCP", () => {
   for (const f of html()) expect([f, /reports?[^.]{0,60}\b(over|through|via|with)\s+MCP/i.test(read(f))]).toEqual([f, false]);
 });
+
+t("no pending snapshot ships, and each has its provenance", () => {
+  for (const f of html()) expect([f, read(f).includes("snap--pending")]).toEqual([f, false]);
+  const dir = new URL("../src/assets/snapshots/", import.meta.url);
+  const prov = JSON.parse(readFileSync(new URL("snapshots.json", dir), "utf8"));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith("-light.png"))) expect(Object.keys(prov)).toContain(f.replace("-light.png", ""));
+});

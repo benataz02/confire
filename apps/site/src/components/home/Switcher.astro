@@ -29,7 +29,8 @@ const css = SOLUTIONS.map((s) => `#tab-${s}:checked~.panels #panel-${s}{display:
             <p>{d.solutions[s].tab.body}</p>
             <a href={localePath(lang, solutionPath(s))}>{d.solutions[s].more}<Icon name="arrow-right" /></a>
           </div>
-          <Snapshot name={s} alt={d.solutions[s].shot} />
+          {/* Security's page leads with its diagram, so its tab shows the agent's settings shot. */}
+          <Snapshot name={s === "security" ? "security-1" : s} alt={d.solutions[s].shot} />
         </div>
       ))}
     </div>

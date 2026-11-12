@@ -1,0 +1,176 @@
+{
+  "ai-quoting": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:21:56.387Z",
+    "commit": "53cc110"
+  },
+  "ai-quoting-1": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:21:58.911Z",
+    "commit": "53cc110"
+  },
+  "ai-quoting-2": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:02.240Z",
+    "commit": "53cc110"
+  },
+  "ai-quoting-3": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:04.774Z",
+    "commit": "53cc110"
+  },
+  "configurator": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:08.161Z",
+    "commit": "53cc110"
+  },
+  "configurator-1": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:11.576Z",
+    "commit": "53cc110"
+  },
+  "configurator-2": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:14.936Z",
+    "commit": "53cc110"
+  },
+  "configurator-3": {
+    "app": "staff",
+    "path": "/demo-conveyors/models/:id",
+    "capturedAt": "2026-11-12T07:22:17.248Z",
+    "commit": "53cc110"
+  },
+  "sap-quotations": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:20.671Z",
+    "commit": "53cc110"
+  },
+  "sap-quotations-1": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:24.016Z",
+    "commit": "53cc110"
+  },
+  "sap-quotations-2": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:26.157Z",
+    "commit": "53cc110"
+  },
+  "sap-quotations-3": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:28.275Z",
+    "commit": "53cc110"
+  },
+  "customer-portal": {
+    "app": "portal",
+    "path": "/demo-conveyors/",
+    "capturedAt": "2026-11-12T07:22:30.512Z",
+    "commit": "53cc110"
+  },
+  "customer-portal-1": {
+    "app": "portal",
+    "path": "/demo-conveyors/projects/:id/configuration",
+    "capturedAt": "2026-11-12T07:22:32.636Z",
+    "commit": "53cc110"
+  },
+  "customer-portal-2": {
+    "app": "portal",
+    "path": "/demo-conveyors/projects",
+    "capturedAt": "2026-11-12T07:22:34.717Z",
+    "commit": "53cc110"
+  },
+  "customer-portal-3": {
+    "app": "staff",
+    "path": "/demo-conveyors/requests",
+    "capturedAt": "2026-11-12T07:22:36.855Z",
+    "commit": "53cc110"
+  },
+  "project-tracking": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:39.031Z",
+    "commit": "53cc110"
+  },
+  "project-tracking-1": {
+    "app": "portal",
+    "path": "/demo-conveyors/projects/:id",
+    "capturedAt": "2026-11-12T07:22:41.052Z",
+    "commit": "53cc110"
+  },
+  "project-tracking-2": {
+    "app": "staff",
+    "path": "/demo-conveyors/requests",
+    "capturedAt": "2026-11-12T07:22:43.203Z",
+    "commit": "53cc110"
+  },
+  "project-tracking-3": {
+    "app": "staff",
+    "path": "/demo-conveyors/configs/:id",
+    "capturedAt": "2026-11-12T07:22:45.417Z",
+    "commit": "53cc110"
+  },
+  "reports": {
+    "app": "staff",
+    "path": "/demo-conveyors/reports/:id",
+    "capturedAt": "2026-11-12T07:22:47.532Z",
+    "commit": "53cc110"
+  },
+  "reports-1": {
+    "app": "staff",
+    "path": "/demo-conveyors/reports/:id",
+    "capturedAt": "2026-11-12T07:22:49.621Z",
+    "commit": "53cc110"
+  },
+  "reports-2": {
+    "app": "staff",
+    "path": "/demo-conveyors/reports/:id",
+    "capturedAt": "2026-11-12T07:22:51.689Z",
+    "commit": "53cc110"
+  },
+  "reports-3": {
+    "app": "staff",
+    "path": "/demo-conveyors/reports/:id",
+    "capturedAt": "2026-11-12T07:23:25.105Z",
+    "commit": "53cc110"
+  },
+  "ask-your-sap": {
+    "app": "staff",
+    "path": "/demo-conveyors/requests",
+    "capturedAt": "2026-11-12T07:23:58.518Z",
+    "commit": "53cc110"
+  },
+  "ask-your-sap-1": {
+    "app": "staff",
+    "path": "/demo-conveyors/requests",
+    "capturedAt": "2026-11-12T07:24:31.886Z",
+    "commit": "53cc110"
+  },
+  "ask-your-sap-2": {
+    "app": "staff",
+    "path": "/demo-conveyors/requests",
+    "capturedAt": "2026-11-12T07:25:05.234Z",
+    "commit": "53cc110"
+  },
+  "ask-your-sap-3": {
+    "app": "staff",
+    "path": "/demo-conveyors/settings",
+    "capturedAt": "2026-11-12T07:25:08.128Z",
+    "commit": "53cc110"
+  },
+  "security-1": {
+    "app": "staff",
+    "path": "/demo-conveyors/settings",
+    "capturedAt": "2026-11-12T07:25:10.201Z",
+    "commit": "53cc110"
+  }
+}
