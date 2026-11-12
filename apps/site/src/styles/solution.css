@@ -1,0 +1,48 @@
+/* A solution's page (spec 2026-11-11 §7), drawn with document.css's parts. */
+.sol-head { padding-top: clamp(1.5rem, 1rem + 2vw, 3rem) }
+.sol-sheet { max-width: 53.75rem }
+.sol-sheet h1 { font-size: clamp(2rem, 1.2rem + 2.4vw, 3.25rem); line-height: 1.05; letter-spacing: -0.015em; margin-bottom: 1rem }
+.sol-sheet .lead { margin-bottom: 1.75rem }
+.band-title, .sol-see .band-title { max-width: 44rem }
+.sol-shot { max-width: 64rem; rotate: -.6deg }
+.sol-shot .snap { box-shadow: 0 1.5rem 3rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 60%, transparent) }
+
+.benefits { display: grid; gap: clamp(2.5rem, 1.5rem + 4vw, 5rem) }
+.benefit { display: grid; gap: 1.5rem; align-items: center }
+@media (min-width: 900px) {
+  .benefit { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) }
+  .benefit:nth-child(even) .benefit-text { order: 2 }
+  .benefit--text { grid-template-columns: minmax(0, 40rem) }
+}
+.benefit-text h2 { font-size: clamp(1.375rem, 1.1rem + .9vw, 1.875rem); margin-bottom: .75rem }
+.benefit-text p { color: var(--sapContent_LabelColor) }
+
+.neighbours { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)) }
+.neighbour { display: flex; align-items: center; gap: 1rem; text-decoration: none; padding: 1.25rem 1.5rem; transition: translate .2s var(--ease) }
+.neighbour:hover { translate: 0 -2px }
+.neighbour > .ico:first-child { width: 1.5rem; height: 1.5rem; fill: var(--sapBrandColor) }
+.neighbour > .ico:last-child { margin-left: auto; fill: var(--sapLinkColor) }
+.neighbour b { display: block; color: var(--sapTitleColor) }
+.neighbour small { display: block; color: var(--sapContent_LabelColor); font-size: var(--sapFontSize) }
+
+/* The security diagram: the customer's server, one tunnel out, Confire. */
+.diagram { display: grid; gap: 1rem; align-items: center; max-width: 64rem }
+@media (min-width: 900px) { .diagram { grid-template-columns: minmax(0, 1.2fr) minmax(8rem, 1fr) minmax(0, .7fr) } }
+.dg-server, .dg-cloud { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 1.5rem; display: grid; gap: .625rem;
+  box-shadow: 0 1rem 2rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 55%, transparent) }
+.dg-title { display: flex; align-items: center; gap: .5rem; font: 900 1.125rem var(--sapFontFamily); color: var(--sapTitleColor); padding-bottom: .5rem; border-bottom: 3px solid var(--rule) }
+.dg-chip { display: flex; align-items: center; gap: .5rem; padding: .625rem .875rem; border: 1px solid var(--sapList_BorderColor); border-radius: 4px; font-weight: 700 }
+.dg-agent { border-color: var(--sapBrandColor) }
+.dg-note { display: flex; align-items: center; gap: .375rem; font-size: var(--sapFontSize); color: var(--sapContent_LabelColor) }
+.dg-ports { color: var(--sapPositiveColor); font-weight: 700 }
+.dg-ports .ico { fill: currentColor }
+.dg-tunnel { position: relative; display: grid; place-items: center; min-height: 3rem; text-align: center; font-size: var(--sapFontSize); font-weight: 700; color: var(--on-ground) }
+.dg-tunnel::before { content: ""; position: absolute; inset: 50% 0 auto; border-top: 2px dashed var(--on-ground-2) }
+.dg-tunnel::after { content: ""; position: absolute; right: -2px; top: calc(50% - 6px); border: 6px solid transparent; border-left: 8px solid var(--on-ground-2); border-right: 0 }
+.dg-tunnel span { position: relative; background: var(--ground); padding: .25rem .75rem }
+@media (max-width: 899px) { .dg-tunnel::before { inset: 0 auto 0 50%; border-top: 0; border-left: 2px dashed var(--on-ground-2) } .dg-tunnel::after { display: none } }
+.dg-cloud { justify-items: center; text-align: center }
+.dg-cloud b { font: 900 1.25rem var(--sapFontFamily); color: var(--sapTitleColor) }
+/* A tall, narrow screen (a side panel) keeps its proportions instead of filling the column. */
+.benefit .snap { width: fit-content; max-width: 100%; justify-self: center }
+.benefit .snap img { width: auto; max-width: 100%; max-height: 32rem }

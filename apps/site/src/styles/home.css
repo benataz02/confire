@@ -75,12 +75,6 @@ mark sup { font-size: .65em; margin-left: .15em; vertical-align: .5em; line-heig
 @keyframes settle { from { opacity: 0; filter: blur(3px) } to { opacity: 1; filter: none } }
 @keyframes land { from { opacity: 0; scale: 1.6 } to { opacity: 1; scale: 1 } }
 
-/* ---------- The sections: a headline on the ground, the content on sheets ---------- */
-.band { padding: clamp(4rem, 2.5rem + 5vw, 7rem) 0 0 }
-.band-title { max-width: 44rem; margin-bottom: clamp(1.75rem, 1rem + 2vw, 2.75rem) }
-.band-action { margin-top: 2rem }
-.band h3 { font: 900 1.375rem/1.2 var(--sapFontFamily); letter-spacing: -0.01em; margin-bottom: .5rem }
-
 /* ---------- Works with (§6.2) ---------- */
 .strip { padding: clamp(2.5rem, 2rem + 2vw, 4rem) 0 0 }
 .strip .wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; color: var(--on-ground-2); font-size: var(--sapFontSize) }
@@ -112,67 +106,5 @@ mark sup { font-size: .65em; margin-left: .15em; vertical-align: .5em; line-heig
 .avatar { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; object-fit: cover; flex: none;
   background: var(--sapAvatar_1_Background, var(--sapBrandColor)); color: var(--sapAvatar_1_TextColor, var(--sapButton_Emphasized_TextColor)); font: 700 1.125rem var(--sapFontFamily) }
 
-/* ---------- FAQ (§6.9): the remarks at the document's foot ---------- */
 .faq { max-width: 50rem }
 .faq .lead { margin: 1rem 0 1.5rem }
-.qa { border-top: 1px solid var(--rule) }
-.qa details { border-bottom: 1px solid var(--sapList_BorderColor) }
-.qa summary { cursor: pointer; padding: 1rem 2rem 1rem 0; font-weight: 700; position: relative; list-style: none }
-.qa summary::-webkit-details-marker { display: none }
-.qa summary .ico { position: absolute; right: .25rem; top: 1.25rem; fill: var(--sapContent_LabelColor); transition: rotate .2s var(--ease) }
-.qa details[open] summary .ico { rotate: 180deg }
-.qa details p { padding: 0 0 1rem; color: var(--sapContent_LabelColor); max-width: 42rem }
-
-/* ---------- Snapshots: a real screen on the ground, or the empty sheet that stands in ---------- */
-.snap { display: block; border-radius: 4px; overflow: hidden; background: var(--sapBackgroundColor);
-  box-shadow: 0 0 0 1px var(--sapList_BorderColor), 0 1rem 2rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 50%, transparent) }
-.snap img { display: block; width: 100%; height: auto }
-.snap--pending { aspect-ratio: 16 / 10; display: grid; align-content: start; gap: .75rem; padding: 1.5rem }
-.snap--pending span { height: .75rem; border-radius: 2px; background: var(--sapList_BorderColor) }
-.snap--pending span:first-child { width: 40% } .snap--pending span:nth-child(2) { width: 85% } .snap--pending span:last-child { width: 65% }
-
-/* ---------- The solution switcher (§6.4) ---------- */
-.switcher { position: relative }
-.tab-input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none }
-.tabs { display: flex; gap: .375rem; margin-bottom: 1.25rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 2px }
-.tabs::-webkit-scrollbar { display: none }
-.tabs label { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1rem; border-radius: 2rem; border: 1px solid var(--ground-line);
-  font: 700 var(--sapFontSize) var(--sapFontFamily); white-space: nowrap; cursor: pointer; scroll-snap-align: start; transition: background .2s }
-.tabs label:hover { background: color-mix(in srgb, var(--on-ground) 10%, transparent) }
-@media (min-width: 1024px) { .tabs { flex-wrap: wrap; overflow: visible } }
-.panel { display: none; gap: clamp(1.5rem, 1rem + 2vw, 3rem); align-items: center }
-@media (min-width: 900px) { .panel { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) } }
-.panel-text p { color: var(--sapContent_LabelColor); margin: .25rem 0 1rem }
-.panel-text a, .roles a { display: inline-flex; align-items: center; gap: .375rem; font-weight: 700 }
-
-/* ---------- Ask your SAP (§6.5) ---------- */
-.ask-lead { margin: -1rem 0 2rem }
-.ask { display: grid; gap: 1.5rem; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)) }
-@media (min-width: 1024px) { .ask { grid-template-columns: 3fr 2fr } .mcp { margin-top: 4rem } }
-.ask .lh-title { display: inline-flex; align-items: center; gap: .5rem; font-size: var(--sapFontLargeSize) }
-.turn { margin: 0 0 1.25rem }
-.who { display: flex; align-items: center; gap: .375rem; font: 700 var(--sapFontSmallSize) var(--sapFontHeaderFamily); color: var(--sapContent_LabelColor); margin-bottom: .25rem }
-.turn--you { padding: .75rem 1rem; border-radius: 4px; background: var(--sapBackgroundColor) }
-.turn--ai { padding-left: 1rem; box-shadow: inset 2px 0 var(--sapAssistant_Background) }
-.figure { display: grid; margin: .5rem 0 1rem }
-.figure b { font: 900 clamp(1.75rem, 1.25rem + 1.4vw, 2.25rem)/1.1 var(--sapFontFamily); letter-spacing: -0.02em; color: var(--sapTitleColor); font-variant-numeric: tabular-nums }
-.figure span { font-size: var(--sapFontSmallSize); color: var(--sapContent_LabelColor) }
-.proposal { border: 1px solid var(--sapList_BorderColor); border-radius: 4px; padding: 1rem }
-.proposal-title { display: block; font-weight: 700; margin-bottom: .75rem }
-.proposal dd { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
-.proposal s { color: var(--sapContent_LabelColor) }
-.proposal-actions { display: flex; gap: .5rem; margin-top: 1rem }
-.btn--plain { border-color: var(--sapButton_BorderColor); color: var(--sapButton_TextColor) }
-.ask-rule { margin-top: 1.5rem; max-width: 44rem; color: var(--on-ground-2) }
-
-/* ---------- By role (§6.6) ---------- */
-.roles { padding-block: .5rem }
-.roles details { border-bottom: 1px solid var(--sapList_BorderColor) }
-.roles details:last-child { border-bottom: 0 }
-.roles summary { cursor: pointer; list-style: none; padding: 1.125rem 0; font: 900 1.375rem/1.2 var(--sapFontFamily); letter-spacing: -0.01em; color: var(--sapTitleColor) }
-.roles summary::-webkit-details-marker { display: none }
-.roles details[open] summary { color: var(--sapLinkColor) }
-.role { display: grid; gap: 1.5rem; padding-bottom: 1.75rem; align-items: start }
-@media (min-width: 900px) { .role { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }
-.pain { font: 700 clamp(1.125rem, 1rem + .5vw, 1.375rem)/1.35 var(--sapFontFamily); margin-bottom: .75rem }
-.role p:not(.pain) { color: var(--sapContent_LabelColor) }

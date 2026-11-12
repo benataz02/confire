@@ -227,3 +227,21 @@ t("no pending snapshot ships, and each has its provenance", () => {
   const prov = JSON.parse(readFileSync(new URL("snapshots.json", dir), "utf8"));
   for (const f of readdirSync(dir).filter((f) => f.endsWith("-light.png"))) expect(Object.keys(prov)).toContain(f.replace("-light.png", ""));
 });
+
+t("a solution page has its parts", () => {
+  for (const s of SLUGS) {
+    const h = read(`es/product/${s}/index.html`);
+    expect([s, (h.match(/class="benefit/g) ?? []).length]).toEqual([s, 3]);
+    const faq = ldJson(h).find((o) => o["@type"] === "FAQPage");
+    expect([s, faq.mainEntity.length >= 3 && faq.mainEntity.length <= 5]).toEqual([s, true]);
+    expect((h.match(/href="\/es\/product\/[a-z-]+\/" class="neighbour/g) ?? []).length).toBe(2);
+    expect(h).toContain('id="demo"');
+    expect(h).toMatch(/<meta name="description" content="[^"]{50,}"/);
+  }
+});
+
+t("the security page draws its diagram in HTML", () => {
+  const h = read("product/security/index.html");
+  expect(h).toMatch(/class="diagram"[^>]*role="img"/);
+  expect(h).toContain("no inbound ports");
+});

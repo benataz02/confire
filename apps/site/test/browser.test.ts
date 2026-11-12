@@ -53,7 +53,7 @@ t("no horizontal scroll at any width, in Morning or Evening", async () => {
   for (const colorScheme of ["light", "dark"] as const) {
     for (const width of [360, 390, 768, 1024, 1440, 1920]) {
       const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme });
-      for (const path of ["/", "/es/", "/eu/", "/privacy/", "/eu/cookies/", "/eu/thanks/", "/product/security/", "/es/product/customer-portal/", "/eu/product/ask-your-sap/"]) {
+      for (const path of ["/", "/es/", "/eu/", "/privacy/", "/eu/cookies/", "/eu/thanks/", ...["ai-quoting", "configurator", "sap-quotations", "customer-portal", "project-tracking", "reports", "ask-your-sap", "security"].map((s) => `/eu/product/${s}/`), "/product/security/", "/es/product/customer-portal/"]) {
         await page.goto(new URL(path, server.url).href);
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (extra > 0) overflows.push(`${path} at ${width}px, ${colorScheme}: ${extra}px too wide`);

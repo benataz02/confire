@@ -290,6 +290,17 @@ export const es: Dict = {
       tab: { headline: "La petición rellena la configuración.", body: "Suelte el correo, PDF o plano en el chat. Confire lo lee, rellena cada campo que puede indicando de dónde sale cada valor y pregunta por lo que falta." },
       more: "Más sobre la autoconfiguración con IA",
       shot: "El asistente de Confire rellenando la configuración de un transportador a partir del correo de un cliente, cada valor con su origen.",
+      metaDescription: "Confire lee el correo, PDF o plano de un cliente y rellena la configuración de SAP Business One, con el origen de cada valor y una pregunta cuando falta algo.",
+      benefits: [
+        { title: "El origen de cada valor", body: "Cada valor que rellena el asistente indica de dónde sale: la línea del correo, la página del PDF. Lo comprueba de un vistazo.", alt: "La sección general de una configuración, marcada como creada con IA." },
+        { title: "Pregunta en lugar de suponer", body: "Si la petición deja un campo abierto o un valor incumple una regla, el asistente le pregunta, y su respuesta pasa a ser el origen de ese valor.", alt: "Parámetros de un transportador rellenados desde el correo, cada uno con su origen." },
+        { title: "Con precio de sus datos de SAP", body: "La configuración rellenada se costea al momento con su lista de materiales, rutas y lista de precios de SAP, por cantidad.", alt: "Elementos de coste por cantidad: materiales, operaciones y otros costes." },
+      ],
+      faq: [
+        { q: "¿Qué archivos puede leer?", a: "Correos como texto, PDF, imágenes PNG y JPEG como planos, y hojas de cálculo: xlsx, xls, ods y CSV." },
+        { q: "¿Decide la IA el precio?", a: "No. El precio sale de su modelo, lista de materiales, rutas y listas de precios de SAP. La IA solo rellena los campos de la configuración." },
+        { q: "¿Y si la petición está incompleta?", a: "Confire rellena lo que puede y pregunta el resto, una pregunta cada vez. No se inventa nada." },
+      ],
     },
     "configurator": {
       name: "Configurador y modelador",
@@ -299,6 +310,17 @@ export const es: Dict = {
       tab: { headline: "Sus reglas deciden; SAP pone el precio.", body: "Parámetros, reglas, lista de materiales y rutas de Beas en un solo modelo. Una opción que incumple una regla queda descartada, y el coste y el precio salen por cantidad de sus listas de precios de SAP." },
       more: "Más sobre el configurador",
       shot: "La configuración de un transportador con sus opciones con precio y el coste por cantidad.",
+      metaDescription: "Un configurador de producto para SAP Business One: sus reglas, lista de materiales y rutas de Beas en un modelo, con precio por cantidad de sus listas de SAP, ofertando incluso sin SAP disponible.",
+      benefits: [
+        { title: "Reglas que validan cada opción", body: "Una opción que incumple una regla queda descartada antes de que nadie la elija, así que cada configuración que llega a SAP se puede fabricar.", alt: "El acabado y las líneas de oferta de una configuración." },
+        { title: "Cada opción con precio, por cantidad", body: "Confire lista las opciones que cumplen sus reglas, cada una costeada y con precio para cada cantidad que oferta.", alt: "Tres accionamientos para un transportador, cada uno con precio para cuatro unidades, el más bajo marcado." },
+        { title: "Un modelador en manos de sus ingenieros", body: "Parámetros, reglas, lista de materiales y rutas se construyen en Confire, se validan al guardar y se publican en el portal de sus clientes cuando usted decide.", alt: "El modelador con la configuración de un modelo de transportador." },
+      ],
+      faq: [
+        { q: "¿Necesito Beas?", a: "No. Con Beas, Confire también costea sus rutas; sin Beas, los costes salen de la lista de materiales y de sus listas de precios de SAP." },
+        { q: "¿Qué pasa si SAP no está disponible?", a: "Sigue configurando y calculando precios con la copia que Confire guarda de sus opciones y precios; la creación en SAP espera a que vuelva." },
+        { q: "¿Quién construye los modelos?", a: "Sus ingenieros o administradores, en el modelador de Confire. En la demo construimos el primero con usted." },
+      ],
     },
     "sap-quotations": {
       name: "Ofertas en SAP",
@@ -308,6 +330,17 @@ export const es: Dict = {
       tab: { headline: "Creada en SAP, una sola vez.", body: "Elija las opciones y créela. La oferta que guarda SAP es la que usted vio, con alternativas, lista para copiar a pedido, imprimir con el formato de SAP o enviar desde su Microsoft 365." },
       more: "Más sobre las ofertas en SAP",
       shot: "La página de oferta creando una oferta de ventas en SAP Business One, con una línea alternativa.",
+      metaDescription: "Ofertas configuradas creadas en SAP Business One una sola vez, con alternativas en una misma oferta, copiadas a pedido, impresas con el formato de SAP y enviadas desde su Microsoft 365.",
+      benefits: [
+        { title: "Las líneas que guardará SAP", body: "Las líneas de la oferta son las piezas del producto configurado, con el precio que usted vio, listas para SAP.", alt: "Las líneas de oferta de una configuración con códigos de artículo y costes unitarios." },
+        { title: "Creada una sola vez", body: "Cada oferta lleva una clave que se comprueba antes de crear nada, así que un doble clic o una conexión perdida nunca crean una segunda.", alt: "La petición de un cliente, ofertada y a la espera de su respuesta." },
+        { title: "De la oferta al pedido", body: "Copie la oferta a pedido y SAP enlaza los documentos; la petición avanza sola.", alt: "Una petición con pedido en SAP, su pedido de cliente en la línea de tiempo." },
+      ],
+      faq: [
+        { q: "¿Puede crear la misma oferta dos veces?", a: "No. Una clave escrita en SAP se comprueba antes de cada creación, así que un reintento encuentra la oferta que ya hizo." },
+        { q: "¿Las alternativas son una sola oferta?", a: "Sí. Varias elecciones forman una oferta: la primera línea cuenta y las demás son líneas alternativas que SAP deja fuera del total." },
+        { q: "¿Puede enviar la oferta por correo?", a: "Sí, desde su propio buzón de Microsoft 365, con el PDF en el formato de SAP adjunto, para que las respuestas le lleguen a usted." },
+      ],
     },
     "customer-portal": {
       name: "Portal de clientes",
@@ -317,6 +350,17 @@ export const es: Dict = {
       tab: { headline: "Sus clientes, en su propio portal.", body: "Los compradores invitados piden un producto configurado, aprueban su oferta y siguen sus pedidos, entregas y facturas. Ven sus propios documentos y los de nadie más." },
       more: "Más sobre el portal de clientes",
       shot: "La página de inicio del portal de clientes, con las peticiones y documentos abiertos de un comprador.",
+      metaDescription: "Un portal de clientes para SAP Business One: los clientes invitados piden productos configurados, aprueban ofertas y siguen sus propios pedidos, entregas y facturas.",
+      benefits: [
+        { title: "Sus clientes configuran su petición", body: "Los compradores invitados rellenan el formulario de su producto y lo envían; su equipo lo revisa antes de ofertar nada.", alt: "La petición de un cliente en el portal, su configuración y su estado." },
+        { title: "Sus proyectos, y los de nadie más", body: "Cada cliente ve sus propias peticiones, ofertas, pedidos, entregas y facturas, siempre limitadas a su empresa.", alt: "Los proyectos de un cliente en el portal, con sus estados." },
+        { title: "Una bandeja para su equipo", body: "Cada petición llega a su lista de Peticiones, asignada y con su estado, para que ninguna espere sin que nadie la vea.", alt: "La lista de Peticiones del equipo, con el estado y el responsable de cada una." },
+      ],
+      faq: [
+        { q: "¿Cómo entran los clientes?", a: "Por invitación, desde el interlocutor comercial en Confire. Una cuenta de trabajo de un dominio registrado también puede unirse a su empresa como lector." },
+        { q: "¿Puede un cliente ver los documentos de otro?", a: "No. Cada lectura se limita, en el servidor, a la empresa del cliente en SAP." },
+        { q: "¿Ven mis clientes mis costes o márgenes?", a: "No. Los costes, márgenes y precios de compra nunca llegan al portal." },
+      ],
     },
     "project-tracking": {
       name: "Seguimiento de proyectos",
@@ -326,6 +370,17 @@ export const es: Dict = {
       tab: { headline: "De la petición a la factura, en una línea de tiempo.", body: "Cada petición guarda su historia: la oferta, el pedido, la entrega y la factura tal como los registra SAP, con comentarios y archivos, igual para su equipo y para su cliente." },
       more: "Más sobre el seguimiento de proyectos",
       shot: "El avance y la línea de tiempo de un proyecto de cliente, de la petición a la factura.",
+      metaDescription: "Siga cada proyecto de la petición a la factura en una línea de tiempo de SAP Business One, igual para su equipo y para su cliente en el portal.",
+      benefits: [
+        { title: "La misma historia en el portal", body: "Su cliente ve los mismos pasos y documentos que su equipo, sin tener que preguntar.", alt: "El proyecto de un cliente en el portal, sus pasos y su pedido." },
+        { title: "El estado de cada petición de un vistazo", body: "Enviada, en revisión, ofertada, pedida, entregada, facturada: un estado por petición, en todas las listas.", alt: "Peticiones con sus estados: en revisión, ofertada y pedida." },
+        { title: "Comentarios y archivos donde está el trabajo", body: "Preguntas, respuestas y planos se quedan en la línea de tiempo de la petición, junto a los documentos.", alt: "El avance y la línea de tiempo de una petición ofertada." },
+      ],
+      faq: [
+        { q: "¿De dónde salen los pasos?", a: "De SAP: cuando la oferta se copia a pedido, entrega o factura, la petición avanza sola." },
+        { q: "¿Se avisa a mi cliente?", a: "Sí, por correo y en la campana de su portal, en cada paso. Cada persona puede desactivar cada aviso." },
+        { q: "¿Puede mi equipo dejar notas privadas?", a: "Sí. Un comentario puede ser interno, y el cliente nunca lo ve." },
+      ],
     },
     "reports": {
       name: "Informes",
@@ -335,6 +390,17 @@ export const es: Dict = {
       tab: { headline: "Pida un informe con palabras.", body: "Diga al asistente lo que necesita ver. SAP calcula cada cifra; usted guarda el informe con una barra de filtros y pone su cifra clave en su página de inicio." },
       more: "Más sobre los informes",
       shot: "Un informe de ventas creado por el asistente, con su barra de filtros y gráficos.",
+      metaDescription: "Informes de SAP Business One pedidos con palabras: el asistente de Confire los crea, SAP calcula cada cifra y usted los guarda con barra de filtros y un mosaico en su inicio.",
+      benefits: [
+        { title: "Cifras calculadas por SAP", body: "Totales y recuentos los calcula el propio SAP; la IA nunca suma por su cuenta.", alt: "Las cifras clave de un informe: facturado este año y ofertas abiertas." },
+        { title: "Gráficos y tablas, listos para filtrar", body: "Cada informe guarda su barra de filtros, así que el mismo informe responde también la pregunta del mes que viene.", alt: "Un gráfico de barras de facturas por mes y una tabla de los principales clientes." },
+        { title: "Se cambia preguntando", body: "Abra el chat del informe y diga qué cambiar; la página se redibuja con las nuevas cifras.", alt: "Un informe junto al chat que lo creó." },
+      ],
+      faq: [
+        { q: "¿Necesito Crystal Reports o SQL?", a: "No. Usted pide con palabras; el asistente de Confire escribe el informe y SAP lo calcula." },
+        { q: "¿Las cifras son de la IA?", a: "No. Cada cifra la calcula SAP; la IA solo describe qué calcular." },
+        { q: "¿Puedo tener un informe en mi página de inicio?", a: "Sí. Guárdelo en el inicio y su primera cifra se convierte en un mosaico." },
+      ],
     },
     "ask-your-sap": {
       name: "Pregunte a su SAP",
@@ -344,6 +410,17 @@ export const es: Dict = {
       tab: { headline: "Pregunte a SAP, desde Confire o desde Claude.", body: "El asistente lee y suma sus datos de SAP y propone cambios para que usted los acepte. Conecte Claude o ChatGPT a través del servidor MCP de Confire y se mantienen las mismas reglas." },
       more: "Más sobre preguntar a su SAP",
       shot: "El asistente respondiendo una pregunta sobre ventas con un total calculado por SAP.",
+      metaDescription: "Pregunte a SAP Business One con sus palabras, en el asistente de Confire o desde su propio Claude o ChatGPT a través de MCP; nada se crea sin que usted lo acepte.",
+      benefits: [
+        { title: "Respuestas calculadas por SAP", body: "Pregunte por clientes, documentos o totales; el asistente lee SAP con sus permisos y SAP hace las sumas.", alt: "El asistente respondiendo cuánto se facturó a un cliente, con el total de SAP." },
+        { title: "Nada se crea sin su aceptación", body: "Un cambio se muestra antes y después, y solo se crea cuando usted pulsa Crear.", alt: "Un cambio propuesto en la fecha de validez de una oferta, con Crear y Descartar." },
+        { title: "Su propio Claude o ChatGPT", body: "Conéctelos a través del servidor MCP de Confire: los mismos permisos, y una escritura sigue pidiendo su aceptación. Los informes se crean y guardan en el propio asistente de Confire.", alt: "La configuración de Confire para el asistente y para la IA externa a través de MCP." },
+      ],
+      faq: [
+        { q: "¿Pueden Claude o ChatGPT cambiar datos en SAP?", a: "Solo con su aceptación: cada escritura se le muestra antes, y una IA que no puede preguntar no crea nada." },
+        { q: "¿Puedo crear informes a través de MCP?", a: "No. A través de MCP una IA lee, suma y propone cambios; los informes guardados se crean en el propio asistente de Confire." },
+        { q: "¿Quién puede usarlo?", a: "Su equipo, cada uno con sus propios permisos de SAP en Confire. Un administrador activa o desactiva el asistente y la IA externa." },
+      ],
     },
     "security": {
       name: "Seguridad y conexión con SAP",
@@ -353,6 +430,32 @@ export const es: Dict = {
       tab: { headline: "Su SAP se queda en su servidor.", body: "Un pequeño agente en su servidor de SAP guarda el usuario y solo reenvía una lista cerrada de peticiones, hacia fuera por un túnel cifrado, sin puertos de entrada." },
       more: "Más sobre la seguridad",
       shot: "La configuración de Confire con el agente de SAP vinculado y en línea.",
+      metaDescription: "Cómo se conecta Confire a SAP Business One: las credenciales de SAP se quedan en su servidor, un agente solo reenvía una lista cerrada de peticiones, hacia fuera por un túnel cifrado, sin puertos de entrada.",
+      benefits: [
+        { title: "Un agente vinculado, comprobado en directo", body: "La configuración muestra si el agente responde, a qué empresa sirve y qué servicios ofrece.", alt: "La configuración de Confire con el agente de SAP conectado." },
+        { title: "Una lista cerrada, no una llave de SAP", body: "El agente solo reenvía las peticiones de su lista; todo lo demás se rechaza en su servidor." },
+        { title: "Un instalador, un código de vinculación", body: "Instale el agente en su servidor de SAP, responda allí las preguntas de SAP e introduzca un código de vinculación. Se actualiza sin abrir nada." },
+      ],
+      faq: [
+        { q: "¿Tengo que abrir un puerto en el cortafuegos?", a: "No. El agente se conecta hacia fuera por un túnel cifrado; no se abre nada de entrada." },
+        { q: "¿Dónde se guardan mis credenciales de SAP?", a: "En su servidor de SAP, en la configuración del agente. Nunca llegan a la nube de Confire." },
+        { q: "¿Qué puede hacer Confire en SAP?", a: "Solo lo que permite la lista del agente: lecturas, y la creación de los documentos que hace Confire, cada una con las comprobaciones de SAP." },
+      ],
+    },
+  },
+  solutionPage: {
+    see: "Vea cómo funciona",
+    related: "Soluciones relacionadas",
+    faq: "Preguntas",
+    diagram: {
+      label: "Su servidor de SAP ejecuta el agente de Confire junto a SAP Business One y se conecta hacia fuera por un túnel cifrado a Confire; no se abre ningún puerto de entrada.",
+      server: "Su servidor de SAP",
+      agent: "Agente de Confire",
+      sap: "SAP Business One",
+      tunnel: "Túnel cifrado, solo hacia fuera",
+      confire: "Confire",
+      here: "las credenciales se quedan aquí",
+      ports: "sin puertos de entrada",
     },
   },
   footer: {

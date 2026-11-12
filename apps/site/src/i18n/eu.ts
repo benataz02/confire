@@ -288,6 +288,17 @@ export const eu: Dict = {
       tab: { headline: "Eskaerak betetzen du konfigurazioa.", body: "Utzi posta, PDFa edo planoa txatean. Confirek irakurri egiten du, ahal duen eremu guztiak betetzen ditu balio bakoitzaren jatorria ondoan dela, eta falta dena galdetzen du." },
       more: "Gehiago IA bidezko konfigurazio automatikoari buruz",
       shot: "Confireren laguntzailea garraiagailu baten konfigurazioa bezero baten postatik betetzen, balio bakoitza bere jatorriarekin.",
+      metaDescription: "Confirek bezero baten posta, PDFa edo planoa irakurri eta SAP Business Oneko konfigurazioa betetzen du, balio bakoitzaren jatorriarekin eta zerbait falta denean galdera batekin.",
+      benefits: [
+        { title: "Balio bakoitzaren jatorria", body: "Laguntzaileak betetzen duen balio bakoitzak nondik datorren adierazten du: postaren lerroa, PDFaren orria. Begi-kolpe batean egiaztatzen duzu.", alt: "Konfigurazio baten atal orokorra, AArekin sortua dela markatuta." },
+        { title: "Galdetu egiten du, ez asmatu", body: "Eskaerak eremu bat irekita uzten badu edo balio batek arau bat hausten badu, laguntzaileak galdetu egiten dizu, eta zure erantzuna balio horren jatorria bihurtzen da.", alt: "Garraiagailu baten parametroak postatik beteak, bakoitza bere jatorriarekin." },
+        { title: "Zure SAPeko datuetatik preziatua", body: "Betetako konfigurazioa berehala kostatzen da zure materialen zerrendarekin, ibilbideekin eta SAPeko prezio-zerrendarekin, kopuruka.", alt: "Kostu-elementuak kopuruka: materialak, eragiketak eta beste kostu batzuk." },
+      ],
+      faq: [
+        { q: "Zer fitxategi irakur ditzake?", a: "Postak testu gisa, PDFak, PNG eta JPEG irudiak (planoak, adibidez) eta kalkulu-orriak: xlsx, xls, ods eta CSV." },
+        { q: "AAk erabakitzen du prezioa?", a: "Ez. Prezioa zure modelotik, materialen zerrendatik, ibilbideetatik eta SAPeko prezio-zerrendetatik ateratzen da. AAk konfigurazioaren eremuak baino ez ditu betetzen." },
+        { q: "Eta eskaera osatu gabe badago?", a: "Confirek ahal duena betetzen du eta gainerakoa galdetzen du, galdera bat aldi bakoitzean. Ez da ezer asmatzen." },
+      ],
     },
     "configurator": {
       name: "Konfiguratzailea eta modelatzailea",
@@ -297,6 +308,17 @@ export const eu: Dict = {
       tab: { headline: "Zure arauek erabakitzen dute; SAPek jartzen du prezioa.", body: "Parametroak, arauak, materialen zerrenda eta Beaseko ibilbideak modelo bakarrean. Arau bat hausten duen aukera baztertuta geratzen da, eta kostua eta prezioa kopuruka ateratzen dira zure SAPeko prezio-zerrendetatik." },
       more: "Gehiago konfiguratzaileari buruz",
       shot: "Garraiagailu baten konfigurazioa, aukerak prezioekin eta kostua kopuruka.",
+      metaDescription: "SAP Business Onerako produktu-konfiguratzailea: zure arauak, materialen zerrenda eta Beaseko ibilbideak modelo bakarrean, SAPeko prezio-zerrendetatik kopuruka preziatuak, SAP erabilgarri ez dagoenean ere eskaintzak eginez.",
+      benefits: [
+        { title: "Aukera guztiak egiaztatzen dituzten arauak", body: "Arau bat hausten duen aukera inork aukeratu aurretik baztertzen da, beraz SAPera iristen den konfigurazio oro fabrika daiteke.", alt: "Konfigurazio baten akabera eta eskaintza-lerroak." },
+        { title: "Aukera bakoitza preziatua, kopuruka", body: "Confirek zure arauak betetzen dituzten aukerak zerrendatzen ditu, bakoitza kostatua eta preziatua eskaintzen duzun kopuru bakoitzerako.", alt: "Garraiagailu baterako hiru eragingailu, bakoitza lau unitatetarako preziatua, merkeena markatuta." },
+        { title: "Zure ingeniarien esku dagoen modelatzailea", body: "Parametroak, arauak, materialen zerrenda eta ibilbideak Confiren eraikitzen dira, gordetzean egiaztatzen dira eta zure bezeroen atarian argitaratzen dira zuk erabakitzen duzunean.", alt: "Modelatzailea, garraiagailu-modelo baten ezarpenekin." },
+      ],
+      faq: [
+        { q: "Beas behar dut?", a: "Ez. Beasekin, Confirek zure ibilbideak ere kostatzen ditu; Beas gabe, kostuak materialen zerrendatik eta SAPeko prezio-zerrendetatik ateratzen dira." },
+        { q: "Zer gertatzen da SAP erabilgarri ez badago?", a: "Konfiguratzen eta prezioak kalkulatzen jarraitzen duzu, Confirek zure aukera eta prezioez gordetzen duen kopiarekin; SAPen sortzeak itzuli arte itxarongo du." },
+        { q: "Nork eraikitzen ditu modeloak?", a: "Zure ingeniariek edo administratzaileek, Confireren modelatzailean. Demoan lehena zurekin eraikitzen dugu." },
+      ],
     },
     "sap-quotations": {
       name: "Eskaintzak SAPen",
@@ -306,6 +328,17 @@ export const eu: Dict = {
       tab: { headline: "SAPen sortua, behin bakarrik.", body: "Aukeratu aukerak eta sortu. SAPek gordetzen duen eskaintza zuk ikusi zenuena da, aukerak barne, eskaerara kopiatzeko, SAPen formatuarekin inprimatzeko edo zure Microsoft 365etik bidaltzeko prest." },
       more: "Gehiago SAPeko eskaintzei buruz",
       shot: "Eskaintza-orria SAP Business Onen salmenta-eskaintza bat sortzen, aukera-lerro batekin.",
+      metaDescription: "Eskaintza konfiguratuak SAP Business Onen behin bakarrik sortuak, aukerak eskaintza bakarrean, eskaerara kopiatuak, SAPen formatuarekin inprimatuak eta zure Microsoft 365etik bidaliak.",
+      benefits: [
+        { title: "SAPek gordeko dituen lerroak", body: "Eskaintza-lerroak produktu konfiguratuaren piezak dira, zuk ikusi zenuen prezioarekin, SAPerako prest.", alt: "Konfigurazio baten eskaintza-lerroak, artikulu-kode eta unitate-kostuekin." },
+        { title: "Behin bakarrik sortua", body: "Eskaintza bakoitzak gako bat darama, ezer sortu aurretik egiaztatzen dena, beraz klik bikoitz batek edo galdutako konexio batek ez du inoiz bigarren bat sortzen.", alt: "Bezero baten eskaera, eskainia eta bere erantzunaren zain." },
+        { title: "Eskaintzatik eskaerara", body: "Kopiatu eskaintza eskaerara eta SAPek dokumentuak lotzen ditu; eskaerak bere kabuz egiten du aurrera.", alt: "SAPen eskatutako eskaera bat, bere salmenta-eskaera denbora-lerroan." },
+      ],
+      faq: [
+        { q: "Eskaintza bera bi aldiz sor dezake?", a: "Ez. SAPen idatzitako gako bat egiaztatzen da sortze bakoitzaren aurretik, beraz berriro saiatzean lehendik egindako eskaintza aurkitzen du." },
+        { q: "Aukerak eskaintza bakarra dira?", a: "Bai. Hainbat aukeraketak eskaintza bakarra osatzen dute: lehen lerroak balio du, eta besteak SAPek guztizkotik kanpo uzten dituen aukera-lerroak dira." },
+        { q: "Eskaintza postaz bidal dezake?", a: "Bai, zure Microsoft 365 postontzitik, SAPen formatuko PDFa erantsita, erantzunak zuri iristeko." },
+      ],
     },
     "customer-portal": {
       name: "Bezeroen ataria",
@@ -315,6 +348,17 @@ export const eu: Dict = {
       tab: { headline: "Zure bezeroak, beren atarian.", body: "Gonbidatutako erosleek produktu konfiguratu bat eskatzen dute, zure eskaintza onartzen dute eta beren eskaerak, entregak eta fakturak jarraitzen dituzte. Beren dokumentuak ikusten dituzte, eta beste inorenak ez." },
       more: "Gehiago bezeroen atariari buruz",
       shot: "Bezeroen atariaren hasiera, eroslearen eskaera eta dokumentu irekiekin.",
+      metaDescription: "Bezeroen ataria SAP Business Onerako: gonbidatutako bezeroek produktu konfiguratuak eskatzen dituzte, eskaintzak onartzen dituzte eta beren eskaerak, entregak eta fakturak jarraitzen dituzte.",
+      benefits: [
+        { title: "Bezeroek beren eskaera konfiguratzen dute", body: "Gonbidatutako erosleek zure produktuaren formularioa betetzen eta bidaltzen dute; zure taldeak berrikusten du ezer eskaini aurretik.", alt: "Bezero baten eskaera atarian, bere konfigurazioa eta egoera." },
+        { title: "Beren proiektuak, eta ez besteenak", body: "Bezero bakoitzak bere eskaerak, eskaintzak, eskaerak, entregak eta fakturak ikusten ditu, beti bere enpresara mugatuta.", alt: "Bezero baten proiektuak atarian, beren egoerekin." },
+        { title: "Sarrera-ontzi bat zure taldearentzat", body: "Eskaera oro zure Eskaerak zerrendara iristen da, esleituta eta bere egoerarekin, bat ere ikusi gabe itxaron ez dezan.", alt: "Taldearen Eskaerak zerrenda, bakoitzaren egoera eta arduradunarekin." },
+      ],
+      faq: [
+        { q: "Nola sartzen dira bezeroak?", a: "Gonbidapenez, Confireko negozio-bazkidetik. Erregistratutako domeinu bateko lan-kontu batek ere bere enpresarekin bat egin dezake irakurle gisa." },
+        { q: "Bezero batek beste baten dokumentuak ikus ditzake?", a: "Ez. Irakurketa oro zerbitzarian mugatzen da bezeroak SAPen duen enpresara." },
+        { q: "Bezeroek nire kostuak edo marjinak ikusten dituzte?", a: "Ez. Kostuak, marjinak eta erosketa-prezioak ez dira inoiz atarira iristen." },
+      ],
     },
     "project-tracking": {
       name: "Proiektuen jarraipena",
@@ -324,6 +368,17 @@ export const eu: Dict = {
       tab: { headline: "Eskaeratik fakturara, denbora-lerro bakarrean.", body: "Eskaera bakoitzak bere istorioa gordetzen du: eskaintza, eskaera, entrega eta faktura SAPek erregistratzen dituen bezala, iruzkin eta fitxategiekin, berdin zure taldearentzat eta zure bezeroarentzat." },
       more: "Gehiago proiektuen jarraipenari buruz",
       shot: "Bezero-proiektu baten aurrerapena eta denbora-lerroa, eskaeratik fakturara.",
+      metaDescription: "Jarraitu proiektu bakoitza eskaeratik fakturara SAP Business Oneko denbora-lerro bakarrean, berdin zure taldearentzat eta zure bezeroarentzat atarian.",
+      benefits: [
+        { title: "Istorio bera atarian", body: "Zure bezeroak zure taldeak ikusten dituen urrats eta dokumentu berak ikusten ditu, galdetu beharrik gabe.", alt: "Bezero baten proiektua atarian, bere urratsak eta salmenta-eskaera." },
+        { title: "Eskaera bakoitzaren egoera begi-kolpe batean", body: "Bidalia, berrikusten, eskainia, eskatua, entregatua, fakturatua: egoera bat eskaerako, zerrenda guztietan.", alt: "Eskaerak beren egoerekin: berrikusten, eskainia eta eskatua." },
+        { title: "Iruzkinak eta fitxategiak lana dagoen lekuan", body: "Galderak, erantzunak eta planoak eskaeraren denbora-lerroan geratzen dira, dokumentuen ondoan.", alt: "Eskainitako eskaera baten aurrerapena eta denbora-lerroa." },
+      ],
+      faq: [
+        { q: "Nondik datoz urratsak?", a: "SAPetik: eskaintza eskaerara, entregara edo fakturara kopiatzen denean, eskaerak bere kabuz egiten du aurrera." },
+        { q: "Nire bezeroari abisatzen zaio?", a: "Bai, postaz eta bere atariko kanpaian, urrats bakoitzean. Pertsona bakoitzak abisu bakoitza desaktiba dezake." },
+        { q: "Nire taldeak ohar pribatuak utz ditzake?", a: "Bai. Iruzkin bat barnekoa izan daiteke, eta bezeroak ez du inoiz ikusten." },
+      ],
     },
     "reports": {
       name: "Txostenak",
@@ -333,6 +388,17 @@ export const eu: Dict = {
       tab: { headline: "Eskatu txosten bat hitzez.", body: "Esan laguntzaileari zer ikusi behar duzun. SAPek kalkulatzen ditu zifra guztiak; txostena iragazki-barrarekin gordetzen duzu eta bere zifra nagusia hasierako orrian jartzen duzu." },
       more: "Gehiago txostenei buruz",
       shot: "Laguntzaileak egindako salmenta-txosten bat, iragazki-barra eta grafikoekin.",
+      metaDescription: "SAP Business Oneko txostenak hitzez eskatuak: Confireren laguntzaileak egiten ditu, SAPek kalkulatzen ditu zifra guztiak, eta iragazki-barrarekin eta hasierako orrian lauza batekin gordetzen dituzu.",
+      benefits: [
+        { title: "SAPek kalkulatutako zifrak", body: "Guztizkoak eta zenbaketak SAPek berak kalkulatzen ditu; AAk ez du inoiz bere kabuz batzen.", alt: "Txosten baten zifra nagusiak: aurten fakturatua eta eskaintza irekiak." },
+        { title: "Grafikoak eta taulak, iragazteko prest", body: "Txosten bakoitzak bere iragazki-barra gordetzen du, beraz txosten berak hurrengo hilabeteko galderari ere erantzuten dio.", alt: "Hilabeteko fakturen barra-grafikoa eta bezero nagusien taula." },
+        { title: "Galdetuz aldatzen da", body: "Ireki txostenaren txata eta esan zer aldatu; orria zifra berriekin marrazten da berriro.", alt: "Txosten bat, egin zuen txataren ondoan." },
+      ],
+      faq: [
+        { q: "Crystal Reports edo SQL behar dut?", a: "Ez. Hitzez eskatzen duzu; Confireren laguntzaileak txostena idazten du eta SAPek kalkulatzen du." },
+        { q: "Zifrak AArenak dira?", a: "Ez. Zifra guztiak SAPek kalkulatzen ditu; AAk zer kalkulatu deskribatzen du soilik." },
+        { q: "Txosten bat nire hasierako orrian izan dezaket?", a: "Bai. Gorde hasieran eta bere lehen zifra lauza bihurtzen da." },
+      ],
     },
     "ask-your-sap": {
       name: "Galdetu zure SAPi",
@@ -342,6 +408,17 @@ export const eu: Dict = {
       tab: { headline: "Galdetu SAPi, Confiretik edo Claudetik.", body: "Laguntzaileak zure SAPeko datuak irakurri eta batzen ditu, eta aldaketak proposatzen ditu zuk onar ditzazun. Konektatu Claude edo ChatGPT Confireren MCP zerbitzariaren bidez, eta arau berberak mantentzen dira." },
       more: "Gehiago zure SAPi galdetzeari buruz",
       shot: "Laguntzailea salmentei buruzko galdera bati erantzuten, SAPek kalkulatutako guztizko batekin.",
+      metaDescription: "Galdetu SAP Business Oneri zure hitzekin, Confireren laguntzailean edo zure Claude edo ChatGPTtik MCP bidez; ez da ezer sortzen zuk onartu gabe.",
+      benefits: [
+        { title: "SAPek kalkulatutako erantzunak", body: "Galdetu bezeroei, dokumentuei edo guztizkoei buruz; laguntzaileak SAP irakurtzen du zure baimenekin eta SAPek egiten ditu batuketak.", alt: "Laguntzailea bezero bati zenbat fakturatu zaion erantzuten, SAPen guztizkoarekin." },
+        { title: "Ezer ez da sortzen zuk onartu gabe", body: "Aldaketa bat aurretik eta ondoren erakusten da, eta Sortu sakatzen duzunean bakarrik sortzen da.", alt: "Eskaintza baten baliozkotasun-dataren aldaketa proposatua, Sortu eta Baztertu botoiekin." },
+        { title: "Zure Claude edo ChatGPT", body: "Konektatu Confireren MCP zerbitzariaren bidez: baimen berberak, eta idazketa batek zure onarpena eskatzen jarraitzen du. Txostenak Confireren laguntzailean bertan egin eta gordetzen dira.", alt: "Confireren ezarpenak laguntzailerako eta MCP bidezko kanpoko AArako." },
+      ],
+      faq: [
+        { q: "Claudek edo ChatGPTk SAPeko datuak alda ditzakete?", a: "Zure onarpenarekin bakarrik: idazketa bakoitza aurretik erakusten zaizu, eta galdetu ezin duen AA batek ez du ezer sortzen." },
+        { q: "Txostenak egin ditzaket MCP bidez?", a: "Ez. MCP bidez AA batek irakurri, batu eta aldaketak proposatzen ditu; gordetako txostenak Confireren laguntzailean egiten dira." },
+        { q: "Nork erabil dezake?", a: "Zure taldeak, bakoitzak Confiren dituen SAP baimenekin. Administratzaile batek aktibatzen edo desaktibatzen ditu laguntzailea eta kanpoko AA." },
+      ],
     },
     "security": {
       name: "Segurtasuna eta SAP konexioa",
@@ -351,6 +428,32 @@ export const eu: Dict = {
       tab: { headline: "Zure SAP zure zerbitzarian geratzen da.", body: "Zure SAP zerbitzariko agente txiki batek gordetzen du saioa, eta eskaera-zerrenda itxi bat baino ez du birbidaltzen, kanpora tunel zifratu batetik, sarrerako atakarik gabe." },
       more: "Gehiago segurtasunari buruz",
       shot: "Confireren ezarpenak, SAP agentea lotuta eta linean dagoela.",
+      metaDescription: "Nola konektatzen den Confire SAP Business Onera: SAPeko kredentzialak zure zerbitzarian geratzen dira, agente batek eskaera-zerrenda itxi bat baino ez du birbidaltzen, kanpora tunel zifratu batetik, sarrerako atakarik gabe.",
+      benefits: [
+        { title: "Agente lotua, zuzenean egiaztatua", body: "Ezarpenek erakusten dute agenteak erantzuten duen, zein enpresa zerbitzatzen duen eta zein zerbitzu eskaintzen dituen.", alt: "Confireren ezarpenak, SAP agentea konektatuta." },
+        { title: "Zerrenda itxi bat, ez SAPerako giltza bat", body: "Agenteak bere zerrendako eskaerak baino ez ditu birbidaltzen; beste guztia zure zerbitzarian ukatzen da." },
+        { title: "Instalatzaile bat, lotura-kode bat", body: "Instalatu agentea zure SAP zerbitzarian, erantzun han SAPeko galderak eta sartu lotura-kode bat. Ezer ireki gabe eguneratzen da." },
+      ],
+      faq: [
+        { q: "Ataka bat ireki behar dut suebakian?", a: "Ez. Agentea kanpora konektatzen da tunel zifratu batetik; ez da sarrerako ezer irekitzen." },
+        { q: "Non gordetzen dira nire SAPeko kredentzialak?", a: "Zure SAP zerbitzarian, agentearen ezarpenetan. Ez dira inoiz Confireren hodeira iristen." },
+        { q: "Zer egin dezake Confirek SAPen?", a: "Agentearen zerrendak baimentzen duena bakarrik: irakurketak, eta Confirek egiten dituen dokumentuen sorrera, bakoitza SAPen egiaztapenekin." },
+      ],
+    },
+  },
+  solutionPage: {
+    see: "Ikusi nola dabilen",
+    related: "Lotutako soluzioak",
+    faq: "Galderak",
+    diagram: {
+      label: "Zure SAP zerbitzariak Confire agentea exekutatzen du SAP Business Oneren ondoan, eta kanpora konektatzen da tunel zifratu batetik Confirera; ez da sarrerako atakarik irekitzen.",
+      server: "Zure SAP zerbitzaria",
+      agent: "Confire agentea",
+      sap: "SAP Business One",
+      tunnel: "Tunel zifratua, kanpora bakarrik",
+      confire: "Confire",
+      here: "kredentzialak hemen geratzen dira",
+      ports: "sarrerako atakarik ez",
     },
   },
   footer: {

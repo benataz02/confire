@@ -1,0 +1,20 @@
+---
+import Icon from "./Icon.astro";
+import { dict, type Lang } from "../i18n/index.ts";
+
+// How Confire reaches SAP (spec 2026-11-11 §7), drawn in HTML so it translates and follows the scheme:
+// the agent beside SAP on the customer's server, one outbound tunnel, nothing inbound.
+interface Props { lang: Lang }
+const t = dict[Astro.props.lang].solutionPage.diagram;
+---
+<div class="diagram" role="img" aria-label={t.label}>
+  <div class="dg-server">
+    <span class="dg-title"><Icon name="it-host" />{t.server}</span>
+    <span class="dg-chip">{t.sap}</span>
+    <span class="dg-chip dg-agent"><Icon name="locked" />{t.agent}</span>
+    <span class="dg-note">{t.here}</span>
+    <span class="dg-note dg-ports"><Icon name="shield" />{t.ports}</span>
+  </div>
+  <div class="dg-tunnel"><span>{t.tunnel}</span></div>
+  <div class="dg-cloud"><img src="/confire-logo.png" alt="" width="28" height="28"><b>{t.confire}</b></div>
+</div>

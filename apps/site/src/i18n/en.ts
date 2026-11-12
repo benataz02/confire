@@ -289,6 +289,17 @@ export const en = {
       tab: { headline: "The request fills the configuration.", body: "Drop the email, PDF or drawing into the chat. Confire reads it, fills every field it can with a source beside each value, and asks about what is missing." },
       more: "More about AI auto-configuration",
       shot: "Confire's assistant filling a conveyor configuration from a customer's email, each value marked with its source.",
+      metaDescription: "Confire reads a customer's email, PDF or drawing and fills the SAP Business One configuration, with a source on every value and a question when something is missing.",
+      benefits: [
+        { title: "A source on every value", body: "Each value the assistant fills carries what it was read from: the line of the email, the page of the PDF. You check it in one look.", alt: "A configuration's general section, marked as created with AI." },
+        { title: "It asks instead of guessing", body: "When the request leaves a field open or a value breaks a rule, the assistant asks you, and your answer becomes that value's source.", alt: "Conveyor parameters filled from the email, each marked with its source." },
+        { title: "Priced from your SAP data", body: "The filled configuration is costed at once from your BOM, routing and SAP price list, per quantity.", alt: "Cost elements per quantity: materials, operations and other costs." },
+      ],
+      faq: [
+        { q: "Which files can it read?", a: "Emails as text, PDFs, PNG and JPEG images such as drawings, and spreadsheets: xlsx, xls, ods and CSV." },
+        { q: "Does the AI decide the price?", a: "No. The price comes from your model, BOM, routing and SAP price lists. The AI only fills the configuration's fields." },
+        { q: "What if the request is incomplete?", a: "Confire fills what it can and asks for the rest, one question at a time. Nothing is made up." },
+      ],
     },
     "configurator": {
       name: "Configurator and model builder",
@@ -298,6 +309,17 @@ export const en = {
       tab: { headline: "Your rules decide; SAP prices it.", body: "Parameters, rules, BOM and Beas routing in one model. An option that breaks a rule is ruled out, and cost and price come per quantity from your SAP price lists." },
       more: "More about the configurator",
       shot: "A conveyor configuration with its priced options and the cost per quantity.",
+      metaDescription: "A product configurator for SAP Business One: your rules, BOM and Beas routing in one model, priced per quantity from your SAP price lists, quoting even while SAP is offline.",
+      benefits: [
+        { title: "Rules that check every option", body: "An option that breaks a rule is ruled out before anyone can pick it, so every configuration that reaches SAP is one you can build.", alt: "A configuration's finish and quotation lines." },
+        { title: "Every option priced, per quantity", body: "Confire lists the candidates that satisfy your rules, each costed and priced at every quantity you quote.", alt: "Three drive options for a conveyor, each priced for four units, the lowest marked." },
+        { title: "A model builder your engineers own", body: "Parameters, rules, BOM and routing are built in Confire, checked on every save, and published to your customers' portal when you choose.", alt: "The model builder with a conveyor model's settings." },
+      ],
+      faq: [
+        { q: "Do I need Beas?", a: "No. With Beas, Confire also costs your routings; without it, costs come from the BOM and your SAP price lists." },
+        { q: "What happens when SAP is offline?", a: "You keep configuring and pricing from Confire's copy of your options and prices; posting to SAP waits until it's back." },
+        { q: "Who builds the models?", a: "Your engineers or admins, in Confire's model builder. In the demo we build your first one with you." },
+      ],
     },
     "sap-quotations": {
       name: "Quotations in SAP",
@@ -307,6 +329,17 @@ export const en = {
       tab: { headline: "Posted to SAP, exactly once.", body: "Pick the options and post. The quotation SAP holds is the one you saw, alternatives included, ready to copy to an order, print in SAP's layout or mail from your Microsoft 365." },
       more: "More about quotations in SAP",
       shot: "The quote page posting a sales quotation to SAP Business One, with an alternative line.",
+      metaDescription: "Configured quotations posted to SAP Business One exactly once, with alternatives as one offer, copied to order, printed in SAP's layout and mailed from your Microsoft 365.",
+      benefits: [
+        { title: "The lines SAP will hold", body: "The quotation lines are the configured product's parts, priced as you saw them, ready for SAP.", alt: "A configuration's quotation lines with item codes and unit costs." },
+        { title: "Posted exactly once", body: "Each quotation carries a key that is checked before anything is created, so a double click or a lost connection never makes a second one.", alt: "A customer's request, quoted and waiting for the customer's answer." },
+        { title: "From quotation to order", body: "Copy the quotation to an order and SAP links the documents; the request moves on by itself.", alt: "A request ordered in SAP, its sales order on the timeline." },
+      ],
+      faq: [
+        { q: "Can it post the same quotation twice?", a: "No. A key written to SAP is checked before every post, so a retry finds the quotation it already made." },
+        { q: "Are alternatives one quotation?", a: "Yes. Several picks become one offer: the first line counts, the others are alternative lines SAP leaves out of the total." },
+        { q: "Can it mail the quotation?", a: "Yes, from your own Microsoft 365 mailbox, with the PDF in SAP's own layout attached, so replies reach you." },
+      ],
     },
     "customer-portal": {
       name: "Customer portal",
@@ -316,6 +349,17 @@ export const en = {
       tab: { headline: "Your customers, in their own portal.", body: "Invited buyers request a configured product, approve your quotation and follow their orders, deliveries and invoices. They see their own documents and nobody else's." },
       more: "More about the customer portal",
       shot: "The customer portal's home, with a buyer's open requests and documents.",
+      metaDescription: "A customer portal for SAP Business One: invited customers request configured products, approve quotations and follow their own orders, deliveries and invoices.",
+      benefits: [
+        { title: "Customers configure their own request", body: "Invited buyers fill your product's form themselves and send it; your team reviews it before anything is quoted.", alt: "A customer's request in the portal, its configuration and status." },
+        { title: "Their projects, and nobody else's", body: "Each customer sees their own requests, quotations, orders, deliveries and invoices, always fenced by their company.", alt: "A customer's projects in the portal, with their statuses." },
+        { title: "One inbox for your team", body: "Every request lands in your Requests list, assigned and with its status, so none waits unseen.", alt: "The staff's Requests list with each request's status and assignee." },
+      ],
+      faq: [
+        { q: "How do customers get in?", a: "By invitation, from the business partner in Confire. A work account on a registered domain can also join its company as a viewer." },
+        { q: "Can a customer see another customer's documents?", a: "No. Every read is fenced by the customer's company in SAP, on the server." },
+        { q: "Do customers see my costs or margins?", a: "No. Costs, margins and purchase prices never reach the portal." },
+      ],
     },
     "project-tracking": {
       name: "Project follow-up",
@@ -325,6 +369,17 @@ export const en = {
       tab: { headline: "Request to invoice, on one timeline.", body: "Every request keeps its story: the quotation, order, delivery and invoice as SAP records them, with comments and files, the same for your team and your customer." },
       more: "More about project follow-up",
       shot: "A customer project's progress and timeline, from request to invoice.",
+      metaDescription: "Follow every project from request to invoice on one timeline in SAP Business One, the same for your team and your customer in the portal.",
+      benefits: [
+        { title: "The same story in the portal", body: "Your customer sees the same steps and documents as your team, without asking.", alt: "A customer's project in the portal, its steps and sales order." },
+        { title: "Every request's status at a glance", body: "Sent, in review, quoted, ordered, delivered, invoiced: one status per request, in every list.", alt: "Requests with their statuses: in review, quoted and ordered." },
+        { title: "Comments and files where the work is", body: "Questions, answers and drawings stay on the request's timeline, beside the documents.", alt: "A quoted request's progress and timeline." },
+      ],
+      faq: [
+        { q: "Where do the steps come from?", a: "From SAP: when the quotation is copied to an order, a delivery or an invoice, the request moves on by itself." },
+        { q: "Does my customer get notified?", a: "Yes, by mail and in their portal's bell, for each step. Every person can switch each notification off." },
+        { q: "Can my team keep notes private?", a: "Yes. A comment can be internal, so the customer never sees it." },
+      ],
     },
     "reports": {
       name: "Reports",
@@ -334,6 +389,17 @@ export const en = {
       tab: { headline: "Ask for a report in words.", body: "Tell the assistant what you need to see. SAP computes every figure; you keep the report with a filter bar and put its key figure on your home page." },
       more: "More about reports",
       shot: "A sales report built by the assistant, with its filter bar and charts.",
+      metaDescription: "SAP Business One reports asked for in words: Confire's assistant builds them, SAP computes every figure, and you keep them with a filter bar and a tile on your home page.",
+      benefits: [
+        { title: "Figures SAP computed", body: "Totals and counts are computed by SAP itself, never added up by the AI.", alt: "A report's key figures: invoiced this year and open quotations." },
+        { title: "Charts and tables, ready to filter", body: "Each report keeps its filter bar, so the same report answers next month's question too.", alt: "A bar chart of invoices by month and a table of top customers." },
+        { title: "Changed by asking", body: "Open the report's chat and say what to change; the page redraws with the new figures.", alt: "A report beside the chat that built it." },
+      ],
+      faq: [
+        { q: "Do I need Crystal Reports or SQL?", a: "No. You ask in words; Confire's assistant writes the report and SAP computes it." },
+        { q: "Are the figures the AI's?", a: "No. Every figure is computed by SAP; the AI only describes what to compute." },
+        { q: "Can I keep a report on my home page?", a: "Yes. Save it to home and its first figure becomes a tile." },
+      ],
     },
     "ask-your-sap": {
       name: "Ask your SAP",
@@ -343,6 +409,17 @@ export const en = {
       tab: { headline: "Ask SAP, from Confire or from Claude.", body: "The assistant reads and totals your SAP data and proposes changes for your accept. Connect Claude or ChatGPT through Confire's MCP server and the same rules hold." },
       more: "More about asking your SAP",
       shot: "The assistant answering a question about sales with a total computed by SAP.",
+      metaDescription: "Ask SAP Business One in plain words, in Confire's assistant or from your own Claude or ChatGPT over MCP; nothing is posted without your accept.",
+      benefits: [
+        { title: "Answers computed by SAP", body: "Ask about customers, documents or totals; the assistant reads SAP with your permissions and SAP does the sums.", alt: "The assistant answering what was invoiced to a customer, with SAP's total." },
+        { title: "Nothing posted without your accept", body: "A change is shown before and after, and posted only when you click Post.", alt: "A proposed change to a quotation's valid-until date, with Post and Discard." },
+        { title: "Your own Claude or ChatGPT", body: "Connect them through Confire's MCP server: the same permissions, and a write still asks for your accept. Reports are built and saved in Confire's own assistant.", alt: "Confire's settings for the assistant and for external AI over MCP." },
+      ],
+      faq: [
+        { q: "Can Claude or ChatGPT change data in SAP?", a: "Only with your accept: each write is shown to you first, and an AI that cannot ask posts nothing." },
+        { q: "Is MCP where saved reports are built?", a: "No. Over MCP an AI reads, totals and proposes changes; saved reports are built in Confire's own assistant." },
+        { q: "Who can use it?", a: "Your staff, each with their own SAP permissions in Confire. An admin switches the assistant and external AI on or off." },
+      ],
     },
     "security": {
       name: "Security and SAP connection",
@@ -352,6 +429,32 @@ export const en = {
       tab: { headline: "Your SAP stays on your server.", body: "A small agent on your SAP server holds the login and forwards only an allowlist of requests, outbound through an encrypted tunnel, with no inbound ports." },
       more: "More about security",
       shot: "Confire's settings showing the SAP agent paired and online.",
+      metaDescription: "How Confire connects to SAP Business One: SAP credentials stay on your server, an agent forwards only an allowlist of requests, outbound through an encrypted tunnel, with no inbound ports.",
+      benefits: [
+        { title: "A paired agent, checked live", body: "Settings shows whether the agent answers, which company it serves and which services it offers.", alt: "Confire's settings showing the SAP agent connected." },
+        { title: "An allowlist, not a key to SAP", body: "The agent forwards only the requests on its list; anything else is refused on your server." },
+        { title: "One installer, one pairing code", body: "Install the agent on your SAP server, answer the SAP questions there, and enter a pairing code. It updates without opening anything." },
+      ],
+      faq: [
+        { q: "Do I open a port in my firewall?", a: "No. The agent connects outbound through an encrypted tunnel; nothing inbound is opened." },
+        { q: "Where are my SAP credentials kept?", a: "On your SAP server, in the agent's settings. They never reach Confire's cloud." },
+        { q: "What can Confire do in SAP?", a: "Only what the agent's allowlist permits: reads, and writes of the documents Confire makes, each with SAP's own checks." },
+      ],
+    },
+  },
+  solutionPage: {
+    see: "See how it works",
+    related: "Related solutions",
+    faq: "Questions",
+    diagram: {
+      label: "Your SAP server runs the Confire agent beside SAP Business One and connects outbound through an encrypted tunnel to Confire; no inbound ports are opened.",
+      server: "Your SAP server",
+      agent: "Confire agent",
+      sap: "SAP Business One",
+      tunnel: "Encrypted tunnel, outbound only",
+      confire: "Confire",
+      here: "credentials stay here",
+      ports: "no inbound ports",
     },
   },
   footer: {

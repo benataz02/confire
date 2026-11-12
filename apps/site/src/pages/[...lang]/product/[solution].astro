@@ -1,33 +1,80 @@
 ---
 import Base from "../../../layouts/Base.astro";
 import Sheet from "../../../components/Sheet.astro";
+import Snapshot from "../../../components/Snapshot.astro";
+import SecurityDiagram from "../../../components/SecurityDiagram.astro";
 import DemoSheet from "../../../components/DemoSheet.astro";
+import Icon from "../../../components/Icon.astro";
+import "../../../styles/solution.css";
 import { dict, LANGS, type Lang } from "../../../i18n/index.ts";
 import { localePath } from "../../../lib/urls.ts";
-import { SOLUTIONS, solutionPath, type SolutionSlug } from "../../../solutions.ts";
+import { NEIGHBOURS, SOLUTIONS, SOLUTION_ICON, solutionPath, type SolutionSlug } from "../../../solutions.ts";
 
-// One page per solution (spec 2026-11-11 §7), /product/<slug>/ in every language.
+// One page per solution (spec 2026-11-11 §7): the claim on a sheet, the real screen, three benefits
+// each with its own screen, two neighbours, the questions, and the offer that closes every page.
 export const getStaticPaths = () => LANGS.flatMap((lang) => SOLUTIONS.map((solution) =>
   ({ params: { lang: lang === "en" ? undefined : lang, solution }, props: { lang, solution } })));
 
 const { lang, solution } = Astro.props as { lang: Lang; solution: SolutionSlug };
-const t = dict[lang], s = t.solutions[solution];
+const t = dict[lang], s = t.solutions[solution], page = t.solutionPage;
 const site = Astro.site!.href.replace(/\/$/, "");
 const home = localePath(lang, "/"), path = solutionPath(solution);
-const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
-  { "@type": "ListItem", position: 1, name: "Confire", item: site + home },
-  { "@type": "ListItem", position: 2, name: s.name, item: site + localePath(lang, path) },
-] };
+const jsonLd = [
+  { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Confire", item: site + home },
+    { "@type": "ListItem", position: 2, name: s.name, item: site + localePath(lang, path) },
+  ] },
+  { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: lang,
+    mainEntity: s.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
+];
 ---
-<Base lang={lang} path={path} title={`${s.title} · Confire`} description={s.lead} jsonLd={[crumbs]}>
-  <div class="page">
-    <div class="wrap">
-      <nav class="crumbs" aria-label="Breadcrumb"><a href={home}>Confire</a> / <span aria-current="page">{s.name}</span></nav>
-      <Sheet title={s.name}>
-        <h1>{s.title}</h1>
-        <p class="lead" style="margin-top:1rem">{s.lead}</p>
-      </Sheet>
-    </div>
+<Base lang={lang} path={path} title={`${s.title} · Confire`} description={s.metaDescription} jsonLd={jsonLd}>
+  <div class="sol-head wrap">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={home}>Confire</a> / <span aria-current="page">{s.name}</span></nav>
+    <Sheet title={s.name} class="sol-sheet">
+      <h1>{s.title}</h1>
+      <p class="lead">{s.lead}</p>
+      <a class="btn btn--emph btn--lg" href="#demo">{t.nav.demo}</a>
+    </Sheet>
   </div>
+
+  <section class="band sol-see" aria-labelledby="see-title">
+    <div class="wrap">
+      <h2 class="band-title" id="see-title">{page.see}</h2>
+      {solution === "security" ? <SecurityDiagram lang={lang} /> : <div class="sol-shot"><Snapshot name={solution} alt={s.shot} eager /></div>}
+    </div>
+  </section>
+
+  <section class="band" aria-label={s.name}>
+    <div class="wrap benefits">
+      {s.benefits.map((b, i) => (
+        <article class:list={["benefit", { "benefit--text": !("alt" in b) }]}>
+          <div class="sheet benefit-text"><h2>{b.title}</h2><p>{b.body}</p></div>
+          {"alt" in b && b.alt && <Snapshot name={`${solution}-${i + 1}`} alt={b.alt} sizes="(min-width: 900px) 40rem, 100vw" />}
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="related-title">
+    <div class="wrap">
+      <h2 class="band-title" id="related-title">{page.related}</h2>
+      <div class="neighbours">
+        {NEIGHBOURS[solution].map((n) => (
+          <a href={localePath(lang, solutionPath(n))} class="neighbour sheet"><Icon name={SOLUTION_ICON[n]} /><span><b>{t.solutions[n].name}</b><small>{t.solutions[n].line}</small></span><Icon name="arrow-right" /></a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="sheet faq">
+        <h2 id="faq-title">{page.faq}</h2>
+        <div class="qa">{s.faq.map((f) => <details><summary>{f.q}<Icon name="navigation-down-arrow" /></summary><p>{f.a}</p></details>)}</div>
+      </div>
+    </div>
+  </section>
+
   <DemoSheet lang={lang} />
 </Base>

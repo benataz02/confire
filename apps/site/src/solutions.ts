@@ -13,3 +13,15 @@ export const SOLUTION_ICON: Record<SolutionSlug, IconName> = {
 
 /** Language-neutral, like every `path` the layout takes: localePath() adds the language. */
 export const solutionPath = (s: SolutionSlug) => `/product/${s}/`;
+
+/** The two solutions a page links on to: the next step of the same story. */
+export const NEIGHBOURS: Record<SolutionSlug, [SolutionSlug, SolutionSlug]> = {
+  "ai-quoting": ["configurator", "sap-quotations"],
+  "configurator": ["ai-quoting", "sap-quotations"],
+  "sap-quotations": ["configurator", "project-tracking"],
+  "customer-portal": ["project-tracking", "sap-quotations"],
+  "project-tracking": ["customer-portal", "reports"],
+  "reports": ["ask-your-sap", "project-tracking"],
+  "ask-your-sap": ["reports", "security"],
+  "security": ["ask-your-sap", "customer-portal"],
+};
