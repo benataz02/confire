@@ -5,20 +5,38 @@ import { DemoRequestMail, type DemoRequest } from "./mail/demo-mail.tsx";
 import { sendMail, type Mail, type SendResult } from "./mail/mailer.ts";
 import { readCapped } from "./files.ts";
 
-// The marketing site's demo form (spec 2026-10-30 §9): a plain form POST from confire.ai, which
+// The marketing site's demo form (spec 2026-10-30 §9, qualified by 2026-11-11 §8): a plain form POST from confire.ai, which
 // Caddy sends to the portal process — external traffic, the portal's event loop. Unlike every other
 // mail, this one is awaited: it is the request's only record, so a failed send is an error page the
 // visitor sees (with the public contact address), never a request that silently vanished.
 // ponytail: no table; a demo_request table when requests need a status or a CRM.
 
 const Lang = z.enum(["en", "es", "eu"]).catch("en");
+
+// The qualifying selects. The site deploys apart from this server, so an answer missing or unknown
+// (an old cached page, a newer form, a tampered value) is "" and still mailed, never refused.
+export const ERP = ["b1", "b1-beas", "sap-other", "other"] as const;
+export const VOLUME = ["lt10", "10-50", "50-200", "gt200"] as const;
+export const ROLE = ["management", "sales", "engineering", "it", "other"] as const;
+const answer = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values).or(z.literal("")).catch("");
+
+export type Fit = "call" | "email" | "not-b1";
+/** The subject's tag: `call` is SAP Business One, ten or more quotations a month and a role that
+ *  decides; `not-b1` an ERP Confire does not run on yet; anything else, or unknown, `email`. */
+export function demoFit(f: { erp: string; volume: string; role: string }): Fit {
+  if (f.erp === "sap-other" || f.erp === "other") return "not-b1";
+  const b1 = f.erp === "b1" || f.erp === "b1-beas";
+  return b1 && f.volume && f.volume !== "lt10" && f.role && f.role !== "other" ? "call" : "email";
+}
 const oneLine = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
 const Fields = z.object({
   name: oneLine(200),
   // Trimmed first, then checked: `z.email()` alone would refuse " ana@firma.es ".
   email: z.string().trim().pipe(z.email().max(254)),
   company: oneLine(200),
-  setup: z.string().trim().max(100).default(""),
+  erp: answer(ERP),
+  volume: answer(VOLUME),
+  role: answer(ROLE),
   message: z.string().trim().max(5000).default(""),
 });
 
@@ -71,7 +89,7 @@ export function demoRoutes({ send = sendMail, perHour = 5 }: { send?: (mail: Mai
           to: inbox,
           replyTo: fields.email,
           fromName: "Confire",
-          subject: `Demo request: ${fields.company} (${fields.name})`,
+          subject: `[${demoFit(fields)}] Demo request: ${fields.company} (${fields.name})`,
           body: DemoRequestMail({ ...fields, utm: utmOf(c.req.header("referer")) }),
         })
       : { error: "DEMO_INBOX is not set" };
