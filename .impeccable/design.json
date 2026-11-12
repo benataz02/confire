@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-12T07:45:16.066Z",
+  "title": "Design System: Confire",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "primary",
+        "displayName": "Deep Quotation Blue",
+        "canonical": "color-mix(in srgb, var(--sapBrandColor) 50%, var(--sapContent_ShadowColor))",
+        "tonalRamp": [
+          "oklch(15% 0.058 255)",
+          "oklch(25% 0.082 255)",
+          "oklch(35% 0.105 255)",
+          "oklch(45% 0.128 255)",
+          "oklch(55% 0.128 255)",
+          "oklch(70% 0.093 255)",
+          "oklch(85% 0.058 255)",
+          "oklch(95% 0.035 255)"
+        ]
+      },
+      "on-ground": {
+        "role": "neutral",
+        "displayName": "On-ground White",
+        "canonical": "var(--sapButton_Emphasized_TextColor)"
+      },
+      "on-ground-2": {
+        "role": "neutral",
+        "displayName": "On-ground Mist",
+        "canonical": "color-mix(in srgb, var(--on-ground) 78%, var(--ground))"
+      },
+      "ground-line": {
+        "role": "neutral",
+        "displayName": "Ground Line",
+        "canonical": "color-mix(in srgb, var(--on-ground) 22%, var(--ground))"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "var(--sapGroup_ContentBackground)"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "var(--sapTextColor)",
+        "tonalRamp": [
+          "oklch(15% 0.012 250)",
+          "oklch(25% 0.017 250)",
+          "oklch(35% 0.022 250)",
+          "oklch(45% 0.027 250)",
+          "oklch(55% 0.027 250)",
+          "oklch(70% 0.020 250)",
+          "oklch(85% 0.012 250)",
+          "oklch(95% 0.007 250)"
+        ]
+      },
+      "label": {
+        "role": "neutral",
+        "displayName": "Label Slate",
+        "canonical": "var(--sapContent_LabelColor)"
+      },
+      "brand-blue": {
+        "role": "primary",
+        "displayName": "Horizon Brand Blue",
+        "canonical": "var(--sapBrandColor)",
+        "tonalRamp": [
+          "oklch(15% 0.083 255)",
+          "oklch(25% 0.117 255)",
+          "oklch(35% 0.150 255)",
+          "oklch(45% 0.183 255)",
+          "oklch(55% 0.183 255)",
+          "oklch(70% 0.133 255)",
+          "oklch(85% 0.083 255)",
+          "oklch(95% 0.050 255)"
+        ]
+      },
+      "link-blue": {
+        "role": "primary",
+        "displayName": "Link Blue",
+        "canonical": "var(--sapLinkColor)"
+      },
+      "highlight-blue": {
+        "role": "primary",
+        "displayName": "Highlight Blue",
+        "canonical": "var(--sapHighlightColor)"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "List Hairline",
+        "canonical": "var(--sapList_BorderColor)"
+      },
+      "field-wash": {
+        "role": "neutral",
+        "displayName": "Field Wash",
+        "canonical": "var(--sapBackgroundColor)"
+      },
+      "posting-green": {
+        "role": "tertiary",
+        "displayName": "Posting Green",
+        "canonical": "var(--sapPositiveColor)",
+        "tonalRamp": [
+          "oklch(15% 0.054 145)",
+          "oklch(25% 0.076 145)",
+          "oklch(35% 0.098 145)",
+          "oklch(45% 0.119 145)",
+          "oklch(55% 0.119 145)",
+          "oklch(70% 0.087 145)",
+          "oklch(85% 0.054 145)",
+          "oklch(95% 0.033 145)"
+        ]
+      },
+      "assistant-violet": {
+        "role": "secondary",
+        "displayName": "Assistant Violet",
+        "canonical": "var(--sapAssistant_Background)",
+        "tonalRamp": [
+          "oklch(15% 0.104 285)",
+          "oklch(25% 0.146 285)",
+          "oklch(35% 0.188 285)",
+          "oklch(45% 0.229 285)",
+          "oklch(55% 0.229 285)",
+          "oklch(70% 0.167 285)",
+          "oklch(85% 0.104 285)",
+          "oklch(95% 0.063 285)"
+        ]
+      },
+      "ai-ink": {
+        "role": "secondary",
+        "displayName": "AI Ink",
+        "canonical": "color-mix(in oklab, var(--sapAssistant_Background) 62%, var(--sapTitleColor))"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The page h1 on the ground."
+      },
+      "headline-sheet": {
+        "displayName": "Sheet headline",
+        "purpose": "An h1 set on a sheet: home hero, solution heads, plain pages, sign-in."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section h2s on the ground."
+      },
+      "total": {
+        "displayName": "Total",
+        "purpose": "Grand totals and large answer figures."
+      },
+      "letterhead": {
+        "displayName": "Letterhead",
+        "purpose": "A sheet's document title."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "h3."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Table cells, buttons, notes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels and table headers, sentence case, above their values."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sheet",
+        "value": "0 1px 2px color-mix(in srgb, var(--sapContent_ShadowColor) 30%, transparent), 0 1.5rem 3rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 55%, transparent)",
+        "purpose": "Every sheet and the sign-in column."
+      },
+      {
+        "name": "attachment",
+        "value": "0 1rem 2rem -.75rem color-mix(in srgb, var(--sapContent_ShadowColor) 60%, transparent), 0 0 0 1px var(--sapList_BorderColor)",
+        "purpose": "A card leaning on a sheet's edge."
+      },
+      {
+        "name": "snapshot",
+        "value": "0 0 0 1px var(--sapList_BorderColor), 0 1rem 2rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 50%, transparent)",
+        "purpose": "A real product screen on the ground."
+      },
+      {
+        "name": "popover",
+        "value": "var(--sapContent_Shadow2)",
+        "purpose": "Menus, language list, consent slip."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.2, .7, .2, 1)",
+        "purpose": "Hover, arrow nudge, settle."
+      },
+      {
+        "name": "rise",
+        "value": "view-timeline reveal: opacity 0, translate 0 2rem, blur 4px to none; entry 5% to cover 28%",
+        "purpose": "CSS-only scroll reveal of sheets, off under reduced motion."
+      },
+      {
+        "name": "hero-write",
+        "value": "write 1.6s steps(16) at 1s; settle .5s at 2.8s; land .45s cubic-bezier(.16, 1, .3, 1) at 3.9s",
+        "purpose": "The one authored moment: a line written under the violet caret, the total settles, the stamp lands. Reduced motion shows the end state."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet",
+        "value": "600px"
+      },
+      {
+        "name": "shell-desk",
+        "value": "768px"
+      },
+      {
+        "name": "split",
+        "value": "900px"
+      },
+      {
+        "name": "hero-offer",
+        "value": "1024px"
+      },
+      {
+        "name": "hero-mail",
+        "value": "1280px"
+      },
+      {
+        "name": "wide",
+        "value": "1440px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Sheet with letterhead",
+      "kind": "card",
+      "refersTo": "sheet",
+      "description": "Paper on the ground; every page's content lives on one.",
+      "html": "<div class=\"ds-ground\"><section class=\"ds-sheet\"><header class=\"ds-lh\"><span class=\"ds-lh-title\">Sales Quotation</span><span class=\"ds-lh-no\">No. 10482 · SAP Business One</span></header><dl class=\"ds-fields\"><div><dt>Customer</dt><dd>Nordic Handling AS</dd></div><div><dt>Valid until</dt><dd>30 Nov 2026</dd></div></dl></section></div>",
+      "css": ".ds-ground { background: color-mix(in srgb, var(--sapBrandColor, #0070f2) 50%, var(--sapContent_ShadowColor, #223548)); padding: 2rem; font-family: \"72\", Arial, sans-serif } .ds-sheet { background: var(--sapGroup_ContentBackground, #fff); color: var(--sapTextColor, #131e29); border-radius: 4px; padding: 2rem; box-shadow: 0 1px 2px color-mix(in srgb, var(--sapContent_ShadowColor, #223548) 30%, transparent), 0 1.5rem 3rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor, #223548) 55%, transparent); } .ds-lh { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: .625rem; margin-bottom: 1.5rem; border-bottom: 3px solid var(--sapTextColor, #131e29) } .ds-lh-title { font-weight: 900; font-size: 1.25rem; letter-spacing: -0.01em } .ds-lh-no { font-size: .875rem; color: var(--sapContent_LabelColor, #556b82); font-variant-numeric: tabular-nums } .ds-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem 1.5rem; margin: 0 } .ds-fields dt { font: 700 .75rem/1.3 \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82) } .ds-fields dd { margin: 0; font-size: 1rem }"
+    },
+    {
+      "name": "Lines and totals",
+      "kind": "custom",
+      "refersTo": "sheet",
+      "description": "The ruled line table with right-aligned tabular figures, closed by the totals over a heavy rule.",
+      "html": "<div class=\"ds-doc\"><table class=\"ds-lines\"><thead><tr><th>Item</th><th>Description</th><th class=\"ds-num\">Price</th></tr></thead><tbody><tr><td>CV-1200-F</td><td>Frame 12 m, stainless</td><td class=\"ds-num\">6,840.00</td></tr><tr class=\"ds-ai\"><td>CV-BLT-800</td><td>Belt 800 mm PV</td><td class=\"ds-num\">1,535.00</td></tr></tbody></table><div class=\"ds-totals\"><span>Total</span><b>EUR 41,960.00</b></div></div>",
+      "css": ".ds-doc { background: #fff; color: var(--sapTextColor, #131e29); padding: 1.5rem; font-family: \"72\", Arial, sans-serif } .ds-lines { width: 100%; border-collapse: collapse; font-size: .875rem } .ds-lines th { text-align: left; font: 700 .75rem \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82); padding: .5rem .5rem .5rem 0; border-bottom: 1px solid var(--sapTextColor, #131e29) } .ds-lines td { padding: .625rem .5rem .625rem 0; border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5) } .ds-num { text-align: right; font-variant-numeric: tabular-nums } .ds-ai td { background: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 14%, transparent) } .ds-totals { display: flex; justify-content: flex-end; align-items: baseline; gap: 1.5rem; margin-top: 1rem; padding-top: .75rem; border-top: 3px solid var(--sapTextColor, #131e29) } .ds-totals b { font-weight: 900; font-size: 2rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums }"
+    },
+    {
+      "name": "Posting stamp",
+      "kind": "custom",
+      "refersTo": "stamp",
+      "description": "Marks a document posted: positive green ink, turned -6deg.",
+      "html": "<span class=\"ds-stamp\">Posted to SAP</span>",
+      "css": ".ds-stamp { display: inline-flex; align-items: center; padding: .375rem .75rem; border: 2px solid currentColor; border-radius: 4px; color: var(--sapPositiveColor, #256f3a); font: 900 .875rem/1 \"72\", Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; rotate: -6deg }"
+    },
+    {
+      "name": "Attachment",
+      "kind": "card",
+      "description": "A card leaning on a sheet's edge; extracted values marked violet.",
+      "html": "<aside class=\"ds-att\"><span class=\"ds-att-l\">Customer request</span><strong>Quote: 4 conveyors</strong><p>We need <mark>4 conveyors</mark>, <mark>12 m</mark> long.</p></aside>",
+      "css": ".ds-att { --tilt: -2deg; rotate: var(--tilt); max-width: 18rem; background: var(--sapGroup_ContentBackground, #fff); color: var(--sapTextColor, #131e29); border-radius: 4px; padding: 1rem 1.125rem; font: .875rem/1.55 \"72\", Arial, sans-serif; box-shadow: 0 1rem 2rem -.75rem color-mix(in srgb, var(--sapContent_ShadowColor, #223548) 60%, transparent), 0 0 0 1px var(--sapList_BorderColor, #e5e5e5) } .ds-att-l { display: block; font: 700 .75rem \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82) } .ds-att strong { display: block; margin: .125rem 0 .375rem } .ds-att p { margin: 0 } .ds-att mark { background: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 14%, transparent); color: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 62%, var(--sapTitleColor, #131e29)); font-weight: 700; padding: 0 .25rem; border-radius: 3px }"
+    },
+    {
+      "name": "Buttons on the ground",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary is paper with a link-blue label; ghost is a ground-line outline.",
+      "html": "<div class=\"ds-g\"><a class=\"ds-btn ds-btn-p\" href=\"#\">Book a demo</a> <a class=\"ds-btn ds-btn-g\" href=\"#\">See the product</a> <a class=\"ds-pill\" href=\"#\">Book a demo</a></div>",
+      "css": ".ds-g { background: color-mix(in srgb, var(--sapBrandColor, #0070f2) 50%, var(--sapContent_ShadowColor, #223548)); color: #fff; padding: 1.5rem; display: flex; gap: .75rem; flex-wrap: wrap; align-items: center } .ds-btn { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 4px; border: 1px solid transparent; font: 700 .875rem \"72\", Arial, sans-serif; text-decoration: none; transition: background .2s, transform .2s cubic-bezier(.2,.7,.2,1) } .ds-btn:active { transform: scale(.98) } .ds-btn-p { background: var(--sapGroup_ContentBackground, #fff); color: var(--sapLinkColor, #0064d9) } .ds-btn-p:hover { background: color-mix(in srgb, var(--sapGroup_ContentBackground, #fff) 88%, var(--sapBrandColor, #0070f2)) } .ds-btn-g { border-color: color-mix(in srgb, #fff 22%, transparent); color: #fff } .ds-btn-g:hover { background: color-mix(in srgb, #fff 10%, transparent) } .ds-btn:focus-visible, .ds-pill:focus-visible { outline: 2px solid #fff; outline-offset: 2px } .ds-pill { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 2rem; background: var(--sapGroup_ContentBackground, #fff); color: var(--sapLinkColor, #0064d9); font: 700 .875rem \"72\", Arial, sans-serif; text-decoration: none }"
+    },
+    {
+      "name": "Emphasized button on a sheet",
+      "kind": "button",
+      "refersTo": "button-emphasized",
+      "description": "Fiori's emphasized button, the one strong action on paper.",
+      "html": "<button class=\"ds-emph\">Book a demo</button>",
+      "css": ".ds-emph { min-height: 2.75rem; padding: 0 1.125rem; border-radius: 4px; border: 1px solid var(--sapButton_Emphasized_BorderColor, #0070f2); background: var(--sapButton_Emphasized_Background, #0070f2); color: var(--sapButton_Emphasized_TextColor, #fff); font: 700 .875rem \"72\", Arial, sans-serif; cursor: pointer; transition: background .2s, transform .2s } .ds-emph:hover { background: var(--sapButton_Emphasized_Hover_Background, #0064d9) } .ds-emph:active { transform: scale(.98) } .ds-emph:focus-visible { outline: 2px solid var(--sapContent_FocusColor, #0032a5); outline-offset: 2px }"
+    },
+    {
+      "name": "Field input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label over a Horizon field; brand-wash ring on focus.",
+      "html": "<label class=\"ds-f\"><span>Work email</span><input placeholder=\"you@company.com\"></label>",
+      "css": ".ds-f { display: grid; gap: .375rem; font-family: \"72\", Arial, sans-serif } .ds-f span { font: 700 .75rem \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82) } .ds-f input { font: inherit; font-size: 1rem; min-height: 2.75rem; padding: .625rem .75rem; border: 1px solid var(--sapField_BorderColor, #556b81); border-radius: 4px; background: var(--sapField_Background, #fff); color: var(--sapTextColor, #131e29); transition: border-color .2s, box-shadow .2s } .ds-f input:hover { border-color: var(--sapField_Hover_BorderColor, #0064d9) } .ds-f input:focus { outline: none; border-color: var(--sapField_Focus_BorderColor, #0064d9); box-shadow: 0 0 0 3px color-mix(in oklab, var(--sapBrandColor, #0070f2) 12%, transparent) }"
+    },
+    {
+      "name": "Status chips",
+      "kind": "chip",
+      "refersTo": "status-ai",
+      "description": "Horizon object status as a tinted wash; violet only for the AI.",
+      "html": "<span class=\"ds-os ds-pos\">Posted</span> <span class=\"ds-os ds-ai\">Filled by AI</span>",
+      "css": ".ds-os { display: inline-flex; align-items: center; padding: .1875rem .5rem; border-radius: 1rem; font: 700 .75rem \"72\", Arial, sans-serif } .ds-pos { color: var(--sapPositiveTextColor, #256f3a); background: color-mix(in oklab, var(--sapPositiveElementColor, #30914c) 14%, transparent) } .ds-ai { color: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 62%, var(--sapTitleColor, #131e29)); background: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 14%, transparent) }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Posted Quotation",
+    "overview": "Every surface is a SAP Business One sales quotation: a sheet of white paper lying on a deep blue ground, with a letterhead over a heavy ink rule, label-over-value header fields, a ruled line table with right-aligned figures, a totals block in 72 Black and a green posting stamp. Content sits on sheets. Headlines, navigation and the offer sit on the ground, in white. Visitors should recognise the document, because it is the one SAP itself would hold.\n\nThe material is SAP's own. Every colour is a SAP Horizon theme variable or a `color-mix()` of them, so Morning and Evening follow the OS (the sign-in pages follow UI5's loaded theme) and a rebrand overrides variables rather than code. The site's prebuild fails the build on a raw colour, and `brand-contract.txt` lists the variables a future `brand.css` may override. The hex values in the frontmatter are Morning's resolved values, given for portability. Code always uses the variable expression recorded in the sidecar's `canonical`.\n\nDensity is that of a business document: tabular numbers, small bold labels, ruled rows, little decoration. Depth comes from paper resting on the ground and from attachments leaning on a sheet's edge. Proof is the product itself. Screens are real captures, and figures inside a document are illustrative and labelled as illustrative.",
+    "keyCharacteristics": [
+      "One deep ground in both themes, mixed from brand blue and Horizon's shadow colour.",
+      "White paper sheets with 4px corners and a soft two-layer drop shadow.",
+      "Heavy 3px ink rules under letterheads and over totals. Lighter rules divide rows.",
+      "72 throughout, with 72 Black for display, headlines, letterheads and totals.",
+      "Assistant violet appears only where the AI does the work.",
+      "Real product screenshots, each with recorded provenance."
+    ],
+    "rules": [
+      {
+        "name": "The Variable-Only Rule",
+        "body": "Every colour is a Horizon variable or a `color-mix()` of them. A hex, `rgb()` or named colour fails the site's build. The only exceptions are the Google and Microsoft glyphs on sign-in.",
+        "section": "colors"
+      },
+      {
+        "name": "The Violet Means AI Rule",
+        "body": "Assistant violet appears only where the AI does the work: what it extracted, what it wrote, the assistant itself. Never use it for decoration or emphasis.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Ground Rule",
+        "body": "The ground is the same formula in Morning and Evening. Never use a separate dark band or a second ground colour for a section.",
+        "section": "colors"
+      },
+      {
+        "name": "The Black-Is-Display Rule",
+        "body": "900 weight is for display, headlines, letterheads, totals and the brand name. Body text never uses it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Every money figure, document number and quantity uses `tabular-nums` and is right-aligned in tables.",
+        "section": "typography"
+      },
+      {
+        "name": "The Paper-On-Ground Rule",
+        "body": "Only paper casts a shadow: sheets, attachments, snapshots and popovers. Text, rules and chips stay flat.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put content on sheets and keep headlines, navigation and the offer on the ground in white.",
+      "**Do** draw every new surface with the document parts: letterhead, fields, lines, totals, stamp, attachment, remarks, buttons, pill, snapshot.",
+      "**Do** use only Horizon variables and `color-mix()` of them, so Morning and Evening come for free.",
+      "**Do** use 72 Black for display, headlines, letterheads and totals, and 72-Bold for 0.75rem labels.",
+      "**Do** keep violet to where the AI works: extracted values, AI-written lines, the assistant.",
+      "**Do** show the product with real captures and record each one's provenance in `snapshots.json`.",
+      "**Do** keep motion to one authored moment and a CSS scroll reveal, both ending in the default state under reduced motion."
+    ],
+    "donts": [
+      "**Don't** use a raw colour. The prebuild fails on one.",
+      "**Don't** add a dark band or a second ground. The ground is one formula in both themes.",
+      "**Don't** use violet for anything the AI did not do.",
+      "**Don't** pair a split hero with a screenshot, or use feature cards that show no product. Show the real screen on the ground, or a document part.",
+      "**Don't** draw side stripes or vertical accent bars. The document's rules are horizontal.",
+      "**Don't** rotate anything but attachments (about ±2deg) and the stamp (-6deg).",
+      "**Don't** use uppercase anywhere but the stamp.",
+      "**Don't** invent customers, logos, testimonials or measured figures. Label figures in a document as illustrative."
+    ]
+  }
+}
