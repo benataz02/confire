@@ -1,0 +1,23 @@
+---
+import { dict, type Lang } from "../../i18n/index.ts";
+import { SITE } from "../../site.config.ts";
+
+// Who is behind it (spec 2026-11-11 §6.8): the problems solved in plants, never a CV, signed like
+// the "Sales employee" line at a quotation's foot.
+interface Props { lang: Lang }
+const t = dict[Astro.props.lang].founder;
+const initials = SITE.founder.split(/\s+/).map((w) => w[0]).join("").slice(0, 2);
+---
+<section class="band" id="founder" aria-labelledby="founder-title">
+  <div class="wrap">
+    <div class="sheet founder">
+      <h2 id="founder-title">{t.title}</h2>
+      <p class="lead">{t.lead}</p>
+      <ol class="solved">{t.solved.map((s) => <li>{s}</li>)}</ol>
+      <div class="signature">
+        {SITE.founderPhoto ? <img class="avatar" src={SITE.founderPhoto} alt="" width="56" height="56" loading="lazy"> : <span class="avatar" aria-hidden="true">{initials}</span>}
+        <div class="field"><span>{t.role}</span><span>{SITE.founder}</span></div>
+      </div>
+    </div>
+  </div>
+</section>

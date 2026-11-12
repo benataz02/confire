@@ -50,16 +50,106 @@ export const en = {
       body: "Hi, we need [4 conveyors], [12 m long|1] with an [800 mm belt|3] and a [5.5 kW motor|2]. Delivery in March.",
     },
   },
+  strip: {
+    label: "Works with",
+    items: ["SAP Business One", "Beas Manufacturing", "Microsoft 365", "Claude", "ChatGPT"],
+    note: "Confire is not affiliated with SAP.",
+  },
+  problem: {
+    title: "A quotation shouldn't need the one engineer who knows the rules.",
+    pains: [
+      {
+        title: "Getting the quotation out",
+        body: "An inbox, a spreadsheet and the one engineer who knows the rules. Then someone types it into SAP by hand, and a week has gone.",
+        attachment: {
+          label: "Customer request",
+          subject: "Re: Re: Quote for 4 conveyors?",
+          body: "Any news on our quote? We need to decide this week.",
+        },
+      },
+      {
+        title: "Then nobody sees where it stands",
+        body: "Once it is sent, your team asks around and your customer writes to ask. The answer is in SAP, for whoever knows where to look.",
+        attachment: {
+          label: "Customer",
+          subject: "Order status?",
+          body: "Has our order shipped? Could you send the delivery note?",
+        },
+      },
+    ],
+  },
+  work: {
+    title: "How we work with you.",
+    cards: [
+      {
+        title: "A demo on your product",
+        body: "30 minutes. Bring a real customer request: we model one of your products and quote it live.",
+        link: "Book a demo",
+      },
+      {
+        title: "Security first",
+        body: "SAP credentials stay on your server. A small agent forwards only an allowlist of requests, outbound, with no inbound ports.",
+        link: "How the connection works",
+      },
+      {
+        title: "Set up with you",
+        body: "One installer on your SAP server and a pairing code. We build your first model with you.",
+        link: "Read about setup",
+      },
+    ],
+  },
+  founder: {
+    title: "Built by someone who implements SAP Business One in plants.",
+    lead: "You will talk to the person who built Confire. The problems behind it:",
+    role: "Sales employee",
+    solved: [
+      "Implemented SAP Business One with Beas Manufacturing end to end, from the first workshop to go-live.",
+      "Worked out standard costs from real production operations.",
+      "Put a production-management system into a plant.",
+      "Built the reports people needed out of SAP.",
+      "Wrote web applications over the ERP's APIs.",
+    ],
+  },
   faq: {
-    title: "Questions IT asks first.",
+    title: "Questions buyers ask.",
     lead: "Something else? Ask it in the demo, with your own setup in front of us.",
     items: [
-      { q: "Does Confire work with on-premise SAP Business One?", a: "Yes, that's what it's built for. A small agent on your SAP server connects Confire to the Service Layer, with nothing to open in your firewall." },
-      { q: "Do I need Beas?", a: "No. With Beas, Confire also costs your routings. Without it, costs come from the BOM and your SAP price lists." },
-      { q: "Which AI does it use, and what does it see?", a: "Claude, by Anthropic. It sees the request you drop and the product it's filling, nothing else in SAP." },
-      { q: "What happens if SAP is offline?", a: "You keep configuring and pricing from Confire's copy of your options and prices. Posting to SAP waits until it's back." },
-      { q: "Can my customers use it?", a: "Yes, through their own portal, by invitation. They see only their own documents." },
-      { q: "How long does setup take?", a: "The agent installs in minutes. Modelling your first product is what the demo is for." },
+      {
+        q: "Does Confire work with on-premise SAP Business One?",
+        a: "Yes, that's what it's built for. A small agent on your SAP server connects Confire to the Service Layer, with nothing to open in your firewall.",
+      },
+      {
+        q: "Do I need Beas?",
+        a: "No. With Beas, Confire also costs your routings. Without it, costs come from the BOM and your SAP price lists.",
+      },
+      {
+        q: "Which AI does it use, and what does it see?",
+        a: "Claude, by Anthropic. Filling a quotation, it sees the request you drop and the product it is filling. Asked about SAP, it reads what you ask for, with your permissions, and posts nothing without your accept.",
+      },
+      {
+        q: "What happens if SAP is offline?",
+        a: "You keep configuring and pricing from Confire's copy of your options and prices. Posting to SAP waits until it's back.",
+      },
+      {
+        q: "Can it post the same quotation twice?",
+        a: "No. Each quotation carries a key in SAP that is checked before anything is created, so a double click or a lost connection never makes a second one.",
+      },
+      {
+        q: "Can my customers use it?",
+        a: "Yes, through their own portal, by invitation. They request, approve and follow their own quotations, orders, deliveries and invoices, and see nobody else's.",
+      },
+      {
+        q: "Can I build SAP Business One reports without Crystal Reports or SQL?",
+        a: "Yes. Ask Confire's assistant for the report in words. SAP computes every figure, and you save it with a filter bar and a tile on your home page.",
+      },
+      {
+        q: "Can Claude or ChatGPT read my SAP Business One?",
+        a: "Yes, through Confire's MCP server, with your own permissions. It reads and totals your data; anything it would change is shown to you first and posted only when you accept.",
+      },
+      {
+        q: "How long does setup take?",
+        a: "The agent installs in minutes. Modelling your first product is what the demo is for.",
+      },
     ],
   },
   demo: {

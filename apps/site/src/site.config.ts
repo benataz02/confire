@@ -14,6 +14,8 @@ export const SITE = {
   linkedinConversionId: "",
   /** Who visitors talk to: the demo section's founder note and Organization.founder. */
   founder: "Beñat Azkarate",
+  /** The founder sheet's portrait (a path under public/); empty draws his initials (spec 2026-11-11 §6.8). */
+  founderPhoto: "",
   /** Company profile URLs: the footer and Organization.sameAs. */
   social: { linkedin: "", instagram: "" },
 };

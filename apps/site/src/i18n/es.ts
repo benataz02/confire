@@ -51,16 +51,106 @@ export const es: Dict = {
       body: "Hola, necesitamos [4 transportadores], [de 12 m de largo|1] con una [banda de 800 mm|3] y un [motor de 5,5 kW|2]. Entrega en marzo.",
     },
   },
+  strip: {
+    label: "Funciona con",
+    items: ["SAP Business One", "Beas Manufacturing", "Microsoft 365", "Claude", "ChatGPT"],
+    note: "Confire no está afiliada a SAP.",
+  },
+  problem: {
+    title: "Una oferta no debería depender del único ingeniero que conoce las reglas.",
+    pains: [
+      {
+        title: "Sacar la oferta",
+        body: "Un buzón, una hoja de cálculo y el único ingeniero que conoce las reglas. Después alguien la teclea a mano en SAP, y se ha ido una semana.",
+        attachment: {
+          label: "Petición del cliente",
+          subject: "RE: RE: ¿Oferta para 4 transportadores?",
+          body: "¿Hay novedades de nuestra oferta? Tenemos que decidir esta semana.",
+        },
+      },
+      {
+        title: "Y luego nadie ve en qué punto está",
+        body: "Una vez enviada, su equipo pregunta por los pasillos y su cliente escribe para preguntar. La respuesta está en SAP, para quien sepa dónde buscar.",
+        attachment: {
+          label: "Cliente",
+          subject: "¿Estado del pedido?",
+          body: "¿Ha salido ya nuestro pedido? ¿Nos pueden enviar el albarán?",
+        },
+      },
+    ],
+  },
+  work: {
+    title: "Cómo trabajamos con usted.",
+    cards: [
+      {
+        title: "Una demo con su producto",
+        body: "30 minutos. Traiga una petición real de un cliente: modelamos uno de sus productos y lo ofertamos en directo.",
+        link: "Pedir una demo",
+      },
+      {
+        title: "La seguridad, primero",
+        body: "Las credenciales de SAP se quedan en su servidor. Un pequeño agente solo reenvía una lista cerrada de peticiones, hacia fuera, sin puertos de entrada.",
+        link: "Cómo funciona la conexión",
+      },
+      {
+        title: "Lo ponemos en marcha con usted",
+        body: "Un instalador en su servidor de SAP y un código de vinculación. Construimos su primer modelo con usted.",
+        link: "Sobre la puesta en marcha",
+      },
+    ],
+  },
+  founder: {
+    title: "Hecho por alguien que implanta SAP Business One en plantas.",
+    lead: "Hablará con la persona que ha creado Confire. Los problemas que hay detrás:",
+    role: "Empleado de ventas",
+    solved: [
+      "Implantar SAP Business One con Beas Manufacturing de principio a fin, del primer taller a la puesta en marcha.",
+      "Calcular costes estándar a partir de las operaciones reales de producción.",
+      "Poner en marcha un sistema de gestión de la producción en una planta.",
+      "Construir los informes que la gente necesitaba sacar de SAP.",
+      "Desarrollar aplicaciones web sobre las API del ERP.",
+    ],
+  },
   faq: {
-    title: "Lo primero que pregunta Sistemas.",
-    lead: "¿Otra duda? Plantéela en la demo, con su propia instalación delante.",
+    title: "Lo que preguntan los compradores.",
+    lead: "¿Otra duda? Pregúntela en la demo, con su propia instalación delante.",
     items: [
-      { q: "¿Funciona Confire con SAP Business One en local?", a: "Sí, para eso está hecho. Un pequeño agente en su servidor SAP conecta Confire con el Service Layer, sin abrir nada en su cortafuegos." },
-      { q: "¿Necesito Beas?", a: "No. Con Beas, Confire también calcula el coste de sus rutas. Sin él, los costes salen de la lista de materiales y de sus listas de precios de SAP." },
-      { q: "¿Qué IA usa y qué ve?", a: "Claude, de Anthropic. Ve la petición que usted suelta y el producto que está rellenando, nada más de SAP." },
-      { q: "¿Qué pasa si SAP no está disponible?", a: "Sigue configurando y valorando con la copia de sus opciones y precios que guarda Confire. La contabilización en SAP espera a que vuelva." },
-      { q: "¿Pueden usarlo mis clientes?", a: "Sí, desde su propio portal y por invitación. Solo ven sus propios documentos." },
-      { q: "¿Cuánto se tarda en ponerlo en marcha?", a: "El agente se instala en minutos. Modelar su primer producto es para lo que sirve la demo." },
+      {
+        q: "¿Confire funciona con SAP Business One en local?",
+        a: "Sí, para eso está hecho. Un pequeño agente en su servidor de SAP conecta Confire con el Service Layer, sin abrir nada en su cortafuegos.",
+      },
+      {
+        q: "¿Necesito Beas?",
+        a: "No. Con Beas, Confire también costea sus rutas. Sin Beas, los costes salen de la lista de materiales y de sus listas de precios de SAP.",
+      },
+      {
+        q: "¿Qué IA utiliza y qué ve?",
+        a: "Claude, de Anthropic. Al rellenar una oferta ve la petición que usted suelta y el producto que rellena. Si le pregunta por SAP, lee lo que usted pide, con sus permisos, y no crea nada sin que lo acepte.",
+      },
+      {
+        q: "¿Qué pasa si SAP no está disponible?",
+        a: "Sigue configurando y calculando precios con la copia que Confire guarda de sus opciones y precios. La creación en SAP espera a que vuelva.",
+      },
+      {
+        q: "¿Puede crear la misma oferta dos veces?",
+        a: "No. Cada oferta lleva una clave en SAP que se comprueba antes de crear nada, así que un doble clic o una conexión perdida nunca crean una segunda.",
+      },
+      {
+        q: "¿Pueden usarlo mis clientes?",
+        a: "Sí, a través de su propio portal, por invitación. Piden, aprueban y siguen sus propias ofertas, pedidos, entregas y facturas, y no ven las de nadie más.",
+      },
+      {
+        q: "¿Puedo crear informes de SAP Business One sin Crystal Reports ni SQL?",
+        a: "Sí. Pida el informe al asistente de Confire con sus palabras. SAP calcula cada cifra y usted lo guarda con una barra de filtros y un mosaico en su página de inicio.",
+      },
+      {
+        q: "¿Pueden Claude o ChatGPT leer mi SAP Business One?",
+        a: "Sí, a través del servidor MCP de Confire y con sus propios permisos. Lee y suma sus datos; todo lo que cambiaría se le muestra antes y solo se crea cuando usted lo acepta.",
+      },
+      {
+        q: "¿Cuánto se tarda en ponerlo en marcha?",
+        a: "El agente se instala en minutos. Modelar su primer producto es para lo que sirve la demo.",
+      },
     ],
   },
   demo: {

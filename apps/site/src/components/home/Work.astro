@@ -1,0 +1,28 @@
+---
+import Sheet from "../Sheet.astro";
+import { dict, type Lang } from "../../i18n/index.ts";
+import { localePath } from "../../lib/urls.ts";
+import { solutionPath } from "../../solutions.ts";
+
+// How we work with you (spec 2026-11-11 §6.7): the demo, security, setup. No pricing card.
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const d = dict[lang], t = d.work;
+const security = localePath(lang, solutionPath("security"));
+const links = ["#demo", security, security];
+---
+<section class="band" id="work" aria-labelledby="work-title">
+  <div class="wrap">
+    <h2 class="band-title" id="work-title">{t.title}</h2>
+    <div class="cards">
+      {t.cards.map((c, i) => (
+        <Sheet class="card">
+          <h3>{c.title}</h3>
+          <p>{c.body}</p>
+          <a href={links[i]}>{c.link}</a>
+        </Sheet>
+      ))}
+    </div>
+    <a class="btn btn--primary btn--lg band-action" href="#demo">{d.nav.demo}</a>
+  </div>
+</section>

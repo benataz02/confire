@@ -49,16 +49,106 @@ export const eu: Dict = {
       body: "Kaixo, [4 garraiagailu] behar ditugu, [12 m luze|1], [800 mm-ko banda|3] eta [5,5 kW-ko motorra|2] dituztenak. Entrega martxoan.",
     },
   },
+  strip: {
+    label: "Honekin dabil",
+    items: ["SAP Business One", "Beas Manufacturing", "Microsoft 365", "Claude", "ChatGPT"],
+    note: "Confire ez dago SAPekin lotuta.",
+  },
+  problem: {
+    title: "Eskaintza batek ez luke arauak ezagutzen dituen ingeniari bakarraren menpe egon behar.",
+    pains: [
+      {
+        title: "Eskaintza ateratzea",
+        body: "Postontzi bat, kalkulu-orri bat eta arauak ezagutzen dituen ingeniari bakarra. Gero norbaitek eskuz idazten du SAPen, eta aste bat joan da.",
+        attachment: {
+          label: "Bezeroaren eskaera",
+          subject: "ERANT: ERANT: 4 garraiagailuren eskaintza?",
+          body: "Gure eskaintzaren berririk? Aste honetan erabaki behar dugu.",
+        },
+      },
+      {
+        title: "Gero inork ez daki non dagoen",
+        body: "Bidali ondoren, zure taldeak galdezka ibili behar du eta bezeroak idatzi egiten du galdetzeko. Erantzuna SAPen dago, non begiratu dakienarentzat.",
+        attachment: {
+          label: "Bezeroa",
+          subject: "Eskaeraren egoera?",
+          body: "Bidali al da gure eskaera? Bidal diezagukezue albarana?",
+        },
+      },
+    ],
+  },
+  work: {
+    title: "Nola egiten dugun lan zurekin.",
+    cards: [
+      {
+        title: "Demo bat zure produktuarekin",
+        body: "30 minutu. Ekarri bezero baten benetako eskaera bat: zure produktu bat modelatu eta zuzenean eskaintzen dugu.",
+        link: "Eskatu demo bat",
+      },
+      {
+        title: "Segurtasuna lehenik",
+        body: "SAPeko kredentzialak zure zerbitzarian geratzen dira. Agente txiki batek eskaera-zerrenda itxi bat baino ez du birbidaltzen, kanpora, sarrerako atakarik gabe.",
+        link: "Nola dabilen konexioa",
+      },
+      {
+        title: "Zurekin martxan jartzen dugu",
+        body: "Instalatzaile bat zure SAP zerbitzarian eta lotura-kode bat. Zure lehen modeloa zurekin eraikitzen dugu.",
+        link: "Martxan jartzeari buruz",
+      },
+    ],
+  },
+  founder: {
+    title: "SAP Business One lantegietan ezartzen duen norbaitek egina.",
+    lead: "Confire sortu duen pertsonarekin hitz egingo duzu. Atzean dauden arazoak:",
+    role: "Salmenta-langilea",
+    solved: [
+      "SAP Business One Beas Manufacturingekin hasieratik bukaerara ezartzea, lehen tailerretik martxan jarri arte.",
+      "Kostu estandarrak benetako ekoizpen-eragiketetatik kalkulatzea.",
+      "Ekoizpena kudeatzeko sistema bat lantegi batean martxan jartzea.",
+      "Jendeak SAPetik behar zituen txostenak eraikitzea.",
+      "ERParen APIen gaineko web-aplikazioak garatzea.",
+    ],
+  },
   faq: {
-    title: "Informatikak lehenik galdetzen duena.",
-    lead: "Beste zerbait? Galdetu demoan, zure instalazioa aurrean duzula.",
+    title: "Erosleek galdetzen dutena.",
+    lead: "Beste zerbait? Galdetu demoan, zure instalazioa aurrean dugula.",
     items: [
-      { q: "Confirek lokaleko SAP Business Onerekin funtzionatzen al du?", a: "Bai, horretarako egina dago. Zure SAP zerbitzariko agente txiki batek Confire Service Layerrekin konektatzen du, zure suhesian ezer ireki gabe." },
-      { q: "Beas behar al dut?", a: "Ez. Beasekin, Confirek zure ibilbideen kostua ere kalkulatzen du. Hura gabe, kostuak materialen zerrendatik eta zure SAPeko prezio-zerrendetatik datoz." },
-      { q: "Zein AA erabiltzen du, eta zer ikusten du?", a: "Claude, Anthropicena. Zuk jaregindako eskaera eta betetzen ari den produktua ikusten ditu, SAPeko beste ezer ez." },
-      { q: "Zer gertatzen da SAP lineaz kanpo badago?", a: "Konfiguratzen eta balioztatzen jarraitzen duzu, Confirek gordetzen duen zure aukera eta prezioen kopiarekin. SAPen erregistratzeak itzuli arte itxaroten du." },
-      { q: "Nire bezeroek erabil dezakete?", a: "Bai, euren atariaren bidez, gonbidapenez. Euren dokumentuak bakarrik ikusten dituzte." },
-      { q: "Zenbat behar da martxan jartzeko?", a: "Agentea minututan instalatzen da. Zure lehen produktua modelatzeko da, hain zuzen, demoa." },
+      {
+        q: "Confirek lokaleko SAP Business Onerekin funtzionatzen du?",
+        a: "Bai, horretarako egina dago. Zure SAP zerbitzariko agente txiki batek Confire Service Layerrarekin konektatzen du, zure suebakian ezer ireki gabe.",
+      },
+      {
+        q: "Beas behar dut?",
+        a: "Ez. Beasekin, Confirek zure ibilbideak ere kostatzen ditu. Beas gabe, kostuak materialen zerrendatik eta SAPeko prezio-zerrendetatik ateratzen dira.",
+      },
+      {
+        q: "Zein AA erabiltzen du, eta zer ikusten du?",
+        a: "Claude, Anthropicena. Eskaintza bat betetzean, uzten duzun eskaera eta betetzen ari den produktua ikusten ditu. SAPi buruz galdetuta, zuk eskatzen duzuna irakurtzen du, zure baimenekin, eta ez du ezer sortzen zuk onartu gabe.",
+      },
+      {
+        q: "Zer gertatzen da SAP erabilgarri ez badago?",
+        a: "Konfiguratzen eta prezioak kalkulatzen jarraitzen duzu, Confirek zure aukera eta prezioez gordetzen duen kopiarekin. SAPen sortzeak itzuli arte itxarongo du.",
+      },
+      {
+        q: "Eskaintza bera bi aldiz sor dezake?",
+        a: "Ez. Eskaintza bakoitzak gako bat darama SAPen, ezer sortu aurretik egiaztatzen dena, beraz klik bikoitz batek edo galdutako konexio batek ez du inoiz bigarren bat sortzen.",
+      },
+      {
+        q: "Nire bezeroek erabil dezakete?",
+        a: "Bai, beren atariaren bidez, gonbidapenez. Beren eskaintzak, eskaerak, entregak eta fakturak eskatu, onartu eta jarraitzen dituzte, eta ez dituzte besteenak ikusten.",
+      },
+      {
+        q: "SAP Business Oneko txostenak egin ditzaket Crystal Reports eta SQL gabe?",
+        a: "Bai. Eskatu txostena Confireren laguntzaileari zure hitzekin. SAPek kalkulatzen ditu zifra guztiak, eta iragazki-barrarekin eta hasierako orrian lauza batekin gordetzen duzu.",
+      },
+      {
+        q: "Claudek edo ChatGPTk nire SAP Business One irakur dezakete?",
+        a: "Bai, Confireren MCP zerbitzariaren bidez eta zure baimenekin. Zure datuak irakurri eta batzen ditu; aldatuko lukeen guztia aurretik erakusten zaizu, eta zuk onartzen duzunean bakarrik sortzen da.",
+      },
+      {
+        q: "Zenbat denbora behar da martxan jartzeko?",
+        a: "Agentea minututan instalatzen da. Zure lehen produktua modelatzeko da, hain zuzen, demoa.",
+      },
     ],
   },
   demo: {

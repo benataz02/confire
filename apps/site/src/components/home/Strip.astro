@@ -1,0 +1,15 @@
+---
+import { dict, type Lang } from "../../i18n/index.ts";
+
+// What Confire works with, in words (spec 2026-11-11 §6.2): no third-party logos, and no customer
+// logos, because there are none to show.
+interface Props { lang: Lang }
+const t = dict[Astro.props.lang].strip;
+---
+<section class="strip" aria-label={t.label}>
+  <div class="wrap">
+    <span class="strip-label">{t.label}</span>
+    <ul>{t.items.map((i) => <li>{i}</li>)}</ul>
+    <span class="strip-note">{t.note}</span>
+  </div>
+</section>

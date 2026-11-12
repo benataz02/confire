@@ -1,0 +1,17 @@
+---
+import Icon from "../Icon.astro";
+import { dict, type Lang } from "../../i18n/index.ts";
+
+// The FAQ (spec 2026-11-11 §6.9), the same items as the page's FAQPage JSON-LD.
+interface Props { lang: Lang }
+const t = dict[Astro.props.lang].faq;
+---
+<section class="band" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="sheet faq">
+      <h2 id="faq-title">{t.title}</h2>
+      <p class="lead">{t.lead}</p>
+      <div class="qa">{t.items.map((f) => <details><summary>{f.q}<Icon name="navigation-down-arrow" /></summary><p>{f.a}</p></details>)}</div>
+    </div>
+  </div>
+</section>

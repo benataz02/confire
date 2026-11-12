@@ -107,11 +107,13 @@ t.each(["index.html", "es/index.html", "eu/index.html"])("%s carries its structu
   expect(types).toEqual(expect.arrayContaining(["Organization", "WebSite", "SoftwareApplication", "FAQPage"]));
 });
 
-todo("the FAQ in JSON-LD matches the visible FAQ (Task 3)", () => {
+t("the FAQ in JSON-LD matches the visible FAQ", () => {
   for (const f of ["index.html", "es/index.html", "eu/index.html"]) {
     const h = read(f);
     const faq = ldJson(h).find((o) => o["@type"] === "FAQPage");
-    const visible = [...h.matchAll(/<summary>([^<]+)</g)].map((m) => m[1]!.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
+    // only the FAQ's own questions: the roles section is <details> too
+    const section = h.slice(h.indexOf('id="faq"'), h.indexOf("</section>", h.indexOf('id="faq"')));
+    const visible = [...section.matchAll(/<summary>([^<]+)</g)].map((m) => m[1]!.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
     expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(visible);
   }
 });
@@ -177,4 +179,21 @@ t("the hero's headline is on the sheet and both actions are links", () => {
   expect(h).toContain('href="#demo"');
   expect(h).toContain('href="#solutions"');
   expect(h).not.toMatch(/<video|youtube|vimeo/i);
+});
+
+t("the strip names products in words and disclaims SAP", () => {
+  const h = read("index.html");
+  const strip = h.slice(h.indexOf('class="strip'), h.indexOf("</section>", h.indexOf('class="strip')));
+  expect(strip).not.toMatch(/<img|<svg/);
+  expect(strip).toContain("not affiliated with SAP");
+});
+
+t("nothing on the home page claims customers or numbers we do not have", () => {
+  for (const f of ["index.html", "es/index.html", "eu/index.html"]) {
+    expect([f, /testimonial|trusted by|customers trust|clientes confían|\d+\s?%\s+(faster|más rápido)/i.test(read(f))]).toEqual([f, false]);
+  }
+});
+
+t("the founder shows no private contact", () => {
+  for (const f of html()) expect([f, /gmail\.com|hotmail|outlook\.com|\+34\s?\d/i.test(read(f))]).toEqual([f, false]);
 });

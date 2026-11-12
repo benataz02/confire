@@ -1,6 +1,11 @@
 ---
 import Base from "../../layouts/Base.astro";
 import Hero from "../../components/home/Hero.astro";
+import Strip from "../../components/home/Strip.astro";
+import Problem from "../../components/home/Problem.astro";
+import Work from "../../components/home/Work.astro";
+import Founder from "../../components/home/Founder.astro";
+import Faq from "../../components/home/Faq.astro";
 import "../../styles/home.css";
 import { dict, LANGS, type Lang } from "../../i18n/index.ts";
 import { localePath } from "../../lib/urls.ts";
@@ -26,4 +31,9 @@ const jsonLd = [
 ---
 <Base lang={lang} path="/" title={t.meta.title} description={t.meta.description} jsonLd={jsonLd}>
   <Hero lang={lang} />
+  <Strip lang={lang} />
+  <Problem lang={lang} />
+  <Work lang={lang} />
+  <Founder lang={lang} />
+  <Faq lang={lang} />
 </Base>
