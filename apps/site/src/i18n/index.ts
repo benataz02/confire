@@ -21,3 +21,7 @@ export const isLang = (x: unknown): x is Lang => LANGS.includes(x as Lang);
 /** A whole-euro figure in the language's own format: €18,450 / 18.450 €. */
 export const money = (lang: Lang, n: number) =>
   new Intl.NumberFormat(INTL[lang], { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
+
+/** A document's figure, two decimals, as SAP prints it: 6,840.00 / 6840,00; `code` adds EUR: EUR 41,960.00. */
+export const amount = (lang: Lang, n: number, code = false) =>
+  new Intl.NumberFormat(INTL[lang], code ? { style: "currency", currency: "EUR", currencyDisplay: "code" } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);

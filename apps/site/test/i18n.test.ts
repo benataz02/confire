@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dict, isLang, money } from "../src/i18n/index.ts";
+import { amount, dict, isLang, money } from "../src/i18n/index.ts";
 import { alternates, localePath } from "../src/lib/urls.ts";
 
 test("localePath", () => {
@@ -24,6 +24,12 @@ test("money is the language's own format", () => {
   expect(money("es", 18450)).toBe("18.450\u00a0€"); // a no-break space: the figure never wraps
 });
 
+test("amount is a document's figure", () => {
+  expect(amount("en", 6840)).toBe("6,840.00");
+  expect(amount("en", 41960, true)).toBe("EUR\u00a041,960.00");
+  expect(amount("es", 41960, true)).toBe("41.960,00\u00a0EUR");
+});
+
 /** Every string leaf of `o`, by path; arrays by index. */
 function leaves(o: unknown, path = ""): [string, unknown][] {
   if (o && typeof o === "object") return Object.entries(o).flatMap(([k, v]) => leaves(v, `${path}.${k}`));
@@ -45,7 +51,7 @@ test("every english string exists, non-empty, in es and eu", () => {
 test("highlight markers match across languages", () => {
   const marks = (s: string) => s.match(/\[[^\]]+\]/g)?.length ?? 0;
   for (const lang of ["es", "eu"] as const) {
-    expect(marks(dict[lang].hero.stage.body)).toBe(marks(dict.en.hero.stage.body));
+    expect(marks(dict[lang].hero.mail.body)).toBe(marks(dict.en.hero.mail.body));
   }
 });
 

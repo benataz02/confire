@@ -169,3 +169,12 @@ t("solution pages are in the sitemap and llms.txt", () => {
   expect(read("sitemap-0.xml")).toContain("https://confire.ai/es/product/reports/");
   expect(read("llms.txt")).toContain("(https://confire.ai/product/ask-your-sap/)");
 });
+
+t("the hero's headline is on the sheet and both actions are links", () => {
+  const h = read("es/index.html");
+  const sheet = h.slice(h.indexOf('class="sheet hero'), h.indexOf("</section>", h.indexOf('class="sheet hero')));
+  expect(sheet).toMatch(/<h1[\s>]/);
+  expect(h).toContain('href="#demo"');
+  expect(h).toContain('href="#solutions"');
+  expect(h).not.toMatch(/<video|youtube|vimeo/i);
+});

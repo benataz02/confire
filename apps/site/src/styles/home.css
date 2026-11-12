@@ -1,0 +1,76 @@
+/* The home page (spec 2026-11-11 §6). Drawn with document.css's parts; this file only places them. */
+
+/* ---------- Hero: the quotation being written (§6.1) ---------- */
+.hero-band { padding: 2rem var(--pad) 0; overflow-x: clip }
+.hero { max-width: 53.75rem; margin: 0 auto; padding-bottom: clamp(2rem, 1rem + 3vw, 3.5rem) }
+.hero h1 { font-size: clamp(2rem, 1.2rem + 2.2vw, 3rem); line-height: 1.05; letter-spacing: -0.012em; margin-bottom: 1.5rem }
+.hero .accent { color: var(--sapHighlightColor) }
+
+.hero-offer { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.75rem }
+.hero-offer p { flex-basis: 100%; color: var(--sapContent_LabelColor) }
+.hero-offer p b { color: var(--ink) }
+.hero-offer .btn--ghost { border-color: var(--sapButton_BorderColor); color: var(--sapButton_TextColor) }
+
+/* Phone and tablet: the email is a strip above the lines, its body two lines high. */
+.hero-mail { --tilt: 0deg; margin-bottom: 1.5rem; padding: .75rem 1rem; box-shadow: 0 0 0 1px var(--sapList_BorderColor) }
+.hero-mail .mail-label { font: 700 var(--sapFontSmallSize) var(--sapFontHeaderFamily); color: var(--sapContent_LabelColor); margin-right: .5rem }
+.hero-mail p { margin-top: .25rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden }
+mark { background: var(--ai-wash); color: var(--ai-ink); font-weight: 700; padding: 0 .25rem; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone }
+mark sup { font-size: .65em; margin-left: .15em; vertical-align: .5em; line-height: 0 }
+
+.hero .fields { margin-bottom: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)) }
+.hero .lines td:nth-child(2) { white-space: nowrap }
+.hero .lines { font-size: var(--sapFontSize) }
+.hero .lines th { border-top: 1px solid var(--rule) }
+.hero .lines .empty td { height: 2.75rem }
+.hero .is-ai td { background: var(--ai-wash) }
+.hero .is-ai td:first-child { box-shadow: inset 2px 0 var(--sapAssistant_Background) }
+.line--writing { display: inline-block; position: relative }
+.line--writing::after { content: ""; position: absolute; right: -4px; top: .1em; bottom: .1em; width: 2px; background: var(--sapAssistant_Background); opacity: 0 }
+.filled { display: flex; align-items: center; gap: .25rem; margin-top: .125rem; font-size: var(--sapFontSmallSize); font-weight: 700 }
+.filled .ico { width: .75rem; height: .75rem }
+.hero-foot { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; justify-content: space-between; gap: 1.5rem; margin-top: 1.5rem }
+.hero .totals { border: 0; margin: 0; padding: 0 }
+.hero .totals > div { gap: 1.5rem }
+.hero .stamp { background: var(--paper); font-size: var(--sapFontLargeSize); padding: .5rem .875rem; border-width: 3px }
+@media (max-width: 599px) {
+  .hero-band { padding: .75rem .75rem 0 }
+  .hero .lines .n { display: none }
+}
+
+/* From 1024 px the offer stands on the ground, right of the sheet (direction contract). */
+@media (min-width: 1024px) {
+  .hero-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 53.75rem) 15rem; padding-top: 2rem; max-width: 96rem; margin: 0 auto }
+  .hero { grid-column: 2; margin: 0; width: 100% }
+  .hero-offer { position: absolute; left: calc(100% + 2rem); top: 32%; width: 13rem; margin: 0; flex-direction: column; flex-wrap: nowrap; gap: .625rem; color: var(--on-ground) }
+  .hero-offer p { color: var(--on-ground-2); margin-bottom: .5rem }
+  .hero-offer p b { display: block; font: 900 1.625rem/1.1 var(--sapFontFamily); letter-spacing: -0.01em; color: var(--on-ground); margin-bottom: .75rem }
+  .hero-offer .btn { width: 100% }
+  .hero-offer .btn--emph { background: var(--paper); border-color: var(--paper); color: var(--sapLinkColor) }
+  .hero-offer .btn--emph:hover { background: color-mix(in srgb, var(--paper) 88%, var(--sapBrandColor)) }
+  .hero-offer .btn--ghost { border-color: var(--ground-line); color: var(--on-ground) }
+}
+/* From 1280 px the email leans on the sheet's left edge, out on the ground. */
+@media (min-width: 1280px) {
+  .hero-band { grid-template-columns: minmax(17rem, 1fr) minmax(0, 53.75rem) 15rem }
+  .hero-mail { --tilt: -2.2deg; position: absolute; right: calc(100% - 1.5rem); top: 23rem; width: 19rem; margin: 0; padding: 1.25rem 1.375rem;
+    font-size: var(--sapFontLargeSize); line-height: 1.6; background: color-mix(in srgb, var(--paper) 90%, var(--sapBrandColor)) }
+  .hero-mail .mail-label { display: block }
+  .hero-mail strong { display: block; font-size: 1.1875rem; margin-bottom: .5rem }
+  .hero-mail p { display: block; overflow: visible }
+}
+
+/* The one authored moment: the third line is written under the violet caret, its price and the
+   total settle, the stamp lands. Once; reduced motion is the end state, which is the default. */
+@media (prefers-reduced-motion: no-preference) {
+  .line--writing { clip-path: inset(0 0 0 0); animation: write 1.6s steps(16, end) 1s both }
+  .line--writing::after { animation: caret .5s steps(1) 1s 6 }
+  .filled { animation: settle .5s var(--ease) 2.8s both }
+  .price-new { animation: settle .5s var(--ease) 2.9s both }
+  .hero .grand { animation: settle .7s var(--ease) 3.1s both }
+  .hero .stamp { animation: land .45s cubic-bezier(.16, 1, .3, 1) 3.9s both }
+}
+@keyframes write { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
+@keyframes caret { 0% { opacity: 1 } 50% { opacity: 0 } }
+@keyframes settle { from { opacity: 0; filter: blur(3px) } to { opacity: 1; filter: none } }
+@keyframes land { from { opacity: 0; scale: 1.6 } to { opacity: 1; scale: 1 } }

@@ -31,6 +31,7 @@ const RGB_OF = `(c) => { const x = document.createElement("canvas").getContext("
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
+let origin = "";
 beforeAll(async () => {
   if (!run) return;
   // Caddy's try_files {path} {path}/index.html over dist, in-process.
@@ -39,6 +40,7 @@ beforeAll(async () => {
     const file = Bun.file(DIST + (path.endsWith("/") ? `${path}index.html` : path).slice(1));
     return (await file.exists()) ? new Response(file) : new Response(Bun.file(`${DIST}404/index.html`), { status: 404 });
   } });
+  origin = server.url.origin;
   browser = await chromium.launch({ executablePath: process.env.CHROME });
 });
 afterAll(async () => {
@@ -77,12 +79,33 @@ todo("(Task 6) with JavaScript off the page and the form work, and nothing asks 
   await context.close();
 });
 
-todo("(Task 2 replaces) reduced motion shows the loop's end state", async () => {
+t("reduced motion shows the finished quotation", async () => {
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  await page.goto(server.url.href);
-  const opacities = await page.locator(".stage .fill").evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity));
-  expect(opacities).toEqual(["1", "1", "1", "1"]);
-  expect(await page.locator(".stage .quote .os").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  await page.goto(`${origin}/`);
+  expect(await page.locator(".hero .stamp").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  expect(await page.locator(".hero .line--writing").evaluate((e) => getComputedStyle(e).clipPath)).toBe("none");
+  await page.close();
+});
+
+t("the stamp and the assistant's violet reach 4.5:1 on paper in both schemes", async () => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const page = await browser.newPage({ colorScheme, reducedMotion: "reduce" });
+    await page.goto(`${origin}/`);
+    const pairs = await page.evaluate((src) => {
+      const rgbOf = eval(src) as (c: string) => string;
+      const paper = rgbOf(getComputedStyle(document.querySelector(".hero")!).backgroundColor);
+      return [".hero .stamp", ".hero h1 .accent", ".hero .ai-text"].map((s) => [s, rgbOf(getComputedStyle(document.querySelector(s)!).color), paper] as const);
+    }, RGB_OF);
+    for (const [s, fg, paper] of pairs) expect([colorScheme, s, contrast(fg, paper) >= 4.5]).toEqual([colorScheme, s, true]);
+    await page.close();
+  }
+});
+
+t("on a phone the actions sit above the line table", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(`${origin}/eu/`);
+  const y = (s: string) => page.locator(s).first().evaluate((e) => e.getBoundingClientRect().top);
+  expect(await y(".hero .btn--primary, .hero .btn--emph")).toBeLessThan(await y(".hero .lines"));
   await page.close();
 });
 

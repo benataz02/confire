@@ -63,7 +63,7 @@ h2 { font: 900 clamp(1.75rem, 1rem + 2.2vw, 2.75rem)/1.1 var(--sapFontFamily); l
 h3 { font: 700 1.125rem/1.3 var(--sapFontHeaderFamily); letter-spacing: -0.01em }
 p { margin: 0; text-wrap: pretty }
 a { color: inherit; text-underline-offset: .2em }
-.sheet a { color: var(--sapLinkColor) }
+.sheet a:not(.btn) { color: var(--sapLinkColor) }
 :focus-visible { outline: var(--sapContent_FocusWidth) solid var(--on-ground); outline-offset: 2px }
 .sheet :focus-visible, [popover] :focus-visible { outline-color: var(--sapContent_FocusColor) }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad) }

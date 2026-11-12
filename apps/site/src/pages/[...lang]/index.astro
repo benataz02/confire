@@ -1,6 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
-import Sheet from "../../components/Sheet.astro";
+import Hero from "../../components/home/Hero.astro";
+import "../../styles/home.css";
 import { dict, LANGS, type Lang } from "../../i18n/index.ts";
 import { localePath } from "../../lib/urls.ts";
 import { SITE } from "../../site.config.ts";
@@ -24,8 +25,5 @@ const jsonLd = [
 ];
 ---
 <Base lang={lang} path="/" title={t.meta.title} description={t.meta.description} jsonLd={jsonLd}>
-  {/* The quotation's sections replace this in the next tasks of the 2026-11-11 redesign. */}
-  <div class="page"><div class="wrap">
-    <Sheet title={t.hero.stage.quotation} number={t.hero.stage.docNo}><h1>{t.hero.title} <span>{t.hero.titleAi}</span></h1></Sheet>
-  </div></div>
+  <Hero lang={lang} />
 </Base>

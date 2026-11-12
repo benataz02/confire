@@ -1,0 +1,54 @@
+---
+import Icon from "../Icon.astro";
+import { amount, dict, type Lang } from "../../i18n/index.ts";
+
+// The first viewport (spec 2026-11-11 §6.1): the page is the quotation being written. Its figures
+// are illustrative and add up: 4 × (6,840 + 2,115 + 1,535) = 41,960.
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = dict[lang].hero;
+const CODES = ["CV-1200-F", "CV-DRV-55", "CV-BLT-800"], PRICES = [6840, 2115, 1535], QTY = 4;
+const total = QTY * PRICES.reduce((a, b) => a + b, 0);
+/** "[800 mm belt|3]" → the value, marked, with the line it filled. */
+const parts = t.mail.body.split(/(\[[^\]]+\])/).map((p) => {
+  const m = p.match(/^\[([^|\]]+)(?:\|(\d))?\]$/);
+  return m ? { mark: m[1]!, line: m[2] } : { text: p };
+});
+---
+<div class="hero-band">
+  <section class="sheet hero" aria-labelledby="hero-title">
+    <header class="letterhead"><span class="lh-title">{t.docTitle}</span><span class="lh-no">{t.docNo}</span></header>
+    <h1 id="hero-title">{t.title} <span class="accent">{t.titleAi}</span></h1>
+
+    <div class="hero-offer">
+      <p><b>{t.offer[0]}</b> {t.offer[1]} {t.offer[2]}</p>
+      <a class="btn btn--emph btn--lg" href="#demo">{t.demo}</a>
+      <a class="btn btn--ghost btn--lg" href="#solutions">{t.see}</a>
+    </div>
+
+    <aside class="attachment hero-mail">
+      <span class="mail-label">{t.mail.label}</span>
+      <strong>{t.mail.subject}</strong>
+      <p>{parts.map((p) => p.mark ? <mark>{p.mark}{p.line && <sup>{p.line}</sup>}</mark> : p.text)}</p>
+    </aside>
+
+    <div class="hero-doc" role="img" aria-label={t.label}>
+      <dl class="fields">
+        {(["customer", "date", "validUntil", "priceList"] as const).map((k) => <div class="field"><dt>{t.fields[k]}</dt><dd>{t.values[k]}</dd></div>)}
+      </dl>
+      <table class="lines">
+        <thead><tr><th class="n">#</th><th>{t.cols.item}</th><th>{t.cols.text}</th><th class="num">{t.cols.qty}</th><th class="num">{t.cols.price}</th></tr></thead>
+        <tbody>
+          {t.lines.map((text, i) => i < 2
+            ? <tr><td class="n">{i + 1}</td><td>{CODES[i]}</td><td>{text}</td><td class="num">{QTY}</td><td class="num">{amount(lang, PRICES[i]!)}</td></tr>
+            : <tr class="is-ai"><td class="n">{i + 1}</td><td>{CODES[i]}</td><td><span class="line--writing">{text}</span><span class="ai-text filled"><Icon name="ai" />{t.filled}</span></td><td class="num">{QTY}</td><td class="num"><span class="price-new">{amount(lang, PRICES[i]!)}</span></td></tr>)}
+          <tr class="empty"><td class="n">4</td><td></td><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <div class="hero-foot">
+        <span class="stamp"><Icon name="sys-enter-2" />{t.posted}</span>
+        <div class="totals"><div><span class="muted">{t.total}</span><span class="grand num">{amount(lang, total, true)}</span></div></div>
+      </div>
+    </div>
+  </section>
+</div>
