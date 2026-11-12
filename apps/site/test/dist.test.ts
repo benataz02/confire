@@ -243,3 +243,15 @@ t("the security page draws its diagram in HTML", () => {
   expect(h).toMatch(/class="diagram"[^>]*role="img"/);
   expect(h).toContain("no inbound ports");
 });
+
+t("every #demo link has its target on the same page", () => {
+  for (const f of html()) {
+    const h = read(f);
+    if (h.includes('href="#demo"')) expect([f, h.includes('id="demo"')]).toEqual([f, true]);
+  }
+});
+
+t("without popover support the menus hide instead of spilling over the page", () => {
+  const css = files("_astro/").filter((f) => f.endsWith(".css")).map(read).join("");
+  expect(css).toMatch(/@supports not selector\(:popover-open\)\s*\{\s*\[popover\],\s*\[popovertarget\]\s*\{\s*display:\s*none/);
+});

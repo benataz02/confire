@@ -47,7 +47,8 @@ body:has(.auth) { margin: 0 }
   font: 900 1.1875rem var(--sapFontFamily); letter-spacing: -.02em; color: var(--on-ground) }
 .auth a.auth-brand { color: var(--on-ground); font-weight: 900; text-decoration: none }
 .auth-brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.auth-brand img { width: 1.875rem; height: 1.875rem; object-fit: contain; flex: none }
+/* On a paper chip: a supplier's logo is usually drawn for white, and the ground is deep blue. */
+.auth-brand img { width: 1.875rem; height: 1.875rem; object-fit: contain; flex: none; padding: 2px; border-radius: 4px; background: var(--sapGroup_ContentBackground) }
 .auth-avatar { width: 1.875rem; height: 1.875rem; border-radius: .5rem; display: grid; place-items: center; flex: none;
   font: 900 .75rem var(--sapFontFamily); letter-spacing: 0; background: var(--sapAvatar_1_Background); color: var(--sapAvatar_1_TextColor) }
 .auth-menu { inset: 3.75rem max(var(--pad), calc((100vw - 76rem) / 2 + var(--pad))) auto auto; margin: 0; min-width: 11rem; padding: .375rem;

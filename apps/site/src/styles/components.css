@@ -12,6 +12,9 @@
 @media (max-width: 400px) { .shell .brand { font-size: 0; gap: 0 } .shell .pill { padding: 0 .875rem } }
 .shell .pill { margin-left: .375rem }
 
+/* A browser without popovers would draw every menu open under the sticky bar: hide them, as the
+   footer lists every solution, Sign in and the languages. */
+@supports not selector(:popover-open) { [popover], [popovertarget] { display: none } }
 [popover] { border: 0; padding: .375rem; border-radius: 4px; background: var(--paper); color: var(--ink); box-shadow: var(--sapContent_Shadow2) }
 #menu { inset: 4.25rem .75rem auto auto; width: min(19rem, calc(100vw - 1.5rem)) }
 #lang { inset: 4.25rem 9rem auto auto; min-width: 11rem }

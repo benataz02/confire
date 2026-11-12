@@ -12,6 +12,8 @@ const d = dict[lang], t = d.nav;
 const home = localePath(lang, "/");
 const security = localePath(lang, solutionPath("security"));
 const signIn = `${appUrl()}/login`;
+// The offer sheet closes the home and the solution pages; elsewhere the pill goes to the home's.
+const demo = path === "/" || path.startsWith("/product/") ? "#demo" : `${home}#demo`;
 ---
 <header class="shell">
   <nav class="wrap" aria-label={t.main}>
@@ -23,7 +25,7 @@ const signIn = `${appUrl()}/login`;
     <a class="btn btn--lite desk" href={security}>{t.security}</a>
     <button class="btn btn--lite desk" popovertarget="lang" aria-label={`${t.language}: ${LANG_NAMES[lang]}`}><Icon name="globe" />{lang.toUpperCase()}</button>
     <a class="btn btn--lite desk" href={signIn}>{t.signIn}</a>
-    <a class="pill" href="#demo">{t.demo}</a>
+    <a class="pill" href={demo}>{t.demo}</a>
     <button class="btn btn--lite phone" popovertarget="menu" aria-label={t.menu}><Icon name="menu2" /></button>
     <div id="lang" popover>
       {langs.map((l) => <a href={localePath(l, path)} hreflang={l} lang={l} aria-current={l === lang ? "page" : undefined}>{LANG_NAMES[l]}{l === lang && <Icon name="sys-enter-2" />}</a>)}
