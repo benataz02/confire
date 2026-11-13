@@ -13,7 +13,8 @@ import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 import { useModelDraft } from "./draftScope.tsx";
 import type { Translate } from "./builderMessages.ts";
-import { AREA_OF, diffLabels, modelChanges, restoreBlock, type Change, type Labels } from "./versionDiff.ts";
+import { AREA_OF, modelChanges, type Change, type Labels } from "@confire/config-engine";
+import { diffLabels, restoreBlock } from "./versionDiff.ts";
 
 // A model's versions (spec 2026-11-13-model-versions-design.md): the list, one version's changes
 // against the one before it or against the current model, and Restore, which loads the version

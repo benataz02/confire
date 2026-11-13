@@ -1,13 +1,6 @@
 import { expect, test } from "bun:test";
-import { asCode, asLiteral, isReplaceable, linkedForPreview, missingFields, newBomLine, newOpLine, pickOperation, withCatalogFigures, withoutCatalogFigures, type OpLine } from "./lines.ts";
-import { evaluate } from "@confire/config-engine";
-
-test("asCode reads a single quoted literal, and nothing else", () => {
-  expect(asCode('"AL-6060"')).toBe("AL-6060");
-  expect(asCode(' "X" ')).toBe("X");
-  expect(asCode('finish == "a" ? "X" : "Y"')).toBeUndefined();
-  expect(asCode("")).toBeUndefined();
-});
+import { isReplaceable, linkedForPreview, missingFields, newBomLine, newOpLine, pickOperation, withCatalogFigures, withoutCatalogFigures, type OpLine } from "./lines.ts";
+import { asCode, asLiteral, evaluate } from "@confire/config-engine";
 
 test("isReplaceable: empty, plain numbers and bare catalog names, nothing else", () => {
   for (const s of [undefined, "", " 60 ", "0.5", "beasRun"]) expect(isReplaceable(s)).toBe(true);

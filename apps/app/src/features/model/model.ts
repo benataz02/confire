@@ -1,5 +1,6 @@
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import type { Section } from "@confire/ui/types.ts";
+import type { ModelArea } from "@confire/config-engine";
 
 // The model builder's object page, declared like a B1 record's (features/b1/documents.tsx): what is
 // a plain field or grid is data here; the structure tree and the combination list are templates
@@ -9,7 +10,7 @@ import type { Section } from "@confire/ui/types.ts";
 type Translate = (key: string, ...params: string[]) => string;
 
 /** Section ids, also the issue mapping's (builderMessages' sectionOf). */
-export const MODEL_SECTIONS = { settings: "settings", params: "params", rules: "rules", outputs: "outputs", history: "history" } as const;
+export const MODEL_SECTIONS = { settings: "settings", params: "params", rules: "rules", outputs: "outputs", history: "history" } as const satisfies Record<ModelArea, string>;
 
 export const modelSections = (t: Translate): Section[] => [
   {

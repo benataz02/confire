@@ -859,7 +859,7 @@ generates a page.
   `pricing.priceList` = checkModel's issue path); its Save is one `models.save` of `diffModel`'s patch
   plus the portal columns when they changed. Each model write (create, save, duplicate, a masterdata rename) is a numbered full
   snapshot in `config_model_version`, written by `model-versions.ts` in the write's transaction; the
-  builder's Versions page diffs two (`versionDiff.ts`) and restores one by loading it into the record,
+  builder's Versions page diffs two (`config-engine`'s `modelChanges`, which the assistant uses too) and restores one by loading it into the record,
   so a restore is an ordinary Save (`restoredFrom`).
 - **Declarations, not templates, where a field will do.** A `Subsection` holds fields, groups or a
   grid like a `Section`; `DetailFeature.mode: "tabs"`

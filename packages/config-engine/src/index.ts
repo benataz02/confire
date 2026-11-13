@@ -2,7 +2,7 @@ export { ModelDefZ, LookupRefZ, ParamZ, ConstraintZ, BomLineZ, OperationZ, ValZ,
 export type { CatalogOperation, Constraint, Entries, Group, LookupRef, ModelDef, ODataQuery, Option, Param, QuerySource, ResolvedLookups, ResolvedTable, ItemsTable, TableColumn, TableDef, TableRows, Val, Visual } from "./model";
 export { cellDefault, columnOptions, evalTableRows, itemSplit, splitShares, splitWeights, tableAggregates, typedPrice } from "./tables";
 export type { ItemLine } from "./tables";
-export { DslError, evaluate, parse, tokenize } from "./dsl";
+export { DslError, asCode, asLiteral, evaluate, parse, tokenize } from "./dsl";
 export type { Ast, Scope } from "./dsl";
 export { checkModel, FUNCS, RESERVED_LINE_FIELDS, aggregateKeysOf, bomItemCodes, referencedTables, renameTable, routingOperationIds, syncTables } from "./check";
 export type { Issue, KnownTable } from "./check";
@@ -10,6 +10,8 @@ export { bindings, domainOf, missingInputs, paramPrices, propagate } from "./pro
 export type { Bindings, CostElement, DomainOption, Notice, Propagation } from "./propagate";
 export { applyModelPatch, canonicalJson, diffModel, isEmptyPatch, ModelPatchZ } from "./model-patch";
 export type { ModelPatch } from "./model-patch";
+export { AREA_OF, modelChanges } from "./model-diff";
+export type { Change, Labels, ModelArea, ModelSnapshot } from "./model-diff";
 export { formState } from "./form-state";
 export type { FieldOption, FieldState, FormState } from "./form-state";
 export { costBreakdown, itemsTableOf, marginOf, pairMoney } from "./money";

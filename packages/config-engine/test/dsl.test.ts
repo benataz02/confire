@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DslError, parse, evaluate } from "../src/dsl";
+import { DslError, asCode, asLiteral, parse, evaluate } from "../src/dsl";
 import { lookups } from "./fixture";
 
 describe("parse", () => {
@@ -179,4 +179,12 @@ describe("string escapes", () => {
     expect(evaluate('"TUBO 1/2\\" x \\\\"', { vars: {} })).toBe('TUBO 1/2" x \\');
     expect(() => evaluate('"open\\"', { vars: {} })).toThrow("unterminated string");
   });
+});
+
+test("asCode reads a single quoted literal, and nothing else", () => {
+  expect(asCode('"AL-6060"')).toBe("AL-6060");
+  expect(asCode(' "X" ')).toBe("X");
+  expect(asCode('finish == "a" ? "X" : "Y"')).toBeUndefined();
+  expect(asCode("")).toBeUndefined();
+  expect(asCode(asLiteral('TUBO 1/2" \\x'))).toBe('TUBO 1/2" \\x');
 });

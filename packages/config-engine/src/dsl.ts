@@ -342,3 +342,12 @@ function call(n: Extract<Ast, { t: "call" }>, scope: Scope): Val {
 export function evaluate(src: string, scope: Scope): Val {
   return evalAst(parse(src), scope);
 }
+
+// An item code (and a BOM line's description) is still an expression — the value help just writes
+// the common case, a quoted literal. `asCode` reads that case back out so the picker can show what
+// was picked; anything else (a ternary, a parameter) has no single value and is shown as the
+// expression it is. The DSL's escape is a backslash before any character (\" and \\).
+const LITERAL = /^\s*"((?:[^"\\]|\\.)*)"\s*$/;
+export const asCode = (expr: string): string | undefined => LITERAL.exec(expr)?.[1]?.replace(/\\(.)/g, "$1");
+/** `text` as a DSL string literal — what a pick writes. */
+export const asLiteral = (text: string): string => `"${text.replace(/[\\"]/g, "\\$&")}"`;

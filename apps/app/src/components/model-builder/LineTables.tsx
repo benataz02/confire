@@ -12,8 +12,9 @@ import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { useI18n } from "../../i18n.ts";
 import { ExprInput } from "./ExprInput.tsx";
 import type { TableCols } from "./exprHelpers.ts";
+import { asCode, asLiteral } from "@confire/config-engine";
 import {
-  asCode, asLiteral, FIGURES, missingFields, newBomLine, newOpLine, pickOperation, withCatalogFigures, withoutCatalogFigures, type BomLine, type OpLine,
+  FIGURES, missingFields, newBomLine, newOpLine, pickOperation, withCatalogFigures, withoutCatalogFigures, type BomLine, type OpLine,
 } from "./lines.ts";
 import { usePreviewLookups } from "./usePreviewLookups.ts";
 

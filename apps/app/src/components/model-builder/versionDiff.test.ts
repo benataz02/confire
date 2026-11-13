@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { ModelDef } from "@confire/config-engine";
+import { modelChanges, type ModelDef } from "@confire/config-engine";
 import { toRecord, type ModelRow } from "../../features/model/record.ts";
 import { localStarter } from "./starterModel.ts";
-import { diffLabels, modelChanges, restoreBlock } from "./versionDiff.ts";
+import { diffLabels, restoreBlock } from "./versionDiff.ts";
 
 const t = (k: string) => k;
 const L = diffLabels(t);
@@ -23,88 +23,12 @@ const edit = (r: ModelRow, fn: (d: ModelDef) => void): ModelRow => {
   return { ...r, definition };
 };
 
-test("a changed parameter field is one row with the builder's label", () => {
+test("diffLabels lends the builder's words and field order to the engine's diff", () => {
   const a = base();
-  const b = edit(a, (d) => { d.parameters[0]!.defaultExpr = "120"; });
-  expect(modelChanges(a, b, L)).toEqual([{
-    area: "MODEL_SECTION_PARAMS", item: "Width (width)", field: "MODEL_DEFAULT",
-    path: "parameters[].defaultExpr", kind: "changed", before: "100", after: "120",
-  }]);
-});
-
-test("reordering parameters is one moved row", () => {
-  const a = base();
-  const b = edit(a, (d) => { d.parameters.reverse(); });
-  expect(modelChanges(a, b, L)).toEqual([expect.objectContaining({
-    area: "MODEL_SECTION_PARAMS", path: "parameters[]", kind: "moved", before: "width, height", after: "height, width",
-  })]);
-});
-
-test("an inserted BOM line is added rows for that line only", () => {
-  const a = base();
-  const b = edit(a, (d) => { d.bom.splice(1, 0, { itemCode: '"NEW-01"', qty: "1" }); });
-  const rows = modelChanges(a, b, L);
-  expect(rows.length).toBeGreaterThan(0);
-  for (const r of rows) expect(r).toMatchObject({ area: "MODEL_SECTION_OUTPUTS", item: "#2 · NEW-01", kind: "added" });
-});
-
-test("an edited BOM line is field rows, not a remove and an add", () => {
-  const a = base();
-  const b = edit(a, (d) => { d.bom[1]!.qty = "2"; });
-  expect(modelChanges(a, b, L)).toEqual([{
-    area: "MODEL_SECTION_OUTPUTS", item: "#2 · B-01", field: "MODEL_QTY_PER",
-    path: "bom[].qty", kind: "changed", before: "1", after: "2",
-  }]);
-});
-
-test("jsonb key order, '' vs absent vs null are no change", () => {
-  const a = base();
-  const reordered = Object.fromEntries(Object.entries(structuredClone(a.definition)).reverse()) as ModelDef;
-  reordered.parameters = reordered.parameters.map((p) => Object.fromEntries(Object.entries(p).reverse()) as typeof p);
-  reordered.description = "";
-  (reordered as Record<string, unknown>).instructions = null;
-  expect(modelChanges(a, { ...a, definition: reordered }, L)).toEqual([]);
-});
-
-test("a field without a label shows its raw path", () => {
-  const a = edit(base(), (d) => { d.visuals = [{ key: "v", kind: "k", inputs: { x: "1" } }]; });
-  const b = edit(a, (d) => { d.visuals![0]!.inputs.x = "2"; });
-  expect(modelChanges(a, b, L)).toEqual([expect.objectContaining({ field: "visuals[].inputs.x", path: "visuals[].inputs.x", before: "1", after: "2" })]);
-});
-
-test("portal columns are diffed under Settings", () => {
-  const a = base();
-  expect(modelChanges(a, { ...a, portal: true }, L)).toEqual([expect.objectContaining({
-    area: "MODEL_SECTION_SETTINGS", path: "portal", field: "MODEL_PORTAL_PUBLISH", kind: "changed", before: "MODEL_NO", after: "MODEL_YES",
-  })]);
-});
-
-test("a removed parameter is removed rows for each of its fields", () => {
-  const a = base();
-  const b = edit(a, (d) => {
-    d.parameters = d.parameters.filter((p) => p.key !== "height");
-    d.structure.sections[0]!.groups[0]!.params = ["width", "items"];
-  });
-  const rows = modelChanges(a, b, L);
-  const height = rows.filter((r) => r.item === "Height (height)");
-  expect(height.map((r) => r.path).sort()).toEqual(["parameters[].key", "parameters[].label", "parameters[].type", "parameters[].ui"]);
-  for (const r of height) { expect(r.kind).toBe("removed"); expect(r.after).toBeUndefined(); }
-  expect(rows).toContainEqual(expect.objectContaining({
-    path: "structure.sections[].groups[].params", kind: "changed", before: "width, height, items", after: "width, items",
-  }));
-});
-
-test("rows follow the builder's field order, whatever order the stored keys are in", () => {
-  const a = base();
-  // Postgres hands jsonb keys back shortest first: qty before itemCode.
-  const b = edit(a, (d) => { d.bom.push({ qty: "3", itemCode: '"C-01"' }); });
-  expect(modelChanges(a, b, L).map((r) => r.path)).toEqual(["bom[].itemCode", "bom[].qty"]);
-});
-
-test("a rule's kind reads as its type", () => {
-  const a = base();
-  const b = edit(a, (d) => { d.constraints = [{ kind: "expr", assert: "true", message: "m" }]; });
-  expect(modelChanges(a, b, L).find((r) => r.path === "constraints[].kind")?.field).toBe("MODEL_TYPE");
+  const b = edit(a, (d) => { d.parameters[0]!.defaultExpr = "120"; d.bom.push({ qty: "3", itemCode: '"C-01"' }); });
+  expect(modelChanges(a, b, L).map((r) => [r.area, r.field])).toEqual([
+    ["MODEL_SECTION_PARAMS", "MODEL_DEFAULT"], ["MODEL_SECTION_OUTPUTS", "MODEL_ITEM"], ["MODEL_SECTION_OUTPUTS", "MODEL_QTY_PER"],
+  ]);
 });
 
 test("restore is refused once the model was saved elsewhere after the builder loaded it", () => {
