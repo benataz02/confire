@@ -1,7 +1,8 @@
 import { diffArrays } from "diff";
 import { canonicalJson } from "@confire/config-engine";
 import type { Section } from "@confire/ui/types.ts";
-import type { ModelRow } from "../../features/model/record.ts";
+import type { Row } from "@confire/ui/types.ts";
+import { toRecord, withDef, type ModelRow } from "../../features/model/record.ts";
 import { MODEL_SECTIONS, modelSections } from "../../features/model/model.ts";
 import { paramSections } from "../../features/model/parameter.ts";
 import { tableSections } from "../../features/model/table.ts";
@@ -167,3 +168,15 @@ export function modelChanges(before: ModelRow, after: ModelRow, labels: Labels):
   walk(flat(before), flat(after), "", [], "changed");
   return out;
 }
+
+/** Why restoring `target` cannot go ahead, or null. `loaded` is the builder's record as loaded or
+ *  last saved (its baseline), which a restore is diffed against: once a newer version was stored
+ *  elsewhere ("stale"), that diff would keep the newer edits and still be labelled a restore; and a
+ *  version that is already the model ("same") changes nothing, so its label would land on a later
+ *  save. Compared as records, so the record's own ordering (rules before tables) is no difference. */
+export function restoreBlock(loaded: Row, newest: ModelRow, target: ModelRow): "stale" | "same" | null {
+  if (canonicalJson(loaded) !== canonicalJson(toRecord(newest))) return "stale";
+  if (canonicalJson(withDef(() => target.definition)(loaded)) === canonicalJson(loaded)) return "same";
+  return null;
+}
+

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useDeferredValue, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator } from "@ui5/webcomponents-react";
@@ -167,6 +167,9 @@ function Loaded({ id, row, masterdata }: {
       }
     },
   });
+
+  // Edited back to what is stored, the restore is gone: its label must not reach a later save.
+  useEffect(() => { if (!record.dirty) restoredFrom.current = undefined; }, [record.dirty]);
 
   const deferred = useDeferredValue(record.formData);
   const scope: Scope = {

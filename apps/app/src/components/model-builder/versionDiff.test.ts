@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { ModelDef } from "@confire/config-engine";
-import type { ModelRow } from "../../features/model/record.ts";
+import { toRecord, type ModelRow } from "../../features/model/record.ts";
 import { starterModel } from "./starterModel.ts";
-import { diffLabels, modelChanges } from "./versionDiff.ts";
+import { diffLabels, modelChanges, restoreBlock } from "./versionDiff.ts";
 
 const t = (k: string) => k;
 const L = diffLabels(t);
@@ -105,4 +105,32 @@ test("a rule's kind reads as its type", () => {
   const a = base();
   const b = edit(a, (d) => { d.constraints = [{ kind: "expr", assert: "true", message: "m" }]; });
   expect(modelChanges(a, b, L).find((r) => r.path === "constraints[].kind")?.field).toBe("MODEL_TYPE");
+});
+
+test("restore is refused once the model was saved elsewhere after the builder loaded it", () => {
+  const loaded = base();
+  const newest = edit(loaded, (d) => { d.parameters[0]!.label = "Breadth"; });
+  const target = edit(loaded, (d) => { d.pricing.margin = 5; });
+  expect(restoreBlock(toRecord(loaded), newest, target)).toBe("stale");
+});
+
+test("restore is refused for a version that is the model as loaded, portal columns aside", () => {
+  const loaded = base();
+  expect(restoreBlock(toRecord(loaded), loaded, { ...loaded, portal: true })).toBe("same");
+});
+
+test("restore goes ahead for a different version of an up-to-date builder", () => {
+  const loaded = base();
+  expect(restoreBlock(toRecord(loaded), loaded, edit(loaded, (d) => { d.pricing.margin = 5; }))).toBeNull();
+});
+
+test("the record's own ordering of rules is not mistaken for a save elsewhere", () => {
+  // Stored with a combination table before an expression rule; the record puts rules first.
+  const stored = edit(base(), (d) => {
+    d.constraints = [
+      { kind: "table", params: ["width", "height"], rows: [], mode: "allow" },
+      { kind: "expr", assert: "true", message: "m" },
+    ];
+  });
+  expect(restoreBlock(toRecord(stored), stored, edit(stored, (d) => { d.pricing.margin = 5; }))).toBeNull();
 });
