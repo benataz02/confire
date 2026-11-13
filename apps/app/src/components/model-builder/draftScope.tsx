@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useDeferredValue, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useMemo, useRef, useState } from "react";
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator } from "@ui5/webcomponents-react";
@@ -31,6 +31,8 @@ type Scope = {
   tableCols: TableCols[];
   /** checkModel's issues for the record, lagging fast typing as the record's own check does */
   issues: Issue[];
+  /** loads a stored version's definition as unsaved edits; the next Save records it as restored */
+  restore: (version: number, definition: ModelDef) => void;
 };
 
 const ScopeContext = createContext<Scope | null>(null);
@@ -116,6 +118,13 @@ function Loaded({ id, row, masterdata }: {
   const create = useMutation(orpc.models.create.mutationOptions());
   const save = useMutation(orpc.models.save.mutationOptions());
 
+  // The version a restore loaded, told to the next save (spec 2026-11-13: a restore is an ordinary
+  // Save). It goes with the record: leaving discards both.
+  // ponytail: a version from before a masterdata rename names the old table; checkModel flags it and
+  // the admin repicks — replay the `rename` versions' { from, to } if this comes up.
+  const restoredFrom = useRef<number | undefined>(undefined);
+  const versionsChanged = () => void qc.invalidateQueries({ queryKey: orpc.models.versions.key() });
+
   const record = useObjectRecord({
     data, sections, validate,
     isNew: !id,
@@ -133,6 +142,7 @@ function Loaded({ id, row, masterdata }: {
           // create RETURNs the row, so the page it moves to starts from the cache instead of refetching.
           qc.setQueryData(orpc.models.get.queryOptions({ input: { id: created.id } }).queryKey, created);
           lists();
+          versionsChanged();
           toast(t("MODEL_TOAST_SAVED"));
           // search kept: a save from the parameter page has already returned to the Parameters tab.
           await navigate({ to: "/$slug/models/$id", params: { id: created.id }, search: true, replace: true });
@@ -140,11 +150,14 @@ function Loaded({ id, row, masterdata }: {
         }
         const portal = next.portal !== base.portal || next.portalPricing !== base.portalPricing
           ? { portal: next.portal, portalPricing: next.portalPricing } : {};
-        const { updatedAt } = await save.mutateAsync({ id, patch: diffModel(base.definition, next.definition), ...portal });
+        const restored = restoredFrom.current === undefined ? {} : { restoredFrom: restoredFrom.current };
+        const { updatedAt } = await save.mutateAsync({ id, patch: diffModel(base.definition, next.definition), ...portal, ...restored });
+        restoredFrom.current = undefined;
         // The answer is only the time, so the cached row is brought up to what was sent.
         qc.setQueryData(orpc.models.get.queryOptions({ input: { id } }).queryKey,
           (r) => r && { ...r, ...next, name: next.definition.name, updatedAt });
         lists();
+        versionsChanged();
         toast(t("MODEL_TOAST_SAVED"));
       } catch (e) {
         // Both refuse an invalid definition with BAD_REQUEST + data.issues: the gate saw something
@@ -162,6 +175,11 @@ function Loaded({ id, row, masterdata }: {
     editModel: (fn) => record.update(withDef(fn)),
     saveModel: (def) => void record.save(withDef(() => def)(record.formData)),
     issues: issuesOf(deferred),
+    // The portal columns stay as they are: restoring a definition never publishes or unpublishes.
+    restore: (version, definition) => {
+      record.update(withDef(() => definition));
+      restoredFrom.current = version;
+    },
   };
   return (
     <ScopeContext.Provider value={scope}>

@@ -59,6 +59,7 @@ export function diffLabels(t: Translate): Labels {
   Object.assign(fields, {
     "bom[].itemCode": t("MODEL_ITEM"), "bom[].condition": t("MODEL_CONDITION"), "bom[].qty": t("MODEL_QTY_PER"),
     "routing[].resource": t("MODEL_RESOURCE"), "routing[].runMinPerUnit": t("MODEL_RUN"), "routing[].ratePerHour": t("MODEL_RATE"),
+    "constraints[].kind": t("MODEL_TYPE"),
     "parameters[]": t("MODEL_SECTION_PARAMS"), "constraints[]": t("MODEL_EXPR_CONSTRAINTS"),
     "bom[]": t("MODEL_BOM"), "routing[]": t("MODEL_ROUTING"), "history.mappings[]": t("MODEL_MAPPINGS"),
   });
@@ -95,6 +96,8 @@ function format(v: unknown, l: Labels): string | undefined {
 /** What turns `before` into `after`, field by field, in the builder's words. */
 export function modelChanges(before: ModelRow, after: ModelRow, labels: Labels): Change[] {
   const out: Change[] = [];
+  // An item's fields in the order the builder declares them; jsonb hands keys back shortest first.
+  const order = new Map(Object.keys(labels.fields).map((k, i) => [k, i]));
   const flat = (r: ModelRow): Obj => ({ ...r.definition, portal: r.portal, portalPricing: r.portalPricing });
 
   const push = (path: string, items: string[], c: Pick<Change, "kind" | "before" | "after">) => {
@@ -120,7 +123,8 @@ export function modelChanges(before: ModelRow, after: ModelRow, labels: Labels):
       if ([...A, ...B].length && [...A, ...B].every(isObj)) return walkLines(A, B, path, items, state);
     } else if (present.length && present.every(isObj)) {
       const A = (a ?? {}) as Obj, B = (b ?? {}) as Obj;
-      for (const k of new Set([...Object.keys(B), ...Object.keys(A)])) {
+      const at = (k: string) => order.get(path ? `${path}.${k}` : k) ?? order.size;
+      for (const k of [...new Set([...Object.keys(B), ...Object.keys(A)])].sort((x, y) => at(x) - at(y))) {
         // A top-level part that is new or gone counts as added/removed, like an item.
         const st = path === "" && A[k] === undefined ? "added" : path === "" && B[k] === undefined ? "removed" : state;
         walk(A[k], B[k], path ? `${path}.${k}` : k, items, st);

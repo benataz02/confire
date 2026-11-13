@@ -72,6 +72,10 @@ export function ModelBuilderPage() {
           ),
           actions: id ? () => (
             <>
+              <Button icon="history" design="Transparent" tooltip={t("MODEL_VERSIONS_TIP")}
+                onClick={() => void navigate({ to: "/$slug/models/$id/versions", params: { id } })}>
+                {t("MODEL_VERSIONS")}
+              </Button>
               <Button icon="copy" design="Transparent" disabled={m.record.dirty || duplicate.isPending}
                 tooltip={m.record.dirty ? t("MODEL_SAVE_FIRST") : t("MODEL_DUPLICATE_TIP")}
                 onClick={() => duplicate.mutate({ id })}>

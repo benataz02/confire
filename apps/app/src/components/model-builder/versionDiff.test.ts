@@ -93,3 +93,16 @@ test("a removed parameter is removed rows for each of its fields", () => {
     path: "structure.sections[].groups[].params", kind: "changed", before: "width, height, items", after: "width, items",
   }));
 });
+
+test("rows follow the builder's field order, whatever order the stored keys are in", () => {
+  const a = base();
+  // Postgres hands jsonb keys back shortest first: qty before itemCode.
+  const b = edit(a, (d) => { d.bom.push({ qty: "3", itemCode: '"C-01"' }); });
+  expect(modelChanges(a, b, L).map((r) => r.path)).toEqual(["bom[].itemCode", "bom[].qty"]);
+});
+
+test("a rule's kind reads as its type", () => {
+  const a = base();
+  const b = edit(a, (d) => { d.constraints = [{ kind: "expr", assert: "true", message: "m" }]; });
+  expect(modelChanges(a, b, L).find((r) => r.path === "constraints[].kind")?.field).toBe("MODEL_TYPE");
+});

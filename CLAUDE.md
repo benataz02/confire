@@ -857,7 +857,10 @@ generates a page.
   record's), `update(fn)` (one edit over several fields), `save(next)`, and `onSave` may resolve with
   the record as stored. The model is a record of flat keys (`features/model/record.ts`:
   `pricing.priceList` = checkModel's issue path); its Save is one `models.save` of `diffModel`'s patch
-  plus the portal columns when they changed.
+  plus the portal columns when they changed. Each model write (create, save, duplicate, a masterdata rename) is a numbered full
+  snapshot in `config_model_version`, written by `model-versions.ts` in the write's transaction; the
+  builder's Versions page diffs two (`versionDiff.ts`) and restores one by loading it into the record,
+  so a restore is an ordinary Save (`restoredFrom`).
 - **Declarations, not templates, where a field will do.** A `Subsection` holds fields, groups or a
   grid like a `Section`; `DetailFeature.mode: "tabs"`
   puts one section at a time behind a tab bar, the open one in `?section=` (`sectionParam.ts`).
