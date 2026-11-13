@@ -21,6 +21,8 @@ export const CHAT_TOOLS: readonly string[] = [
   "read_request", "extract_values", "ask_user",
   // A report (reports spec §5): the first call makes a general chat the report's.
   "report_set",
+  // The model skill (model-assistant spec §6): admin-only, unsaved until the admin's Save.
+  "model_get", "model_edit", "model_versions", "model_restore",
 ].toSorted();
 
 const about = (p: { projectId?: string; name?: string }) =>

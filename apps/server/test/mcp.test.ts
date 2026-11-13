@@ -6,6 +6,7 @@ import type { AnyServerTool } from "@tanstack/ai";
 import { auth, TENANT_CLAIM } from "../src/auth.ts";
 import { mcpUrl, TENANT_HEADER } from "../src/tenant.ts";
 import { MCP_TOOL_NAMES, mcpTools, proposalMessage } from "../src/assistant/tools.ts";
+import { MODEL_TOOLS } from "../src/assistant/model-tools.ts";
 import { makeTenant, makeUser, TEST_MODEL, call, tenantHeaders } from "./harness.ts";
 import { router } from "../src/orpc/router.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
@@ -17,6 +18,7 @@ import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 test("the MCP tool set is the chat's, less the thread's, plus the confirmed writes — never b1.post", () => {
   const names = mcpTools(() => ({ headers: new Headers() })).map((t) => t.name);
   expect(names).toEqual([...MCP_TOOL_NAMES]);
+  for (const n of MODEL_TOOLS) expect(names).not.toContain(n);
   for (const n of ["b1_post", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save"]) expect(names).not.toContain(n);
   const destructive = mcpTools(() => ({ headers: new Headers() }))
     .filter((t) => (t.metadata as { annotations?: { destructiveHint?: boolean } } | undefined)?.annotations?.destructiveHint)

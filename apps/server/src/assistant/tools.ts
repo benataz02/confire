@@ -24,6 +24,9 @@ import { CUSTOMERS_ONLY, readRequest } from "./intake.ts";
 import { lastDrop, type Thread } from "./threads.ts";
 import { CHAT_TOOLS } from "./pages.ts";
 import type { Meter } from "./usage.ts";
+import type { ModelDef } from "@confire/config-engine";
+import { modelTools, type PageModel } from "./model-tools.ts";
+import { modelsRouter } from "../orpc/routers/models.ts";
 
 // The chat's tools (assistant spec §4.5): the existing procedures, called through their own builders
 // with the chat request's headers, so the session, the membership join and every procedure's rules
@@ -36,13 +39,19 @@ import type { Meter } from "./usage.ts";
 /** `taint.client` turns true once the run reads something a client wrote (route.ts' guard): from then
  *  on its SAP writes are proposals whatever auto mode says (auto.ts). */
 export type Taint = { client: boolean };
-export type ToolCtx = { headers: Headers; tenantId: string; userId: string; thread: Thread; meter: Meter; taint: Taint };
+export type ToolCtx = {
+  headers: Headers; tenantId: string; userId: string; thread: Thread; meter: Meter; taint: Taint;
+  /** the model open in the builder this turn (model-tools.ts) */
+  model?: PageModel;
+  /** this run's draft of a model, each accepted model_edit laid over the last */
+  draft?: { modelId: string; definition: ModelDef };
+};
 
 export { LIST_CAP };
 
 /** A procedure's error is an answer the model can correct itself from; anything else is a bug, and
  *  its message stays in the log. */
-async function run<T>(fn: () => Promise<T>): Promise<T> {
+export async function run<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
@@ -67,7 +76,7 @@ const resolve = (ctx: CtxOf, call: unknown): CallCtx => (typeof ctx === "functio
 // The thread, its taint and the MCP user ride in the call's context, which no request can fill:
 // b1.write reads the thread and the taint for auto mode's client-content exception, and the MCP user
 // is who the call is (orpc/base.ts). The taint is read when the call runs, not when the tool is built.
-const contextOf = (c: CallCtx) => ({
+export const contextOf = (c: CallCtx) => ({
   headers: c.headers,
   ...(c.thread ? { assistantThreadId: c.thread.id } : {}),
   ...(c.taint?.client ? { assistantClientContent: true } : {}),
@@ -275,6 +284,7 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     report_set: t("reports.set", reportsRouter.set, { name: "report_set" }),
     [ASK_USER]: askUser,
     ...rerunTools(ctx),
+    ...modelTools(ctx),
   };
 }
 
@@ -286,6 +296,7 @@ export function procedureOf(name: string): AnyProcedure | undefined {
     configs_rows: configsRouter.rows, configs_create: configsRouter.create, requests_rows: requestsRouter.rows,
     home_overview: homeRouter.overview, timeline_list: timelineRouter.list, entities_rows: entitiesRouter.rows,
     propose_quotation: configsRouter.quoteDraft, report_set: reportsRouter.set,
+    model_get: modelsRouter.check, model_edit: modelsRouter.check, model_versions: modelsRouter.versions, model_restore: modelsRouter.version,
     ...Object.fromEntries(B1_TOOLS.map((n) => [n, b1Router[n.slice(3) as keyof typeof b1Router]])),
   };
   return map[name] as AnyProcedure | undefined;

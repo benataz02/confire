@@ -26,6 +26,7 @@ import {
 } from "./threads.ts";
 import { fileParts, FileRefZ, unlabeled, type FileRef } from "./files.ts";
 import { ASK_USER, B1_WRITES, chatTools, type Taint } from "./tools.ts";
+import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
 import { localizeError, t } from "../i18n/index.ts";
 
@@ -69,6 +70,9 @@ const PropsZ = z.object({
   language: z.enum(Object.keys(LANGUAGES) as [keyof typeof LANGUAGES, ...(keyof typeof LANGUAGES)[]]),
   /** Files dropped with this turn, uploaded first (files.ts): the chat decides what they are for. */
   refs: z.array(FileRefZ).max(10).optional(),
+  /** The model open in the builder, with its unsaved edits (model-tools.ts).
+   *  ponytail: sent whole each turn; cap it if a model ever nears the body limit. */
+  model: ModelPropZ.optional(),
 });
 
 /** A SAP write of the last turn answered a proposal: it waits for the user's click (b1-tools §5.6). */
@@ -259,7 +263,7 @@ export function assistantRoutes(): Hono {
     const title = (text || (props.refs ?? []).map((r) => r.name).join(", ")).slice(0, 80);
 
     const m: Meter = { tenantId, userId, threadId: thread.id, projectId: thread.projectId, kind: "chat" };
-    const tools = chatTools({ headers, tenantId, userId, thread, meter: m, taint });
+    const tools = chatTools({ headers, tenantId, userId, thread, meter: m, taint, ...(props.model ? { model: props.model as PageModel } : {}) });
     const systemPrompts = [{ content: SYSTEM, metadata: CACHE }, ...(block ? [{ content: block, metadata: CACHE }] : [])];
     const prefix = prefixHash(systemPrompts, tools);
 

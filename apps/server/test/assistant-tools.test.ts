@@ -5,6 +5,7 @@ import { requireAdmin } from "../src/orpc/base.ts";
 import { CHAT_TOOLS, GENERAL, pageFor } from "../src/assistant/pages.ts";
 import { CARD_FIELDS, chatTools, LIST_CAP, missingSources, procedureOf, withoutVisuals, type ToolCtx } from "../src/assistant/tools.ts";
 import { newThread } from "../src/assistant/threads.ts";
+import { MODEL_TOOLS } from "../src/assistant/model-tools.ts";
 import { readsClientContent } from "../src/assistant/auto.ts";
 import { PIPELINE_INPUT } from "./fixtures/pipeline-report.ts";
 import { router } from "../src/orpc/router.ts";
@@ -26,11 +27,13 @@ test("registry: a configuration page configures; unknown routes are general", ()
   expect([...CHAT_TOOLS]).toEqual([...CHAT_TOOLS].sort()); // a fixed order: the prompt prefix stays the same
 });
 
-test("no tool posts, and no tool is admin-only", () => {
+test("no tool posts, and only the model skill's tools are admin-only", () => {
   expect(CHAT_TOOLS).not.toContain("configs_createQuote");
+  const admin = new Set<string>(MODEL_TOOLS);
+  for (const name of MODEL_TOOLS) expect(CHAT_TOOLS).toContain(name);
   for (const name of CHAT_TOOLS) {
     const p = procedureOf(name);
-    expect(p?.["~orpc"].orderedMiddlewares.some((m) => m.middleware === requireAdmin) ?? false).toBe(false);
+    expect(p?.["~orpc"].orderedMiddlewares.some((m) => m.middleware === requireAdmin) ?? false).toBe(admin.has(name));
   }
   // the check itself can see an admin procedure
   expect(router.assistant.settings["~orpc"].orderedMiddlewares.some((m) => m.middleware === requireAdmin)).toBe(true);
