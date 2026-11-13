@@ -25,7 +25,8 @@ import { lastDrop, type Thread } from "./threads.ts";
 import { CHAT_TOOLS } from "./pages.ts";
 import type { Meter } from "./usage.ts";
 import type { ModelDef } from "@confire/config-engine";
-import { modelTools, type PageModel } from "./model-tools.ts";
+import { masterdataTools, modelTools, type PageModel } from "./model-tools.ts";
+import { masterdataRouter } from "../orpc/routers/masterdata.ts";
 import { modelsRouter } from "../orpc/routers/models.ts";
 
 // The chat's tools (assistant spec §4.5): the existing procedures, called through their own builders
@@ -285,6 +286,7 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     [ASK_USER]: askUser,
     ...rerunTools(ctx),
     ...modelTools(ctx),
+    ...masterdataTools(ctx),
   };
 }
 
@@ -297,6 +299,8 @@ export function procedureOf(name: string): AnyProcedure | undefined {
     home_overview: homeRouter.overview, timeline_list: timelineRouter.list, entities_rows: entitiesRouter.rows,
     propose_quotation: configsRouter.quoteDraft, report_set: reportsRouter.set,
     model_get: modelsRouter.check, model_edit: modelsRouter.check, model_versions: modelsRouter.versions, model_restore: modelsRouter.version,
+    masterdata_list: masterdataRouter.list, masterdata_entities: masterdataRouter.entities, masterdata_fields: masterdataRouter.fields,
+    masterdata_queryPage: masterdataRouter.queryPage, masterdata_propose: masterdataRouter.list,
     ...Object.fromEntries(B1_TOOLS.map((n) => [n, b1Router[n.slice(3) as keyof typeof b1Router]])),
   };
   return map[name] as AnyProcedure | undefined;

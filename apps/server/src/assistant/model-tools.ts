@@ -3,7 +3,8 @@ import { call, type AnyProcedure } from "@orpc/server";
 import { toolDefinition, type AnyServerTool } from "@tanstack/ai";
 import { modelChanges, ModelPatchZ, starterModel, type Issue, type ModelDef, type ModelPatch, type ModelSnapshot } from "@confire/config-engine";
 import { modelsRouter } from "../orpc/routers/models.ts";
-import { contextOf, run, type ToolCtx } from "./tools.ts";
+import { masterdataRouter, SaveZ } from "../orpc/routers/masterdata.ts";
+import { contextOf, LIST_CAP, procedureTool, run, type ToolCtx } from "./tools.ts";
 
 // The model skill's tools (spec 2026-11-13-model-assistant-design.md §4, §6). They write nothing:
 // an edit is checked by the save gate (`models.check`) and answered as applied, and the panel lays
@@ -11,6 +12,7 @@ import { contextOf, run, type ToolCtx } from "./tools.ts";
 // admin's Save stores it. Admin-only through their procedures; never MCP tools.
 
 export const MODEL_TOOLS = ["model_edit", "model_get", "model_restore", "model_versions"] as const;
+export const MASTERDATA_TOOLS = ["masterdata_entities", "masterdata_fields", "masterdata_list", "masterdata_propose", "masterdata_queryPage"] as const;
 
 /** The most changes one `model_versions` answer lists; `total` says how many there were. */
 export const CHANGES_CAP = 200;
@@ -104,6 +106,41 @@ export function modelTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       const snap = await snapshot(modelId, version);
       const { issues } = await check(ctx, snap.definition);
       return { restore: { modelId, version }, issues };
+    }) as AnyServerTool,
+  };
+}
+
+type MasterdataRow = { id: string; name: string; kind: "table" | "query"; rows: unknown[] } & Record<string, unknown>;
+
+/** A table's rows capped at what a list answers, with how many there are. */
+const slimRow = (r: MasterdataRow) => (r.kind === "table" ? { ...r, rows: r.rows.slice(0, LIST_CAP), rowTotal: r.rows.length } : r);
+
+/** Masterdata for a model (spec §6): read, the sources a query can use, a test read — and a proposal
+ *  that waits for the admin's Create on its card (route.ts WAITS), which runs the editor's save. */
+export function masterdataTools(ctx: ToolCtx): Record<string, AnyServerTool> {
+  const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
+  return {
+    masterdata_list: t("masterdata.list", masterdataRouter.list, {
+      describe: `The workspace's masterdata, the tables a model names: name, kind (a table maintained in Confire, or a query cached from SAP/Beas), columns (the first is the key, the second the label); a table's rows (at most ${LIST_CAP}, \`rowTotal\` says how many), a query's source, filter and cache state.`,
+      slim: (out) => (out as MasterdataRow[]).map(slimRow),
+    }),
+    masterdata_entities: t("masterdata.entities", masterdataRouter.entities, { describe: "The entity sets a query can read from a source: `b1` (SAP Business One) or `beas`." }),
+    masterdata_fields: t("masterdata.fields", masterdataRouter.fields, { describe: "An entity set's selectable fields, with the values a filter compares them with, typed." }),
+    masterdata_queryPage: t("masterdata.queryPage", masterdataRouter.queryPage, {
+      describe: "A test read of a query that is not saved yet: the columns SAP answers and the first rows. Test a query with it before you propose it.",
+      cap: true,
+    }),
+    masterdata_propose: toolDefinition({
+      name: "masterdata_propose",
+      description: "Propose a masterdata to create (no id) or change (its id) — only after the admin approved your plan. Writes nothing: the admin sees exactly what will be stored and creates or discards it with a click, and your turn ends here; the outcome comes as their next message. A rename is carried into every model that names the table.",
+      inputSchema: z.object({ masterdata: SaveZ }),
+    }).server(async ({ masterdata }) => {
+      const list = await proc<MasterdataRow[]>(ctx, masterdataRouter.list, undefined);
+      const before = masterdata.id ? list.find((r) => r.id === masterdata.id) : undefined;
+      if (masterdata.id && !before) throw new Error(`No masterdata with id ${masterdata.id}`);
+      const taken = list.find((r) => r.name === masterdata.name && r.id !== masterdata.id);
+      if (taken) throw new Error(`A masterdata named "${masterdata.name}" exists (id ${taken.id}): use its id to change it, or another name`);
+      return { proposal: { op: before ? "update" : "create", ...(before ? { before: slimRow(before) } : {}), after: masterdata } };
     }) as AnyServerTool,
   };
 }

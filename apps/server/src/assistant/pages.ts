@@ -23,6 +23,7 @@ export const CHAT_TOOLS: readonly string[] = [
   "report_set",
   // The model skill (model-assistant spec §6): admin-only, unsaved until the admin's Save.
   "model_get", "model_edit", "model_versions", "model_restore",
+  "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
 ].toSorted();
 
 const about = (p: { projectId?: string; name?: string }) =>

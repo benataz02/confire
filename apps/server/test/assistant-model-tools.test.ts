@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { starterModel, type ModelDef } from "@confire/config-engine";
 import { router } from "../src/orpc/router.ts";
 import { chatTools, type ToolCtx } from "../src/assistant/tools.ts";
-import { CHANGES_CAP, MODEL_TOOLS, ModelPropZ } from "../src/assistant/model-tools.ts";
+import { eq } from "drizzle-orm";
+import { db, configMasterdata } from "@confire/db";
+import { LIST_CAP } from "../src/assistant/tools.ts";
+import { CHANGES_CAP, MASTERDATA_TOOLS, MODEL_TOOLS, ModelPropZ } from "../src/assistant/model-tools.ts";
 import { newThread } from "../src/assistant/threads.ts";
 import { call, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
 
@@ -135,5 +138,53 @@ describe.skipIf(!process.env.DATABASE_URL)("the model tools", () => {
       model_get: {}, model_edit: { patch: { name: "X" } }, model_versions: { modelId: w.modelId }, model_restore: { modelId: w.modelId, version: 1 },
     };
     for (const n of MODEL_TOOLS) await expect(w.tool(n, m)(inputs[n])).rejects.toThrow();
+  });
+
+  test("masterdata_list caps a table's rows", async () => {
+    const w = await world();
+    await call(router.masterdata.save, {
+      id: w.md.id, name: "Materials", kind: "table",
+      columns: [{ key: "code", label: "Code", type: "string" }, { key: "name", label: "Name", type: "string" }],
+      rows: Array.from({ length: 30 }, (_, i) => [`C${i}`, `N${i}`]),
+    }, w.cx);
+    const list = await w.tool("masterdata_list")({});
+    const m = list.find((x: { name: string }) => x.name === "Materials");
+    expect(m.rows).toHaveLength(LIST_CAP);
+    expect(m.rowTotal).toBe(30);
+  });
+
+  test("masterdata_propose answers before → after and writes nothing", async () => {
+    const w = await world();
+    const count = async () => (await db.select().from(configMasterdata).where(eq(configMasterdata.tenantId, w.tenantId))).length;
+    const n = await count();
+    const after = {
+      id: w.md.id, name: "Materials", kind: "table",
+      columns: [{ key: "code", label: "Code", type: "string" }, { key: "name", label: "Name", type: "string" }],
+      rows: [["S", "Steel"], ["A", "Aluminium"]],
+    };
+    const r = await w.tool("masterdata_propose")({ masterdata: after });
+    expect(r.proposal).toMatchObject({ op: "update", before: { name: "Materials" }, after });
+    expect(await count()).toBe(n);
+    const created = await w.tool("masterdata_propose")({ masterdata: { ...after, id: undefined, name: "Finishes" } });
+    expect(created.proposal.op).toBe("create");
+    expect(created.proposal.before).toBeUndefined();
+  });
+
+  test("masterdata_propose refuses a taken name and an unknown id", async () => {
+    const w = await world();
+    const cols = [{ key: "code", label: "Code", type: "string" }];
+    await expect(w.tool("masterdata_propose")({ masterdata: { name: "Materials", kind: "table", columns: cols, rows: [] } })).rejects.toThrow(/exists/);
+    await expect(w.tool("masterdata_propose")({ masterdata: { id: crypto.randomUUID(), name: "X", kind: "table", columns: cols, rows: [] } })).rejects.toThrow(/No masterdata/);
+  });
+
+  test("every masterdata tool refuses a member", async () => {
+    const w = await world();
+    const m = w.ctx(tenantHeaders(w.slug, w.member.cookie));
+    const inputs: Record<string, unknown> = {
+      masterdata_list: {}, masterdata_entities: { target: "b1" }, masterdata_fields: { target: "b1", entitySet: "Items" },
+      masterdata_queryPage: { target: "b1", query: { entitySet: "Items" } },
+      masterdata_propose: { masterdata: { name: "Y", kind: "table", columns: [{ key: "k", label: "K", type: "string" }], rows: [] } },
+    };
+    for (const n of MASTERDATA_TOOLS) await expect(w.tool(n, m)(inputs[n])).rejects.toThrow();
   });
 });

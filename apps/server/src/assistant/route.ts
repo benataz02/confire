@@ -90,9 +90,10 @@ export function proposed(messages: ModelMessage[]): boolean {
   });
 }
 
-/** The tools whose card waits for the user: the choice card, and read_request's proposal (its Create
- *  starts the configuration — the model going on would start a second one). */
-const WAITS = new Set([ASK_USER, "read_request"]);
+/** The tools whose card waits for the user: the choice card, read_request's proposal (its Create
+ *  starts the configuration — the model going on would start a second one), and a masterdata
+ *  proposal (its Create is the admin's; the model going on would build on a table not stored). */
+const WAITS = new Set([ASK_USER, "read_request", "masterdata_propose"]);
 
 /** Up to 12 model turns, and none after the model asked the user, proposed a configuration or a SAP
  *  write: the engine consults this only once a turn's tools have run, so the stored history ends on

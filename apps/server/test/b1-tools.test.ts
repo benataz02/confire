@@ -9,7 +9,7 @@ import { entitySchema } from "../src/entity-meta.ts";
 import { closestNames, postWrite, prepareWrite } from "../src/entity-write.ts";
 import { CHAT_TOOLS } from "../src/assistant/pages.ts";
 import { procedureOf } from "../src/assistant/tools.ts";
-import { proposed } from "../src/assistant/route.ts";
+import { proposed, untilAsked } from "../src/assistant/route.ts";
 import { appendMessages, newThread } from "../src/assistant/threads.ts";
 import { AUTO_WRITE_KEY, readsClientContent } from "../src/assistant/auto.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
@@ -77,6 +77,9 @@ test("a proposal of a SAP write ends the run; a written answer or another tool d
   expect(proposed(turn("b1_copy", { proposal: { op: "copy" } }))).toBe(true);
   expect(proposed(turn("b1_write", { written: { entity: "Orders" } }))).toBe(false);
   expect(proposed(turn("b1_read", { proposal: 1 }))).toBe(false);
+  // A masterdata proposal always waits for the admin's Create (model-assistant spec §6).
+  expect(untilAsked({ messages: turn("masterdata_propose", { proposal: { op: "create" } }), iterationCount: 1 } as never)).toBe(false);
+  expect(untilAsked({ messages: turn("masterdata_list", []), iterationCount: 1 } as never)).toBe(true);
 });
 
 test("the chat's one tool set reaches SAP but never b1.post", () => {
