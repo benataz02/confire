@@ -14,7 +14,7 @@ import { useI18n } from "../../i18n.ts";
 import { useModelDraft } from "./draftScope.tsx";
 import type { Translate } from "./builderMessages.ts";
 import { AREA_OF, modelChanges, type Change, type Labels } from "@confire/config-engine";
-import { diffLabels, restoreBlock } from "./versionDiff.ts";
+import { diffLabels, RESTORE_REFUSAL, restoreBlock } from "./versionDiff.ts";
 
 // A model's versions (spec 2026-11-13-model-versions-design.md): the list, one version's changes
 // against the one before it or against the current model, and Restore, which loads the version
@@ -112,11 +112,8 @@ export function VersionsPage({ search }: { search: VersionsSearch }) {
   const mine = useQuery(snap(selected?.version));
   const latest = useQuery(snap(newest?.version));
   // What would make Restore say something untrue (versionDiff's restoreBlock); unknown until loaded.
-  const block = mine.data && latest.data ? restoreBlock(m.record.baseline ?? m.record.formData, latest.data, mine.data) : undefined;
-  const refusal = m.record.dirty ? t("MODEL_VERSION_RESTORE_DIRTY")
-    : block === "stale" ? t("MODEL_VERSION_RESTORE_STALE")
-    : block === "same" ? t("MODEL_VERSION_RESTORE_SAME")
-    : undefined;
+  const block = mine.data && latest.data ? restoreBlock(m.record, latest.data, mine.data) : undefined;
+  const refusal = block ? t(RESTORE_REFUSAL[block]) : undefined;
   const changes = useMemo(() => (a.data && b.data ? modelChanges(a.data, b.data, labels) : []), [a.data, b.data, labels]);
   const areas = useMemo(() => {
     const by = new Map<string, Change[]>();
@@ -159,10 +156,11 @@ export function VersionsPage({ search }: { search: VersionsSearch }) {
                 <SegmentedButtonItem data-vs="current" selected={search.vs === "current"}>{t("MODEL_VERSION_VS_CURRENT")}</SegmentedButtonItem>
               </SegmentedButton>
               {selected !== newest ? (
-                <Button icon="history" style={{ marginInlineStart: "auto" }} disabled={!!refusal || block !== null}
+                <Button icon="history" style={{ marginInlineStart: "auto" }} disabled={block !== null}
                   tooltip={refusal}
-                  onClick={() => {
-                    m.restore(selected.version, mine.data!.definition);
+                  onClick={async () => {
+                    const b = await m.restore(selected.version);
+                    if (b) { toast(t(RESTORE_REFUSAL[b])); return; }
                     void navigate({ to: "/$slug/models/$id", params: { id } });
                     toast(t("MODEL_VERSION_LOADED", String(selected.version)));
                   }}>

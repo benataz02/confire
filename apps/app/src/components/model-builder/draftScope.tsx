@@ -15,6 +15,7 @@ import { modelIssues, type Translate } from "./builderMessages.ts";
 import type { TableCols } from "./exprHelpers.ts";
 import { sameModelPath } from "./paramRoute.ts";
 import { localStarter } from "./starterModel.ts";
+import { restoreBlock, type RestoreBlock } from "./versionDiff.ts";
 
 type Scope = {
   /** absent while the model itself is still unsaved */
@@ -31,8 +32,9 @@ type Scope = {
   tableCols: TableCols[];
   /** checkModel's issues for the record, lagging fast typing as the record's own check does */
   issues: Issue[];
-  /** loads a stored version's definition as unsaved edits; the next Save records it as restored */
-  restore: (version: number, definition: ModelDef) => void;
+  /** loads a stored version as unsaved edits, unless `restoreBlock` refuses it (the answer); the
+   *  next Save records it as restored. The Versions page and the assistant both restore through it. */
+  restore: (version: number) => Promise<RestoreBlock | null>;
 };
 
 const ScopeContext = createContext<Scope | null>(null);
@@ -179,9 +181,17 @@ function Loaded({ id, row, masterdata }: {
     saveModel: (def) => void record.save(withDef(() => def)(record.formData)),
     issues: issuesOf(deferred),
     // The portal columns stay as they are: restoring a definition never publishes or unpublishes.
-    restore: (version, definition) => {
-      record.update(withDef(() => definition));
+    // Read through the Versions page's queries, so what it shows is what this checks.
+    restore: async (version) => {
+      if (!id) return "stale";
+      const snap = (v: number) => qc.fetchQuery(orpc.models.version.queryOptions({ input: { id, version: v } }));
+      const lines = await qc.fetchQuery(orpc.models.versions.queryOptions({ input: { id } }));
+      const [target, newest] = await Promise.all([snap(version), snap(lines[0]?.version ?? version)]);
+      const block = restoreBlock(record, newest, target);
+      if (block) return block;
+      record.update(withDef(() => target.definition));
       restoredFrom.current = version;
+      return null;
     },
   };
   return (

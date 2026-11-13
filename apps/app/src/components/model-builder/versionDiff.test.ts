@@ -6,6 +6,8 @@ import { diffLabels, restoreBlock } from "./versionDiff.ts";
 
 const t = (k: string) => k;
 const L = diffLabels(t);
+/** The builder's record as loaded, no edits since. */
+const rec = (r: ModelRow, dirty = false) => ({ dirty, baseline: toRecord(r), formData: toRecord(r) });
 
 function base(): ModelRow {
   const d = localStarter("M", t);
@@ -35,17 +37,17 @@ test("restore is refused once the model was saved elsewhere after the builder lo
   const loaded = base();
   const newest = edit(loaded, (d) => { d.parameters[0]!.label = "Breadth"; });
   const target = edit(loaded, (d) => { d.pricing.margin = 5; });
-  expect(restoreBlock(toRecord(loaded), newest, target)).toBe("stale");
+  expect(restoreBlock(rec(loaded), newest, target)).toBe("stale");
 });
 
 test("restore is refused for a version that is the model as loaded, portal columns aside", () => {
   const loaded = base();
-  expect(restoreBlock(toRecord(loaded), loaded, { ...loaded, portal: true })).toBe("same");
+  expect(restoreBlock(rec(loaded), loaded, { ...loaded, portal: true })).toBe("same");
 });
 
 test("restore goes ahead for a different version of an up-to-date builder", () => {
   const loaded = base();
-  expect(restoreBlock(toRecord(loaded), loaded, edit(loaded, (d) => { d.pricing.margin = 5; }))).toBeNull();
+  expect(restoreBlock(rec(loaded), loaded, edit(loaded, (d) => { d.pricing.margin = 5; }))).toBeNull();
 });
 
 test("the record's own ordering of rules is not mistaken for a save elsewhere", () => {
@@ -56,5 +58,10 @@ test("the record's own ordering of rules is not mistaken for a save elsewhere", 
       { kind: "expr", assert: "true", message: "m" },
     ];
   });
-  expect(restoreBlock(toRecord(stored), stored, edit(stored, (d) => { d.pricing.margin = 5; }))).toBeNull();
+  expect(restoreBlock(rec(stored), stored, edit(stored, (d) => { d.pricing.margin = 5; }))).toBeNull();
+});
+
+test("restore is refused over unsaved edits", () => {
+  const loaded = base();
+  expect(restoreBlock(rec(loaded, true), loaded, edit(loaded, (d) => { d.pricing.margin = 5; }))).toBe("dirty");
 });

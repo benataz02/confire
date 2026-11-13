@@ -40,14 +40,23 @@ export function diffLabels(t: Translate): Labels {
   return { areas: Object.fromEntries(model.map((s) => [s.id, s.label])), fields, yes: t("MODEL_YES"), no: t("MODEL_NO") };
 }
 
-/** Why restoring `target` cannot go ahead, or null. `loaded` is the builder's record as loaded or
- *  last saved (its baseline), which a restore is diffed against: once a newer version was stored
- *  elsewhere ("stale"), that diff would keep the newer edits and still be labelled a restore; and a
- *  version that is already the model ("same") changes nothing, so its label would land on a later
- *  save. Compared as records, so the record's own ordering (rules before tables) is no difference. */
-export function restoreBlock(loaded: Row, newest: ModelRow, target: ModelRow): "stale" | "same" | null {
+export type RestoreBlock = "dirty" | "stale" | "same";
+
+/** Each refusal's words, for the Versions page's button and the assistant's restore alike. */
+export const RESTORE_REFUSAL: Record<RestoreBlock, string> = {
+  dirty: "MODEL_VERSION_RESTORE_DIRTY", stale: "MODEL_VERSION_RESTORE_STALE", same: "MODEL_VERSION_RESTORE_SAME",
+};
+
+/** Why restoring `target` cannot go ahead, or null — the one check for every restore. Unsaved edits
+ *  would be overwritten ("dirty"). The record's baseline (as loaded or last saved) is what a restore
+ *  is diffed against: once a newer version was stored elsewhere ("stale"), that diff would keep the
+ *  newer edits and still be labelled a restore; and a version that is already the model ("same")
+ *  changes nothing, so its label would land on a later save. Compared as records, so the record's
+ *  own ordering (rules before tables) is no difference. */
+export function restoreBlock(record: { dirty: boolean; baseline: Row | null; formData: Row }, newest: ModelRow, target: ModelRow): RestoreBlock | null {
+  if (record.dirty) return "dirty";
+  const loaded = record.baseline ?? record.formData;
   if (canonicalJson(loaded) !== canonicalJson(toRecord(newest))) return "stale";
   if (canonicalJson(withDef(() => target.definition)(loaded)) === canonicalJson(loaded)) return "same";
   return null;
 }
-
