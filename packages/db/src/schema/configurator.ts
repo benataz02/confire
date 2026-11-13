@@ -28,6 +28,42 @@ export const configModel = pgTable(
   (t) => [index("config_model_tenant_idx").on(t.tenantId)],
 );
 
+export type ModelVersionKind = "baseline" | "create" | "save" | "copy" | "rename";
+export type ModelVersionDetail = {
+  /** a save that put an earlier version back */
+  restoredFrom?: number;
+  /** a copy's source, by id and by the name and version it had then */
+  fromModelId?: string; fromName?: string; fromVersion?: number;
+  /** a masterdata rename carried into the model */
+  from?: string; to?: string;
+};
+
+// Every write of a model is a numbered snapshot of what was stored, written in the write's own
+// transaction by model-versions.ts (spec 2026-11-13-model-versions-design.md). Whole, not a patch:
+// restore is a copy, and a merged concurrent save is recorded as it was actually stored.
+// ponytail: every version kept whole, forever; prune or compress when a model's history measurably
+//           hurts storage or backups.
+export const configModelVersion = pgTable(
+  "config_model_version",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull(),
+    modelId: uuid("model_id").notNull().references(() => configModel.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    kind: text("kind").$type<ModelVersionKind>().notNull(),
+    detail: jsonb("detail").$type<ModelVersionDetail>(),
+    /** the parts a save changed (its patch's keys, plus the portal columns), for the list's summary */
+    changed: text("changed").array(),
+    definition: jsonb("definition").$type<ModelDef>().notNull(),
+    portal: boolean("portal").notNull(),
+    portalPricing: text("portal_pricing").$type<PortalPricing>().notNull(),
+    /** null on a baseline: nobody is known to have made it */
+    savedBy: text("saved_by"),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [uniqueIndex("config_model_version_model_version_uq").on(t.modelId, t.version)],
+);
+
 export type ConfigTableColumn = { key: string; label: string; type: "string" | "number" | "boolean" };
 
 /** A live B1/Beas read, stored whole. Same shape QuerySourceZ validates, plus the two

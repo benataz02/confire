@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configModel } from "@confire/db";
+import { db, configModel, configModelVersion } from "@confire/db";
 import { diffModel, itemsTable, type ModelDef } from "@confire/config-engine";
 import { router } from "../src/orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
@@ -9,6 +9,13 @@ import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness
 const VALID: ModelDef = { ...TEST_MODEL, tables: [itemsTable()] };
 const relabel = (d: ModelDef, key: string, label: string): ModelDef =>
   ({ ...d, parameters: d.parameters.map((p) => (p.key === key ? { ...p, label } : p)) });
+const versionsOf = (modelId: string) =>
+  db.select().from(configModelVersion).where(eq(configModelVersion.modelId, modelId)).orderBy(configModelVersion.version);
+async function adminCtx() {
+  const { tenantId, slug } = await makeTenant();
+  const admin = await makeUser("admin", tenantId);
+  return { tenantId, admin, ctx: { context: { headers: tenantHeaders(slug, admin.cookie) } } };
+}
 
 describe.skipIf(!process.env.DATABASE_URL)("models.save (integration)", () => {
   test("refuses a tenant visual written for another workspace", async () => {
@@ -83,5 +90,53 @@ describe.skipIf(!process.env.DATABASE_URL)("models.save (integration)", () => {
       .rejects.toThrow();
     const [row] = await db.select().from(configModel).where(eq(configModel.id, m!.id));
     expect(row!.name).toBe("X");
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("model versions (integration)", () => {
+  test("create writes version 1; a save writes the merged snapshot and the parts it changed", async () => {
+    const { admin, ctx } = await adminCtx();
+    const created = await call(router.models.create, { definition: VALID }, ctx);
+    await call(router.models.save, { id: created.id, patch: diffModel(VALID, relabel(VALID, "material", "Mat")) }, ctx);
+    const v = await versionsOf(created.id);
+    expect(v.map((x) => [x.version, x.kind])).toEqual([[1, "create"], [2, "save"]]);
+    expect(v[0]!.changed).toBeNull();
+    expect(v[1]!.changed).toEqual(["parameters"]);
+    expect(v[1]!.definition.parameters[0]!.label).toBe("Mat");
+    expect(v[1]!.savedBy).toBe(admin.userId);
+  });
+
+  test("a save that changes nothing writes no version; a portal-only save writes one", async () => {
+    const { ctx } = await adminCtx();
+    const created = await call(router.models.create, { definition: VALID }, ctx);
+    await call(router.models.save, { id: created.id, patch: {} }, ctx);
+    expect(await versionsOf(created.id)).toHaveLength(1);
+    await call(router.models.save, { id: created.id, patch: {}, portal: true }, ctx);
+    const v = await versionsOf(created.id);
+    expect(v).toHaveLength(2);
+    expect(v[1]!.changed).toEqual(["portal"]);
+    expect(v[1]!.portal).toBe(true);
+    expect(v[1]!.definition).toEqual(v[0]!.definition);
+  });
+
+  test("two concurrent saves get consecutive version numbers", async () => {
+    const { ctx } = await adminCtx();
+    const created = await call(router.models.create, { definition: VALID }, ctx);
+    await Promise.all([
+      call(router.models.save, { id: created.id, patch: diffModel(VALID, relabel(VALID, "material", "Mat")) }, ctx),
+      call(router.models.save, { id: created.id, patch: diffModel(VALID, relabel(VALID, "coated", "Coat")) }, ctx),
+    ]);
+    expect((await versionsOf(created.id)).map((x) => x.version)).toEqual([1, 2, 3]);
+  });
+
+  test("a duplicate's first version is a copy naming its source", async () => {
+    const { ctx } = await adminCtx();
+    const created = await call(router.models.create, { definition: VALID }, ctx);
+    await call(router.models.save, { id: created.id, patch: { name: "Source" } }, ctx);
+    const copy = await call(router.models.duplicate, { id: created.id }, ctx);
+    const [c, more] = await versionsOf(copy.id);
+    expect(more).toBeUndefined();
+    expect(c).toMatchObject({ version: 1, kind: "copy", detail: { fromModelId: created.id, fromName: "Source", fromVersion: 2 } });
+    expect(c!.definition.name).toBe(copy.name);
   });
 });

@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, eq, inArray } from "drizzle-orm";
-import { db, configModel, configProject } from "@confire/db";
+import { and, eq, inArray, max } from "drizzle-orm";
+import { db, configModel, configModelVersion, configProject } from "@confire/db";
 import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type KnownTable, type ModelDef } from "@confire/config-engine";
 import { adminProcedure } from "../base.ts";
 import { resolveLookups } from "../../lookups.ts";
@@ -12,6 +12,7 @@ import { ensurePriceList, priceListOf } from "../../price-list.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
 import { copyName } from "../../copy-name.ts";
 import { t } from "../../i18n/index.ts";
+import { addModelVersion } from "../../model-versions.ts";
 
 // Admin-only configurator model builder API. save is the gate: a model that passes
 // ModelDefZ + checkModel here can never produce a parse/unknown-ref error at runtime.
@@ -65,16 +66,23 @@ export const modelsRouter = {
     .input(z.object({ definition: ModelDefZ, ...PortalZ }))
     .handler(async ({ input, context }) => {
       assertValid(input.definition, knownTables(await masterdataRows(context.tenantId)), context.tenantSlug);
-      const [ins] = await db
-        .insert(configModel)
-        .values({
-          tenantId: context.tenantId, name: input.definition.name, definition: input.definition,
-          portal: input.portal, portalPricing: input.portalPricing,
-        })
-        .returning();
+      const ins = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(configModel)
+          .values({
+            tenantId: context.tenantId, name: input.definition.name, definition: input.definition,
+            portal: input.portal, portalPricing: input.portalPricing,
+          })
+          .returning();
+        await addModelVersion(tx, {
+          tenantId: context.tenantId, modelId: row!.id, kind: "create", definition: row!.definition,
+          portal: row!.portal, portalPricing: row!.portalPricing, savedBy: context.userId,
+        });
+        return row!;
+      });
       // The model's prices start filling now, off the save's path (price-list.ts).
       ensurePriceList(context.tenantId, priceListOf(input.definition));
-      return ins!;
+      return ins;
     }),
 
   /** What changed since the builder's last save (`diffModel`), laid over the stored definition under
@@ -93,8 +101,10 @@ export const modelsRouter = {
       };
       const saved = await db.transaction(async (tx) => {
         const fence = and(eq(configModel.id, input.id), eq(configModel.tenantId, context.tenantId));
-        const [row] = await tx.select({ definition: configModel.definition, updatedAt: configModel.updatedAt })
-          .from(configModel).where(fence).for("update");
+        const [row] = await tx.select({
+          definition: configModel.definition, updatedAt: configModel.updatedAt,
+          portal: configModel.portal, portalPricing: configModel.portalPricing,
+        }).from(configModel).where(fence).for("update");
         if (!row) throw new ORPCError("NOT_FOUND");
         // The stored definition already passed the gate: a portal-only save does not run it again.
         const changed = !isEmptyPatch(input.patch);
@@ -105,7 +115,17 @@ export const modelsRouter = {
         const [updated] = await tx.update(configModel)
           .set({ ...portal, ...(changed ? { name: definition.name, definition, updatedAt: new Date() } : {}) })
           .where(fence)
-          .returning({ updatedAt: configModel.updatedAt });
+          .returning();
+        // What the patch named, then the portal columns that actually moved: the list's summary.
+        const parts = [
+          ...Object.keys(input.patch),
+          ...(["portal", "portalPricing"] as const).filter((k) => k in portal && portal[k] !== row[k]),
+        ];
+        await addModelVersion(tx, {
+          tenantId: context.tenantId, modelId: input.id, kind: "save", changed: parts,
+          definition: updated!.definition, portal: updated!.portal, portalPricing: updated!.portalPricing,
+          savedBy: context.userId,
+        });
         return { updatedAt: updated!.updatedAt, priceList };
       });
       // After the commit, off the save's path: a list the model now names, missing or stale, fills.
@@ -119,24 +139,37 @@ export const modelsRouter = {
   // since — an unhelpful error on an unedited copy. Nothing cached is copied: the definition
   // keeps its table names, and the cache belongs to the masterdata rows those names point at.
   duplicate: adminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
-    const [row] = await db
-      .select()
-      .from(configModel)
-      .where(and(eq(configModel.id, input.id), eq(configModel.tenantId, context.tenantId)));
-    if (!row) throw new ORPCError("NOT_FOUND");
-    const taken = await db
-      .select({ name: configModel.name })
-      .from(configModel)
-      .where(eq(configModel.tenantId, context.tenantId));
-    const name = copyName(row.name, taken.map((t) => t.name));
-    const [ins] = await db
-      .insert(configModel)
-      .values({
-        tenantId: context.tenantId, name,
-        definition: { ...row.definition, name },
-      })
-      .returning();
-    return ins!;
+    return db.transaction(async (tx) => {
+      // Locked so the source's version number, named on the copy's first version, cannot move.
+      const [row] = await tx
+        .select()
+        .from(configModel)
+        .where(and(eq(configModel.id, input.id), eq(configModel.tenantId, context.tenantId)))
+        .for("update");
+      if (!row) throw new ORPCError("NOT_FOUND");
+      const taken = await tx
+        .select({ name: configModel.name })
+        .from(configModel)
+        .where(eq(configModel.tenantId, context.tenantId));
+      const name = copyName(row.name, taken.map((t) => t.name));
+      const [ins] = await tx
+        .insert(configModel)
+        .values({
+          tenantId: context.tenantId, name,
+          definition: { ...row.definition, name },
+        })
+        .returning();
+      const [src] = await tx.select({ n: max(configModelVersion.version) })
+        .from(configModelVersion).where(eq(configModelVersion.modelId, row.id));
+      await addModelVersion(tx, {
+        tenantId: context.tenantId, modelId: ins!.id, kind: "copy",
+        // A source with no versions yet (stored before they were kept, or directly) names none.
+        detail: { fromModelId: row.id, fromName: row.name, ...(src?.n ? { fromVersion: src.n } : {}) },
+        definition: ins!.definition, portal: ins!.portal, portalPricing: ins!.portalPricing,
+        savedBy: context.userId,
+      });
+      return ins!;
+    });
   }),
 
   // One delete path for the object page (one id) and the list report (many). All-or-nothing: if
