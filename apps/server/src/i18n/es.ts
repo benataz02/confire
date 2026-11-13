@@ -166,6 +166,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   QUERY_TABLE_UNKNOWN: "Tabla de consulta desconocida: «{0}»",
   SEARCH_COLUMN_UNDECLARED: "La columna de búsqueda «{0}» no está declarada en la tabla de consulta «{1}»",
   MODEL_HAS_ERRORS: "El modelo tiene errores",
+  MODEL_VERSION_UNKNOWN: "No existe la versión {0}",
   MODEL_IN_USE: "{0} se usa en configuraciones existentes",
   MODELS_IN_USE: "{0} se usan en configuraciones existentes",
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel } from "@confire/db";
+import { db, configMasterdata, configModel, configModelVersion } from "@confire/db";
 import type { ModelDef } from "@confire/config-engine";
 import { router } from "../src/orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
@@ -82,6 +82,10 @@ describe.skipIf(!process.env.DATABASE_URL)("masterdata.save (integration)", () =
     await call(router.masterdata.save, { id: t!.id, name: "metals", kind: "table", columns, rows }, ctx);
     const [stored] = await db.select({ definition: configModel.definition }).from(configModel).where(eq(configModel.id, m!.id));
     expect(stored!.definition).toEqual(usingTable("metals"));
+    const [rv, more] = await db.select().from(configModelVersion).where(eq(configModelVersion.modelId, m!.id));
+    expect(more).toBeUndefined();
+    expect(rv).toMatchObject({ version: 1, kind: "rename", detail: { from: "materials", to: "metals" }, savedBy: admin.userId });
+    expect(rv!.definition).toEqual(usingTable("metals"));
     // The delete guard reads the model under the new name.
     await expect(call(router.masterdata.remove, { ids: [t!.id] }, ctx)).rejects.toThrow(/used by model Cable/);
 

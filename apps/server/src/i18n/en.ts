@@ -175,6 +175,7 @@ export const en = {
   QUERY_TABLE_UNKNOWN: "Unknown query table '{0}'",
   SEARCH_COLUMN_UNDECLARED: "Search column '{0}' is not declared by query table '{1}'",
   MODEL_HAS_ERRORS: "Model has errors",
+  MODEL_VERSION_UNKNOWN: "No such version: {0}",
   MODEL_IN_USE: "{0} is used by existing configurations",
   MODELS_IN_USE: "{0} are used by existing configurations",
 

@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, eq, inArray, max } from "drizzle-orm";
-import { db, configModel, configModelVersion, configProject } from "@confire/db";
+import { and, desc, eq, inArray, max } from "drizzle-orm";
+import { db, configModel, configModelVersion, configProject, user } from "@confire/db";
 import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type KnownTable, type ModelDef } from "@confire/config-engine";
 import { adminProcedure } from "../base.ts";
 import { resolveLookups } from "../../lookups.ts";
@@ -92,7 +92,9 @@ export const modelsRouter = {
    *  stored calculation stale, and publishing cannot change one. Unpublishing hides the model from
    *  the catalog; projects already created from it keep working. */
   save: adminProcedure
-    .input(z.object({ id: z.uuid(), patch: ModelPatchZ, ...PortalZ }))
+    // restoredFrom: the version the builder loaded before this save (a restore is an ordinary save,
+    // spec 2026-11-13). Only a label on the version, but an audit label, so it must name one.
+    .input(z.object({ id: z.uuid(), patch: ModelPatchZ, ...PortalZ, restoredFrom: z.number().int().positive().optional() }))
     .handler(async ({ input, context }) => {
       const known = knownTables(await masterdataRows(context.tenantId));
       const portal = {
@@ -106,6 +108,11 @@ export const modelsRouter = {
           portal: configModel.portal, portalPricing: configModel.portalPricing,
         }).from(configModel).where(fence).for("update");
         if (!row) throw new ORPCError("NOT_FOUND");
+        if (input.restoredFrom !== undefined) {
+          const [from] = await tx.select({ version: configModelVersion.version }).from(configModelVersion)
+            .where(and(eq(configModelVersion.modelId, input.id), eq(configModelVersion.version, input.restoredFrom)));
+          if (!from) throw new ORPCError("BAD_REQUEST", { message: t("MODEL_VERSION_UNKNOWN", input.restoredFrom) });
+        }
         // The stored definition already passed the gate: a portal-only save does not run it again.
         const changed = !isEmptyPatch(input.patch);
         const definition = changed ? applyModelPatch(row.definition, input.patch) : row.definition;
@@ -123,6 +130,7 @@ export const modelsRouter = {
         ];
         await addModelVersion(tx, {
           tenantId: context.tenantId, modelId: input.id, kind: "save", changed: parts,
+          ...(input.restoredFrom === undefined ? {} : { detail: { restoredFrom: input.restoredFrom } }),
           definition: updated!.definition, portal: updated!.portal, portalPricing: updated!.portalPricing,
           savedBy: context.userId,
         });
@@ -131,6 +139,41 @@ export const modelsRouter = {
       // After the commit, off the save's path: a list the model now names, missing or stale, fills.
       ensurePriceList(context.tenantId, saved.priceList);
       return { updatedAt: saved.updatedAt };
+    }),
+
+  /** The model's versions, newest first, without their snapshots (the list's lines).
+   *  ponytail: no paging; add it when a model passes a few hundred versions. */
+  versions: adminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+    const [model] = await db.select({ id: configModel.id }).from(configModel)
+      .where(and(eq(configModel.id, input.id), eq(configModel.tenantId, context.tenantId)));
+    if (!model) throw new ORPCError("NOT_FOUND");
+    return db
+      .select({
+        version: configModelVersion.version, kind: configModelVersion.kind, detail: configModelVersion.detail,
+        changed: configModelVersion.changed, savedAt: configModelVersion.savedAt, savedByName: user.name,
+      })
+      .from(configModelVersion)
+      .leftJoin(user, eq(user.id, configModelVersion.savedBy))
+      .where(and(eq(configModelVersion.modelId, input.id), eq(configModelVersion.tenantId, context.tenantId)))
+      .orderBy(desc(configModelVersion.version));
+  }),
+
+  /** One version's snapshot: what the diff compares and a restore loads. */
+  version: adminProcedure
+    .input(z.object({ id: z.uuid(), version: z.number().int().positive() }))
+    .handler(async ({ input, context }) => {
+      const [row] = await db
+        .select({
+          version: configModelVersion.version, definition: configModelVersion.definition,
+          portal: configModelVersion.portal, portalPricing: configModelVersion.portalPricing,
+        })
+        .from(configModelVersion)
+        .where(and(
+          eq(configModelVersion.modelId, input.id), eq(configModelVersion.version, input.version),
+          eq(configModelVersion.tenantId, context.tenantId),
+        ));
+      if (!row) throw new ORPCError("NOT_FOUND");
+      return row;
     }),
 
   // Copy under the first free name. Server-side so the stored definition is what gets copied,

@@ -139,4 +139,51 @@ describe.skipIf(!process.env.DATABASE_URL)("model versions (integration)", () =>
     expect(c).toMatchObject({ version: 1, kind: "copy", detail: { fromModelId: created.id, fromName: "Source", fromVersion: 2 } });
     expect(c!.definition.name).toBe(copy.name);
   });
+
+  test("a save carrying restoredFrom records it; an unknown version is refused and nothing is stored", async () => {
+    const { ctx } = await adminCtx();
+    const { id } = await call(router.models.create, { definition: VALID }, ctx);
+    const relabelled = relabel(VALID, "material", "Mat");
+    await call(router.models.save, { id, patch: diffModel(VALID, relabelled) }, ctx);
+    await call(router.models.save, { id, patch: diffModel(relabelled, VALID), restoredFrom: 1 }, ctx);
+    const v = await versionsOf(id);
+    expect(v[2]!.detail).toEqual({ restoredFrom: 1 });
+    expect(v[2]!.definition).toEqual(v[0]!.definition);
+    await expect(call(router.models.save, { id, patch: { name: "X" }, restoredFrom: 99 }, ctx)).rejects.toThrow("No such version");
+    expect(await versionsOf(id)).toHaveLength(3);
+    const [row] = await db.select().from(configModel).where(eq(configModel.id, id));
+    expect(row!.name).toBe(VALID.name);
+  });
+
+  test("a restore the gate now refuses writes no version", async () => {
+    const { ctx } = await adminCtx();
+    const { id } = await call(router.models.create, { definition: VALID }, ctx);
+    const broken = { ...VALID, parameters: VALID.parameters.map((p) => (p.key === "coated" ? { ...p, visibleWhen: "nope" } : p)) };
+    await expect(call(router.models.save, { id, patch: diffModel(VALID, broken), restoredFrom: 1 }, ctx)).rejects.toThrow("Model has errors");
+    expect(await versionsOf(id)).toHaveLength(1);
+  });
+
+  test("versions lists newest first with the saver's name; version returns one snapshot; other tenants see nothing", async () => {
+    const { admin, ctx } = await adminCtx();
+    const other = await adminCtx();
+    const { id } = await call(router.models.create, { definition: VALID }, ctx);
+    await call(router.models.save, { id, patch: { name: "Renamed" } }, ctx);
+    const list = await call(router.models.versions, { id }, ctx);
+    expect(list.map((x) => x.version)).toEqual([2, 1]);
+    expect(list[0]).toMatchObject({ kind: "save", changed: ["name"], detail: null, savedByName: admin.email });
+    expect(list[0]!.savedAt).toBeInstanceOf(Date);
+    const one = await call(router.models.version, { id, version: 1 }, ctx);
+    expect(one).toMatchObject({ version: 1, definition: VALID, portal: false, portalPricing: "request" });
+    await expect(call(router.models.versions, { id }, other.ctx)).rejects.toThrow();
+    await expect(call(router.models.version, { id, version: 1 }, other.ctx)).rejects.toThrow();
+    await expect(call(router.models.version, { id, version: 9 }, ctx)).rejects.toThrow();
+  });
+
+  test("a model inserted without versions lists none, and its next save is version 1", async () => {
+    const { tenantId, ctx } = await adminCtx();
+    const [m] = await db.insert(configModel).values({ tenantId, name: "Bare", definition: VALID }).returning({ id: configModel.id });
+    expect(await call(router.models.versions, { id: m!.id }, ctx)).toEqual([]);
+    await call(router.models.save, { id: m!.id, patch: { name: "Saved" } }, ctx);
+    expect((await versionsOf(m!.id)).map((x) => [x.version, x.kind])).toEqual([[1, "save"]]);
+  });
 });

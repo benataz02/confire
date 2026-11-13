@@ -166,6 +166,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   QUERY_TABLE_UNKNOWN: "Kontsulta-taula ezezaguna: «{0}»",
   SEARCH_COLUMN_UNDECLARED: "«{0}» bilaketa-zutabea ez dago «{1}» kontsulta-taulan deklaratuta",
   MODEL_HAS_ERRORS: "Ereduak erroreak ditu",
+  MODEL_VERSION_UNKNOWN: "Ez dago {0}. bertsiorik",
   MODEL_IN_USE: "{0}: lehendik dauden konfigurazioek erabiltzen dute",
   MODELS_IN_USE: "{0}: lehendik dauden konfigurazioek erabiltzen dituzte",
 

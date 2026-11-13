@@ -16,6 +16,7 @@ import { copyName } from "../../copy-name.ts";
 import { masterdataRows } from "../../config-project.ts";
 import { forget, header } from "../../sap-cache.ts";
 import { t } from "../../i18n/index.ts";
+import { addModelVersion } from "../../model-versions.ts";
 
 export { masterdataRows };
 
@@ -170,11 +171,19 @@ export const masterdataRouter = {
           // calculate. The same scan over the tenant's models as the delete guard below.
           const models = await tx.select({ id: configModel.id, definition: configModel.definition })
             .from(configModel).where(eq(configModel.tenantId, context.tenantId)).for("update");
-          for (const m of models)
-            if (syncTables(m.definition).has(old.name))
-              await tx.update(configModel)
-                .set({ definition: renameTable(m.definition, old.name, input.name), updatedAt: new Date() })
-                .where(eq(configModel.id, m.id));
+          for (const m of models) {
+            if (!syncTables(m.definition).has(old.name)) continue;
+            const [renamed] = await tx.update(configModel)
+              .set({ definition: renameTable(m.definition, old.name, input.name), updatedAt: new Date() })
+              .where(eq(configModel.id, m.id))
+              .returning();
+            // A model write like any other: it is a version, by whoever renamed the table.
+            await addModelVersion(tx, {
+              tenantId: context.tenantId, modelId: m.id, kind: "rename", detail: { from: old.name, to: input.name },
+              definition: renamed!.definition, portal: renamed!.portal, portalPricing: renamed!.portalPricing,
+              savedBy: context.userId,
+            });
+          }
         });
         return { id };
       }
