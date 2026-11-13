@@ -56,6 +56,15 @@ test("the model skill is in the catalog, and the prompt routes to it", () => {
   expect(SYSTEM).toContain("→ model");
 });
 
+test("ask_user may carry a detail, drawn above its question: a plan to approve", () => {
+  const ask = chatTools({ headers: new Headers(), tenantId: "t", userId: "u", thread: { id: "x" } as never, meter: {} as never, taint: { client: false } })
+    .find((t) => t.name === "ask_user")!;
+  const schema = (ask as unknown as { inputSchema: { safeParse: (v: unknown) => { success: boolean; data?: { detail?: string } } } }).inputSchema;
+  const r = schema.safeParse({ question: "Build it like this?", options: [{ label: "Yes, build it" }, { label: "Change something" }], detail: "- Width: 500–2000 mm" });
+  expect(r.success).toBe(true);
+  expect(r.data?.detail).toBe("- Width: 500–2000 mm");
+});
+
 test("the chat re-runs the intake steps and may ask: its history may hold their calls", () => {
   expect(CHAT_TOOLS).toEqual(expect.arrayContaining(["read_request", "extract_values", "ask_user"]));
 });

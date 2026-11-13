@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { db, configModel, configModelVersion, configProject, user } from "@confire/db";
-import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type Issue, type KnownTable, type ModelDef } from "@confire/config-engine";
+import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type Issue, type KnownTable, type ModelDef, type ModelPatch } from "@confire/config-engine";
 import { adminProcedure } from "../base.ts";
 import { resolveLookups } from "../../lookups.ts";
 import { knownTables } from "./masterdata.ts";
@@ -35,6 +35,12 @@ function gateIssues(definition: ModelDef, known: KnownTable[], tenant: string): 
   const schema = parsed.success ? [] : parsed.error.issues.map((i) => ({ path: issuePath(i.path), message: i.message }));
   return [...schema, ...checkModel(definition, known, tenant)];
 }
+
+/** A patch to a draft rather than to a save: what a draft may hold, a new model's empty quote item
+ *  included — the save gate (ModelPatchZ on models.save) still refuses it, and `check` reports it. */
+export const DraftPatchZ = ModelPatchZ.extend({
+  pricing: ModelDefZ.shape.pricing.extend({ quoteItemCode: z.string() }).optional(),
+});
 
 /** The customer portal's columns beside the definition: optional on a save, defaulted on a create. */
 const PortalZ = {
@@ -77,11 +83,11 @@ export const modelsRouter = {
    *  an edit with before the builder applies it (spec 2026-11-13-model-assistant-design.md §4). `added`
    *  is the patch's own problems — matched by message, since an insertion shifts paths. Writes nothing. */
   check: adminProcedure
-    .input(z.object({ definition: z.record(z.string(), z.unknown()), patch: ModelPatchZ.optional() }))
+    .input(z.object({ definition: z.record(z.string(), z.unknown()), patch: DraftPatchZ.optional() }))
     .handler(async ({ input, context }) => {
       const known = knownTables(await masterdataRows(context.tenantId));
       const base = input.definition as unknown as ModelDef;
-      const definition = input.patch ? applyModelPatch(base, input.patch) : base;
+      const definition = input.patch ? applyModelPatch(base, input.patch as ModelPatch) : base;
       const issues = gateIssues(definition, known, context.tenantSlug);
       const had = new Set(input.patch ? gateIssues(base, known, context.tenantSlug).map((i) => i.message) : issues.map((i) => i.message));
       return { definition, issues, added: issues.filter((i) => !had.has(i.message)) };

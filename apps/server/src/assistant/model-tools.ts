@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { call, type AnyProcedure } from "@orpc/server";
 import { toolDefinition, type AnyServerTool } from "@tanstack/ai";
-import { modelChanges, ModelPatchZ, starterModel, type Issue, type ModelDef, type ModelPatch, type ModelSnapshot } from "@confire/config-engine";
-import { modelsRouter } from "../orpc/routers/models.ts";
+import { modelChanges, starterModel, type Issue, type ModelDef, type ModelPatch, type ModelSnapshot } from "@confire/config-engine";
+import { DraftPatchZ, modelsRouter } from "../orpc/routers/models.ts";
 import { masterdataRouter, SaveZ } from "../orpc/routers/masterdata.ts";
 import { contextOf, LIST_CAP, procedureTool, run, type ToolCtx } from "./tools.ts";
 
@@ -67,8 +67,8 @@ export function modelTools(ctx: ToolCtx): Record<string, AnyServerTool> {
 
     model_edit: toolDefinition({
       name: "model_edit",
-      description: "Change the model in the builder, as unsaved edits — only after the admin approved your plan. The patch is keyed per parameter, computed value, table and visual (upsert whole items, remove keys, order) and whole for every other part (structure, constraints, bom, routing, pricing, history, batchDefaults, name, description, instructions). A parameter exists only while a group places it: send `structure` whole whenever you add or move one. Refused whole, naming each problem, if it adds any; problems already there come back as `open`. Nothing is saved: the admin's Save stores it.",
-      inputSchema: z.object({ modelId: ModelIdZ.optional(), patch: ModelPatchZ }),
+      description: "Change the model in the builder, as unsaved edits — only after the admin approved your plan. The patch is keyed per parameter, computed value, table and visual (upsert whole items, remove keys, order) and whole for every other part (structure, constraints, bom, routing, pricing, history, batchDefaults, name, description, instructions). A parameter exists only while a group places it: send `structure` whole whenever you add or move one. Refused whole, naming each problem, if it adds any; problems already there come back as `open`. Leave what the admin will fill empty (`quoteItemCode: \"\"`, no `priceList`): never a placeholder. Nothing is saved: the admin's Save stores it.",
+      inputSchema: z.object({ modelId: ModelIdZ.optional(), patch: DraftPatchZ }),
     }).server(async ({ modelId, patch }) => {
       const b = await base(ctx, modelId);
       const r = await check(ctx, b.definition, patch as ModelPatch);

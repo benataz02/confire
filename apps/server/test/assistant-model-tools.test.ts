@@ -82,6 +82,13 @@ describe.skipIf(!process.env.DATABASE_URL)("the model tools", () => {
     expect(r.open.map((i: { path: string }) => i.path)).toContain("pricing.priceList");
   });
 
+  test("model_edit may leave the quote item empty for the admin: it stays open, never refused", async () => {
+    const w = await world();
+    const r = await w.tool("model_edit", w.ctx())({ modelId: "new", patch: { name: "Shelf", pricing: { margin: 25, quoteItemCode: "" } } });
+    expect(r).toMatchObject({ applied: true, modelId: "new" });
+    expect(r.open.map((i: { path: string }) => i.path)).toEqual(expect.arrayContaining(["pricing.quoteItemCode", "pricing.priceList"]));
+  });
+
   test("the page's draft may fail ModelDefZ", async () => {
     const w = await world();
     expect(() => ModelPropZ.parse({ id: null, definition: starterModel(""), dirty: true })).not.toThrow();

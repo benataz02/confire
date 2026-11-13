@@ -238,6 +238,8 @@ const askUser: AnyServerTool = toolDefinition({
   inputSchema: Question.extend({
     more: z.array(Question).max(3).optional()
       .describe("Only where a skill says so (a report's brief): further questions in the same card, all answered with one Send"),
+    detail: z.string().optional()
+      .describe("Only where a skill says so (a model's plan): what the user reads above the question before choosing, in plain lines"),
   }),
 }).server(async () => ({ asked: true, note: "The user answers in their next message." })) as AnyServerTool;
 

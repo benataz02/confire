@@ -10,8 +10,10 @@ import type { CardCtx } from "./registry.tsx";
 // answer is one message, a line per question.
 
 type Question = { question: string; options: { label: string; description?: string }[]; multiple?: boolean };
-export type Ask = Question & { more?: Question[] };
+/** `detail`: what the user reads before choosing — a model's plan to approve (model-assistant spec §1). */
+export type Ask = Question & { more?: Question[]; detail?: string };
 
+const DETAIL = { display: "block", padding: "0 1rem 0.75rem", whiteSpace: "pre-wrap" } as const;
 const HINT = { display: "block", padding: "0.5rem 1rem 0.75rem", color: "var(--sapContent_LabelColor)", fontSize: "var(--sapFontSmallSize)" } as const;
 
 export function ChoiceCard({ ask, ctx }: { ask: Ask; ctx: CardCtx }) {
@@ -21,6 +23,7 @@ export function ChoiceCard({ ask, ctx }: { ask: Ask; ctx: CardCtx }) {
   if (ask.more?.length || ask.multiple) return <BriefCard questions={[ask, ...(ask.more ?? [])]} ctx={ctx} open={open} />;
   return (
     <Card header={<CardHeader titleText={ask.question} />}>
+      {ask.detail ? <Text style={DETAIL}>{ask.detail}</Text> : null}
       <List separators="Inner" accessibleName={ask.question}
         onItemClick={(e) => { if (open) ctx.send((e.detail.item as HTMLElement).dataset.label ?? ""); }}>
         {options.map((o) => (
