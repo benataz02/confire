@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { diffModel, type ModelDef } from "@confire/config-engine";
-import { starterModel } from "../../components/model-builder/starterModel.ts";
+import { starterModel } from "@confire/config-engine";
 import { fromRecord, toRecord, withDef, type ModelRow } from "./record.ts";
 
 const model: ModelDef = {

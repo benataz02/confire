@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { checkModel, placedTables, type ModelDef } from "@confire/config-engine";
-import { starterModel } from "./starterModel.ts";
+import { starterModel } from "@confire/config-engine";
 import { commitParam } from "../../features/model/parameter.ts";
 import { withSheet } from "../../features/model/visualTestModel.ts";
 

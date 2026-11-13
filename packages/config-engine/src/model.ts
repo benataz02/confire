@@ -414,6 +414,23 @@ export const itemsTable = (): ItemsTable => ({
   ],
 });
 
+/** The minimal model a new one starts from, in the builder (which labels it in the user's language)
+ *  and in the assistant alike. It passes checkModel but for the price list (unitCost is in pricing
+ *  scope). The item grid is not optional — checkModel refuses a model without one — so it is seeded
+ *  as a group of its own; no field group is seeded beside it. */
+export const starterModel = (name: string): ModelDef => ({
+  name,
+  parameters: [],
+  structure: { sections: [{ key: "main", title: "General", groups: [{ key: "group", title: "", params: ["items"] }] }] },
+  computed: [],
+  constraints: [],
+  tables: [itemsTable()],
+  bom: [],
+  routing: [],
+  pricing: { margin: 20, quoteItemCode: "" },
+  batchDefaults: [1, 10, 100],
+});
+
 /** Table keys the form actually shows, in render order: the ones a group lists. A key naming no
  *  TableDef is a parameter's, or one left behind by a deleted table, which never renders. */
 export const placedTables = (model: ModelDef): string[] => {

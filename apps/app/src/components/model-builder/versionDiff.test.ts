@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import type { ModelDef } from "@confire/config-engine";
 import { toRecord, type ModelRow } from "../../features/model/record.ts";
-import { starterModel } from "./starterModel.ts";
+import { localStarter } from "./starterModel.ts";
 import { diffLabels, modelChanges, restoreBlock } from "./versionDiff.ts";
 
 const t = (k: string) => k;
 const L = diffLabels(t);
 
 function base(): ModelRow {
-  const d = starterModel("M", t);
+  const d = localStarter("M", t);
   d.parameters = [
     { key: "width", label: "Width", type: "number", ui: "input", defaultExpr: "100" },
     { key: "height", label: "Height", type: "number", ui: "input" },

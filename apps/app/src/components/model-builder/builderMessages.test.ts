@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { checkModel, type Issue, type ModelDef } from "@confire/config-engine";
 import { toRecord } from "../../features/model/record.ts";
-import { starterModel } from "./starterModel.ts";
+import { starterModel } from "@confire/config-engine";
 import { anchorOf, builderMessages, modelIssues, rowOf, type Translate } from "./builderMessages.ts";
 
 // The sentences the page shows. Not the properties file: a test must not depend on the bundle.

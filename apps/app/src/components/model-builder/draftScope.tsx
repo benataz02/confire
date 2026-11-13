@@ -14,7 +14,7 @@ import { defOf, fromRecord, toRecord, withDef, type ModelRow } from "../../featu
 import { modelIssues, type Translate } from "./builderMessages.ts";
 import type { TableCols } from "./exprHelpers.ts";
 import { sameModelPath } from "./paramRoute.ts";
-import { starterModel } from "./starterModel.ts";
+import { localStarter } from "./starterModel.ts";
 
 type Scope = {
   /** absent while the model itself is still unsaved */
@@ -87,7 +87,7 @@ function Loaded({ id, row, masterdata }: {
   // Read once: a new object resets the record, and a Save rebases it instead.
   const [data] = useState(() => toRecord(row
     ? { definition: row.definition, portal: row.portal, portalPricing: row.portalPricing }
-    : { definition: starterModel("", t), portal: false, portalPricing: "request" }));
+    : { definition: localStarter("", t), portal: false, portalPricing: "request" }));
   const sections = useMemo(() => modelSections(t), [i18n]);
   // Masterdata is one namespace: a model references a maintained table and a live query the same
   // way, so both kinds go into checkModel and into the expression suggestions.
