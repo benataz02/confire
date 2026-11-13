@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { UIMessage } from "@tanstack/ai-react";
-import { blocks, stepSummary } from "./steps.ts";
+import { blocks, DECISION, stepSummary } from "./steps.ts";
 
 // The chat draws decisions as cards and everything else the agent did as steps between its words.
 
@@ -42,4 +42,10 @@ test("a step says what it found", () => {
   expect(stepSummary("b1_read", {}, { rows: [{}], total: 40 }, t)).toBe("ASSISTANT_STEP_FOUND 40");
   expect(stepSummary("b1_read", { key: 5 }, { row: {}, etag: "x" }, t)).toBe("ASSISTANT_STEP_FOUND 1");
   expect(stepSummary("b1_schema", {}, { fields: [{}, {}, {}] }, t)).toBe("ASSISTANT_STEP_FIELDS 3");
+});
+
+test("a masterdata proposal is a decision: its card is drawn in the chat", () => {
+  expect(DECISION.has("masterdata_propose")).toBe(true);
+  const out = blocks([{ type: "tool-call", name: "masterdata_propose", id: "1", arguments: "{}", input: {}, state: "input-complete" } as never]);
+  expect(out).toEqual([expect.objectContaining({ kind: "card" })]);
 });
