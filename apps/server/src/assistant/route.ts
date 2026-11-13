@@ -255,7 +255,10 @@ export function assistantRoutes(): Hono {
     // The turn as stored: the page's note first (the panel never shows it), then the user's words.
     const contextPart: ContentPart = {
       type: "text",
-      content: contextText(page.section({ projectId: thread.projectId ?? undefined, name, dirty: props.dirty }), props.language),
+      content: contextText(page.section({
+        projectId: thread.projectId ?? undefined, name, dirty: props.dirty,
+        ...(props.model ? { model: { id: props.model.id, name: String(props.model.definition.name ?? ""), dirty: props.model.dirty } } : {}),
+      }), props.language),
       metadata: { pageContext: true },
     };
     const user: ModelMessage = { role: "user", content: [contextPart, ...files, ...(text ? [{ type: "text" as const, content: text }] : [])] };

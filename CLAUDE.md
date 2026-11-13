@@ -396,10 +396,16 @@ default `claude-sonnet-5-5`, for the chat and the extraction; `ASSISTANT_INTAKE_
 tests swap in `fakeText` with `useTestAdapter`, and the preload drops `ANTHROPIC_API_KEY`). Staff
 only: the portal has no assistant.
 
-- **One chat, three agents by skill** (`skills.ts`, `@tanstack/ai-skills`' `withSkills`): `SYSTEM` is the
-  general agent; the model loads the `configure` skill (quoting a request) or the `report` skill (a
-  report, or rebuilding one from a file) with `load_skill` when the ask needs it, and answers anything
-  else with none. A skill arrives as a tool result, so the prefix never changes; the catalog is in
+- **One chat, four agents by skill** (`skills.ts`, `@tanstack/ai-skills`' `withSkills`): `SYSTEM` is the
+  general agent; the model loads the `configure` skill (quoting a request), the `report` skill (a
+  report, or rebuilding one from a file) or the `model` skill (building a configuration model,
+  `docs/superpowers/specs/2026-11-13-model-assistant-design.md`) with `load_skill` when the ask needs
+  it, and answers anything else with none. The `model` skill's tools (`model-tools.ts`) are
+  admin-only and never MCP's: it plans, waits for the admin's OK (`ask_user`), and `model_edit`
+  answers a patch checked by `models.check` that the panel lays over the builder's record
+  (`modelBridge.ts`), unsaved until the admin's Save; masterdata is a `masterdata_propose` card whose
+  Create runs the editor's own save (`storeMasterdata`); versions are read through config-engine's
+  `modelChanges` and restored through the builder's `restore`. A skill arrives as a tool result, so the prefix never changes; the catalog is in
   `load_skill`'s description (`tool-description`), `SKILLS_FINGERPRINT` is in `prefixHash`, and
   `load_skill` is never cleared by context editing. A page note says which skill a configuration's or a
   report's chat needs. Messages go to `POST /api/assistant` (`route.ts`, AG-UI over SSE, staff process

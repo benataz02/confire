@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db, configModel, configProject } from "@confire/db";
 import { requireAdmin } from "../src/orpc/base.ts";
-import { CHAT_TOOLS, GENERAL, pageFor } from "../src/assistant/pages.ts";
+import { CHAT_TOOLS, GENERAL, pageFor, SYSTEM } from "../src/assistant/pages.ts";
+import { SKILL_LIST } from "../src/assistant/skills.ts";
 import { CARD_FIELDS, chatTools, LIST_CAP, missingSources, procedureOf, withoutVisuals, type ToolCtx } from "../src/assistant/tools.ts";
 import { newThread } from "../src/assistant/threads.ts";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "../src/assistant/model-tools.ts";
@@ -37,6 +38,22 @@ test("no tool posts, and only the model skill's tools are admin-only", () => {
   }
   // the check itself can see an admin procedure
   expect(router.assistant.settings["~orpc"].orderedMiddlewares.some((m) => m.middleware === requireAdmin)).toBe(true);
+});
+
+test("every builder route is the model page, and its note says what is open", () => {
+  for (const r of ["/$slug/models/$id/", "/$slug/models/$id/parameter", "/$slug/models/$id/versions", "/$slug/models/new/", "/$slug/models/new/table"])
+    expect(pageFor(r).kind).toBe("model");
+  expect(pageFor("/$slug/models/").kind).toBe("general");
+  const note = pageFor("/$slug/models/$id/").section({ dirty: false, model: { id: "m1", name: "Cable", dirty: true } });
+  expect(note).toContain('"Cable" (id m1)');
+  expect(note).toContain("unsaved edits");
+  expect(note).toContain("model_get");
+  expect(pageFor("/$slug/models/new/").section({ dirty: false, model: { id: null, name: "", dirty: false } })).toContain("a new, unsaved model");
+});
+
+test("the model skill is in the catalog, and the prompt routes to it", () => {
+  expect(SKILL_LIST.map((s) => s.name)).toContain("model");
+  expect(SYSTEM).toContain("→ model");
 });
 
 test("the chat re-runs the intake steps and may ask: its history may hold their calls", () => {
