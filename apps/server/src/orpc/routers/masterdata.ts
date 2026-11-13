@@ -51,7 +51,7 @@ const valuesOf = (f: B1Field): string[] | undefined =>
   isYesNo(f) ? ["'tYES'", "'tNO'"]
   : f.kind === "boolean" ? ["true", "false"]
   : f.options?.map((o) => `'${o.label}'`);
-const SaveZ = z.discriminatedUnion("kind", [
+export const SaveZ = z.discriminatedUnion("kind", [
   z.object({
     ...base, kind: z.literal("table"), rows: z.array(z.array(ValZ)),
     // A lookup reads a column by key, so a second one of the same key could never be read.

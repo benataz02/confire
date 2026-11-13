@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { db, configModel, configModelVersion, configProject, user } from "@confire/db";
-import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type KnownTable, type ModelDef } from "@confire/config-engine";
+import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type Issue, type KnownTable, type ModelDef } from "@confire/config-engine";
 import { adminProcedure } from "../base.ts";
 import { resolveLookups } from "../../lookups.ts";
 import { knownTables } from "./masterdata.ts";
@@ -21,6 +21,19 @@ import { addModelVersion } from "../../model-versions.ts";
 function assertValid(definition: ModelDef, known: KnownTable[], tenant: string) {
   const issues = checkModel(definition, known, tenant);
   if (issues.length) throw new ORPCError("BAD_REQUEST", { message: t("MODEL_HAS_ERRORS"), data: { issues } });
+}
+
+/** `parameters.2.defaultExpr` as checkModel writes it: `parameters[2].defaultExpr`. */
+const issuePath = (path: PropertyKey[]) =>
+  path.reduce<string>((out, k) => (typeof k === "number" ? `${out}[${k}]` : out ? `${out}.${String(k)}` : String(k)), "");
+
+/** Everything the save gate would say of a draft, at once: ModelDefZ's refusals, then checkModel's.
+ *  A draft may fail the schema (a new model's empty quote item); checkModel takes it unparsed, as the
+ *  builder's own check does. */
+function gateIssues(definition: ModelDef, known: KnownTable[], tenant: string): Issue[] {
+  const parsed = ModelDefZ.safeParse(definition);
+  const schema = parsed.success ? [] : parsed.error.issues.map((i) => ({ path: issuePath(i.path), message: i.message }));
+  return [...schema, ...checkModel(definition, known, tenant)];
 }
 
 /** The customer portal's columns beside the definition: optional on a save, defaulted on a create. */
@@ -59,6 +72,20 @@ export const modelsRouter = {
     if (!row) throw new ORPCError("NOT_FOUND");
     return row;
   }),
+
+  /** The save gate on a draft, and on a patch laid over it: what the assistant's model tools check
+   *  an edit with before the builder applies it (spec 2026-11-13-model-assistant-design.md §4). `added`
+   *  is the patch's own problems — matched by message, since an insertion shifts paths. Writes nothing. */
+  check: adminProcedure
+    .input(z.object({ definition: z.record(z.string(), z.unknown()), patch: ModelPatchZ.optional() }))
+    .handler(async ({ input, context }) => {
+      const known = knownTables(await masterdataRows(context.tenantId));
+      const base = input.definition as unknown as ModelDef;
+      const definition = input.patch ? applyModelPatch(base, input.patch) : base;
+      const issues = gateIssues(definition, known, context.tenantSlug);
+      const had = new Set(input.patch ? gateIssues(base, known, context.tenantSlug).map((i) => i.message) : issues.map((i) => i.message));
+      return { definition, issues, added: issues.filter((i) => !had.has(i.message)) };
+    }),
 
   /** A model's first save: there is nothing stored to diff against yet. RETURNING the whole row so
    *  the builder seeds models.get for the page it moves to instead of fetching it back. */

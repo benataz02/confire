@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db, configModel, configModelVersion } from "@confire/db";
-import { diffModel, itemsTable, type ModelDef } from "@confire/config-engine";
+import { diffModel, itemsTable, starterModel, type ModelDef } from "@confire/config-engine";
 import { router } from "../src/orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
 
@@ -185,5 +185,34 @@ describe.skipIf(!process.env.DATABASE_URL)("model versions (integration)", () =>
     expect(await call(router.models.versions, { id: m!.id }, ctx)).toEqual([]);
     await call(router.models.save, { id: m!.id, patch: { name: "Saved" } }, ctx);
     expect((await versionsOf(m!.id)).map((x) => [x.version, x.kind])).toEqual([[1, "save"]]);
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("models.check (integration)", () => {
+  test("check: the gate's issues for a draft, a patch's added ones, nothing written", async () => {
+    const { tenantId, ctx } = await adminCtx();
+    const before = await db.select().from(configModel).where(eq(configModel.tenantId, tenantId));
+    const r = await call(router.models.check, { definition: starterModel("") as never }, ctx);
+    expect(r.issues.map((i) => i.path).sort()).toEqual(["pricing.priceList", "pricing.quoteItemCode"]);
+    expect(r.added).toEqual([]);
+    const p = await call(router.models.check, {
+      definition: starterModel("") as never,
+      // A parameter exists only while a group places it (applyModelPatch's keepPlaced), so it comes with its structure.
+      patch: {
+        parameters: { upsert: [{ key: "w", label: "W", type: "number", ui: "input", defaultExpr: "nope +" }] },
+        structure: { sections: [{ key: "main", title: "General", groups: [{ key: "g", title: "", params: ["w"] }, { key: "group", title: "", params: ["items"] }] }] },
+      },
+    }, ctx);
+    expect(p.added.some((i) => i.path === "parameters[0].defaultExpr")).toBe(true);
+    expect(p.added.map((i) => i.path)).not.toContain("pricing.priceList"); // already there: not added
+    expect(p.definition.parameters.map((x) => x.key)).toEqual(["w"]);
+    expect(await db.select().from(configModel).where(eq(configModel.tenantId, tenantId))).toEqual(before);
+  });
+
+  test("check is admin-only", async () => {
+    const { tenantId, slug } = await makeTenant();
+    const member = await makeUser("member", tenantId);
+    const ctx = { context: { headers: tenantHeaders(slug, member.cookie) } };
+    await expect(call(router.models.check, { definition: starterModel("") as never }, ctx)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
