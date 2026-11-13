@@ -17,6 +17,7 @@ import type { Control, ControlContext, ListColumn, Row, Section } from "@confire
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { filterHints, selectHints, sortHints, type Target } from "./queryHints.ts";
+import { masterdataChanged, PREVIEW_TOP, prunedColUi, storeMasterdata } from "./store.ts";
 
 // One editor for both kinds of masterdata, an always-editing record. The kind is picked once, on
 // create: a saved row keeps it, because switching would throw away either the maintained rows or
@@ -60,22 +61,11 @@ const fromRecord = (r: Row): Draft => ({
   },
 });
 
-// A preview is a shape check, not a data browse — five rows read as $top=5, server-side.
-const PREVIEW_TOP = 5;
 
 const CELL = { display: "flex", alignItems: "center", gap: "0.5rem", width: "100%" } as const;
 
 /** Keeps the text of a row that has no icon aligned with the text of the rows that do. */
 const iconSlot = <span style={{ width: "1rem", flex: "none" }} />;
-
-/** Labels and hidden flags for keys the Select clause still names; empty bags omitted so the row
- *  stays sparse. */
-function prunedColUi(columns: string[], labels: Record<string, string> | undefined, hidden: string[] | undefined) {
-  const keys = new Set(columns);
-  const l = Object.fromEntries(Object.entries(labels ?? {}).filter(([k, v]) => keys.has(k) && v.trim() !== ""));
-  const h = (hidden ?? []).filter((k) => keys.has(k));
-  return { "query.labels": Object.keys(l).length ? l : undefined, "query.hidden": h.length ? h : undefined };
-}
 
 /** The maintained rows follow their columns: a column added (at the end) is an empty cell on every
  *  row, one deleted takes its cells along — matched by identity, as the grid hands the kept ones back. */
@@ -202,11 +192,7 @@ function Editor({ row }: { row?: MasterdataRow }) {
   // Both keys: `list` is what this editor and the model builder read, `rows` is the list page's
   // display projection. A write invalidates both or the list shows a stale row — and the models,
   // which a rename rewrites.
-  const invalidate = () => Promise.all([
-    qc.invalidateQueries({ queryKey: orpc.masterdata.list.queryOptions().queryKey }),
-    qc.invalidateQueries({ queryKey: orpc.masterdata.rows.key() }),
-    qc.invalidateQueries({ queryKey: orpc.models.key() }),
-  ]);
+  const invalidate = () => masterdataChanged(qc);
   const testFetch = useMutation(orpc.masterdata.queryPage.mutationOptions({
     onSuccess: (r) => setPreview({ cols: r.columns, rows: r.rows as Cell[][] }),
     onError: () => setPreview(null),
@@ -237,16 +223,15 @@ function Editor({ row }: { row?: MasterdataRow }) {
     onLeave: () => navigate({ to: "/$slug/masterdata" }),
     onSave: async (_diff, { formData }) => {
       let d = fromRecord(formData);
-      if (d.kind === "query") {
-        // What gets stored is what the response returned, never what was typed: a saved $select
-        // answered by B1 once. A query B1 refuses fails the save right here.
-        const r = await testFetch.mutateAsync(queryOf(d));
-        const ui = prunedColUi(r.columns, d.query.labels, d.query.hidden);
-        d = { ...d, query: { ...d.query, columns: r.columns, labels: ui["query.labels"], hidden: ui["query.hidden"] } };
-      }
-      const saved = await save.mutateAsync(d.kind === "table"
-        ? { id, name: d.name.trim(), kind: "table", columns: d.columns, rows: d.rows }
-        : { id, name: d.name.trim(), kind: "query", query: d.query });
+      // What gets stored is what a query's test read answered (store.ts), shared with the chat's card.
+      const { id: savedId, stored } = await storeMasterdata(
+        { queryPage: (i) => testFetch.mutateAsync(i), save: (i) => save.mutateAsync(i) },
+        d.kind === "table"
+          ? { id, name: d.name.trim(), kind: "table", columns: d.columns, rows: d.rows }
+          : { id, name: d.name.trim(), kind: "query", query: d.query },
+      );
+      if (stored.kind === "query") d = { ...d, query: stored.query };
+      const saved = { id: savedId };
       // Awaited: the page a create moves to reads its row from this list.
       await invalidate();
       toast(t("ADMIN_MD_SAVED"));
