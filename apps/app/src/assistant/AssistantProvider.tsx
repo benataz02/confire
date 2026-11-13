@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { AssistantPanel } from "./AssistantPanel.tsx";
-import { AssistantShellContext as Ctx } from "./shell.ts";
+import { AssistantShellContext as Ctx, type ModelDraftHandle } from "./shell.ts";
+import { takeQueued, targetOf } from "./modelBridge.ts";
 
 // The panel is shell state, not page state (assistant spec §4.2): open or not, the page's unsaved
 // edit, and each configuration's open questions live here, around the whole app shell, so a thread
@@ -19,8 +20,25 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const openChat = useCallback((text?: string) => { setMounted(true); setOpen(true); setAsked({ text, at: Date.now() }); }, []);
   const setQuestionKeys = useCallback((projectId: string, keys: string[]) =>
     setAll((all) => (sameKeys(all[projectId], keys) ? all : { ...all, [projectId]: keys })), []);
-  const value = useMemo(() => ({ open, toggle, close, openChat, asked, dirty, setDirty, questionKeys, setQuestionKeys }),
-    [open, toggle, close, openChat, asked, dirty, questionKeys, setQuestionKeys]);
+  // The builder and what the chat asked of it before it was on screen. Refs, not state: the draft
+  // changes with every keystroke, and nothing draws from them.
+  const draft = useRef<ModelDraftHandle | null>(null);
+  const queue = useRef<{ target: string; act: (h: ModelDraftHandle) => void }[]>([]);
+  const modelDraft = useCallback(() => draft.current, []);
+  const setModelDraft = useCallback((h: ModelDraftHandle | null) => {
+    draft.current = h;
+    if (!h) return;
+    const [mine, rest] = takeQueued(queue.current, targetOf(h));
+    queue.current = rest;
+    for (const a of mine) a.act(h);
+  }, []);
+  const onModel = useCallback((target: string, act: (h: ModelDraftHandle) => void) => {
+    if (draft.current && targetOf(draft.current) === target) act(draft.current);
+    else queue.current.push({ target, act });
+  }, []);
+  const clearModelQueue = useCallback(() => { queue.current = []; }, []);
+  const value = useMemo(() => ({ open, toggle, close, openChat, asked, dirty, setDirty, questionKeys, setQuestionKeys, modelDraft, setModelDraft, onModel, clearModelQueue }),
+    [open, toggle, close, openChat, asked, dirty, questionKeys, setQuestionKeys, modelDraft, setModelDraft, onModel, clearModelQueue]);
   return (
     <Ctx.Provider value={value}>
       {children}

@@ -15,7 +15,11 @@ import { Composer } from "@confire/ui/Composer.tsx";
 import { ORPCError } from "@orpc/client";
 import { useI18n } from "../i18n.ts";
 import { client, orpc } from "../orpc.ts";
-import { useAssistantShell } from "./shell.ts";
+import { useAssistantShell, type ModelDraftHandle } from "./shell.ts";
+import { conflicts, modelAction, targetOf, type ModelAction } from "./modelBridge.ts";
+import { applyModelPatch, type ModelDef } from "@confire/config-engine";
+import { toast } from "@confire/ui/toast.ts";
+import { RESTORE_REFUSAL } from "../components/model-builder/versionDiff.ts";
 import { nextReplies } from "./replies.ts";
 import { REPORT_ROUTE, routeContext, type RouteContext } from "./routeContext.ts";
 import { useAssistantChat, useAssistantInvalidate, type Refusal, type Thread } from "./useAssistant.ts";
@@ -213,11 +217,42 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     setFiles((fs) => [...fs, ...picked.filter((f) => !refuseFile(f))]);
   };
 
-  /** What every chat turn carries besides the user's words: the page, and files dropped with it. */
-  const body = (refs?: { kind: "assistant" | "project"; id: string; name: string; mime: string }[]) => ({
-    route: { routeId: route.routeId, params: route.params }, dirty: shell.dirty, language: LANGS.has(language) ? language : "en",
-    ...(refs?.length ? { refs } : {}),
-  });
+  /** The model a run's patches are laid over: as sent with the turn, then as each patch left it. An
+   *  edit the admin made meanwhile to what a patch writes is a conflict, never overwritten. */
+  const expected = useRef<{ target: string; definition: ModelDef } | null>(null);
+
+  /** What every chat turn carries besides the user's words: the page, the builder's model with its
+   *  unsaved edits, and files dropped with it. */
+  const body = (refs?: { kind: "assistant" | "project"; id: string; name: string; mime: string }[]) => {
+    const h = shell.modelDraft();
+    const definition = h?.definition();
+    expected.current = h && definition ? { target: targetOf(h), definition } : null;
+    return {
+      route: { routeId: route.routeId, params: route.params }, dirty: shell.dirty, language: LANGS.has(language) ? language : "en",
+      ...(h && definition ? { model: { id: h.id, definition, dirty: h.dirty() } } : {}),
+      ...(refs?.length ? { refs } : {}),
+    };
+  };
+
+  /** A live model_edit or model_restore, on the builder of its model: now, or once the navigation
+   *  there has mounted it. */
+  const runModel = (a: ModelAction) => {
+    const act = (h: ModelDraftHandle) => {
+      if (a.run === "restore") {
+        void h.restore(a.version).then((b) => { if (b) toast(t(RESTORE_REFUSAL[b])); });
+        return;
+      }
+      const base = expected.current?.target === a.target ? expected.current.definition : undefined;
+      const clash = base ? conflicts(base, h.definition(), a.patch) : [];
+      if (clash.length) { toast(t("ASSISTANT_MODEL_CONFLICT", clash.join(", "))); return; }
+      h.apply(a.patch);
+      if (base) expected.current = { target: a.target, definition: applyModelPatch(base, a.patch) };
+    };
+    shell.onModel(a.target, act);
+    const h = shell.modelDraft();
+    if (!h || targetOf(h) !== a.target)
+      void (a.target === "new" ? navigate({ to: "/$slug/models/new" }) : navigate({ to: "/$slug/models/$id", params: { id: a.target } }));
+  };
 
   /** A drop: on a configuration's chat read into it at once; anywhere else one chat turn with the
    *  user's words, which the chat reads to decide what the files are for. */
@@ -262,6 +297,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const send = (s: string) => {
     const msg = s.trim();
     if (busy || disabled) return;
+    shell.clearModelQueue();
     if (files.length) { begin(() => void drop(msg)); return; }
     if (!msg) return;
     begin(() => {
@@ -284,9 +320,16 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const toolsSeen = useRef<Set<string> | null>(null);
   useEffect(() => {
     const done = chat.messages.flatMap((m) => m.parts.flatMap((p) =>
-      p.type === "tool-call" && (p.output !== undefined || results.has(p.id)) ? [{ id: p.id, name: p.name }] : []));
+      p.type === "tool-call" && (p.output !== undefined || results.has(p.id))
+        ? [{ id: p.id, name: p.name, input: p.input, output: p.output ?? parse(results.get(p.id)?.content) }] : []));
     if (!toolsSeen.current) { toolsSeen.current = new Set(done.map((d) => d.id)); return; }
-    for (const d of done) if (!toolsSeen.current.has(d.id)) { toolsSeen.current.add(d.id); onTool?.(d.name); }
+    for (const d of done) {
+      if (toolsSeen.current.has(d.id)) continue;
+      toolsSeen.current.add(d.id);
+      onTool?.(d.name);
+      const a = modelAction(d.name, d.input, d.output);
+      if (a) runModel(a);
+    }
   }, [chat.messages, results]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!prefill) return;

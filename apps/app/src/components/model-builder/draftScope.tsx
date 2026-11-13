@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useDeferredValue, useEffect, us
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator } from "@ui5/webcomponents-react";
-import { checkModel, diffModel, type Issue, type ModelDef } from "@confire/config-engine";
+import { applyModelPatch, checkModel, diffModel, type Issue, type ModelDef } from "@confire/config-engine";
 import { useObjectRecord, type ObjectRecord } from "@confire/ui/object-page/useObjectRecord.ts";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { toast } from "@confire/ui/toast.ts";
@@ -16,6 +16,7 @@ import type { TableCols } from "./exprHelpers.ts";
 import { sameModelPath } from "./paramRoute.ts";
 import { localStarter } from "./starterModel.ts";
 import { restoreBlock, type RestoreBlock } from "./versionDiff.ts";
+import { useAssistantShell } from "../../assistant/shell.ts";
 
 type Scope = {
   /** absent while the model itself is still unsaved */
@@ -194,6 +195,23 @@ function Loaded({ id, row, masterdata }: {
       return null;
     },
   };
+  // The chat reaches this builder through the assistant shell (model-assistant spec §5): it reads the
+  // draft for each turn and lays its accepted patches over it. Read through a ref, so the handle
+  // stays one object while the record changes under it. Registered once masterdata has loaded (this
+  // component renders only then), so a patch queued before is checked against it.
+  const shell = useAssistantShell();
+  const latest = useRef(scope);
+  latest.current = scope;
+  useEffect(() => {
+    shell.setModelDraft({
+      id: id ?? null,
+      definition: () => latest.current.def,
+      dirty: () => latest.current.record.dirty,
+      apply: (patch) => latest.current.editModel((d) => applyModelPatch(d, patch)),
+      restore: (version) => latest.current.restore(version),
+    });
+    return () => shell.setModelDraft(null);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <ScopeContext.Provider value={scope}>
       <Outlet />
