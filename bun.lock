@@ -43,6 +43,7 @@
         "@ui5/webcomponents-react": "^2.27.2",
         "@ui5/webcomponents-react-charts": "^2.27.2",
         "better-auth": "1.7.15",
+        "diff": "^9.0.0",
         "react": "^19.2.7",
         "react-dom": "^19.2.7",
       },

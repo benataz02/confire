@@ -45,7 +45,7 @@ type KeyedPatch<T> = { upsert?: T[]; remove?: string[]; order?: string[] };
 
 /** JSON with object keys sorted and `undefined` dropped. Postgres reorders jsonb keys and a spread
  *  reorders them too, so plain JSON.stringify would call an untouched item changed. */
-function canonicalJson(v: unknown): string {
+export function canonicalJson(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
   if (v && typeof v === "object") {
     const entries = Object.entries(v as Record<string, unknown>)
