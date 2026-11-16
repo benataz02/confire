@@ -1,0 +1,44 @@
+import type { ReactNode } from "react";
+import { AuthCard, AuthHead, AuthLayout } from "@confire/ui/auth/AuthLayout.tsx";
+import { authUrl, hardRedirect, loginUrl } from "@confire/ui/host.ts";
+import { authClient } from "../auth-client.ts";
+
+// What the panel shows a session that may not use it (auth.ts operatorDenial, spec §5.2), in the
+// sign-in pages' frame.
+
+function Frame({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
+  return (
+    <AuthLayout brand={<span className="auth-brand"><img src="/confire-logo.png" alt="" /><span>Confire admin</span></span>} foot={<span>Confire</span>}>
+      <AuthHead title={title} lead={lead} />
+      <AuthCard center>{children}</AuthCard>
+    </AuthLayout>
+  );
+}
+
+/** An operator signed in some other way. Signed in, the sign-in page would follow its redirect straight
+ *  back here, so this signs out first; the sign-in page then comes back with the Google session. */
+export function GoogleRequired() {
+  const go = async () => {
+    await authClient.signOut();
+    void hardRedirect(loginUrl());
+  };
+  return (
+    <Frame title="Sign in with Google Workspace."
+      lead="The admin panel opens only for a Google Workspace sign-in on your own domain: its 2-Step Verification is the panel's second factor.">
+      <button type="button" className="auth-btn auth-btn--em" onClick={() => void go()}>Sign out and continue with Google</button>
+    </Frame>
+  );
+}
+
+/** Anyone else: not an operator, banned, or a session an operator is impersonating. */
+export function NotOperator() {
+  const signOut = async () => {
+    await authClient.signOut();
+    void hardRedirect(authUrl("/login"));
+  };
+  return (
+    <Frame title="This panel is for Confire's operators." lead="Your account cannot open it. Your own workspace is on the sign-in page.">
+      <button type="button" className="auth-btn" onClick={() => void signOut()}>Sign out</button>
+    </Frame>
+  );
+}

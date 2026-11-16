@@ -32,12 +32,13 @@ RUN curl -fsSL -o bin/cloudflared.exe "https://github.com/cloudflare/cloudflared
 FROM oven/bun:1.4
 WORKDIR /app
 
-# Install deps against the committed lockfile, then build the two SPAs the two processes serve. They
+# Install deps against the committed lockfile, then build the three SPAs: the staff app and the admin
+# panel (the staff process's two listeners) and the portal. They
 # carry no setting: each reads its origins off its own location (@confire/ui/host.ts), so one image
 # serves any DOMAIN.
 COPY . .
 RUN bun install --frozen-lockfile
-RUN bun run build:app && bun run build:portal
+RUN bun run build:app && bun run build:portal && bun run build:admin
 # Where agent-pairing.ts looks for it.
 COPY --from=agent /out apps/agent/dist
 
@@ -47,7 +48,7 @@ ENV NODE_ENV=production
 # The commit this image was built from (CI's --build-arg): Sentry's release, so an error names its deploy.
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
-EXPOSE 3000 3001
+EXPOSE 3000 3001 3002
 # Schema once per deploy (deploy/update.sh): bun --cwd packages/db drizzle-kit migrate
 # cwd = apps/server so ../app/dist and ../portal/dist resolve.
 # The internal server; compose's `portal` service runs the same image with `start:portal`.
