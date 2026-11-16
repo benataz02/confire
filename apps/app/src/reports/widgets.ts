@@ -4,6 +4,10 @@ import { cleanValues } from "@confire/ui/views.ts";
 import type { Constraints, EntityConstraints } from "@confire/ui/metadata.ts";
 import type { CflDialogConfig, FilterField, FilterValue } from "@confire/ui/types.ts";
 import type { client } from "../orpc.ts";
+import { sortRows } from "@confire/ui/sortRows.ts";
+
+// Moved to @confire/ui (the AI usage report sorts its people with it); re-exported for this file's callers.
+export { sortRows };
 
 // A report's results as UI5 chart props (reports spec §6.2). Pure — the page picks the component by
 // name and spreads these. Every figure is the server's (ReportResult); this only formats and maps.
@@ -52,19 +56,6 @@ export function chartProps(r: ChartResult, fmt: (v: number, f: Format) => string
       ? [...measures, { accessor: TARGET, label: "Target", formatter: (v: number) => fmt(v, r.measures[0]!.format), type: "comparison" }]
       : measures,
   };
-}
-
-/** A grid's sort, done in the browser over rows that are all loaded (the Grid only asks for it). */
-export function sortRows<T extends Record<string, unknown>>(rows: T[], by: { field: string; direction: "asc" | "desc" }[]): T[] {
-  if (!by.length) return rows;
-  return [...rows].sort((a, b) => {
-    for (const s of by) {
-      const x = a[s.field], y = b[s.field];
-      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? ""), undefined, { numeric: true });
-      if (c) return s.direction === "desc" ? -c : c;
-    }
-    return 0;
-  });
 }
 
 /** The table's rows behind one clicked category. */
