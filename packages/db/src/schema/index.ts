@@ -7,3 +7,4 @@ export * from "./notifications.ts";
 export * from "./assistant.ts";
 export * from "./report.ts";
 export * from "./document-mail.ts";
+export * from "./billing.ts";
