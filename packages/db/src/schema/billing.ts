@@ -1,4 +1,5 @@
 import { date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { z } from "zod";
 import { organization } from "./auth.ts";
 import { bytea } from "./configurator.ts";
 
@@ -12,6 +13,11 @@ export type BillingProfileInput = {
   legalName: string; nif: string; street: string; postalCode: string; city: string; province: string; email: string;
 };
 export const BILLING_PROFILE_FIELDS = ["legalName", "nif", "street", "postalCode", "city", "province", "email"] as const;
+/** The wire shape (lengths only): profileProblems is the rule, so a refusal names each field. */
+export const BillingProfileZ = z.object({
+  legalName: z.string().max(120), nif: z.string().max(20), street: z.string().max(200), postalCode: z.string().max(10),
+  city: z.string().max(80), province: z.string().max(80), email: z.string().max(200),
+});
 
 const DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE";
 

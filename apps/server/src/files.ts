@@ -9,6 +9,7 @@ import { isInternalMember, seatOf } from "./portal/members.ts";
 import { tenantOf } from "./portal/orpc/base.ts";
 import { addFile, projectFileFor, type Actor, type Side } from "./project-lifecycle.ts";
 import { errorStatus } from "./serve.ts";
+import { tenantInvoicePdf } from "./billing/invoices.ts";
 import { localizeError, t } from "./i18n/index.ts";
 
 // Files (spec D14): plain Hono routes, not oRPC — the RPC body cap is 2 MB. Both processes mount
@@ -108,6 +109,18 @@ export function fileRoutes(side: Side): Hono {
     /** The branding logo (D20), admins only: PNG or JPEG, ≤ 1 MB. It shows once Settings saves its
      *  id. ponytail: a logo uploaded and never saved stays behind (≤ 1 MB each); sweep rows no
      *  settings name if that ever adds up. */
+    /** An issued invoice's PDF (admin-panel spec §5.5 *Downloads*): the workspace's admins, and only what
+     *  its Settings lists — received by Gipuzkoa, in production. Anything else is a 404. */
+    app.get("/files/:tenant/invoices/:file", handle(async (c) => {
+      const id = (c.req.param("file") ?? "").match(/^(.+)\.pdf$/)?.[1];
+      if (!id || !UUID.test(id)) throw new ORPCError("NOT_FOUND");
+      const who = await whoFor(side, c);
+      if (!who.isAdmin) throw new ORPCError("FORBIDDEN", { message: t("ADMINS_ONLY") });
+      const pdf = await tenantInvoicePdf(who.tenantId, id);
+      if (!pdf) throw new ORPCError("NOT_FOUND");
+      return fileResponse(pdf, "attachment", "private, max-age=3600");
+    }));
+
     app.post("/files/:tenant/logo", handle(async (c) => {
       const who = await whoFor(side, c);
       if (!who.isAdmin) throw new ORPCError("FORBIDDEN", { message: t("ADMINS_ONLY") });

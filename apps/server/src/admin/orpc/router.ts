@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
+import { BillingProfileZ } from "@confire/db";
 import { operatorDenial } from "../../auth.ts";
 import { usageReport } from "../../assistant/usage.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../monitor.ts";
@@ -15,9 +16,6 @@ import { adminBase, operatorProcedure, readSession } from "./base.ts";
 const IdZ = z.object({ id: z.string() });
 const TenantZ = z.object({ tenantId: z.string() });
 const text = (max: number) => z.string().max(max);
-const ProfileZ = z.object({
-  legalName: text(120), nif: text(20), street: text(200), postalCode: text(10), city: text(80), province: text(80), email: text(200),
-});
 const IssuerZ = z.object({
   legalName: text(120), nif: text(20), street: text(200), postalCode: text(10), city: text(80), province: text(80),
   iban: text(40), paymentTerms: text(500), tbaiLicense: text(20), developerNif: text(20), softwareName: text(120), softwareVersion: text(20),
@@ -61,7 +59,7 @@ export const adminRouter = {
     uploadCertificate: operatorProcedure.input(z.object({ p12: z.string().max(1_000_000), password: z.string().max(200) }))
       .handler(({ input }) => uploadCertificate(Buffer.from(input.p12, "base64"), input.password)),
     profile: operatorProcedure.input(TenantZ).handler(({ input }) => profileOf(input.tenantId)),
-    saveProfile: operatorProcedure.input(TenantZ.extend({ profile: ProfileZ }))
+    saveProfile: operatorProcedure.input(TenantZ.extend({ profile: BillingProfileZ }))
       .handler(({ input, context }) => saveProfile(input.tenantId, input.profile, context.user.id)),
   },
   invoices: {

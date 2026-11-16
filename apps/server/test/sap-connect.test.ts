@@ -203,7 +203,7 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.lobby", () => {
     const owner = await makeUser("owner", tenantId);
     const ctx = apex(owner.cookie);
     expect(await call(router.sap.lobby, undefined, ctx)).toEqual({
-      workspace: { slug, name: slug, url: appTenantUrl(slug), active: false, needsAgent: true }, portals: [],
+      workspace: { slug, name: slug, url: appTenantUrl(slug), active: false, needsAgent: true, needsBilling: true }, portals: [],
     });
     await pair((await call(router.sap.onboardingPairingCode, undefined, ctx)).code);
     expect((await call(router.sap.lobby, undefined, ctx)).workspace?.needsAgent).toBe(false);

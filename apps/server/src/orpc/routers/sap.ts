@@ -8,6 +8,7 @@ import { adminProcedure, sessionProcedure } from "../base.ts";
 import { sapConnectionExists } from "../../seed-agent.ts";
 import { agentStatus, issuePairingCode } from "../../agent-pairing.ts";
 import { portalSeats } from "../../portal/members.ts";
+import { profileOf } from "../../billing/invoices.ts";
 import { appTenantUrl, portalTenantUrl } from "../../tenant.ts";
 import { t } from "../../i18n/index.ts";
 
@@ -25,10 +26,19 @@ async function oneMembership(userId: string) {
 
 const isAdmin = (role: string) => role === "owner" || role === "admin";
 
-async function ownedTenant(userId: string): Promise<string> {
+/** Onboarding's tenant: the user's one staff workspace, which they must own or administer. */
+export async function ownedTenant(userId: string): Promise<string> {
   const row = await oneMembership(userId);
   if (!row || !isAdmin(row.role)) throw new ORPCError("FORBIDDEN");
   return row.tenantId;
+}
+
+/** What onboarding still asks an admin (admin-panel spec §5.4): billing details, then the agent. Only a
+ *  workspace still onboarding (no agent yet) is asked for billing here; an older one gets a notice. */
+async function setupSteps(row: { tenantId: string; role: string }) {
+  if (!isAdmin(row.role)) return { needsAgent: false, needsBilling: false };
+  const needsAgent = !(await sapConnectionExists(row.tenantId));
+  return { needsAgent, needsBilling: needsAgent && !(await profileOf(row.tenantId)) };
 }
 
 export const sapRouter = {
@@ -44,7 +54,7 @@ export const sapRouter = {
       workspace: row
         ? {
           slug: row.slug, name: row.name, url: appTenantUrl(row.slug), active: row.tenantId === active,
-          needsAgent: isAdmin(row.role) && !(await sapConnectionExists(row.tenantId)),
+          ...(await setupSteps(row)),
         }
         : null,
       portals: seats.map(({ tenantId, ...s }) => ({ ...s, url: portalTenantUrl(s.slug), active: tenantId === active })),

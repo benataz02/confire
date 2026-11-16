@@ -12,6 +12,7 @@ import { homeRouter } from "./routers/home.ts";
 import { reportsRouter } from "./routers/reports.ts";
 import { assistantRouter } from "./routers/assistant.ts";
 import { documentMailRouter } from "./routers/document-mail.ts";
+import { billingRouter } from "./routers/billing.ts";
 import { sessionProcedure, membershipOf } from "./base.ts";
 import { tenantCurrency } from "../b1.ts";
 import { rememberActiveOrganization } from "../auth.ts";
@@ -37,6 +38,7 @@ export const router = {
     };
   }),
   views: viewsRouter,
+  billing: billingRouter,
   models: modelsRouter,
   masterdata: masterdataRouter,
   configs: configsRouter,

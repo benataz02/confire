@@ -373,6 +373,23 @@ export async function annulInvoice(id: string) {
   return getInvoice(id);
 }
 
+/** What a tenant's Settings lists: its issued, received production invoices, the fields it needs. */
+export async function tenantInvoices(tenantId: string) {
+  const today = madrid(new Date()).iso;
+  const rows = await db.select({
+    id: invoice.id, kind: invoice.kind, series: invoice.series, number: invoice.number, issuedAt: invoice.issuedAt,
+    dueDate: invoice.dueDate, totalCents: invoice.totalCents, status: invoice.status,
+  }).from(invoice).where(and(eq(invoice.tenantId, tenantId), visibleToTenant)).orderBy(desc(invoice.issuedAt));
+  return rows.map((r) => ({ ...r, overdue: r.status === "open" && r.dueDate < today }));
+}
+
+/** A tenant's own invoice PDF, by the same visibility rule; null for anything it may not see. */
+export async function tenantInvoicePdf(tenantId: string, id: string) {
+  const [row] = await db.select({ series: invoice.series, number: invoice.number, pdf: invoice.pdf }).from(invoice)
+    .where(and(eq(invoice.id, id), eq(invoice.tenantId, tenantId), visibleToTenant)).limit(1);
+  return row?.pdf ? { name: `Factura-${row.series}-${row.number}.pdf`, mime: "application/pdf", data: row.pdf } : null;
+}
+
 /** The stored PDF (null before receipt) — for the download routes. */
 export async function invoicePdf(id: string): Promise<Buffer | null> {
   const [row] = await db.select({ pdf: invoice.pdf }).from(invoice).where(eq(invoice.id, id)).limit(1);
