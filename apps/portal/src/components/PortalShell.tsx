@@ -7,6 +7,7 @@ import {
 } from "@ui5/webcomponents-react";
 import type { NavigationLayoutDomRef, NavigationLayoutPropTypes, SideNavigationPropTypes } from "@ui5/webcomponents-react";
 import { THEMES, useAppearance } from "@confire/ui/appearance.ts";
+import { ImpersonationStrip } from "@confire/ui/ImpersonationStrip.tsx";
 import { LANGUAGES, useLanguage } from "@confire/ui/i18n.ts";
 import { useI18n } from "../i18n.ts";
 import { ROLE_KEY } from "../features/labels.ts";
@@ -152,6 +153,7 @@ export function PortalShell() {
               profile: { expanded: menuOpen, hasPopup: "menu" },
             }}
           />
+          {me.impersonating && <ImpersonationStrip name={me.user.name} />}
           <UserMenu
             open={menuOpen}
             opener="portal-user-menu"

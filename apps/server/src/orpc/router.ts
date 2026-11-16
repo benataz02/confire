@@ -30,7 +30,11 @@ export const router = {
   me: sessionProcedure.handler(async ({ context }) => {
     const membership = await membershipOf(context.headers.get(TENANT_HEADER), context.user.id);
     await rememberActiveOrganization(context.session, membership.tenantId);
-    return { ...membership, user: context.user, currency: await tenantCurrency(membership.tenantId) };
+    return {
+      ...membership, user: context.user, currency: await tenantCurrency(membership.tenantId),
+      // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
+      impersonating: !!context.session.impersonatedBy,
+    };
   }),
   views: viewsRouter,
   models: modelsRouter,

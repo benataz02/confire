@@ -34,6 +34,8 @@ export const portalRouter = {
       // What every money figure is in (the internal `me` carries it too). Never throws: a down agent
       // costs the symbol, not the shell.
       currency: company ? await tenantCurrency(tenant.id) : null,
+      // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
+      impersonating: !!context.session.impersonatedBy,
     };
   }),
 

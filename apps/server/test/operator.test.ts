@@ -3,7 +3,9 @@ import { and, eq } from "drizzle-orm";
 import { account, db, session, user } from "@confire/db";
 import { adminEmails, auth, OPERATOR, operatorDenial, signInProviderOf, syncOperators } from "../src/auth.ts";
 import { authUrl } from "../src/tenant.ts";
-import { fakeIdToken, impersonate, makeOperator, makeUser } from "./harness.ts";
+import { router } from "../src/orpc/router.ts";
+import { portalRouter } from "../src/portal/orpc/router.ts";
+import { call, fakeIdToken, impersonate, makeOperator, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
 
 // The platform admin's access (spec 2026-11-16-admin-panel-design.md §5.2): Better Auth's admin plugin,
 // the `operator` role, and the session's sign-in provider the panel's gate reads.
@@ -90,4 +92,17 @@ test("an impersonation session opens nothing of the operator's, and can stop", a
   expect(await gate(as)).toBe("forbidden");
   expect((await get("/admin/list-users", as)).status).toBe(403);
   expect((await post("/admin/stop-impersonating", as, {})).status).toBe(200);
+});
+
+test("me says when a session is an impersonation, in both apps", async () => {
+  const { tenantId, slug } = await makeTenant();
+  const staffUser = await makeUser("member", tenantId);
+  const client = await makePortalUser();
+  await makePortalSeat(tenantId, client.userId, "viewer");
+  const op = await makeOperator();
+  const me = (cookie: string) => call(router.me, undefined, { context: { headers: tenantHeaders(slug, cookie) } });
+  const portalMe = (cookie: string) => call(portalRouter.me, undefined, { context: { headers: tenantHeaders(slug, cookie) } });
+  expect((await me(staffUser.cookie)).impersonating).toBe(false);
+  expect((await me(await impersonate(op.cookie, staffUser.userId))).impersonating).toBe(true);
+  expect((await portalMe(await impersonate(op.cookie, client.userId))).impersonating).toBe(true);
 });

@@ -8,6 +8,7 @@ import type { SideNavigationPropTypes, NavigationLayoutDomRef, NavigationLayoutP
 import { authClient } from "../auth-client.ts";
 import { client, meQuery, notifications, orpc, useIsAdmin } from "../orpc.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
+import { ImpersonationStrip } from "@confire/ui/ImpersonationStrip.tsx";
 import { initials } from "@confire/ui/format.ts";
 import { useEntityNav } from "@confire/ui/EntityLink.tsx";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
@@ -201,6 +202,7 @@ function Shell() {
               profile: { expanded: userMenuOpen, hasPopup: "menu" },
             }}
           />
+          {me.data?.impersonating && <ImpersonationStrip name={user?.name ?? ""} />}
           <UserMenu
             open={userMenuOpen}
             opener="user-menu-opener"
