@@ -2,6 +2,10 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { organization } from "better-auth/plugins/organization";
+import { admin } from "better-auth/plugins/admin";
+import {
+  adminAc as platformAdminAc, defaultStatements as platformStatements, userAc as platformUserAc,
+} from "better-auth/plugins/admin/access";
 import { jwt } from "better-auth/plugins/jwt";
 import { mcp } from "@better-auth/mcp";
 import { createAccessControl } from "better-auth/plugins/access";
@@ -132,6 +136,41 @@ export async function staffOrgOf(userId: string): Promise<string | undefined> {
   return row?.id;
 }
 
+/** The platform role (`user.role`) of Confire's own operators — the admin panel's (spec
+ *  2026-11-16-admin-panel-design.md §5.2). Not "admin": that is a workspace role (`member.role`). */
+export const OPERATOR = "operator";
+
+const platformAc = createAccessControl(platformStatements);
+
+// Better Auth's admin plugin, for the panel's account management (list, create, ban, set a password,
+// revoke sessions, impersonate). `operator` is the plugin's admin role without `set-role`: ADMIN_EMAILS
+// is the only way to become one (syncOperators), and that permission gates every way the plugin sets a
+// role — /admin/set-role, /admin/update-user's `data.role`, /admin/create-user's `role` (verified in
+// 1.7.15's source) — so a role the panel set could not silently vanish at the next restart.
+const adminPlugin = admin({
+  ac: platformAc,
+  roles: {
+    user: platformUserAc,
+    operator: platformAc.newRole({
+      user: platformAdminAc.statements.user.filter((p) => p !== "set-role"),
+      session: [...platformAdminAc.statements.session],
+    }),
+  },
+  adminRoles: [OPERATOR],
+});
+
+/** The social provider a new session comes from, or null: an OAuth callback (`/callback/:id`), or a
+ *  social sign-in with an ID token, which makes its session at once. Password, verification-link and
+ *  impersonation sessions get none. Over HTTP `path` is the concrete path, through auth.api the pattern. */
+export function signInProviderOf(
+  ctx: { path?: string; params?: Record<string, string | undefined>; body?: unknown } | null | undefined,
+): string | null {
+  if (ctx?.path?.startsWith("/callback/")) return ctx.params?.id ?? null;
+  const body = ctx?.body as { provider?: unknown; idToken?: unknown } | undefined;
+  if (ctx?.path === "/sign-in/social" && body?.idToken && typeof body.provider === "string") return body.provider;
+  return null;
+}
+
 /** The token claim naming the workspace an MCP token is for (spec §4.10). */
 export const TENANT_CLAIM = "tenant";
 
@@ -203,14 +242,27 @@ export const auth = betterAuth({
       mapProfileToUser: (profile) => ({ emailVerified: microsoftEmailVerified(profile as unknown as Record<string, unknown>) }),
     },
   },
-  plugins: [orgPlugin, jwt(), mcpPlugin],
+  plugins: [orgPlugin, adminPlugin, jwt(), mcpPlugin],
   disabledPaths: Object.values(orgPlugin.endpoints)
     .map((e) => e.path)
     .filter((p): p is string => !!p && !BROWSER_ORG_PATHS.has(p)),
   // Off: a signed session_data cookie would keep a deleted/expired row "valid" for maxAge,
   // and login's getSession would bounce the 401 interceptor back to the tenant. oRPC also
   // passes disableCookieCache so a future re-enable cannot paper over the tenant boundary.
-  session: { cookieCache: { enabled: false } },
+  session: {
+    cookieCache: { enabled: false },
+    additionalFields: {
+      // When the session last polled the bell (markSeen): "online now" in the admin panel. Better
+      // Auth moves `updatedAt` at most once a day, so it cannot say.
+      lastSeenAt: { type: "date", required: false, input: false },
+      // The social provider it was signed in with (signInProviderOf), null for a password: the panel
+      // opens only for a Google Workspace sign-in (operatorDenial).
+      signInProvider: { type: "string", required: false, input: false },
+    },
+  },
+  databaseHooks: {
+    session: { create: { before: async (s, ctx) => ({ data: { ...s, signInProvider: signInProviderOf(ctx) } }) } },
+  },
   // Sign-in lives on baseURL (trusted automatically), but the portal POSTs (sign-out) from its own
   // origin, and a sign-in's callbackURL may be a portal page. The admin panel calls the admin plugin's
   // endpoints and signs out on its own origin too. Better Auth appends
