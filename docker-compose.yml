@@ -10,7 +10,7 @@
 #   BETTER_AUTH_SECRET=...            openssl rand -base64 32
 #   POSTGRES_PASSWORD=...             openssl rand -hex 32 (set before the volume is first created)
 #   RESEND_API_KEY=re_...             a sending_access key; unset = mail is printed to the server log
-# DNS: A records for the apex (the marketing site), app and portal, optionally www. Every *.<DOMAIN>
+# DNS: A records for the apex (the marketing site), app, portal, mcp and admin, optionally www. Every *.<DOMAIN>
 # host receives the session cookie: never point a name at a service you don't control.
 # Resend: verify mail.<DOMAIN> (SPF, DKIM, MX for the return path). Its region is fixed when the
 # domain is added, so pick EU vs US first.
@@ -80,6 +80,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
       MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      # The platform admin panel's operators (admin.<DOMAIN>, served on :3002, which only Caddy reaches),
+      # comma-separated: the only way to become one, applied at every server start.
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       # The assistant (apps/server/src/assistant): Claude, staff process only. No key = off everywhere,
       # whatever a workspace's switch says. Unset = claude-sonnet-5-5 (chat, reading), claude-haiku-5-5
       # (intake), effort high and $25 a month.

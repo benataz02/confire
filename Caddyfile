@@ -5,6 +5,7 @@
 #   app.{$DOMAIN}       sign-in, the /login dispatcher, and the staff app  -> server:3000
 #   portal.{$DOMAIN}    the customer portal                                 -> portal:3001
 #   mcp.{$DOMAIN}       the MCP connector (users' own Claude/ChatGPT)        -> server:3000 (split by host)
+#   admin.{$DOMAIN}     Confire's own platform admin panel                   -> server:3002
 #   {$DOMAIN}           the marketing site, static files (apps/site; spec 2026-10-30-marketing-site-design.md)
 #   www.{$DOMAIN}       -> {$DOMAIN}
 # The session cookie is on {$DOMAIN}, so every host under it receives it: never point a name under
@@ -29,6 +30,13 @@ portal.{$DOMAIN} {
 # No `encode`: MCP answers may be a server-sent event stream.
 mcp.{$DOMAIN} {
 	reverse_proxy server:3000
+}
+
+# The platform admin panel (spec 2026-11-16-admin-panel-design.md): Confire's operators only, the staff
+# process's second listener. Compose publishes nothing for :3002; Caddy reaches it on the compose network.
+admin.{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy server:3002
 }
 
 # The site is files Caddy serves itself, so a crashed or restarting app never takes it down. They

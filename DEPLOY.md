@@ -112,8 +112,8 @@ Cloudflare dashboard → `confire.ai` → **DNS → Records**. Every record is *
 
 | Type | Name | Content |
 |---|---|---|
-| A | `@`, `app`, `portal`, `mcp` (four records) | `<IPv4>` |
-| AAAA | `@`, `app`, `portal`, `mcp` (four records) | `<IPv6>` |
+| A | `@`, `app`, `portal`, `mcp`, `admin` (five records) | `<IPv4>` |
+| AAAA | `@`, `app`, `portal`, `mcp`, `admin` (five records) | `<IPv6>` |
 | CAA | `@` | `0 issue "letsencrypt.org"` |
 | A / AAAA (optional) | `www` | `<IPv4>` / `<IPv6>`: Caddy redirects it to the apex ([§16](#16-the-marketing-site)) |
 
@@ -125,7 +125,7 @@ Cloudflare adds its own certificate authorities to the CAA set. That does no har
 `letsencrypt.org` stays in it.
 
 `mcp` is the MCP connector address ([§15](#external-ai-mcp)), this stack's own staff process behind
-Caddy.
+Caddy. `admin` is the platform admin panel ([§15](#platform-admin)), the staff process's second listener.
 
 **No wildcard record (`*`), ever.** Every `*.confire.ai` host receives the session cookie. The only
 other names under `confire.ai` are the mail records ([§3](#3-mail-resend)) and the optional `www`, which
@@ -194,6 +194,10 @@ GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 MICROSOFT_CLIENT_ID=...
 MICROSOFT_CLIENT_SECRET=...
+
+# The platform admin panel's operators (§15 Platform admin), comma-separated: the only way to become
+# one, applied at every server start. They sign in there with Google Workspace only (GOOGLE_* above)
+ADMIN_EMAILS=
 
 # §8: SAP agents. Unset CF_API_TOKEN refuses every pairing (DOMAIN is set)
 AGENT_DOMAIN=confire.app
@@ -707,6 +711,22 @@ The signing keys are in the `jwks` table (the JWT plugin creates them on first u
 them back with everything else and nothing is in `.env`. To try it on a dev machine, Claude Code is the
 client: `claude mcp add --transport http confire http://mcp.localhost` (`bun run dev` forwards port 80;
 it needs `net.ipv4.ip_unprivileged_port_start=80` once, which `dev:mcp` prints).
+
+### Platform admin
+
+`https://admin.confire.ai` is Confire's own panel (spec `docs/superpowers/specs/2026-11-16-admin-panel-design.md`):
+every workspace with who is online and its AI spend, every user account (ban, password, sessions, sign
+in as them). It opens only for an address in `ADMIN_EMAILS` (§5), signed in **with Google Workspace on
+that address's own domain** — a password sign-in of the same account gets "Sign in with Google
+Workspace". Its second factor is the Workspace's 2-Step Verification, which code cannot check: enforce it
+for the operator's account in the Google Workspace admin console (a passkey or security key preferably)
+before the first use.
+
+- Adding or removing an operator: edit `ADMIN_EMAILS`, then `docker compose up -d server` (read at
+  start; the server makes exactly those verified accounts operators and every other one a user).
+- *Sign in as* swaps the operator's session for the user's for an hour; the user's app shows a strip
+  with *Back to admin*. What is done meanwhile is that user's, assistant spend included.
+- Deleting a user is permanent.
 
 ---
 
