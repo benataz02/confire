@@ -9,7 +9,10 @@ import { hardRedirect, origins } from "./host.ts";
 export function ImpersonationStrip({ name }: { name: string }) {
   const i18n = useUiI18n();
   const back = async () => {
-    await fetch("/api/auth/admin/stop-impersonating", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    // To the panel even if this failed (an expired impersonation, say): it shows the state the browser is
+    // in — still signed in as the user, with its own Back to admin, or signed out, with sign-in.
+    await fetch("/api/auth/admin/stop-impersonating", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+      .catch(() => undefined);
     void hardRedirect(origins().admin);
   };
   return (

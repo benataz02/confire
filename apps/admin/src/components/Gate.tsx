@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AuthCard, AuthHead, AuthLayout } from "@confire/ui/auth/AuthLayout.tsx";
+import { toast } from "@confire/ui/toast.ts";
 import { authUrl, hardRedirect, loginUrl } from "@confire/ui/host.ts";
 import { authClient } from "../auth-client.ts";
 
@@ -30,7 +31,23 @@ export function GoogleRequired() {
   );
 }
 
-/** Anyone else: not an operator, banned, or a session an operator is impersonating. */
+/** The operator is still signed in as a user — Sign in as may have left them on a page with no strip
+ *  (onboarding, Where to?, a portal page before a seat). Back to admin restores their own session;
+ *  signing out here would leave it alive in its admin_session cookie. */
+export function Impersonating({ name }: { name: string }) {
+  const back = async () => {
+    const { error } = await authClient.admin.stopImpersonating();
+    if (error) return toast(error.message ?? "Could not return to your own session");
+    window.location.reload();
+  };
+  return (
+    <Frame title={`Signed in as ${name}.`} lead="You are still signed in as this user. Go back to your own session to use the panel.">
+      <button type="button" className="auth-btn auth-btn--em" onClick={() => void back()}>Back to admin</button>
+    </Frame>
+  );
+}
+
+/** Anyone else: not an operator, or banned. */
 export function NotOperator() {
   const signOut = async () => {
     await authClient.signOut();

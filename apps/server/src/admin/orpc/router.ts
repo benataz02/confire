@@ -12,9 +12,12 @@ const IdZ = z.object({ id: z.string() });
 
 export const adminRouter = {
   /** Who is at the panel, and if they may not use it, why: `google` = an operator's session that did
-   *  not come from Google Workspace (the SPA tells them to sign in that way). */
+   *  not come from Google Workspace (the SPA tells them to sign in that way); `impersonating` = the
+   *  operator is still signed in as someone (`as`), wherever Sign in as left them — the panel is their
+   *  way back (stop-impersonating restores their own session). */
   me: adminBase.handler(async ({ context }) => {
     const data = await readSession(context.headers);
+    if (data?.session.impersonatedBy) return { user: null, denial: "impersonating" as const, as: data.user.name };
     const denial = await operatorDenial(data);
     if (!data || denial === "unauthorized") throw new ORPCError("UNAUTHORIZED");
     const { id, name, email, image } = data.user;

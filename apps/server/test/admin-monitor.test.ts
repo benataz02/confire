@@ -5,7 +5,7 @@ import { auth } from "../src/auth.ts";
 import { MONTHLY_LIMIT_USD } from "../src/assistant/usage.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../src/admin/monitor.ts";
 import { adminRouter } from "../src/admin/orpc/router.ts";
-import { call, makeOperator, makePortalSeat, makePortalUser, makeTenant, makeUser } from "./harness.ts";
+import { call, impersonate, makeOperator, makePortalSeat, makePortalUser, makeTenant, makeUser } from "./harness.ts";
 
 // The admin panel's monitoring (spec 2026-11-16-admin-panel-design.md §5.3): every workspace at a
 // glance, one workspace's people and live sessions, and the operator-only procedures over them.
@@ -66,4 +66,12 @@ test("admin procedures: a Workspace-signed-in operator only; me says why not", a
   expect(await codeOf(call(adminRouter.workspaces.get, { id: "nope" }, ctx(op.cookie)))).toBe("NOT_FOUND");
   expect(await call(adminRouter.me, undefined, ctx(plain.cookie))).toEqual({ user: null, denial: "forbidden" });
   expect(await call(adminRouter.me, undefined, ctx(op.cookie))).toMatchObject({ denial: null, user: { id: op.userId } });
+});
+
+test("me: an impersonation session is told so, with whom, so the panel can lead back", async () => {
+  const op = await makeOperator();
+  const target = await makeUser();
+  const as = await impersonate(op.cookie, target.userId);
+  expect(await call(adminRouter.me, undefined, ctx(as))).toEqual({ user: null, denial: "impersonating", as: target.email });
+  expect(await codeOf(call(adminRouter.workspaces.list, undefined, ctx(as)))).toBe("FORBIDDEN");
 });

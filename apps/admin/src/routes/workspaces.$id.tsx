@@ -9,6 +9,7 @@ import { UsageReport } from "@confire/ui/UsageReport.tsx";
 import { ago, toIsoDay } from "@confire/ui/format.ts";
 import { sortRows } from "@confire/ui/sortRows.ts";
 import { toast } from "@confire/ui/toast.ts";
+import { origins } from "@confire/ui/host.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";
 import { useI18n } from "../i18n.ts";
@@ -79,8 +80,10 @@ function Workspace() {
   }), []);
   const userCells = useMemo(() => ({
     banned: (r: Row) => (r.banned ? <ObjectStatus state="Negative">Banned</ObjectStatus> : <span />),
-    actions: (r: Row) => <UserActions user={{ id: String(r.userId), name: String(r.name), email: String(r.email), banned: !!r.banned }} onDone={refresh} />,
-  }), []);
+    // Sign in as lands in this workspace: the staff app for staff, the portal for a client.
+    actions: (r: Row) => <UserActions user={{ id: String(r.userId), name: String(r.name), email: String(r.email), banned: !!r.banned }} onDone={refresh}
+      landing={`${r.external ? origins().portal : origins().auth}/${d?.workspace.slug}/`} />,
+  }), [d?.workspace.slug]);
 
   if (q.error) return <MessageStrip design="Negative" hideCloseButton style={{ margin: "1rem" }}>{q.error.message}</MessageStrip>;
   if (!d) return <BusyIndicator active style={{ width: "100%", marginTop: "3rem" }} />;

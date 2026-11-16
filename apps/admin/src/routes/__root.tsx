@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { guardRedirect, loginUrl } from "@confire/ui/host.ts";
 import { meQuery } from "../orpc.ts";
 import { AdminShell } from "../components/AdminShell.tsx";
-import { GoogleRequired, NotOperator } from "../components/Gate.tsx";
+import { GoogleRequired, Impersonating, NotOperator } from "../components/Gate.tsx";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -26,6 +26,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function Root() {
   const { me } = Route.useRouteContext();
+  if (me.denial === "impersonating") return <Impersonating name={me.as} />;
   if (me.denial === "google") return <GoogleRequired />;
   if (me.denial === "forbidden") return <NotOperator />;
   return <AdminShell><Outlet /></AdminShell>;

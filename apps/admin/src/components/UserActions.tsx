@@ -9,7 +9,13 @@ type Result = Promise<{ error: { message?: string } | null }>;
 
 /** One account's actions (spec §5.2): the admin plugin's own endpoints, behind the operator gate
  *  (auth.ts). No role change: ADMIN_EMAILS is the only way to an operator, and the role lacks set-role. */
-export function UserActions({ user, onDone }: { user: { id: string; name: string; email: string; banned: boolean }; onDone: () => void }) {
+export function UserActions({ user, onDone, landing }: {
+  user: { id: string; name: string; email: string; banned: boolean };
+  onDone: () => void;
+  /** Where Sign in as lands: a workspace page names the user's place there; else the sign-in host's
+   *  dispatcher picks one (which may be Where to? or onboarding, pages with no strip). */
+  landing?: string;
+}) {
   const [open, setOpen] = useState(false);
   const opener = `user-actions-${user.id}`;
   const run = async (done: string, call: Result) => {
@@ -24,7 +30,7 @@ export function UserActions({ user, onDone }: { user: { id: string; name: string
     signInAs: async () => {
       const { error } = await authClient.admin.impersonateUser({ userId: user.id });
       if (error) return toast(error.message ?? "Could not sign in as them");
-      void hardRedirect(authUrl("/login"));
+      void hardRedirect(landing ?? authUrl("/login"));
     },
     ban: async () => {
       const reason = await promptNote({ title: `Ban ${user.name}`, message: "They are signed out everywhere and cannot sign in until unbanned.",
