@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Text, Title,
+  BusyIndicator, Button, FlexBox, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Text, Title,
 } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { UsageReport } from "@confire/ui/UsageReport.tsx";
@@ -14,9 +14,11 @@ import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";
 import { useI18n } from "../i18n.ts";
 import { UserActions } from "../components/UserActions.tsx";
+import { FieldsForm, PROFILE_FIELDS, problemsOf } from "../components/FieldsForm.tsx";
+import { eur, numberOf, statusOf, tbaiOf } from "../billing.ts";
 
-// One workspace (spec §5.3): its members' live sessions, its users with the account actions, and its AI
-// usage — the workspace's own /usage report.
+// One workspace (spec §5.3): its members' live sessions, its users with the account actions, its AI
+// usage — the workspace's own /usage report — its invoices and its billing details (§5.4–§5.5).
 
 export const Route = createFileRoute("/workspaces/$id")({ component: Workspace });
 
@@ -35,6 +37,16 @@ const USER_COLUMNS: ListColumn[] = [
   { key: "role", label: "Role", width: 160 },
   { key: "banned", label: "Banned", width: 100 },
   { key: "actions", label: "", width: 80 },
+];
+
+const INVOICE_COLUMNS: ListColumn[] = [
+  { key: "number", label: "Number", width: 140 },
+  { key: "kind", label: "Kind", width: 110 },
+  { key: "status", label: "Status", width: 120 },
+  { key: "tbai", label: "TicketBAI", width: 160 },
+  { key: "issued", label: "Issued", width: 120 },
+  { key: "dueDate", label: "Due", width: 120 },
+  { key: "total", label: "Total", width: 140 },
 ];
 
 const roleLabel = (role: string) => (role.startsWith("portal_") ? `Client · ${role.slice("portal_".length)}` : role);
@@ -105,6 +117,58 @@ function Workspace() {
       <ObjectPageSection id="ai" titleText="AI use">
         <UsageReport report={usage.data} error={usage.error} getText={(k, ...a) => i18n.getText(k, ...a)} />
       </ObjectPageSection>
+      <ObjectPageSection id="invoices" titleText="Invoices">
+        <Invoices tenantId={id} />
+      </ObjectPageSection>
+      <ObjectPageSection id="billing" titleText="Billing details">
+        <BillingDetails tenantId={id} />
+      </ObjectPageSection>
     </ObjectPage>
+  );
+}
+
+/** The workspace's invoices, drafts included (§5.5); a row opens the invoice, New invoice a draft. */
+function Invoices({ tenantId }: { tenantId: string }) {
+  const navigate = useNavigate();
+  const q = useQuery(orpc.invoices.list.queryOptions({ input: { tenantId } }));
+  const grid = useGrid(INVOICE_COLUMNS, "issued");
+  const rows = useMemo(() => (q.data ?? []).map((i) => ({
+    id: i.id, number: numberOf(i), kind: i.kind === "corrective" ? "Corrective" : "Invoice", status: statusOf(i).text,
+    tbai: i.number === null ? "—" : `${tbaiOf(i).text}${i.environment === "prep" ? " · TEST" : ""}`,
+    issued: i.issuedAt ? toIsoDay(new Date(i.issuedAt)) : "", dueDate: i.dueDate, total: eur(i.totalCents),
+  })) as Row[], [q.data]);
+  const create = useMutation({
+    mutationFn: () => client.invoices.create({ tenantId }),
+    onSuccess: ({ id }) => void navigate({ to: "/invoices/$id", params: { id } }),
+  });
+  return (
+    <FlexBox direction="Column" gap="0.75rem">
+      {q.error ?? create.error ? <MessageStrip design="Negative" hideCloseButton>{(q.error ?? create.error)!.message}</MessageStrip> : null}
+      <FlexBox justifyContent="End"><Button design="Emphasized" icon="add" disabled={create.isPending} onClick={() => create.mutate()}>New invoice</Button></FlexBox>
+      <Grid columns={INVOICE_COLUMNS} state={grid.state} onStateChange={grid.onStateChange} rows={rows} loading={q.isPending}
+        keyOf={(r) => String(r.id)} loadAll={async () => rows} fill={false} noDataText="No invoices yet"
+        onRowClick={(r) => void navigate({ to: "/invoices/$id", params: { id: String(r.id) } })} />
+    </FlexBox>
+  );
+}
+
+/** Who this workspace's invoices are addressed to (§5.4), editable by the operator too. */
+function BillingDetails({ tenantId }: { tenantId: string }) {
+  const qc = useQueryClient();
+  const q = useQuery(orpc.billing.profile.queryOptions({ input: { tenantId } }));
+  const [form, setForm] = useState<Record<string, string>>({});
+  useEffect(() => { if (q.data) setForm(q.data); }, [q.data]);
+  const save = useMutation({
+    mutationFn: () => client.billing.saveProfile({ tenantId, profile: Object.fromEntries(PROFILE_FIELDS.map((f) => [f.key, form[f.key] ?? ""])) as never }),
+    onSuccess: () => { toast("Billing details saved"); void qc.invalidateQueries({ queryKey: orpc.billing.profile.key() }); },
+  });
+  if (q.isPending) return <BusyIndicator active />;
+  return (
+    <FlexBox direction="Column" gap="0.75rem" style={{ maxWidth: 720 }}>
+      {q.data === null ? <MessageStrip design="Critical" hideCloseButton>No billing details yet: nothing can be issued to this workspace until they exist.</MessageStrip> : null}
+      {save.error && !problemsOf(save.error) ? <MessageStrip design="Negative" hideCloseButton>{save.error.message}</MessageStrip> : null}
+      <FieldsForm id="profile" fields={PROFILE_FIELDS} values={form} problems={problemsOf(save.error)} onChange={(k, v) => setForm((f) => ({ ...f, [k]: v }))} />
+      <FlexBox justifyContent="End"><Button design="Emphasized" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button></FlexBox>
+    </FlexBox>
   );
 }

@@ -35,8 +35,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
       }
       sideContent={
         <SideNavigation onSelectionChange={(e) => { const to = (e.detail.item as HTMLElement).dataset.to; if (to) go(to); }}>
-          <SideNavigationItem text="Workspaces" icon="building" data-to="/" selected={pathname === "/" || pathname.startsWith("/workspaces/")} />
+          <SideNavigationItem text="Workspaces" icon="building" data-to="/" selected={pathname === "/" || pathname.startsWith("/workspaces/") || pathname.startsWith("/invoices/")} />
           <SideNavigationItem text="Users" icon="group" data-to="/users" selected={pathname === "/users"} />
+          <SideNavigationItem text="Settings" icon="action-settings" data-to="/settings" selected={pathname === "/settings"} />
         </SideNavigation>
       }
     >
