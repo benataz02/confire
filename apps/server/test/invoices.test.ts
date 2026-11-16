@@ -170,3 +170,69 @@ test("paid, overdue and unpaid; drafts: profile required, deletable, never in th
   expect(await listInvoices(tenantId, { tenantView: true })).toEqual([]); // prep and drafts: never the tenant's
   expect(await codeOf(saveProfile(tenantId, { ...profile, nif: "B12345675" }, operator))).toBe("BAD_REQUEST:");
 });
+
+// --- the final review's findings (each failed before its fix) ---------------------------------------------
+
+test("re-issue twice at once: one re-signs and posts, the other is refused; what is stored is what was sent", async () => {
+  const tenantId = await tenantWithProfile();
+  fakeTbai.answers.push(answer("01", ["004"]));
+  const r = await issueInvoice(await draftFor(tenantId), operator);
+  tbaiOutbox.length = 0;
+  const results = await Promise.all([codeOf(reissueInvoice(r.id)), codeOf(reissueInvoice(r.id))]);
+  expect(results.sort()).toEqual(["CONFLICT:", "OK"]);
+  expect(tbaiOutbox.length).toBe(1);
+  expect((await getInvoice(r.id)).xml).toBe(tbaiOutbox[0]!.xml);
+});
+
+test("a lost answer, then Resend answered 005 (already received): the invoice is received, not rejected", async () => {
+  const tenantId = await tenantWithProfile();
+  fakeTbai.answers.push({ error: "timeout" }, answer("01", ["005"]));
+  const inv = await issueInvoice(await draftFor(tenantId), operator);
+  expect(inv.tbaiStatus).toBe("pending");
+  expect(await resendInvoice(inv.id)).toMatchObject({ tbaiStatus: "received", hasPdf: true });
+});
+
+test("an edit racing Issue never leaves the signed file and the stored lines apart", async () => {
+  const tenantId = await tenantWithProfile();
+  const id = await draftFor(tenantId);
+  const other = [{ description: "Otra", quantity: 3, unitPrice: 5000, vatRate: 10 }];
+  await Promise.all([issueInvoice(id, operator).catch(() => null), updateDraft(id, { lines: other }).catch(() => null)]);
+  const inv = await getInvoice(id);
+  const signedTotal = inv.xml!.match(/<ImporteTotalFactura>([^<]+)</)![1];
+  expect(signedTotal).toBe((inv.totalCents / 100).toFixed(2));
+  expect(await codeOf(updateDraft(id, { lines: other }))).toBe("CONFLICT:");
+});
+
+test("a received invoice whose PDF was never stored gets it on Send", async () => {
+  const tenantId = await tenantWithProfile();
+  const inv = await issueInvoice(await draftFor(tenantId), operator);
+  await db.update(invoice).set({ pdf: null }).where(eq(invoice.id, inv.id));
+  expect((await mailInvoice(inv.id)).hasPdf).toBe(true);
+});
+
+test("a partial corrective: the original still owes the difference and can be marked paid; a credit is never overdue", async () => {
+  const tenantId = await tenantWithProfile();
+  const orig = await issueInvoice(await draftFor(tenantId), operator); // 1,210.00
+  await db.update(invoice).set({ dueDate: "2020-01-01" }).where(eq(invoice.id, orig.id));
+  const { id } = await createCorrective(orig.id, operator);
+  await updateDraft(id, { lines: [{ description: "Descuento", quantity: -1, unitPrice: 10000, vatRate: 21 }], dueDate: "2020-01-01" });
+  await issueInvoice(id, operator); // −121.00
+  expect((await getInvoice(orig.id)).status).toBe("rectified");
+  expect((await unpaidByTenant("prep")).get(tenantId)).toEqual({ cents: 108900, overdue: 1 });
+  expect((await markPaid(orig.id, "2026-11-16"))).toMatchObject({ status: "rectified", paidAt: "2026-11-16" });
+  expect((await unpaidByTenant("prep")).get(tenantId)).toBeUndefined();
+  await markPaid(orig.id, null);
+  expect((await getInvoice(orig.id)).paidAt).toBeNull();
+});
+
+test("a corrective is issued in its original's environment or not at all", async () => {
+  const tenantId = await tenantWithProfile();
+  const orig = await issueInvoice(await draftFor(tenantId), operator); // prep
+  const { id } = await createCorrective(orig.id, operator);
+  process.env.TICKETBAI_ENV = "prod";
+  try {
+    expect(await codeOf(issueInvoice(id, operator))).toBe("PRECONDITION_FAILED:environment");
+  } finally {
+    delete process.env.TICKETBAI_ENV;
+  }
+});

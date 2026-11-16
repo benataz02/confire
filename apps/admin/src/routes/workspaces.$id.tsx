@@ -16,6 +16,7 @@ import { useI18n } from "../i18n.ts";
 import { UserActions } from "../components/UserActions.tsx";
 import { FieldsForm, PROFILE_FIELDS, problemsOf } from "../components/FieldsForm.tsx";
 import { eur, numberOf, statusOf, tbaiOf } from "../billing.ts";
+import { usePdfPreview } from "../components/PdfPreview.tsx";
 
 // One workspace (spec §5.3): its members' live sessions, its users with the account actions, its AI
 // usage — the workspace's own /usage report — its invoices and its billing details (§5.4–§5.5).
@@ -47,6 +48,7 @@ const INVOICE_COLUMNS: ListColumn[] = [
   { key: "issued", label: "Issued", width: 120 },
   { key: "dueDate", label: "Due", width: 120 },
   { key: "total", label: "Total", width: 140 },
+  { key: "pdf", label: "", width: 70, sortable: false },
 ];
 
 const roleLabel = (role: string) => (role.startsWith("portal_") ? `Client · ${role.slice("portal_".length)}` : role);
@@ -135,8 +137,17 @@ function Invoices({ tenantId }: { tenantId: string }) {
   const rows = useMemo(() => (q.data ?? []).map((i) => ({
     id: i.id, number: numberOf(i), kind: i.kind === "corrective" ? "Corrective" : "Invoice", status: statusOf(i).text,
     tbai: i.number === null ? "—" : `${tbaiOf(i).text}${i.environment === "prep" ? " · TEST" : ""}`,
-    issued: i.issuedAt ? toIsoDay(new Date(i.issuedAt)) : "", dueDate: i.dueDate, total: eur(i.totalCents),
+    issued: i.issuedAt ? toIsoDay(new Date(i.issuedAt)) : "", dueDate: i.dueDate, total: eur(i.totalCents), hasPdf: i.hasPdf,
   })) as Row[], [q.data]);
+  const preview = usePdfPreview();
+  const open = preview.open;
+  const cells = useMemo(() => ({
+    // Its own click: the row's click opens the invoice page.
+    pdf: (r: Row) => (r.hasPdf ? (
+      <Button design="Transparent" icon="show" tooltip={`Preview ${r.number}`} accessibleName={`Preview ${r.number}`}
+        onClick={(e) => { e.stopPropagation(); open(String(r.id), `Factura ${r.number}`); }} />
+    ) : <span />),
+  }), [open]);
   const create = useMutation({
     mutationFn: () => client.invoices.create({ tenantId }),
     onSuccess: ({ id }) => void navigate({ to: "/invoices/$id", params: { id } }),
@@ -144,10 +155,12 @@ function Invoices({ tenantId }: { tenantId: string }) {
   return (
     <FlexBox direction="Column" gap="0.75rem">
       {q.error ?? create.error ? <MessageStrip design="Negative" hideCloseButton>{(q.error ?? create.error)!.message}</MessageStrip> : null}
+      {preview.error ? <MessageStrip design="Negative" hideCloseButton>The PDF could not be opened: {preview.error}</MessageStrip> : null}
       <FlexBox justifyContent="End"><Button design="Emphasized" icon="add" disabled={create.isPending} onClick={() => create.mutate()}>New invoice</Button></FlexBox>
       <Grid columns={INVOICE_COLUMNS} state={grid.state} onStateChange={grid.onStateChange} rows={rows} loading={q.isPending}
-        keyOf={(r) => String(r.id)} loadAll={async () => rows} fill={false} noDataText="No invoices yet"
+        keyOf={(r) => String(r.id)} cellTemplates={cells} loadAll={async () => rows} fill={false} noDataText="No invoices yet"
         onRowClick={(r) => void navigate({ to: "/invoices/$id", params: { id: String(r.id) } })} />
+      {preview.dialog}
     </FlexBox>
   );
 }

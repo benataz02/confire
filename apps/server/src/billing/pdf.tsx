@@ -1,7 +1,7 @@
 import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import type { BillingProfileInput, InvoiceLine, IssuerCopy } from "@confire/db";
-import { madrid, totals } from "./ticketbai/money.ts";
+import { lineBase, madrid, totals } from "./ticketbai/money.ts";
 
 // The printed invoice (spec §5.5 *PDF*): Spanish, A4. Rendered once after Gipuzkoa receives the file and
 // stored, so a later change here never alters an invoice already sent. The TBAI identifier and the QR go
@@ -28,7 +28,7 @@ const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR",
 const money = (cents: number) => eur.format(cents / 100);
 const day = (iso: string) => iso.split("-").reverse().join("/");
 const s = StyleSheet.create({
-  page: { padding: 40, fontSize: 9, fontFamily: "Helvetica", color: "#1d2d3e" },
+  page: { padding: 40, paddingBottom: 40 + 35 * MM + 24, fontSize: 9, fontFamily: "Helvetica", color: "#1d2d3e" },
   h1: { fontSize: 18, fontFamily: "Helvetica-Bold", marginBottom: 4 },
   row: { flexDirection: "row" },
   muted: { color: "#556b82" },
@@ -87,7 +87,7 @@ export async function renderInvoicePdf(inv: PdfInvoice): Promise<Buffer> {
             <Text style={cell(1)}>{l.quantity.toLocaleString("es-ES", { maximumFractionDigits: 8 })}</Text>
             <Text style={cell(2)}>{money(l.unitPrice)}</Text>
             <Text style={cell(3)}>{l.vatRate} %</Text>
-            <Text style={cell(4)}>{money(Math.round(l.quantity * l.unitPrice))}</Text>
+            <Text style={cell(4)}>{money(lineBase(l))}</Text>
           </View>
         ))}
         <View style={{ alignSelf: "flex-end", width: "45%", marginTop: 12 }} wrap={false}>

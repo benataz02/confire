@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc8 } from "../src/billing/ticketbai/crc8.ts";
 import { ENDPOINTS, qrUrl, tbaiId } from "../src/billing/ticketbai/ids.ts";
-import { amount, madrid, totals, type Line } from "../src/billing/ticketbai/money.ts";
+import { amount, lineBase, madrid, totals, type Line } from "../src/billing/ticketbai/money.ts";
 import { altaXml, anulacionXml, type AltaInput } from "../src/billing/ticketbai/xml.ts";
 import { POLICY_HASH, sign } from "../src/billing/ticketbai/sign.ts";
 import { readP12 } from "../src/billing/ticketbai/certificate.ts";
@@ -169,4 +169,17 @@ test("parseResponse: received, received with a warning, rejected, and not XML at
   expect(rejected.messages.map((m) => m.code)).toEqual(["004", "005"]);
   expect(rejected.messages[0]!.es).toBe("Fichero no cumple el esquema & más");
   expect(parseResponse("<html>Bad gateway</html>")).toEqual({ estado: null, messages: [] });
+});
+
+test("line bases: half-up away from zero on the true decimal product, one rule for XML, PDF and totals", () => {
+  expect(lineBase({ description: "", quantity: 1.15, unitPrice: 30, vatRate: 21 })).toBe(35); // 1.15 × 30 = 34.4999… in floating point
+  expect(lineBase({ description: "", quantity: -1.5, unitPrice: 333, vatRate: 21 })).toBe(-500);
+  expect(totals([{ description: "", quantity: 1.15, unitPrice: 30, vatRate: 21 }]).base).toBe(35);
+});
+
+test.skipIf(!Bun.which("xmlsec1"))("xmlsec1 verifies an anulación signature too", () => {
+  const file = join(tmp, "baja-signed.xml"), pem = join(tmp, "cert2.pem");
+  writeFileSync(file, sign(anulacionXml({ issuer: { nif: "B12345674", name: "Confire & Cía <S.L.> Ñ" }, series: "F2026", number: "1", date: "16-11-2026", software: sample().software }), cert, new Date()).xml);
+  writeFileSync(pem, cert.certPem);
+  expect(run(["xmlsec1", "--verify", "--id-attr:Id", "http://uri.etsi.org/01903/v1.3.2#:SignedProperties", "--trusted-pem", pem, file]).ok).toBe(true);
 });

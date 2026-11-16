@@ -4,7 +4,9 @@
 export type Line = { description: string; quantity: number; /** cents */ unitPrice: number; /** % */ vatRate: number };
 
 const round = (x: number) => Math.sign(x) * Math.round(Math.abs(x));
-const lineBase = (l: Line) => round(l.quantity * l.unitPrice);
+/** A line's base in cents. The product is first cut to 6 decimals, so a floating-point 34.4999… (1.15 × 30)
+ *  rounds as the 34.5 it is. The PDF prints this same figure. */
+export const lineBase = (l: Line) => round(Number((l.quantity * l.unitPrice).toFixed(6)));
 
 /** Cents. `lineTotals` include each line's own VAT (TicketBAI's DetallesFactura ImporteTotal is with tax);
  *  the invoice's VAT is per rate, so their sum may differ from `total` by a cent. */

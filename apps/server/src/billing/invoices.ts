@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { and, count, desc, eq, getTableColumns, inArray, isNotNull, max, ne, or, sql, sum } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNotNull, max, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   billingIssuer, billingProfile, db, invoice, invoiceChain, profileProblems,
   type BillingProfileInput, type ChainLink, type InvoiceLine, type IssuerCopy, type TbaiMessage, type TbaiStatus,
@@ -127,15 +128,34 @@ export async function listInvoices(tenantId: string, { tenantView }: { tenantVie
 }
 export const visibleToTenant = and(isNotNull(invoice.number), eq(invoice.tbaiStatus, "received"), eq(invoice.environment, "prod"));
 
-/** Open (issued, received, not paid) invoices per tenant, EUR cents, and how many are past due. */
+/** What each tenant still owes, EUR cents, and how many of its invoices are past due. Reckoned per
+ *  original invoice: its total plus its received correctives' (negative, by differences), while it is not
+ *  paid — `rectified` is still owed — so a credit is never "owed" or "overdue" on its own. */
 export async function unpaidByTenant(env: TbaiEnv): Promise<Map<string, { cents: number; overdue: number }>> {
+  const orig = alias(invoice, "orig");
   const rows = await db.select({
-    tenantId: invoice.tenantId, cents: sum(invoice.totalCents),
-    overdue: count(sql`case when ${invoice.dueDate} < ${madrid(new Date()).iso} then 1 end`),
-  }).from(invoice)
-    .where(and(eq(invoice.environment, env), eq(invoice.status, "open"), eq(invoice.tbaiStatus, "received")))
-    .groupBy(invoice.tenantId);
-  return new Map(rows.map((r) => [r.tenantId, { cents: Number(r.cents), overdue: r.overdue }]));
+    tenantId: invoice.tenantId, anchor: sql<string>`coalesce(${orig.id}, ${invoice.id})`, cents: invoice.totalCents,
+    kind: invoice.kind, dueDate: invoice.dueDate,
+  }).from(invoice).leftJoin(orig, eq(orig.id, invoice.correctsInvoiceId))
+    .where(and(
+      eq(invoice.environment, env), eq(invoice.tbaiStatus, "received"), ne(invoice.status, "annulled"),
+      sql`coalesce(${orig.status}, ${invoice.status}) in ('open', 'rectified')`, sql`coalesce(${orig.paidAt}, ${invoice.paidAt}) is null`,
+    ));
+  const today = madrid(new Date()).iso;
+  const owed = new Map<string, { tenantId: string; cents: number; overdue: boolean }>();
+  for (const r of rows) {
+    const a = owed.get(r.anchor) ?? { tenantId: r.tenantId, cents: 0, overdue: false };
+    a.cents += r.cents;
+    if (r.kind === "ordinary") a.overdue = r.dueDate < today;
+    owed.set(r.anchor, a);
+  }
+  const out = new Map<string, { cents: number; overdue: number }>();
+  for (const a of owed.values()) {
+    if (a.cents <= 0) continue;
+    const t = out.get(a.tenantId) ?? { cents: 0, overdue: 0 };
+    out.set(a.tenantId, { cents: t.cents + a.cents, overdue: t.overdue + (a.overdue ? 1 : 0) });
+  }
+  return out;
 }
 
 // --- drafts ------------------------------------------------------------------------------------------------
@@ -149,13 +169,14 @@ export async function createDraft(tenantId: string, userId: string): Promise<{ i
 /** A draft, or an issued invoice Gipuzkoa rejected (its cause is fixed here, then Re-issue). */
 export async function updateDraft(id: string, patch: { lines?: InvoiceLine[]; dueDate?: string; correctiveCode?: CorrectiveCode }) {
   const inv = await getInvoice(id);
-  if (inv.status !== "draft" && inv.tbaiStatus !== "rejected") throw new ORPCError("CONFLICT", { message: "Only a draft or a rejected invoice can be edited." });
   const t = patch.lines ? totals(patch.lines) : null;
-  await db.update(invoice).set({
+  // The rule is in the UPDATE itself, so an edit racing Issue can never change an issued invoice's lines.
+  const changed = await db.update(invoice).set({
     ...(patch.lines ? { lines: patch.lines, baseCents: t!.base, vatCents: t!.vat, totalCents: t!.total } : {}),
     ...(patch.dueDate ? { dueDate: patch.dueDate } : {}),
     ...(patch.correctiveCode && inv.kind === "corrective" ? { correctiveCode: patch.correctiveCode } : {}),
-  }).where(eq(invoice.id, id));
+  }).where(and(eq(invoice.id, id), or(eq(invoice.status, "draft"), eq(invoice.tbaiStatus, "rejected")))).returning({ id: invoice.id });
+  if (!changed.length) throw new ORPCError("CONFLICT", { message: "Only a draft or a rejected invoice can be edited." });
   return getInvoice(id);
 }
 
@@ -215,11 +236,21 @@ async function build(inv: Issuable, s: Awaited<ReturnType<typeof preconditions>>
   }), s.cert, now);
   const id = tbaiId(s.issuer.nif, now, signed.signatureValue);
   return {
-    environment: env, series, number, issuedAt: now, recipient: s.profile, issuer: s.issuer, previous,
+    environment: env, series, number, issuedAt: now, recipient: s.profile, issuer: s.issuer, previous, lines: inv.lines,
     baseCents: t.base, vatCents: t.vat, totalCents: t.total,
     xml: signed.xml, signatureValue: signed.signatureValue, tbaiId: id, qrUrl: qrUrl(env, id, series, String(number), amount(t.total)),
     tbaiStatus: "pending" as const, tbaiMessages: null, tbaiCsv: null,
   };
+}
+
+/** The invoice as it is under the lock: what gets signed is exactly what is stored. */
+async function lockInvoice(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], id: string) {
+  const [row] = await tx.select({
+    id: invoice.id, status: invoice.status, tbaiStatus: invoice.tbaiStatus, kind: invoice.kind, lines: invoice.lines,
+    correctsInvoiceId: invoice.correctsInvoiceId, correctiveCode: invoice.correctiveCode,
+  }).from(invoice).where(eq(invoice.id, id)).for("update");
+  if (!row) throw new ORPCError("NOT_FOUND");
+  return row;
 }
 
 /** The chain row of `env`, locked; created empty (no predecessor) the first time. */
@@ -236,20 +267,25 @@ export async function issueInvoice(id: string, _userId: string) {
   if (draft.status !== "draft") throw new ORPCError("CONFLICT", { message: "Already issued." });
   const s = await preconditions(draft);
   const env = tbaiEnv();
+  // A test invoice is never corrected in production's numbering and chain, nor the other way round.
+  if (draft.correctsInvoiceId && (await getInvoice(draft.correctsInvoiceId)).environment !== env) {
+    throw refuse("environment", `The corrected invoice was issued in ${env === "prod" ? "pre-production" : "production"}: it cannot be corrected here.`);
+  }
   await db.transaction(async (tx) => {
     const chain = await lockChain(tx, env);
-    const [inv] = await tx.select({ status: invoice.status }).from(invoice).where(eq(invoice.id, id)).for("update");
-    if (inv?.status !== "draft") throw new ORPCError("CONFLICT", { message: "Already issued." });
+    const inv = await lockInvoice(tx, id);
+    if (inv.status !== "draft") throw new ORPCError("CONFLICT", { message: "Already issued." });
+    if (!inv.lines.length) throw refuse("lines", "Add at least one line.");
     const [blocking] = await tx.select({ series: invoice.series, number: invoice.number }).from(invoice)
       .where(and(eq(invoice.environment, env), isNotNull(invoice.number), or(sql`${invoice.tbaiStatus} is null`, ne(invoice.tbaiStatus, "received"))))
       .limit(1);
     if (blocking) throw refuse("pending", `Invoice ${blocking.series}-${blocking.number} is not received by Gipuzkoa yet: resend or re-issue it first.`);
     const now = new Date();
-    const series = `${draft.kind === "corrective" ? "R" : "F"}${year(now)}`;
+    const series = `${inv.kind === "corrective" ? "R" : "F"}${year(now)}`;
     const [last] = await tx.select({ n: max(invoice.number) }).from(invoice).where(and(eq(invoice.environment, env), eq(invoice.series, series)));
     const number = (last?.n ?? 0) + 1;
     const previous: ChainLink = chain.invoiceId ? { series: chain.series, number: chain.number, date: chain.date, signature100: chain.signature100 } : null;
-    const built = await build(draft, s, env, series, number, previous, now);
+    const built = await build(inv, s, env, series, number, previous, now);
     await tx.update(invoice).set({ ...built, status: "open" }).where(eq(invoice.id, id));
     await tx.update(invoiceChain).set({ invoiceId: id, series, number: String(number), date: madrid(now).date, signature100: built.signatureValue.slice(0, 100) })
       .where(eq(invoiceChain.environment, env));
@@ -272,9 +308,13 @@ export async function reissueInvoice(id: string) {
   const s = await preconditions(inv);
   await db.transaction(async (tx) => {
     const chain = await lockChain(tx, inv.environment);
+    // Under the lock: a second Re-issue (a double click, another tab) finds it re-signed and pending.
+    const row = await lockInvoice(tx, id);
+    if (row.tbaiStatus !== "rejected") throw new ORPCError("CONFLICT", { message: "Only a rejected invoice is re-issued." });
     if (chain.invoiceId !== id) throw new ORPCError("CONFLICT", { message: "Another invoice was chained after this one." });
+    if (!row.lines.length) throw refuse("lines", "Add at least one line.");
     const now = new Date();
-    const built = await build(inv, s, inv.environment, inv.series, inv.number!, inv.previous, now);
+    const built = await build(row, s, inv.environment, inv.series, inv.number!, inv.previous, now);
     await tx.update(invoice).set(built).where(eq(invoice.id, id));
     await tx.update(invoiceChain).set({ date: madrid(now).date, signature100: built.signatureValue.slice(0, 100) }).where(eq(invoiceChain.environment, inv.environment));
   });
@@ -282,8 +322,12 @@ export async function reissueInvoice(id: string) {
 }
 
 /** Gipuzkoa's answer as a status. Service-unavailable codes (006 alta, 012 anulación), a network failure,
- *  a non-200 or an unparsable answer = still pending: repeat the same request. */
-function outcome(reply: TbaiReply, unavailable: string): { status: TbaiStatus; messages: TbaiMessage[]; csv: string | null } {
+ *  a non-200 or an unparsable answer = still pending: repeat the same request. "Already done" (005 alta:
+ *  this file was received before — the first POST's answer was lost; 011 anulación: already annulled)
+ *  = received. */
+const CODES = { alta: { unavailable: "006", done: "005" }, baja: { unavailable: "012", done: "011" } } as const;
+function outcome(reply: TbaiReply, kind: keyof typeof CODES): { status: TbaiStatus; messages: TbaiMessage[]; csv: string | null } {
+  const { unavailable, done } = CODES[kind];
   if ("error" in reply) return { status: "pending", messages: [{ code: "network", es: reply.error, eu: reply.error }], csv: null };
   const a: TbaiAnswer = reply.status === 200 ? parseResponse(reply.body) : { estado: null, messages: [] };
   if (a.estado === null) {
@@ -291,12 +335,13 @@ function outcome(reply: TbaiReply, unavailable: string): { status: TbaiStatus; m
     return { status: "pending", messages: [{ code: "answer", es: why, eu: why }], csv: null };
   }
   if (a.estado === "00") return { status: "received", messages: a.messages, csv: a.csv ?? null };
+  if (a.messages.some((m) => m.code === done)) return { status: "received", messages: a.messages, csv: null };
   return { status: a.messages.some((m) => m.code === unavailable) ? "pending" : "rejected", messages: a.messages, csv: null };
 }
 
 async function submit(id: string, cert: Certificate) {
   const inv = await getInvoice(id);
-  const o = outcome(await postTbai(inv.environment, "alta", inv.xml!, cert), "006");
+  const o = outcome(await postTbai(inv.environment, "alta", inv.xml!, cert), "alta");
   // A late answer never takes a received invoice back (a second POST of the same file is a duplicate).
   await db.update(invoice).set({ tbaiStatus: o.status, tbaiMessages: o.messages, tbaiCsv: o.csv, sentAt: new Date() })
     .where(and(eq(invoice.id, id), or(sql`${invoice.tbaiStatus} is null`, ne(invoice.tbaiStatus, "received"))));
@@ -304,10 +349,17 @@ async function submit(id: string, cert: Certificate) {
   return getInvoice(id);
 }
 
-/** After receipt: the PDF, rendered once; a corrective marks what it corrects; production mails it.
+/** After receipt: what receipt implies, then production mails it.
  *  ponytail: a `prep` invoice is not mailed by itself (a test invoice never reaches a tenant unasked);
  *  the panel's Send mails one on purpose. */
 async function received(id: string) {
+  const inv = await afterReceipt(id);
+  if (inv.environment === "prod") background(() => mailInvoice(id));
+}
+
+/** The PDF, rendered once, and a corrective's original marked `rectified`. Idempotent, so Send runs it
+ *  again for an invoice whose PDF was never stored (a crash or a deploy between receipt and render). */
+async function afterReceipt(id: string) {
   const inv = await getInvoice(id);
   const corrects = inv.correctsInvoiceId ? await getInvoice(inv.correctsInvoiceId) : null;
   if (!inv.hasPdf) {
@@ -319,7 +371,7 @@ async function received(id: string) {
     await db.update(invoice).set({ pdf }).where(eq(invoice.id, id));
   }
   if (corrects) await db.update(invoice).set({ status: "rectified" }).where(and(eq(invoice.id, corrects.id), inArray(invoice.status, ["open", "paid"])));
-  if (inv.environment === "prod") background(() => mailInvoice(id));
+  return inv;
 }
 
 // --- after issue -------------------------------------------------------------------------------------------
@@ -330,9 +382,11 @@ const eur = (cents: number) => new Intl.NumberFormat("es-ES", { style: "currency
 /** To the tenant's billing email now (else the one it had at issue), from facturacion@, the PDF attached.
  *  Never throws: a failure lands on `mailError`, and Send again retries. */
 export async function mailInvoice(id: string) {
+  if ((await getInvoice(id)).tbaiStatus !== "received") throw new ORPCError("CONFLICT", { message: "Only a received invoice is mailed." });
+  await afterReceipt(id);
   const [row] = await db.select({ pdf: invoice.pdf }).from(invoice).where(eq(invoice.id, id)).limit(1);
   const inv = await getInvoice(id);
-  if (inv.tbaiStatus !== "received" || !row?.pdf) throw new ORPCError("CONFLICT", { message: "Only a received invoice is mailed." });
+  if (!row?.pdf) throw new ORPCError("CONFLICT", { message: "The invoice has no PDF." });
   const to = (await profileOf(inv.tenantId))?.email ?? inv.recipient!.email;
   const number = `${inv.series}-${inv.number}`;
   const { error } = await sendMail({
@@ -344,12 +398,17 @@ export async function mailInvoice(id: string) {
   return getInvoice(id);
 }
 
-/** Payment is by transfer, marked by hand (`paidAt` yyyy-mm-dd); null takes a mistaken mark back. */
+/** Payment is by transfer, marked by hand (`paidAt` yyyy-mm-dd); null takes a mistaken mark back. A
+ *  `rectified` invoice keeps that status — its paid mark is `paidAt` alone (what it still owed, net of its
+ *  correctives, is settled); correctives follow their original and are never marked themselves. */
 export async function markPaid(id: string, paidAt: string | null) {
   const inv = await getInvoice(id);
-  const ok = paidAt ? inv.status === "open" && inv.tbaiStatus === "received" : inv.status === "paid";
+  const rectified = inv.status === "rectified";
+  const ok = inv.kind === "ordinary" && inv.tbaiStatus === "received" && (paidAt
+    ? inv.status === "open" || (rectified && !inv.paidAt)
+    : inv.status === "paid" || (rectified && !!inv.paidAt));
   if (!ok) throw new ORPCError("CONFLICT", { message: paidAt ? "Only an open, received invoice is marked paid." : "It is not marked paid." });
-  await db.update(invoice).set({ status: paidAt ? "paid" : "open", paidAt }).where(eq(invoice.id, id));
+  await db.update(invoice).set({ status: rectified ? "rectified" : paidAt ? "paid" : "open", paidAt }).where(eq(invoice.id, id));
   return getInvoice(id);
 }
 
@@ -364,8 +423,8 @@ export async function annulInvoice(id: string) {
     issuer: { nif: i.nif, name: i.legalName }, series: inv.series, number: String(inv.number), date: madrid(inv.issuedAt!).date,
     software: { license: i.tbaiLicense, developerNif: i.developerNif, name: i.softwareName, version: i.softwareVersion },
   }), cert, new Date());
-  const o = outcome(await postTbai(inv.environment, "baja", xml, cert), "012");
-  const done = o.status === "received" || o.messages.some((m) => m.code === "011");
+  const o = outcome(await postTbai(inv.environment, "baja", xml, cert), "baja");
+  const done = o.status === "received";
   await db.update(invoice).set({
     annulmentXml: xml, annulmentStatus: done ? "received" : o.status, annulmentMessages: o.messages,
     ...(done ? { status: "annulled" as const, annulledAt: new Date() } : {}),
@@ -378,9 +437,12 @@ export async function tenantInvoices(tenantId: string) {
   const today = madrid(new Date()).iso;
   const rows = await db.select({
     id: invoice.id, kind: invoice.kind, series: invoice.series, number: invoice.number, issuedAt: invoice.issuedAt,
-    dueDate: invoice.dueDate, totalCents: invoice.totalCents, status: invoice.status,
+    dueDate: invoice.dueDate, totalCents: invoice.totalCents, status: invoice.status, paidAt: invoice.paidAt,
   }).from(invoice).where(and(eq(invoice.tenantId, tenantId), visibleToTenant)).orderBy(desc(invoice.issuedAt));
-  return rows.map((r) => ({ ...r, overdue: r.status === "open" && r.dueDate < today }));
+  // A credit (a corrective) is never overdue; a rectified original is until it is marked paid.
+  return rows.map(({ paidAt, ...r }) => ({
+    ...r, overdue: r.kind === "ordinary" && !paidAt && (r.status === "open" || r.status === "rectified") && r.dueDate < today,
+  }));
 }
 
 /** A tenant's own invoice PDF, by the same visibility rule; null for anything it may not see. */

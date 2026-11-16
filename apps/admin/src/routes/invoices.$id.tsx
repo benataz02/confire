@@ -12,6 +12,7 @@ import { toast } from "@confire/ui/toast.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";
 import { eur, numberOf, statusOf, tbaiOf, today } from "../billing.ts";
+import { usePdfPreview } from "../components/PdfPreview.tsx";
 
 // One invoice (spec §5.5): a draft is edited here and issued; an issued one shows Gipuzkoa's answer —
 // warnings prominently, since they must be fixed before the next — and what can follow: resend a file
@@ -54,6 +55,7 @@ function InvoicePage() {
   const [dirty, setDirty] = useState(false);
   const [paidAt, setPaidAt] = useState(today());
   const [annulling, setAnnulling] = useState(false);
+  const preview = usePdfPreview();
   // The editor starts from what is stored, again after every save the server answers.
   useEffect(() => {
     if (!inv) return;
@@ -138,6 +140,7 @@ function InvoicePage() {
         <FlexBox direction="Column" gap="0.75rem">
           {error ? <MessageStrip design="Negative" hideCloseButton>{error.message}</MessageStrip> : null}
           <Answer inv={inv} />
+          {preview.error ? <MessageStrip design="Negative" hideCloseButton>The PDF could not be opened: {preview.error}</MessageStrip> : null}
           {inv.mailError ? <MessageStrip design="Negative" hideCloseButton>The mail failed: {inv.mailError}. Send again.</MessageStrip> : null}
           {inv.number !== null ? (
             <Form layout={FORM_LAYOUT} accessibleMode="Display">
@@ -149,21 +152,25 @@ function InvoicePage() {
                 {inv.paidAt ? <FormItem labelContent={<Label showColon>Paid</Label>}><Text>{inv.paidAt}</Text></FormItem> : null}
                 <FormItem labelContent={<Label showColon>Files</Label>}>
                   <FlexBox gap="1rem">
-                    {inv.hasPdf ? <Link href={`/files/invoices/${inv.id}.pdf`} icon="pdf-attachment">PDF</Link> : null}
+                    {inv.hasPdf ? (
+                      <Button design="Transparent" icon="show" loading={preview.busy} loadingDelay={0}
+                        onClick={() => preview.open(inv.id, `Factura ${numberOf(inv)}`)}>Preview PDF</Button>
+                    ) : null}
+                    {inv.hasPdf ? <Link href={`/files/invoices/${inv.id}.pdf`} icon="download">Download PDF</Link> : null}
                     {inv.xml ? <Link href={`/files/invoices/${inv.id}.xml`} icon="attachment-text-file">Signed XML</Link> : null}
                   </FlexBox>
                 </FormItem>
               </FormGroup>
             </Form>
           ) : <Text>A draft: nothing is numbered or signed until Issue. Issuing needs the workspace's billing details, complete issuer settings and the certificate.</Text>}
-          {received && inv.status === "open" ? (
+          {received && inv.kind === "ordinary" && (inv.status === "open" || (inv.status === "rectified" && !inv.paidAt)) ? (
             <FlexBox alignItems="Center" gap="0.5rem">
               <Label for="paid-at" showColon>Paid on</Label>
               <DatePicker id="paid-at" formatPattern="yyyy-MM-dd" value={paidAt} onChange={(e) => setPaidAt(e.detail.value)} />
               <Button disabled={busy || !paidAt} onClick={() => act.mutate("paid")}>Mark paid</Button>
             </FlexBox>
           ) : null}
-          {inv.status === "paid" ? <FlexBox><Button design="Transparent" disabled={busy} onClick={() => act.mutate("unpaid")}>Mark unpaid (a mistake)</Button></FlexBox> : null}
+          {inv.status === "paid" || (inv.status === "rectified" && inv.paidAt) ? <FlexBox><Button design="Transparent" disabled={busy} onClick={() => act.mutate("unpaid")}>Mark unpaid (a mistake)</Button></FlexBox> : null}
         </FlexBox>
       </ObjectPageSection>
       <ObjectPageSection id="lines" titleText="Lines">
@@ -191,6 +198,7 @@ function InvoicePage() {
         </FlexBox>
       </ObjectPageSection>
     </ObjectPage>
+      {preview.dialog}
       {annulling ? (
         <Dialog open headerText="Annul this invoice?" onClose={() => setAnnulling(false)} style={{ width: "min(34rem, 90vw)" }}
           footer={<Bar design="Footer" endContent={<>
