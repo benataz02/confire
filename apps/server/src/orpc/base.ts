@@ -42,11 +42,12 @@ const requireUser = base.middleware(async ({ context, next }) => {
   if (context.mcpUserId) {
     const [row] = await db.select().from(user).where(eq(user.id, context.mcpUserId)).limit(1);
     if (!row) throw new ORPCError("UNAUTHORIZED");
-    return next({ context: { user: row } });
+    return next({ context: { user: row, sessionId: undefined as string | undefined } });
   }
   const data = await auth.api.getSession({ headers: context.headers, query: { disableCookieCache: true } });
   if (!data) throw new ORPCError("UNAUTHORIZED");
-  return next({ context: { user: data.user } });
+  // The session rides along for what is about the browser rather than the user: the bell's markSeen.
+  return next({ context: { user: data.user, sessionId: data.session.id as string | undefined } });
 });
 
 /** The workspace a request names (its `x-tenant`: the page's first path segment, tenant.ts), gated by

@@ -10,7 +10,7 @@ import { jwt } from "better-auth/plugins/jwt";
 import { mcp } from "@better-auth/mcp";
 import { createAccessControl } from "better-auth/plugins/access";
 import { adminAc, defaultStatements, memberAc, ownerAc } from "better-auth/plugins/organization/access";
-import { and, eq, inArray, not, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, not, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@confire/db/client";
 import * as schema from "@confire/db/schema";
 import { EXTERNAL_ROLES } from "@confire/db/schema";
@@ -347,4 +347,16 @@ export async function rememberActiveOrganization(
 ): Promise<void> {
   if (session.activeOrganizationId === organizationId) return;
   await db.update(schema.session).set({ activeOrganizationId: organizationId }).where(eq(schema.session.id, session.id));
+}
+
+/** How often a session's lastSeenAt may move: the bell polls every 30 s, a write a minute is plenty. */
+export const SEEN_EVERY_MS = 60_000;
+
+/** Stamps the session as seen now — "online now" in the admin panel (spec 2026-11-16 §5.3). A heartbeat,
+ *  because Better Auth moves `updatedAt` at most once a day. The bell's poll calls it, in both apps. */
+export async function markSeen(sessionId: string): Promise<void> {
+  await db.update(schema.session).set({ lastSeenAt: new Date() }).where(and(
+    eq(schema.session.id, sessionId),
+    or(isNull(schema.session.lastSeenAt), lt(schema.session.lastSeenAt, new Date(Date.now() - SEEN_EVERY_MS))),
+  ));
 }
