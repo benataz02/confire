@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./router": "./src/orpc/router.ts",
-    "./portal-router": "./src/portal/orpc/router.ts"
+    "./portal-router": "./src/portal/orpc/router.ts",
+    "./admin-router": "./src/admin/orpc/router.ts"
   },
   "scripts": {
     "dev": "bun run --hot src/index.ts",
