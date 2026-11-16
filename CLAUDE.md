@@ -17,7 +17,8 @@ bun run dev                             # sign in at http://localhost:5173/login
                                         # localhost:5173/<slug>/ (server :3000), portal
                                         # localhost:5180/<slug>/ (server :3001), the marketing
                                         # site localhost:4321, agent :4000, MCP
-                                        # http://mcp.localhost (port 80 -> :3000)
+                                        # http://mcp.localhost (port 80 -> :3000), the
+                                        # platform admin localhost:5190 (server :3002)
                                         # (Go: `go run . run` in apps/agent — Go must be installed)
 bun run dev:pair                        # pair a real SAP server's agent with dev: a public quick
                                         # tunnel to :3000; on that server run `confire-agent.exe
@@ -43,7 +44,7 @@ tsconfig that covers everything, so a change can typecheck in one package and br
 
 ```bash
 bunx tsc -p apps/server/tsconfig.json --noEmit
-# projects: packages/{b1,config-engine,db,ui}, apps/{server,app,portal,site}
+# projects: packages/{b1,config-engine,db,ui}, apps/{server,app,portal,admin,site}
 # (apps/site: `bun --cwd apps/site astro sync` first, which writes the content collections' types)
 bun --cwd apps/app build                # also regenerates routeTree.gen.ts (gitignored)
 bun --cwd apps/portal build             # same, for the portal's route tree
@@ -71,7 +72,15 @@ confire-agent (Go, a Windows service on the customer's SAP server) ── SAP B1
 ```
 
 The customer portal is a second process from the same image (compose service `portal`, CMD
-`start:portal`) so external traffic never shares an event loop with staff. Both are `serve.ts`:
+`start:portal`) so external traffic never shares an event loop with staff. **The platform admin
+panel** (`apps/admin`, `admin.<DOMAIN>`, Confire's own operators — `docs/superpowers/specs/2026-11-16-admin-panel-design.md`)
+is the staff process's second listener, :3002 (`admin/index.ts`, started only when `index.ts` is the
+entry point), the only one that mounts the admin router. An operator is `user.role = "operator"` from
+`ADMIN_EMAILS` (`syncOperators` at startup, the only way in) and must be signed in with Google
+Workspace on that address's domain: `operatorDenial` (`auth.ts`) gates both `operatorProcedure` and
+Better Auth's admin-plugin endpoints (`hooks.before`), and the role lacks `set-role`. Sessions carry
+`signInProvider` and `lastSeenAt` (the bell's poll stamps it, `markSeen`: "online now"); `me` in both
+apps says `impersonating`, and their shells draw `ImpersonationStrip`. All three are `serve.ts`:
 Better Auth on `/api/auth`, oRPC on `/rpc` with the 2 MB body cap, the SPA on the rest. The same
 router is also plain HTTP under **`/api/openapi`** (`OpenAPIHandler`, router-derived paths:
 `configs.calculate` is `POST /api/openapi/configs/calculate`), with its spec at `/api/openapi/spec.json`
@@ -260,8 +269,8 @@ before main.tsx's own imports register the other themes (and UI5 drops a theme r
 Until then `index.html` paints Horizon's shell colour by the OS, and the build preloads the 72 fonts
 UI5's `@font-face` names (`preloadFonts.ts`) — together, the step from confire.ai has no white, grey or
 textless frame. Host
-rules for both SPAs (the path's slug, the two origins, `safeRedirect` — an absolute URL on one of the
-two origins) are `@confire/ui/host.ts`. The SPAs carry no build setting: each reads its origins off
+rules for both SPAs (the path's slug, the three origins — `admin.<domain>`, dev :5190, beside
+the two apps' — `safeRedirect` — an absolute URL on one of them) are `@confire/ui/host.ts`. The SPAs carry no build setting: each reads its origins off
 its own location (`app.<domain>` / `portal.<domain>`, any other host = dev's `:5173` / `:5180`), so
 one image serves any domain.
 
@@ -274,7 +283,7 @@ There is no exception: customer agents live on a separate registrable domain (`A
 `confire.app`) behind one wildcard Access *Service Auth* application, so the cookie can never reach a
 customer's machine — and nothing that sets a cookie is ever served under `confire.app`. The production runbook (first deploy, shipping a change, migrations, backup and restore, agents) is `DEPLOY.md`;
 `deploy/update.sh` ships a version and the compose `backup` service dumps Postgres to R2 nightly.
-Caddy has two fixed sites plus the apex (the site's files) and its `www` redirect, certificates from Let's Encrypt over the HTTP
+Caddy has three fixed app sites (`app`, `portal`, `admin`) and `mcp`, plus the apex (the site's files) and its `www` redirect, certificates from Let's Encrypt over the HTTP
 challenge (Caddy's automatic HTTPS) — no wildcard, no DNS API. There is no local full stack: dev is
 `bun run dev` on localhost, and compose has no `DOMAIN` default (unset = localhost URLs, which no
 deployment serves).

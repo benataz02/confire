@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { FlexBox, Input, MessageStrip, Title } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
@@ -26,6 +26,7 @@ const COLUMNS: ListColumn[] = [
 
 function Workspaces() {
   const q = useQuery(orpc.workspaces.list.queryOptions());
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [state, setState] = useState<GridState>({
     columns: COLUMNS.map((c) => c.key), sortBy: [{ field: "name", direction: "asc" }], groupBy: [], columnWidths: {},
@@ -50,7 +51,8 @@ function Workspaces() {
       {q.error ? <MessageStrip design="Negative" hideCloseButton>{q.error.message}</MessageStrip> : null}
       <Grid columns={COLUMNS} state={state} onStateChange={(p) => setState((s) => ({ ...s, ...p }))} rows={rows}
         loading={q.isPending} keyOf={(r) => String(r.id)} cellTemplates={cellTemplates} loadAll={async () => rows}
-        exportName="Workspaces" noDataText="No workspaces" />
+        exportName="Workspaces" noDataText="No workspaces"
+        onRowClick={(r) => void navigate({ to: "/workspaces/$id", params: { id: String(r.id) } })} />
     </FlexBox>
   );
 }
