@@ -7,3 +7,6 @@ delete process.env.RESEND_API_KEY;
 delete process.env.MICROSOFT_CLIENT_SECRET;
 delete process.env.CF_API_TOKEN;
 delete process.env.ANTHROPIC_API_KEY;
+// Nor reach Gipuzkoa: a test that uploads the fixture certificate would otherwise POST to TicketBAI
+// (billing/sender.ts records to tbaiOutbox instead).
+process.env.TICKETBAI_SEND = "off";

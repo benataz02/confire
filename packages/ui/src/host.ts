@@ -12,7 +12,7 @@ const RESERVED = new Set([
   "login", "signup", "forgot-password", "reset-password", "onboarding",
   "api", "rpc", "files", "assets", "download", "oauth", "mcp",
   "app", "portal", "www", "auth", "admin", "static",
-  "notify", "noreply", "no-reply", "postmaster", "abuse", "hostmaster", "webmaster", "security", "mailer-daemon",
+  "notify", "facturacion", "noreply", "no-reply", "postmaster", "abuse", "hostmaster", "webmaster", "security", "mailer-daemon",
 ]);
 
 export const isReserved = (slug: string) => RESERVED.has(slug);

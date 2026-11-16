@@ -24,9 +24,14 @@ export type Mail = {
   idempotencyKey?: string;
   /** Only the demo request's (demo-request.ts): the reply goes to the requester. */
   replyTo?: string;
+  /** Single sends only (an invoice's PDF, billing/invoices.ts): Resend's batch endpoint refuses them. */
+  attachments?: { filename: string; content: Buffer }[];
 };
 
-export type SentMail = { to: string; subject: string; from: string; html: string; text: string; replyTo?: string };
+export type SentMail = {
+  to: string; subject: string; from: string; html: string; text: string; replyTo?: string;
+  attachments?: { filename: string; content: Buffer }[];
+};
 export type SendResult = { error: string | null };
 
 // A sending_access key: it can send and nothing else, so a leak cannot touch domains or keys.
@@ -49,12 +54,15 @@ export const devOutbox: SentMail[] = [];
 async function rendered(mail: Mail) {
   const from = formatFrom(mail.fromName, `${mail.sender ?? "notify"}@${mailDomain}`);
   const [html, text] = await Promise.all([render(mail.body), render(mail.body, { plainText: true })]);
-  return { from, to: mail.to, subject: mail.subject, html, text, ...(mail.replyTo ? { replyTo: mail.replyTo } : {}) };
+  return {
+    from, to: mail.to, subject: mail.subject, html, text,
+    ...(mail.replyTo ? { replyTo: mail.replyTo } : {}), ...(mail.attachments ? { attachments: mail.attachments } : {}),
+  };
 }
 
 /**
  * One mail per recipient, so colleagues never see each other's addresses; two or more go as one
- * atomic `POST /emails/batch` (≤ 100, no attachments — no notification has one) under one key.
+ * atomic `POST /emails/batch` (≤ 100, no attachments — no notification has one; an invoice's is a single send) under one key.
  * Never throws: `error` is Resend's message (what a caller stores as `mailError`), or a render or
  * network failure's.
  * ponytail: ≤ 100 recipients (Resend's batch cap; past it the whole batch is refused and the error

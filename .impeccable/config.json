@@ -74,6 +74,12 @@
         ],
         "createdAt": "2026-11-06T17:40:42.005Z",
         "reason": "Claude: throwaway mockup copying Joule's measured 11px disclaimer"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "helvetica-bold",
+        "createdAt": "2026-11-16T12:22:32.856Z",
+        "reason": "Claude: server-rendered invoice PDF (react-pdf) uses a PDF standard-14 font, unembedded; DESIGN.md covers the web UI"
       }
     ]
   }
