@@ -25,10 +25,24 @@ test("tenantPath: the path under the slug, `/` for the tenant's home", () => {
 });
 
 test("origins: app.<domain> and portal.<domain> from either one; any other host is dev's two ports", () => {
-  const prod = { auth: "https://app.confire.ai", portal: "https://portal.confire.ai" };
+  const prod = { auth: "https://app.confire.ai", portal: "https://portal.confire.ai", admin: "https://admin.confire.ai" };
   expect(origins({ protocol: "https:", hostname: "app.confire.ai" })).toEqual(prod);
   expect(origins({ protocol: "https:", hostname: "portal.confire.ai" })).toEqual(prod);
-  expect(origins({ protocol: "http:", hostname: "localhost" })).toEqual({ auth: "http://localhost:5173", portal: "http://localhost:5180" });
+  expect(origins({ protocol: "http:", hostname: "localhost" })).toEqual({ auth: "http://localhost:5173", portal: "http://localhost:5180", admin: "http://localhost:5190" });
+});
+
+test("origins: admin.<domain> knows all three; dev's admin is :5190", () => {
+  expect(origins({ protocol: "https:", hostname: "admin.confire.ai" })).toEqual({
+    auth: "https://app.confire.ai", portal: "https://portal.confire.ai", admin: "https://admin.confire.ai",
+  });
+  expect(origins({ protocol: "http:", hostname: "localhost" }).admin).toBe("http://localhost:5190");
+});
+
+test("safeRedirect accepts the admin origin, never a look-alike", () => {
+  expect(safeRedirect("http://localhost:5190/workspaces/x", { protocol: "http:", hostname: "localhost" })).toBe("http://localhost:5190/workspaces/x");
+  const prod = { protocol: "https:", hostname: "app.confire.ai" };
+  expect(safeRedirect("https://admin.confire.ai/", prod)).toBe("https://admin.confire.ai/");
+  expect(safeRedirect("https://admin.confire.ai.evil.com/", prod)).toBeNull();
 });
 
 test("safeRedirect accepts the sign-in host's and the portal's origins, nothing else", () => {

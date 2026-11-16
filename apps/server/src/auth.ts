@@ -10,7 +10,7 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { db } from "@confire/db/client";
 import * as schema from "@confire/db/schema";
 import { EXTERNAL_ROLES } from "@confire/db/schema";
-import { authUrl, cookieDomain, mcpUrl, portalUrl, tenantSlug } from "./tenant.ts";
+import { adminUrl, authUrl, cookieDomain, mcpUrl, portalUrl, tenantSlug } from "./tenant.ts";
 import { authMail } from "./mail/auth-mail.tsx";
 import { t } from "./i18n/index.ts";
 import { seedViews } from "./ui-views.ts";
@@ -212,11 +212,12 @@ export const auth = betterAuth({
   // passes disableCookieCache so a future re-enable cannot paper over the tenant boundary.
   session: { cookieCache: { enabled: false } },
   // Sign-in lives on baseURL (trusted automatically), but the portal POSTs (sign-out) from its own
-  // origin, and a sign-in's callbackURL may be a portal page. Better Auth appends
+  // origin, and a sign-in's callbackURL may be a portal page. The admin panel calls the admin plugin's
+  // endpoints and signs out on its own origin too. Better Auth appends
   // BETTER_AUTH_TRUSTED_ORIGINS (comma-separated) itself: dev from a phone on the LAN sets
   // `http://<lan-ip>:5173,http://<lan-ip>:5180` there. Never set it in production — every entry is a
   // valid sign-in origin and redirect target.
-  trustedOrigins: [portalUrl],
+  trustedOrigins: [portalUrl, adminUrl],
   advanced: {
     // DOMAIN (`confire.ai`) is the parent of both hosts, so one session reaches the staff app and the
     // portal. Every `*.confire.ai` host receives this cookie: never point a confire.ai name at a

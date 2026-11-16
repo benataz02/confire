@@ -46,6 +46,10 @@ export const mcpUrl = domain ? `https://mcp.${domain}/` : "http://mcp.localhost/
 /** The customer portal's origin. */
 export const portalUrl = domain ? `https://portal.${domain}` : "http://localhost:5180";
 
+/** The platform admin panel's origin (spec 2026-11-16-admin-panel-design.md): Confire's own operators,
+ *  never a tenant. Served by the staff process's second listener (admin/index.ts). */
+export const adminUrl = domain ? `https://admin.${domain}` : "http://localhost:5190";
+
 /** The session cookie's domain; undefined = host-only. */
 export const cookieDomain = domain;
 

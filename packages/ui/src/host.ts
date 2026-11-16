@@ -61,22 +61,25 @@ export function guardRedirect(url: string, preload: boolean): Promise<never> {
 
 type Loc = { protocol: string; hostname: string };
 
-/** The two origins this stack serves, read off the page's own — the server's DOMAIN rule (tenant.ts),
+/** The deployment's domain off one of this stack's hosts, or undefined (dev). */
+const domainOf = (hostname: string) => /^(?:app|portal|admin)\.(.+)$/.exec(hostname)?.[1];
+
+/** The three origins this stack serves, read off the page's own — the server's DOMAIN rule (tenant.ts),
  *  so a build carries no setting and one image serves any domain: `app.<domain>` (the staff app,
- *  which is the sign-in host) and `portal.<domain>`; on any other host — dev — that host on :5173
- *  and :5180. */
-export function origins(loc: Loc = window.location): { auth: string; portal: string } {
-  const domain = /^(?:app|portal)\.(.+)$/.exec(loc.hostname)?.[1];
+ *  which is the sign-in host), `portal.<domain>` and `admin.<domain>` (Confire's own operators); on
+ *  any other host — dev — that host on :5173, :5180 and :5190. */
+export function origins(loc: Loc = window.location): { auth: string; portal: string; admin: string } {
+  const domain = domainOf(loc.hostname);
   const at = (host: string) => `${loc.protocol}//${host}`;
   return domain
-    ? { auth: at(`app.${domain}`), portal: at(`portal.${domain}`) }
-    : { auth: at(`${loc.hostname}:5173`), portal: at(`${loc.hostname}:5180`) };
+    ? { auth: at(`app.${domain}`), portal: at(`portal.${domain}`), admin: at(`admin.${domain}`) }
+    : { auth: at(`${loc.hostname}:5173`), portal: at(`${loc.hostname}:5180`), admin: at(`${loc.hostname}:5190`) };
 }
 
 /** A page of the marketing site (apps/site) on the apex — dev's on :4321. English has no prefix and
  *  the site has only en/es/eu, so any other app language links the English page. */
 export function siteUrl(path = "/", lang = "en", loc: Loc = window.location): string {
-  const domain = /^(?:app|portal)\.(.+)$/.exec(loc.hostname)?.[1];
+  const domain = domainOf(loc.hostname);
   const origin = domain ? `${loc.protocol}//${domain}` : `${loc.protocol}//${loc.hostname}:4321`;
   return `${origin}${lang === "es" || lang === "eu" ? `/${lang}` : ""}${path}`;
 }
@@ -91,17 +94,17 @@ export const loginUrl = (redirect = window.location.href) => authUrl(`/login?${n
 export const tenantUrl = (slug: string, path = "/") => `${window.location.origin}/${slug}${path}`;
 
 /**
- * Guard against open redirects: only ever hand back an absolute URL on one of the two origins — the
- * sign-in host sends people to both apps. Anything else — unparsable, a relative path, a foreign
+ * Guard against open redirects: only ever hand back an absolute URL on one of the three origins — the
+ * sign-in host sends people to every app. Anything else — unparsable, a relative path, a foreign
  * host, `javascript:` — comes back `null` so callers fall through to a safe default. `redirect=` is
  * only ever produced by the apps themselves as a full `window.location.href`.
  */
 export function safeRedirect(url: string | undefined, loc: Loc = window.location): string | null {
   if (!url) return null;
-  const { auth, portal } = origins(loc);
+  const { auth, portal, admin } = origins(loc);
   try {
     const origin = new URL(url).origin;
-    return origin === auth || origin === portal ? url : null;
+    return origin === auth || origin === portal || origin === admin ? url : null;
   } catch {
     return null;
   }
