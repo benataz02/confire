@@ -90,6 +90,22 @@ and a Scalar page at `/api/openapi` — both for signed-in users only, auth unch
 in `serve.ts` maps a code), and pretrained oRPC knowledge is v1 — the `orpc*` skills carry v2. The design
 record is `docs/superpowers/specs/2026-10-07-portal-redesign.md`; P0–P6 are built (see its §15).
 
+**Billing** (the admin panel's phase 2, same spec §5.4–§5.5): Confire invoices its tenants from the panel,
+with **its own TicketBAI implementation** (Gipuzkoa). `apps/server/src/billing/invoices.ts` is the only
+writer of `billing_profile`, `billing_issuer`, `invoice` and `invoice_chain`; issuing is one transaction
+under the environment's `invoice_chain` row lock (number, copies of the profile and issuer, XML, signature,
+chain moved), the POST after commit, and nothing issues while an invoice of that environment is not
+`received`. `billing/ticketbai/` holds the pure parts: `xml.ts` writes the file already canonical, so
+`sign.ts` (XAdES-EPES, enveloped, inclusive C14N, `POLICY_HASH` = the v1.2 policy PDF's SHA-256) needs no
+canonicalizer; `readP12` (node-forge) is the only non-`node:crypto` step. `sender.ts` is the seam:
+`TICKETBAI_SEND=off` (the test preload) records to `tbaiOutbox` and answers `fakeTbai`; tests check every
+signed file with xmllint (schema 1.2.2, `test/fixtures/tbai`) and xmlsec1 when installed.
+`TICKETBAI_ENV` (`prep` default | `prod`) picks Gipuzkoa's endpoints; numbering (`F<year>`, correctives
+`R<year>`) and the chain are per environment, and a tenant never sees a `prep`, draft or unreceived
+invoice. The tenant's details: onboarding's billing step (`sap.lobby`'s `needsBilling`), Settings →
+Billing, a notice for older workspaces. Invoice mail is Spanish, from `facturacion@` (reserved as a slug).
+`scripts/tbai-prep.ts` is the hand-run check against Gipuzkoa's pre-production.
+
 The agent (`apps/agent`, Go; `docs/superpowers/specs/2026-10-21-agent-autosetup-design.md`) is one
 self-installing Windows exe: a wizard asks the SAP questions on the box (each tested with a real
 login) and a one-time **pairing code** last; it then runs as a Windows service with `cloudflared` as

@@ -83,6 +83,9 @@ services:
       # The platform admin panel's operators (admin.<DOMAIN>, served on :3002, which only Caddy reaches),
       # comma-separated: the only way to become one, applied at every server start.
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # TicketBAI (apps/server/src/billing): Gipuzkoa's pre-production (unset = prep, every invoice a TEST)
+      # or production (prod, once the software's production licence exists). Read with ||.
+      TICKETBAI_ENV: ${TICKETBAI_ENV:-}
       # The assistant (apps/server/src/assistant): Claude, staff process only. No key = off everywhere,
       # whatever a workspace's switch says. Unset = claude-sonnet-5-5 (chat, reading), claude-haiku-5-5
       # (intake), effort high and $25 a month.

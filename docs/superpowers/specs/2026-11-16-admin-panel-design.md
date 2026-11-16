@@ -1,7 +1,9 @@
 # Platform admin panel and TicketBAI invoicing — design
 
-Date: 2026-11-16. Status: **phase 1 (the panel) approved** by the founder on 2026-11-16; phase 2
-(billing details and TicketBAI invoicing) stays a draft, to be revisited before it is built (§1, *Phases*).
+Date: 2026-11-16. Status: **phase 1 (the panel) approved** by the founder on 2026-11-16 and built; **phase 2**
+(billing details and TicketBAI invoicing) built on 2026-11-16 at the founder's request
+(plan `docs/superpowers/plans/2026-11-16-admin-panel-phase2.md`), with §8 resolved below. What is left for
+phase 2 is the founder's (§9): the certificate, the software registration, Gipuzkoa's pre-production check.
 
 ## 1. Intent
 
@@ -377,15 +379,32 @@ reuses; how the second listener coexists with `bun --hot` in dev; whether `listU
 plugin's or ours. Phase 2: exact XML element order and optional fields per the XSD; QR size; the PDF
 layout within §5.5; NIF check-character code; the fake response shapes.
 
-## 8. To verify against Gipuzkoa's documents before coding (phase 2)
+## 8. Verified against Gipuzkoa's documents (phase 2) — resolved 2026-11-16
 
-- Endpoints. Found: alta `https://tbai-z.egoitza.gipuzkoa.eus/sarrerak/alta` (production),
-  `https://tbai-z.prep.gipuzkoa.eus/sarrerak/alta` (pre-production). Anulación path not found yet.
-  QR hosts (production / pre-production) and parameter names.
-- `SigPolicyHash` value and algorithm for the current policy (the policy PDF is dated 19-02-2026).
-- `Estado` codes: the REST spec's table says `00` received / `01` rejected, but one of its own examples
-  shows `01`/`02`. Parse defensively and confirm in pre-production.
-- CRC-8 definition for the TBAI id and the QR (in the functional and technical specification's annexes).
+- **Endpoints**: alta `https://tbai-z.egoitza.gipuzkoa.eus/sarrerak/alta`, anulación `…/sarrerak/baja`;
+  pre-production on `tbai-z.prep.gipuzkoa.eus`. QR base `https://tbai.egoitza.gipuzkoa.eus/qr/`
+  (pre-production `https://tbai.prep.gipuzkoa.eus/qr/`), parameters `id`, `s`, `nf`, `i`, then `cr`
+  (barnetik/ticketbai, an open-source PHP implementation filing with all three provinces in production).
+- **`SigPolicyHash`**: SHA-256 `4LDJbY5hqHHHX858s9QV1P8yVGzo6H23P/iNRRv+PnQ=` — computed from the document
+  `https://www.gipuzkoa.eus/ticketbai/sinadura` serves today (TicketBAI_Política_firma_v_1_2.pdf, 19-02-2026);
+  Gipuzkoa's own 2024 sample still carries v1.1's hash. A reissued policy changes it (`sign.ts` POLICY_HASH).
+- **`Estado`**: `00` = received; anything else rejected (006/012 = unavailable → repeat); no `Estado` =
+  not the expected XML → repeat. Still to confirm in pre-production (§9).
+- **CRC-8** (Annex V §4, common text): polynomial 0x07, init 0, no reflection, no final xor, over UTF-8,
+  3 decimal digits; Annex V's `TBAI-00000006Y-251019-btFpwP8dcLGAF-237` is a fixed test. The QR's `cr`
+  covers the URL-encoded URL before `&cr`; `i` is `ImporteTotalFactura`'s exact text; QR 30–40 mm
+  (printed 35 mm), error correction M.
+- **Schema**: TicketBAI 1.2.2 (`IDVersionTBAI` stays `1.2`); its XSDs are in `apps/server/test/fixtures/tbai`.
+- **Signature details** the spec left open: `SigningCertificateV2` with the certificate digest only (what
+  the PHP library ships); `DataObjectFormat` (`text/xml`) naming the document reference; SPURI = the policy URL.
+
+**Built differently from the text above**, each a ruling recorded in the plan's ledger:
+- The TBAI identifier is printed on one line **above** the QR (Annex V §3), not under it.
+- A detail line's `ImporteTotal` includes its VAT, as Gipuzkoa's sample does.
+- VAT rates are 21/10/5/4 %: 0 % would need an exempt breakdown the XML does not build.
+- A `prep` invoice is not mailed by itself (the panel's Send mails one on purpose), so a test invoice never
+  reaches a tenant unasked.
+- The original becomes `rectified` when its corrective is **received**, not when it is issued.
 
 ## 9. The founder's prerequisites (not code)
 

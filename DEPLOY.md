@@ -199,6 +199,10 @@ MICROSOFT_CLIENT_SECRET=...
 # one, applied at every server start. They sign in there with Google Workspace only (GOOGLE_* above)
 ADMIN_EMAILS=
 
+# TicketBAI invoicing (§15 Platform admin → Invoicing). Unset = Gipuzkoa's pre-production: every invoice
+# is a TEST, numbered apart and never shown to a workspace. `prod` once the production licence exists
+TICKETBAI_ENV=
+
 # §8: SAP agents. Unset CF_API_TOKEN refuses every pairing (DOMAIN is set)
 AGENT_DOMAIN=confire.app
 CF_API_TOKEN=...
@@ -727,6 +731,30 @@ before the first use.
 - *Sign in as* swaps the operator's session for the user's for an hour; the user's app shows a strip
   with *Back to admin*. What is done meanwhile is that user's, assistant spend included.
 - Deleting a user is permanent.
+
+#### Invoicing (TicketBAI, Gipuzkoa)
+
+The panel issues Confire's invoices to workspaces (spec §5.5): typed by hand, signed and sent to Gipuzkoa
+by Confire's own TicketBAI code, mailed as a PDF from `facturacion@mail.<DOMAIN>`, marked paid by hand.
+A workspace gives its billing details in onboarding (or Settings → Billing; older workspaces see a notice).
+
+- **First time** (pre-production): in the panel's Settings fill in the issuer (legal details, IBAN, the
+  software block) with Gipuzkoa's **test** licence, and upload the certificate (.p12/.pfx and its
+  password, stored encrypted; the panel shows only whom it names and until when). Then, on a machine
+  with the same certificate, run the real check — it posts to Gipuzkoa's pre-production and fails on any
+  rejection or warning:
+  `bun scripts/tbai-prep.ts --p12 cert.p12 --password '…' --license TBAIGIPRE… --nif <Confire's NIF> --name '<legal name>' --annul`
+- **Switching to production**: once the software is registered and the production licence issued, put
+  it in Settings, set `TICKETBAI_ENV=prod` in `.env`, `docker compose up -d server`. Numbering and the
+  chain are per environment, so production starts at `F<year>-1`; test invoices stay badged TEST.
+- **Renewing the certificate** is an upload in Settings, not a deploy; the panel warns 30 days before
+  it expires, and refuses to issue once it has.
+- **A stuck invoice**: while one is *not received* (Gipuzkoa down, network) nothing else can be issued —
+  *Resend* posts the same file again. *Rejected* means fix the cause (its lines, the workspace's billing
+  details, the issuer) and *Re-issue* (same number, current date). Warnings 008/010/012 mean the
+  TicketBAI code itself is wrong: stop and check before issuing more.
+- **Wrong amount** → *Corrective invoice* (series `R<year>`, by differences). **Should never have
+  existed** → *Annul* (open, unpaid invoices only).
 
 ---
 
