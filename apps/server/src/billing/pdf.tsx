@@ -9,9 +9,11 @@ import { lineBase, madrid, totals } from "./ticketbai/money.ts";
 // QR 35 mm (30–40 mm allowed) at error-correction level M.
 
 export type PdfInvoice = {
-  kind: "ordinary" | "corrective"; environment: "prep" | "prod"; series: string; number: number; issuedAt: Date; dueDate: string;
-  issuer: IssuerCopy; recipient: BillingProfileInput; lines: InvoiceLine[]; tbaiId: string; qrUrl: string;
+  kind: "ordinary" | "corrective"; environment: "prep" | "prod"; series: string; number: number | null; issuedAt: Date | null; dueDate: string;
+  issuer: IssuerCopy; recipient: BillingProfileInput; lines: InvoiceLine[]; tbaiId: string | null; qrUrl: string | null;
   corrects?: { series: string; number: number; issuedAt: Date; code: string } | null;
+  /** The panel's preview of an invoice not yet received (never stored, never sent): watermarked, no QR. */
+  preview?: "draft" | "pending";
 };
 
 /** The reasons TicketBAI's `Codigo` names (ClaveTipoFacturaType). */
@@ -40,30 +42,37 @@ const s = StyleSheet.create({
   watermark: { position: "absolute", top: 330, left: 90, fontSize: 110, color: "#e5534b", opacity: 0.18, transform: "rotate(-30deg)" },
 });
 
-const Party = ({ title, p }: { title: string; p: { legalName: string; nif: string; street: string; postalCode: string; city: string; province: string } }) => (
+type PartyFields = { legalName: string; nif: string; street: string; postalCode: string; city: string; province: string };
+/** One party's block. Empty (a draft previewed before the details exist) reads as what is missing. */
+const Party = ({ title, p }: { title: string; p: PartyFields }) => (
   <View style={s.block}>
     <Text style={s.label}>{title}</Text>
-    <Text style={{ fontFamily: "Helvetica-Bold" }}>{p.legalName}</Text>
-    <Text>NIF {p.nif}</Text>
-    <Text>{p.street}</Text>
-    <Text>{p.postalCode} {p.city} ({p.province})</Text>
+    {p.legalName ? (
+      <>
+        <Text style={{ fontFamily: "Helvetica-Bold" }}>{p.legalName}</Text>
+        <Text>NIF {p.nif}</Text>
+        <Text>{p.street}</Text>
+        <Text>{p.postalCode} {p.city} ({p.province})</Text>
+      </>
+    ) : <Text style={{ color: "#e5534b" }}>Faltan los datos de facturación</Text>}
   </View>
 );
 
 export async function renderInvoicePdf(inv: PdfInvoice): Promise<Buffer> {
   const t = totals(inv.lines);
-  const qr = await QRCode.toDataURL(inv.qrUrl, { errorCorrectionLevel: "M", margin: 0, width: 400 });
+  const qr = inv.qrUrl && !inv.preview ? await QRCode.toDataURL(inv.qrUrl, { errorCorrectionLevel: "M", margin: 0, width: 400 }) : null;
   const cols = [{ w: "46%" }, { w: "12%", r: true }, { w: "15%", r: true }, { w: "10%", r: true }, { w: "17%", r: true }];
   const cell = (i: number, head = false) => [head ? s.th : s.td, { width: cols[i]!.w }, cols[i]!.r ? s.right : {}];
-  const number = `${inv.series}-${inv.number}`;
+  const number = inv.number === null ? "(borrador)" : `${inv.series}-${inv.number}`;
+  const mark = inv.preview === "draft" ? "BORRADOR" : inv.preview === "pending" ? "SIN RECIBIR" : inv.environment === "prep" ? "PRUEBA" : null;
   return renderToBuffer(
     <Document title={`Factura ${number}`} author={inv.issuer.legalName}>
       <Page size="A4" style={s.page}>
-        {inv.environment === "prep" ? <Text style={s.watermark} fixed>PRUEBA</Text> : null}
+        {mark ? <Text style={[s.watermark, mark.length > 6 ? { fontSize: 72, left: 70, top: 360 } : {}]} fixed>{mark}</Text> : null}
         <View style={[s.row, { justifyContent: "space-between", marginBottom: 24 }]}>
           <View>
             <Text style={s.h1}>{inv.kind === "corrective" ? "Factura rectificativa" : "Factura"} {number}</Text>
-            <Text style={s.muted}>Fecha de expedición: {day(madrid(inv.issuedAt).iso)}</Text>
+            <Text style={s.muted}>Fecha de expedición: {inv.issuedAt ? day(madrid(inv.issuedAt).iso) : "al emitirla"}</Text>
             <Text style={s.muted}>Vencimiento: {day(inv.dueDate)}</Text>
           </View>
           {inv.environment === "prep" ? <Text style={{ color: "#e5534b", fontFamily: "Helvetica-Bold" }}>FACTURA DE PRUEBA — SIN VALIDEZ</Text> : null}
@@ -104,12 +113,18 @@ export async function renderInvoicePdf(inv: PdfInvoice): Promise<Buffer> {
         </View>
         <View style={{ marginTop: 24 }} wrap={false}>
           <Text style={s.label}>Forma de pago</Text>
-          <Text>Transferencia bancaria a {inv.issuer.iban}, antes del {day(inv.dueDate)}.</Text>
+          <Text>Transferencia bancaria a {inv.issuer.iban || "[falta el IBAN]"}, antes del {day(inv.dueDate)}.</Text>
           {inv.issuer.paymentTerms ? <Text style={s.muted}>{inv.issuer.paymentTerms}</Text> : null}
         </View>
         <View style={{ position: "absolute", bottom: 40, left: 40, right: 40, alignItems: "center" }} fixed>
-          <Text style={{ fontSize: 8, marginBottom: 4 }}>{inv.tbaiId}</Text>
-          <Image src={qr} style={{ width: 35 * MM, height: 35 * MM }} />
+          {qr ? (
+            <>
+              <Text style={{ fontSize: 8, marginBottom: 4 }}>{inv.tbaiId}</Text>
+              <Image src={qr} style={{ width: 35 * MM, height: 35 * MM }} />
+            </>
+          ) : (
+            <Text style={[s.muted, { fontSize: 8 }]}>Vista previa: el identificador TicketBAI y el código QR se añaden cuando Gipuzkoa recibe la factura.</Text>
+          )}
         </View>
       </Page>
     </Document>,

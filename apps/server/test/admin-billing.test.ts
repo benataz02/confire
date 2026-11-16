@@ -73,3 +73,16 @@ test("the workspaces list: unpaid EUR and how many overdue, for this environment
   const none = await makeTenant();
   expect((await listWorkspaces()).rows.find((r) => r.id === none.tenantId)!.unpaid).toEqual({ cents: 0, overdue: 0 });
 });
+
+test("preview: a draft renders as a BORRADOR PDF before it is issued; an empty one is refused", async () => {
+  const { tenantId } = await makeTenant();
+  const { id } = await call(adminRouter.invoices.create, { tenantId }, ctx(op.cookie));
+  const get = () => adminApp.fetch(new Request(`http://localhost:3002/files/invoices/${id}.pdf`, { headers: { cookie: op.cookie } }));
+  expect((await get()).status).toBe(409); // no lines yet
+  await call(adminRouter.invoices.update, { id, lines: [{ description: "Licencia", quantity: 1, unitPrice: 100000, vatRate: 21 }] }, ctx(op.cookie));
+  const res = await get(); // no billing details yet either: the preview still draws, with the gaps shown
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-disposition")).toContain("Factura-borrador.pdf");
+  expect(new TextDecoder().decode((await res.arrayBuffer()).slice(0, 4))).toBe("%PDF");
+  expect((await call(adminRouter.invoices.get, { id }, ctx(op.cookie))).hasPdf).toBe(false); // nothing stored
+});

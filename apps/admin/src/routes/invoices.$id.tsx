@@ -106,6 +106,16 @@ function InvoicePage() {
   if (!inv) return <BusyIndicator active style={{ width: "100%", marginTop: "3rem" }} />;
 
   const busy = act.isPending || remove.isPending || corrective.isPending;
+  // Received: the stored PDF. Before: a preview the server draws now (BORRADOR / SIN RECIBIR, no QR) — of
+  // what is saved, so unsaved edits are saved first.
+  const previewNow = async () => {
+    if (editable && dirty) done(await save());
+    preview.open(inv.id, inv.hasPdf ? `Factura ${numberOf(inv)}` : inv.number === null ? "Factura (borrador) — vista previa" : `Factura ${numberOf(inv)} — vista previa`);
+  };
+  const showPreview = inv.lines.length || lines.length ? (
+    <Button design="Transparent" icon="show" loading={preview.busy} loadingDelay={0} disabled={busy || (editable && !!lineProblem(lines))}
+      onClick={() => void previewNow().catch(() => undefined)}>Preview PDF</Button>
+  ) : null;
   const problem = editable ? lineProblem(lines) : null;
   const status = statusOf(inv), tbai = tbaiOf(inv);
   const error = act.error ?? remove.error ?? corrective.error;
@@ -152,17 +162,19 @@ function InvoicePage() {
                 {inv.paidAt ? <FormItem labelContent={<Label showColon>Paid</Label>}><Text>{inv.paidAt}</Text></FormItem> : null}
                 <FormItem labelContent={<Label showColon>Files</Label>}>
                   <FlexBox gap="1rem">
-                    {inv.hasPdf ? (
-                      <Button design="Transparent" icon="show" loading={preview.busy} loadingDelay={0}
-                        onClick={() => preview.open(inv.id, `Factura ${numberOf(inv)}`)}>Preview PDF</Button>
-                    ) : null}
+                    {showPreview}
                     {inv.hasPdf ? <Link href={`/files/invoices/${inv.id}.pdf`} icon="download">Download PDF</Link> : null}
                     {inv.xml ? <Link href={`/files/invoices/${inv.id}.xml`} icon="attachment-text-file">Signed XML</Link> : null}
                   </FlexBox>
                 </FormItem>
               </FormGroup>
             </Form>
-          ) : <Text>A draft: nothing is numbered or signed until Issue. Issuing needs the workspace's billing details, complete issuer settings and the certificate.</Text>}
+          ) : (
+            <FlexBox direction="Column" gap="0.5rem">
+              <Text>A draft: nothing is numbered or signed until Issue. Issuing needs the workspace's billing details, complete issuer settings and the certificate.</Text>
+              <FlexBox>{showPreview}</FlexBox>
+            </FlexBox>
+          )}
           {received && inv.kind === "ordinary" && (inv.status === "open" || (inv.status === "rectified" && !inv.paidAt)) ? (
             <FlexBox alignItems="Center" gap="0.5rem">
               <Label for="paid-at" showColon>Paid on</Label>

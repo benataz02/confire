@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { ORPCError } from "@orpc/server";
 import { auth, operatorDenial } from "../auth.ts";
 import { fileResponse, handle, UUID } from "../files.ts";
-import { getInvoice, invoicePdf } from "../billing/invoices.ts";
+import { getInvoice, invoicePreview } from "../billing/invoices.ts";
 import { readSession } from "./orpc/base.ts";
 import { adminUrl } from "../tenant.ts";
 import { serve } from "../serve.ts";
@@ -23,8 +23,8 @@ export const adminApp = serve({
   origin: adminUrl,
 });
 
-/** An invoice's PDF or signed XML (a download is a link, so a plain route — files.ts' way), operators only,
- *  through the same gate as operatorProcedure. */
+/** An invoice's PDF — or its preview before Gipuzkoa receives it — or its signed XML (a download is a
+ *  link, so a plain route — files.ts' way), operators only, through the same gate as operatorProcedure. */
 function adminRoutes() {
   const app = new Hono();
   app.get("/files/invoices/:file", handle(async (c) => {
@@ -39,9 +39,9 @@ function adminRoutes() {
       if (!inv.xml) throw new ORPCError("NOT_FOUND");
       return fileResponse({ name: `${name}.xml`, mime: "application/xml", data: Buffer.from(inv.xml) }, "attachment", "private, no-store");
     }
-    const pdf = await invoicePdf(inv.id);
-    if (!pdf) throw new ORPCError("NOT_FOUND");
-    return fileResponse({ name: `${name}.pdf`, mime: "application/pdf", data: pdf }, "attachment", "private, no-store");
+    // Received: the stored PDF. Before that: a preview drawn now (watermarked, no QR), never stored.
+    const pdf = await invoicePreview(inv.id);
+    return fileResponse({ name: pdf.name, mime: "application/pdf", data: pdf.data }, "attachment", "private, no-store");
   }));
   return app;
 }

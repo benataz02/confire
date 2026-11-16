@@ -137,15 +137,16 @@ function Invoices({ tenantId }: { tenantId: string }) {
   const rows = useMemo(() => (q.data ?? []).map((i) => ({
     id: i.id, number: numberOf(i), kind: i.kind === "corrective" ? "Corrective" : "Invoice", status: statusOf(i).text,
     tbai: i.number === null ? "—" : `${tbaiOf(i).text}${i.environment === "prep" ? " · TEST" : ""}`,
-    issued: i.issuedAt ? toIsoDay(new Date(i.issuedAt)) : "", dueDate: i.dueDate, total: eur(i.totalCents), hasPdf: i.hasPdf,
+    issued: i.issuedAt ? toIsoDay(new Date(i.issuedAt)) : "", dueDate: i.dueDate, total: eur(i.totalCents), previewable: i.hasPdf || i.lines.length > 0,
   })) as Row[], [q.data]);
   const preview = usePdfPreview();
   const open = preview.open;
   const cells = useMemo(() => ({
     // Its own click: the row's click opens the invoice page.
-    pdf: (r: Row) => (r.hasPdf ? (
+    // Any invoice with lines: the stored PDF once received, a watermarked preview before.
+    pdf: (r: Row) => (r.previewable ? (
       <Button design="Transparent" icon="show" tooltip={`Preview ${r.number}`} accessibleName={`Preview ${r.number}`}
-        onClick={(e) => { e.stopPropagation(); open(String(r.id), `Factura ${r.number}`); }} />
+        onClick={(e) => { e.stopPropagation(); open(String(r.id), r.number === "Draft" ? "Factura (borrador) — vista previa" : `Factura ${r.number}`); }} />
     ) : <span />),
   }), [open]);
   const create = useMutation({

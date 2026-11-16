@@ -452,6 +452,26 @@ export async function tenantInvoicePdf(tenantId: string, id: string) {
   return row?.pdf ? { name: `Factura-${row.series}-${row.number}.pdf`, mime: "application/pdf", data: row.pdf } : null;
 }
 
+/** The panel's PDF of any invoice: the stored one once received, else a preview drawn now — a draft from
+ *  its saved lines with the workspace's and Confire's current details, an unreceived one from the copies
+ *  it was issued with — watermarked and without TBAI id or QR. A preview is never stored or sent. */
+export async function invoicePreview(id: string): Promise<{ name: string; data: Buffer }> {
+  const inv = await getInvoice(id);
+  const stored = inv.hasPdf ? await invoicePdf(id) : null;
+  if (stored) return { name: `Factura-${inv.series}-${inv.number}.pdf`, data: stored };
+  if (!inv.lines.length) throw new ORPCError("CONFLICT", { message: "Add a line to preview the invoice." });
+  const empty = { legalName: "", nif: "", street: "", postalCode: "", city: "", province: "" };
+  const issuer = inv.issuer ?? { ...empty, iban: "", paymentTerms: "", tbaiLicense: "", developerNif: "", softwareName: "", softwareVersion: "", ...(await issuerStatus()).settings };
+  const recipient = inv.recipient ?? (await profileOf(inv.tenantId)) ?? { ...empty, email: "" };
+  const corrects = inv.correctsInvoiceId ? await getInvoice(inv.correctsInvoiceId) : null;
+  const data = await renderInvoicePdf({
+    kind: inv.kind, environment: inv.environment, series: inv.series, number: inv.number, issuedAt: inv.issuedAt, dueDate: inv.dueDate,
+    issuer, recipient, lines: inv.lines, tbaiId: null, qrUrl: null, preview: inv.status === "draft" ? "draft" : "pending",
+    corrects: corrects?.number ? { series: corrects.series, number: corrects.number, issuedAt: corrects.issuedAt!, code: inv.correctiveCode ?? "R1" } : null,
+  });
+  return { name: inv.number === null ? "Factura-borrador.pdf" : `Factura-${inv.series}-${inv.number}-sin-recibir.pdf`, data };
+}
+
 /** The stored PDF (null before receipt) — for the download routes. */
 export async function invoicePdf(id: string): Promise<Buffer | null> {
   const [row] = await db.select({ pdf: invoice.pdf }).from(invoice).where(eq(invoice.id, id)).limit(1);
