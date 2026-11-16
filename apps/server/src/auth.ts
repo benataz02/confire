@@ -1,5 +1,5 @@
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { organization } from "better-auth/plugins/organization";
 import { admin } from "better-auth/plugins/admin";
@@ -10,7 +10,7 @@ import { jwt } from "better-auth/plugins/jwt";
 import { mcp } from "@better-auth/mcp";
 import { createAccessControl } from "better-auth/plugins/access";
 import { adminAc, defaultStatements, memberAc, ownerAc } from "better-auth/plugins/organization/access";
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, not, notInArray, sql } from "drizzle-orm";
 import { db } from "@confire/db/client";
 import * as schema from "@confire/db/schema";
 import { EXTERNAL_ROLES } from "@confire/db/schema";
@@ -45,20 +45,34 @@ export const isWorkAccount = (providerId: string, claims: Record<string, unknown
   : providerId === "microsoft" ? typeof claims.tid === "string" && claims.tid !== MSA_TENANT && microsoftEmailVerified(claims)
   : false;
 
-/** Whether the user signs in with a work account (isWorkAccount) on `email`. Read off the ID token
- *  Better Auth stores as the provider sent it and replaces on every sign-in (updateAccountOnSignIn). */
-export async function hasWorkAccount(userId: string, email: string): Promise<boolean> {
+/** The claims of the user's stored Google and Microsoft ID tokens — as the provider sent them, replaced
+ *  on every sign-in (updateAccountOnSignIn). A token that does not parse is left out. */
+async function idTokenClaims(userId: string): Promise<{ providerId: string; claims: Record<string, unknown> }[]> {
   const rows = await db.select({ providerId: schema.account.providerId, idToken: schema.account.idToken })
     .from(schema.account)
     .where(and(eq(schema.account.userId, userId), inArray(schema.account.providerId, ["google", "microsoft"])));
-  return rows.some((r) => {
+  return rows.flatMap((r) => {
     try {
-      const claims = JSON.parse(Buffer.from(r.idToken!.split(".")[1]!, "base64url").toString("utf8"));
-      return String(claims.email).toLowerCase() === email.toLowerCase() && isWorkAccount(r.providerId, claims);
+      return [{ providerId: r.providerId, claims: JSON.parse(Buffer.from(r.idToken!.split(".")[1]!, "base64url").toString("utf8")) }];
     } catch {
-      return false;
+      return [];
     }
   });
+}
+
+/** Whether the user signs in with a work account (isWorkAccount) on `email`. */
+export async function hasWorkAccount(userId: string, email: string): Promise<boolean> {
+  return (await idTokenClaims(userId))
+    .some(({ providerId, claims }) => String(claims.email).toLowerCase() === email.toLowerCase() && isWorkAccount(providerId, claims));
+}
+
+/** Whether the user's Google sign-in is a Google Workspace account on `email`'s own domain (`hd`): the
+ *  admin panel's second factor is that Workspace's 2-Step Verification (spec 2026-11-16 §5.2). */
+export async function isWorkspaceSignIn(userId: string, email: string): Promise<boolean> {
+  const domain = email.toLowerCase().split("@")[1];
+  return (await idTokenClaims(userId)).some(({ providerId, claims }) =>
+    providerId === "google" && isWorkAccount("google", claims)
+    && String(claims.email).toLowerCase() === email.toLowerCase() && claims.hd === domain);
 }
 
 const mail = authMail();
@@ -171,6 +185,36 @@ export function signInProviderOf(
   return null;
 }
 
+/** `ADMIN_EMAILS` (comma-separated) as addresses: trimmed, lower-cased, empties dropped. */
+export const adminEmails = (raw: string | undefined = process.env.ADMIN_EMAILS): string[] =>
+  (raw || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+
+/** Makes exactly the verified users with these addresses operators — the only way to become one —
+ *  and every other operator a plain user again. The server runs it at startup (index.ts); no user ids
+ *  in configuration, as they differ between databases. */
+export async function syncOperators(emails: string[]): Promise<void> {
+  const listed = and(inArray(sql`lower(${schema.user.email})`, emails), eq(schema.user.emailVerified, true))!;
+  await db.transaction(async (tx) => {
+    await tx.update(schema.user).set({ role: OPERATOR }).where(listed);
+    await tx.update(schema.user).set({ role: "user" }).where(and(eq(schema.user.role, OPERATOR), not(listed)));
+  });
+}
+
+/** Why a session may not use the admin panel, or null when it may (spec 2026-11-16 §5.2): signed in;
+ *  an operator, not banned, not an impersonation; and signed in with Google Workspace on the operator's
+ *  own domain — a password session of an operator is "google", told to sign in that way. The panel's
+ *  procedures (admin/orpc/base.ts) and the admin plugin's endpoints (hooks.before below) both ask. */
+export type OperatorDenial = "unauthorized" | "forbidden" | "google";
+export async function operatorDenial(data: {
+  session: { impersonatedBy?: string | null; signInProvider?: string | null };
+  user: { id: string; email: string; role?: string | null; banned?: boolean | null };
+} | null): Promise<OperatorDenial | null> {
+  if (!data) return "unauthorized";
+  if (data.user.role !== OPERATOR || data.user.banned || data.session.impersonatedBy) return "forbidden";
+  if (data.session.signInProvider !== "google" || !(await isWorkspaceSignIn(data.user.id, data.user.email))) return "google";
+  return null;
+}
+
 /** The token claim naming the workspace an MCP token is for (spec §4.10). */
 export const TENANT_CLAIM = "tenant";
 
@@ -262,6 +306,21 @@ export const auth = betterAuth({
   },
   databaseHooks: {
     session: { create: { before: async (s, ctx) => ({ data: { ...s, signInProvider: signInProviderOf(ctx) } }) } },
+  },
+  // The admin plugin's endpoints are mounted wherever Better Auth is (every process), and the plugin
+  // checks only the role: an operator's password session could ban or impersonate. So they pass the
+  // panel's own gate (spec §5.2). stop-impersonating is the impersonation session's way back.
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (!ctx.path.startsWith("/admin/") || ctx.path === "/admin/stop-impersonating") return;
+      const denial = await operatorDenial(await getSessionFromCtx(ctx) as Parameters<typeof operatorDenial>[0]);
+      if (denial === "unauthorized") throw new APIError("UNAUTHORIZED");
+      if (denial) {
+        throw new APIError("FORBIDDEN", {
+          message: denial === "google" ? "Sign in with Google Workspace to use the admin panel." : "Operators only.",
+        });
+      }
+    }),
   },
   // Sign-in lives on baseURL (trusted automatically), but the portal POSTs (sign-out) from its own
   // origin, and a sign-in's callbackURL may be a portal page. The admin panel calls the admin plugin's

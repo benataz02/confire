@@ -1,8 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { db, EXTERNAL_ROLES, externalRole, member, organization, portalCompany, portalRoleOf, user, type CacheKind, type PortalRole } from "@confire/db";
+import { account, db, EXTERNAL_ROLES, externalRole, member, organization, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
 import type { ModelDef } from "@confire/config-engine";
-import { auth } from "../src/auth.ts";
-import { TENANT_HEADER } from "../src/tenant.ts";
+import { auth, OPERATOR } from "../src/auth.ts";
+import { authUrl, TENANT_HEADER } from "../src/tenant.ts";
 import { tenantCompany } from "../src/b1.ts";
 import { put } from "../src/sap-cache.ts";
 
@@ -42,6 +42,44 @@ export async function makeUser(
     });
   }
   return { userId, email, cookie, cookies };
+}
+
+// --- the platform admin (spec 2026-11-16-admin-panel-design.md §5.2) ---------------------------
+
+/** An ID token as Better Auth stores it: only its payload is ever read (auth.ts idTokenClaims), so the
+ *  header and signature are placeholders. */
+export const fakeIdToken = (claims: Record<string, unknown>) =>
+  `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.x`;
+
+/** An operator signed in as the panel requires: role `operator`, and a session that came from Google
+ *  Workspace on the user's own domain (`test.local`) — stamped directly, since no test reaches Google. */
+export async function makeOperator(): Promise<{ userId: string; email: string; cookie: string }> {
+  const u = await makeUser();
+  await db.update(user).set({ role: OPERATOR }).where(eq(user.id, u.userId));
+  await db.insert(account).values({
+    id: crypto.randomUUID(), accountId: `g${uid()}`, providerId: "google", userId: u.userId,
+    idToken: fakeIdToken({ email: u.email, email_verified: true, hd: "test.local" }), createdAt: new Date(), updatedAt: new Date(),
+  });
+  await db.update(session).set({ signInProvider: "google" }).where(eq(session.userId, u.userId));
+  return { userId: u.userId, email: u.email, cookie: u.cookie };
+}
+
+/** The operator signs in as `userId` (the plugin's impersonate-user): the Cookie header of the
+ *  impersonation — its session_token and the admin_session the plugin keeps the operator's in. */
+export async function impersonate(operatorCookie: string, userId: string): Promise<string> {
+  const res = await auth.handler(new Request(`${authUrl}/api/auth/admin/impersonate-user`, {
+    method: "POST", headers: { cookie: operatorCookie, origin: authUrl, "content-type": "application/json" },
+    body: JSON.stringify({ userId }),
+  }));
+  if (!res.ok) throw new Error(`impersonate-user: ${res.status} ${await res.text()}`);
+  // The plugin clears the old session_token before setting the new one: the last non-empty value wins.
+  const jar = new Map<string, string>();
+  for (const c of res.headers.getSetCookie()) {
+    const [pair] = c.split(";");
+    const at = pair!.indexOf("=");
+    if (pair!.slice(at + 1)) jar.set(pair!.slice(0, at), pair!.slice(at + 1));
+  }
+  return [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
 }
 
 /** A call from a page under `/<slug>/`, in either app: the SPA sends the path's slug as `x-tenant`. */
