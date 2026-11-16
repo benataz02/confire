@@ -19,8 +19,10 @@ export const Route = createFileRoute("/onboarding")({
     const data = await context.queryClient.ensureQueryData(sessionQuery);
     if (!data?.session) throw redirect({ to: "/login" });
     const { workspace } = await context.queryClient.fetchQuery(lobbyQuery);
-    if (!workspace) return { agentSetupSlug: null as string | null };
-    if (workspace.needsAgent) return { agentSetupSlug: workspace.slug };
+    if (!workspace) return { agentSetupSlug: null as string | null, resume: "company" as const };
+    // A half-finished setup resumes where it stopped: billing details, then the SAP agent.
+    if (workspace.needsBilling) return { agentSetupSlug: workspace.slug, resume: "billing" as const };
+    if (workspace.needsAgent) return { agentSetupSlug: workspace.slug, resume: "agent" as const };
     return guardRedirect(workspace.url, preload);
   },
   component: Onboarding,
@@ -34,10 +36,10 @@ const SLUG_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 function Onboarding() {
   const i18n = useI18n();
-  const { agentSetupSlug } = Route.useRouteContext();
+  const { agentSetupSlug, resume } = Route.useRouteContext();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<"company" | "agent">(agentSetupSlug ? "agent" : "company");
+  const [step, setStep] = useState<"company" | "billing" | "agent">(resume);
   const [company, setCompany] = useState("");
   const [slug, setSlug] = useState(agentSetupSlug ?? "");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -67,7 +69,7 @@ function Onboarding() {
       const res = await authClient.organization.create({ name: company.trim(), slug });
       if (res.error || !res.data) throw new Error(res.error?.message ?? i18n.getText("SHELL_AUTH_CREATE_FAILED"));
     },
-    onSuccess: () => setStep("agent"),
+    onSuccess: () => setStep("billing"),
   });
 
   const signOut = async () => {
@@ -81,6 +83,7 @@ function Onboarding() {
   const canCreate = company.trim().length > 0 && available && !busy;
   const errMsg = error instanceof Error ? error.message : error ? String(error) : null;
 
+  if (step === "billing") return <BillingStep company={company} signOut={signOut} onDone={() => setStep("agent")} />;
   if (step === "agent") return <AgentStep slug={slug} signOut={signOut} />;
 
   const slugChip = slug && !slugValid ? <AuthChip tone="negative" icon="error">{i18n.getText("SHELL_AUTH_SLUG_INVALID")}</AuthChip>
@@ -116,7 +119,7 @@ function Onboarding() {
 
 function SetupSteps({ current }: { current: number }) {
   const i18n = useI18n();
-  return <AuthSteps steps={[i18n.getText("SHELL_AUTH_STEP_COMPANY"), i18n.getText("SHELL_AUTH_STEP_SAP")]} current={current} />;
+  return <AuthSteps steps={[i18n.getText("SHELL_AUTH_STEP_COMPANY"), i18n.getText("BILLING_STEP"), i18n.getText("SHELL_AUTH_STEP_SAP")]} current={current} />;
 }
 
 // The only way off this page without an org: browser-back just re-runs the dispatcher (/login),
@@ -127,6 +130,45 @@ function NotNow({ signOut }: { signOut: () => Promise<void> }) {
     <p className="auth-alt">
       {i18n.getText("SHELL_AUTH_NOT_NOW")} <a href="/login" onClick={(e) => { e.preventDefault(); void signOut(); }}>{i18n.getText("SHELL_AUTH_SIGN_OUT")}</a>
     </p>
+  );
+}
+
+const BILLING_FIELDS = [
+  { key: "legalName", label: "BILLING_LEGAL_NAME", autoComplete: "organization" },
+  { key: "nif", label: "BILLING_NIF", autoComplete: "off" },
+  { key: "street", label: "BILLING_STREET", autoComplete: "street-address" },
+  { key: "postalCode", label: "BILLING_POSTAL_CODE", autoComplete: "postal-code", inputMode: "numeric" },
+  { key: "city", label: "BILLING_CITY", autoComplete: "address-level2" },
+  { key: "province", label: "BILLING_PROVINCE", autoComplete: "address-level1" },
+  { key: "email", label: "BILLING_EMAIL", autoComplete: "email", type: "email" },
+] as const;
+type BillingForm = Record<(typeof BILLING_FIELDS)[number]["key"], string>;
+
+/** The company's billing details (admin-panel spec §5.4), between the company and the SAP agent: Confire
+ *  invoices the workspace with them. The server's rule names each bad field; nothing is checked twice. */
+function BillingStep({ company, signOut, onDone }: { company: string; signOut: () => Promise<void>; onDone: () => void }) {
+  const i18n = useI18n();
+  const [form, setForm] = useState<BillingForm>({ legalName: company, nif: "", street: "", postalCode: "", city: "", province: "", email: "" });
+  const save = useMutation({ ...orpc.billing.saveOnboardingProfile.mutationOptions(), onSuccess: onDone });
+  const fields = (save.error as { data?: { fields?: Partial<BillingForm> } } | null)?.data?.fields;
+  const ready = BILLING_FIELDS.every((f) => form[f.key].trim()) && !save.isPending;
+  return (
+    <AuthLayout>
+      <SetupSteps current={1} />
+      <AuthHead title={i18n.getText("BILLING_TITLE")} lead={i18n.getText("BILLING_SUB")} />
+      <AuthCard onSubmit={() => ready && save.mutate(form)}>
+        {save.error && !fields ? <MessageStrip design="Negative" hideCloseButton>{save.error.message}</MessageStrip> : null}
+        {BILLING_FIELDS.map(({ key, label, ...input }) => (
+          <AuthField key={key} label={i18n.getText(label)} name={key} required {...input} value={form[key]}
+            error={fields?.[key] ? i18n.getText(`BILLING_ERR_${fields[key]}`) : null}
+            onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
+        ))}
+        <button type="submit" className="auth-btn auth-btn--em" disabled={!ready}>
+          {i18n.getText(save.isPending ? "BILLING_SAVING" : "BILLING_CONTINUE")}
+        </button>
+      </AuthCard>
+      <NotNow signOut={signOut} />
+    </AuthLayout>
   );
 }
 
@@ -147,7 +189,7 @@ function AgentStep({ slug, signOut }: { slug: string; signOut: () => Promise<voi
 
   return (
     <AuthLayout wide>
-      <SetupSteps current={1} />
+      <SetupSteps current={2} />
       <AuthHead title={i18n.getText("SHELL_AUTH_CONNECT_TITLE")} lead={i18n.getText("SHELL_AUTH_CONNECT_SUB")} />
       <AuthCard>
         {code.error ? <MessageStrip design="Negative" hideCloseButton>{code.error.message}</MessageStrip> : null}

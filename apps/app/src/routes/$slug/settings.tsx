@@ -17,8 +17,9 @@ import { PortalOnboarding } from "../../components/settings/PortalOnboarding.tsx
 import { PortalBranding } from "../../components/settings/PortalBranding.tsx";
 import { AssistantSettings } from "../../components/settings/AssistantSettings.tsx";
 import { EmailSettings } from "../../components/settings/EmailSettings.tsx";
+import { BillingNotice, BillingSettings } from "../../components/settings/BillingSettings.tsx";
 
-const TABS = ["agent", "portal", "assistant", "email", "notifications"] as const;
+const TABS = ["agent", "portal", "assistant", "email", "billing", "notifications"] as const;
 type SettingsTab = (typeof TABS)[number];
 
 // Notifications is every member's own switches (notifications spec §10). The other tabs are
@@ -51,6 +52,11 @@ function Settings() {
   const tab = isAdmin ? (search.tab ?? "agent") : "notifications";
   // A tab's content mounts only while it is selected: the Portal tab reads four SAP schemas.
   return (
+    <>
+    {/* Until the workspace has billing details (admin-panel spec §5.4), every admin tab says so. */}
+    {isAdmin && tab !== "billing" ? (
+      <div style={{ ...PAGE, paddingBottom: 0 }}><BillingNotice onAdd={() => void navigate({ search: { tab: "billing" }, replace: true })} /></div>
+    ) : null}
     <TabContainer contentBackgroundDesign="Transparent"
       onTabSelect={(e) => void navigate({ search: { tab: (e.detail.tab as HTMLElement).dataset.key as SettingsTab }, replace: true })}>
       {isAdmin ? (
@@ -76,6 +82,9 @@ function Settings() {
               </div>
             ) : null}
           </Tab>
+          <Tab text={i18n.getText("BILLING_TAB")} data-key="billing" selected={tab === "billing"}>
+            {tab === "billing" ? <div style={PAGE}><BillingSettings /></div> : null}
+          </Tab>
         </>
       ) : null}
       <Tab text={i18n.getText("NOTIF_MENU")} data-key="notifications" selected={tab === "notifications"}>
@@ -84,6 +93,7 @@ function Settings() {
         ) : null}
       </Tab>
     </TabContainer>
+    </>
   );
 }
 

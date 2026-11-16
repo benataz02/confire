@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { t, title } from "../../head.ts";
 import { useQuery } from "@tanstack/react-query";
-import { ObjectPage, ObjectPageSection, ObjectPageTitle, Text, Title } from "@ui5/webcomponents-react";
+import { ObjectPage, ObjectPageHeader, ObjectPageSection, ObjectPageTitle, Text, Title } from "@ui5/webcomponents-react";
+import { BillingNotice } from "../../components/settings/BillingSettings.tsx";
 import { Tile, type TileProps } from "@confire/ui/Tile.tsx";
 import { useGreeting } from "@confire/ui/greeting.ts";
 import { meQuery, orpc, useCurrency, useIsAdmin } from "../../orpc.ts";
@@ -23,6 +24,9 @@ function Home() {
   const i18n = useI18n();
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   const isAdmin = useIsAdmin();
+  const navigate = useNavigate({ from: "/$slug" });
+  const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
+  const billingMissing = isAdmin && billing.data === null;
   const currency = useCurrency();
   const { greeting, today } = useGreeting(useQuery(meQuery).data?.user);
   const { data: o } = useQuery(orpc.home.overview.queryOptions());
@@ -92,7 +96,9 @@ function Home() {
   // A section with no tiles (Reports, before a report is saved) is left out.
   const shown = groups.filter((g) => g.tiles.length);
   return (
-    <ObjectPage hidePinButton titleArea={<ObjectPageTitle header={<Title>{greeting}</Title>} subHeader={<Text>{today}</Text>} />}>
+    <ObjectPage hidePinButton titleArea={<ObjectPageTitle header={<Title>{greeting}</Title>} subHeader={<Text>{today}</Text>} />}
+      // Admins, until the workspace has billing details (admin-panel spec §5.4).
+      headerArea={billingMissing ? <ObjectPageHeader><BillingNotice onAdd={() => void navigate({ to: "/$slug/settings", search: { tab: "billing" } })} /></ObjectPageHeader> : undefined}>
       {shown.map((g) => (
         <ObjectPageSection key={g.id} id={g.id} titleText={g.title}>
           <div className="cf-tiles">
