@@ -2,16 +2,16 @@ import { beforeAll, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { billingIssuer, db, invoice, invoiceChain } from "@confire/db";
+import { db, invoice, invoiceChain } from "@confire/db";
 import {
   annulInvoice, createCorrective, createDraft, getInvoice, issueInvoice, issuerStatus, listInvoices, mailInvoice, markPaid,
-  reissueInvoice, resendInvoice, saveIssuer, saveProfile, unpaidByTenant, updateDraft, uploadCertificate,
+  reissueInvoice, resendInvoice, saveProfile, unpaidByTenant, updateDraft, uploadCertificate,
 } from "../src/billing/invoices.ts";
 import { fakeTbai, tbaiOutbox } from "../src/billing/sender.ts";
 import { madrid } from "../src/billing/ticketbai/money.ts";
 import { devOutbox } from "../src/mail/mailer.ts";
 import { notificationsSettled } from "../src/notify.ts";
-import { makeTenant, makeUser } from "./harness.ts";
+import { BILLING_PROFILE, billingReady, makeTenant, makeUser } from "./harness.ts";
 
 // Invoices (admin-panel spec §5.5): issue, chain, submit, PDF, mail, correct, annul. Gipuzkoa is the fake
 // sender (TICKETBAI_SEND=off in the test preload): every POST lands in tbaiOutbox and gets fakeTbai's answer.
@@ -26,25 +26,12 @@ export const answer = (estado: string, codes: string[] = []) => ({
     .map((c) => `<ResultadosValidacion><Codigo>${c}</Codigo><Descripcion>d${c}</Descripcion><Azalpena>a${c}</Azalpena></ResultadosValidacion>`).join("")}<CSV>C1</CSV></Salida></TicketBaiResponse>`,
 });
 
-const profile = {
-  legalName: "Norvia & Söhne S.L.", nif: "B12345674", street: "Calle Mayor 1", postalCode: "20001",
-  city: "Donostia", province: "Gipuzkoa", email: "facturas@norvia.example",
-};
+const profile = BILLING_PROFILE;
 let operator: string;
 
 beforeAll(async () => {
-  // A clean chain: this wipes every invoice, so only ever in the tests' own database.
-  expect(process.env.DATABASE_URL).toMatch(/_test(\?|$)/);
-  await db.delete(invoiceChain);
-  await db.delete(invoice);
-  await db.delete(billingIssuer);
+  await billingReady();
   operator = (await makeUser()).userId;
-  await saveIssuer({
-    legalName: "Confire S.L.", nif: "B12345674", street: "Paseo 2", postalCode: "20002", city: "Donostia", province: "Gipuzkoa",
-    iban: "ES9121000418450200051332", paymentTerms: "Transferencia a 30 días", tbaiLicense: "TBAIGIPRE00000000501",
-    developerNif: "B12345674", softwareName: "Confire", softwareVersion: "1.0",
-  });
-  await uploadCertificate(P12, "test");
 });
 beforeEach(() => { fakeTbai.answers.length = 0; tbaiOutbox.length = 0; });
 

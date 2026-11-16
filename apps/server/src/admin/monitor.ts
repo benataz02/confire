@@ -1,6 +1,7 @@
 import { and, count, countDistinct, desc, eq, gt, gte, inArray, sql } from "drizzle-orm";
 import { aiUsage, db, EXTERNAL_ROLES, member, organization, session, user } from "@confire/db";
 import { MONTHLY_LIMIT_USD } from "../assistant/usage.ts";
+import { tbaiEnv, unpaidByTenant } from "../billing/invoices.ts";
 
 // The admin panel's view of the platform (spec 2026-11-16-admin-panel-design.md §5.3): every workspace
 // at a glance, and one workspace's people and live sessions. Read-only but for revoking a session.
@@ -14,6 +15,8 @@ const EXTERNAL = new Set<string>(EXTERNAL_ROLES);
 export type WorkspaceRow = {
   id: string; name: string; slug: string; createdAt: Date;
   staff: number; clients: number; online: number; aiCost: number;
+  /** EUR cents of open invoices in this TICKETBAI_ENV, and how many are past due — never converted to USD. */
+  unpaid: { cents: number; overdue: number };
 };
 
 /** Every workspace with its staff and clients (EXTERNAL_ROLES), its members online now, and this
@@ -21,7 +24,7 @@ export type WorkspaceRow = {
  *  ponytail: every organization in one answer; page it when the list outgrows one screen. */
 export async function listWorkspaces(): Promise<{ limit: number; rows: WorkspaceRow[] }> {
   const since = new Date(Date.now() - ONLINE_MS);
-  const [orgs, roles, online, ai] = await Promise.all([
+  const [orgs, roles, online, ai, unpaid] = await Promise.all([
     db.select({ id: organization.id, name: organization.name, slug: organization.slug, createdAt: organization.createdAt })
       .from(organization).orderBy(organization.name),
     db.select({ org: member.organizationId, role: member.role, n: count() }).from(member).groupBy(member.organizationId, member.role),
@@ -31,6 +34,7 @@ export async function listWorkspaces(): Promise<{ limit: number; rows: Workspace
       .groupBy(member.organizationId),
     db.select({ tenantId: aiUsage.tenantId, cost: sql<string>`sum(${aiUsage.cost})` }).from(aiUsage)
       .where(gte(aiUsage.at, sql`date_trunc('month', now())`)).groupBy(aiUsage.tenantId),
+    unpaidByTenant(tbaiEnv()),
   ]);
   const staff = new Map<string, number>(), clients = new Map<string, number>();
   for (const r of roles) {
@@ -43,6 +47,7 @@ export async function listWorkspaces(): Promise<{ limit: number; rows: Workspace
     limit: MONTHLY_LIMIT_USD,
     rows: orgs.map((o) => ({
       ...o, staff: staff.get(o.id) ?? 0, clients: clients.get(o.id) ?? 0, online: onlineBy.get(o.id) ?? 0, aiCost: aiBy.get(o.id) ?? 0,
+      unpaid: unpaid.get(o.id) ?? { cents: 0, overdue: 0 },
     })),
   };
 }

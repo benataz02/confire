@@ -3,12 +3,32 @@ import { z } from "zod";
 import { operatorDenial } from "../../auth.ts";
 import { usageReport } from "../../assistant/usage.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../monitor.ts";
+import {
+  annulInvoice, createCorrective, createDraft, deleteDraft, getInvoice, issueInvoice, issuerStatus, listInvoices, mailInvoice, markPaid,
+  profileOf, reissueInvoice, resendInvoice, saveIssuer, saveProfile, updateDraft, uploadCertificate,
+} from "../../billing/invoices.ts";
 import { adminBase, operatorProcedure, readSession } from "./base.ts";
 
 // The admin panel's procedures (spec 2026-11-16-admin-panel-design.md §5.3). Account management is the
 // admin plugin's own endpoints, which the SPA calls through Better Auth's client.
 
 const IdZ = z.object({ id: z.string() });
+const TenantZ = z.object({ tenantId: z.string() });
+const text = (max: number) => z.string().max(max);
+const ProfileZ = z.object({
+  legalName: text(120), nif: text(20), street: text(200), postalCode: text(10), city: text(80), province: text(80), email: text(200),
+});
+const IssuerZ = z.object({
+  legalName: text(120), nif: text(20), street: text(200), postalCode: text(10), city: text(80), province: text(80),
+  iban: text(40), paymentTerms: text(500), tbaiLicense: text(20), developerNif: text(20), softwareName: text(120), softwareVersion: text(20),
+});
+/** Cents, and only the rates the XML's S1 breakdown can carry (0 % would be an exempt operation). */
+const LineZ = z.object({
+  description: z.string().trim().min(1).max(250),
+  quantity: z.number().finite().refine((q) => q !== 0 && Math.abs(q) < 1e9),
+  unitPrice: z.number().int().refine((c) => Math.abs(c) < 1e13),
+  vatRate: z.union([z.literal(21), z.literal(10), z.literal(5), z.literal(4)]),
+});
 
 export const adminRouter = {
   /** Who is at the panel, and if they may not use it, why: `google` = an operator's session that did
@@ -32,6 +52,34 @@ export const adminRouter = {
     }),
     /** The workspace's own AI usage report (its /usage page), for any workspace. */
     usage: operatorProcedure.input(IdZ).handler(({ input }) => usageReport(input.id)),
+  },
+  /** Billing (spec §5.4–§5.5): Confire's issuer settings and each workspace's billing details. */
+  billing: {
+    issuer: operatorProcedure.handler(() => issuerStatus()),
+    saveIssuer: operatorProcedure.input(IssuerZ).handler(async ({ input }) => { await saveIssuer(input); return issuerStatus(); }),
+    /** The .p12/.pfx as base64 (a few KB; under the RPC body cap) and its password. */
+    uploadCertificate: operatorProcedure.input(z.object({ p12: z.string().max(1_000_000), password: z.string().max(200) }))
+      .handler(({ input }) => uploadCertificate(Buffer.from(input.p12, "base64"), input.password)),
+    profile: operatorProcedure.input(TenantZ).handler(({ input }) => profileOf(input.tenantId)),
+    saveProfile: operatorProcedure.input(TenantZ.extend({ profile: ProfileZ }))
+      .handler(({ input, context }) => saveProfile(input.tenantId, input.profile, context.user.id)),
+  },
+  invoices: {
+    list: operatorProcedure.input(TenantZ).handler(({ input }) => listInvoices(input.tenantId, { tenantView: false })),
+    get: operatorProcedure.input(IdZ).handler(({ input }) => getInvoice(input.id)),
+    create: operatorProcedure.input(TenantZ).handler(({ input, context }) => createDraft(input.tenantId, context.user.id)),
+    update: operatorProcedure.input(IdZ.extend({
+      lines: z.array(LineZ).max(1000).optional(), dueDate: z.iso.date().optional(),
+      correctiveCode: z.enum(["R1", "R2", "R3", "R4", "R5"]).optional(),
+    })).handler(({ input: { id, ...patch } }) => updateDraft(id, patch)),
+    remove: operatorProcedure.input(IdZ).handler(async ({ input }) => { await deleteDraft(input.id); return { removed: true }; }),
+    issue: operatorProcedure.input(IdZ).handler(({ input, context }) => issueInvoice(input.id, context.user.id)),
+    resend: operatorProcedure.input(IdZ).handler(({ input }) => resendInvoice(input.id)),
+    reissue: operatorProcedure.input(IdZ).handler(({ input }) => reissueInvoice(input.id)),
+    mail: operatorProcedure.input(IdZ).handler(({ input }) => mailInvoice(input.id)),
+    markPaid: operatorProcedure.input(IdZ.extend({ paidAt: z.iso.date().nullable() })).handler(({ input }) => markPaid(input.id, input.paidAt)),
+    corrective: operatorProcedure.input(IdZ).handler(({ input, context }) => createCorrective(input.id, context.user.id)),
+    annul: operatorProcedure.input(IdZ).handler(({ input }) => annulInvoice(input.id)),
   },
   sessions: {
     revoke: operatorProcedure.input(IdZ).handler(async ({ input }) => ({ revoked: await revokeSession(input.id) })),

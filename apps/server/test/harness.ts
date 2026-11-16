@@ -156,3 +156,27 @@ export const TEST_MODEL: ModelDef = {
 export async function seedCache(tenantId: string, kind: CacheKind, key: string, data: unknown): Promise<void> {
   await put(tenantId, kind, [{ key, data }], { company: await tenantCompany(tenantId) });
 }
+
+// --- billing (spec 2026-11-16-admin-panel-design.md §5.4–§5.5) ------------------------------------------
+
+/** A clean chain and a complete issuer with the fixture certificate. It wipes every invoice, so it refuses
+ *  to run anywhere but the tests' own database. Gipuzkoa is the fake sender (TICKETBAI_SEND=off). */
+export async function billingReady(): Promise<void> {
+  if (!/_test(\?|$)/.test(process.env.DATABASE_URL ?? "")) throw new Error("billingReady: not the test database");
+  const { billingIssuer, invoice, invoiceChain } = await import("@confire/db");
+  const { saveIssuer, uploadCertificate } = await import("../src/billing/invoices.ts");
+  await db.delete(invoiceChain);
+  await db.delete(invoice);
+  await db.delete(billingIssuer);
+  await saveIssuer({
+    legalName: "Confire S.L.", nif: "B12345674", street: "Paseo 2", postalCode: "20002", city: "Donostia", province: "Gipuzkoa",
+    iban: "ES9121000418450200051332", paymentTerms: "Transferencia a 30 días", tbaiLicense: "TBAIGIPRE00000000501",
+    developerNif: "B12345674", softwareName: "Confire", softwareVersion: "1.0",
+  });
+  await uploadCertificate(await Bun.file(`${import.meta.dir}/fixtures/tbai/test.p12`).bytes().then(Buffer.from), "test");
+}
+
+export const BILLING_PROFILE = {
+  legalName: "Norvia & Söhne S.L.", nif: "B12345674", street: "Calle Mayor 1", postalCode: "20001",
+  city: "Donostia", province: "Gipuzkoa", email: "facturas@norvia.example",
+};

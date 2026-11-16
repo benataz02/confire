@@ -76,7 +76,7 @@ export async function whoFor(side: Side, c: Context): Promise<Who> {
 
 const asciiName = (name: string) => name.replace(/[^\u0020-\u007e]|["\\]/g, "_");
 
-function fileResponse(f: { name: string; mime: string; data: Buffer }, disposition: "inline" | "attachment", cache: string) {
+export function fileResponse(f: { name: string; mime: string; data: Buffer }, disposition: "inline" | "attachment", cache: string) {
   return new Response(new Uint8Array(f.data), {
     headers: {
       "Content-Type": f.mime,

@@ -1,5 +1,9 @@
 import { Hono } from "hono";
-import { auth } from "../auth.ts";
+import { ORPCError } from "@orpc/server";
+import { auth, operatorDenial } from "../auth.ts";
+import { fileResponse, handle, UUID } from "../files.ts";
+import { getInvoice, invoicePdf } from "../billing/invoices.ts";
+import { readSession } from "./orpc/base.ts";
 import { adminUrl } from "../tenant.ts";
 import { serve } from "../serve.ts";
 import { adminRouter } from "./orpc/router.ts";
@@ -13,8 +17,31 @@ export const adminApp = serve({
   auth,
   router: adminRouter,
   title: "Confire admin API",
-  routes: new Hono(),
+  routes: adminRoutes(),
   spaDist: "../admin/dist",
   port: 3002,
   origin: adminUrl,
 });
+
+/** An invoice's PDF or signed XML (a download is a link, so a plain route — files.ts' way), operators only,
+ *  through the same gate as operatorProcedure. */
+function adminRoutes() {
+  const app = new Hono();
+  app.get("/files/invoices/:file", handle(async (c) => {
+    const m = (c.req.param("file") ?? "").match(/^(.+)\.(pdf|xml)$/);
+    const id = m?.[1];
+    if (!m || !id || !UUID.test(id)) throw new ORPCError("NOT_FOUND");
+    const denial = await operatorDenial(await readSession(c.req.raw.headers));
+    if (denial) throw new ORPCError(denial === "unauthorized" ? "UNAUTHORIZED" : "FORBIDDEN");
+    const inv = await getInvoice(id);
+    const name = `Factura-${inv.series}-${inv.number ?? "borrador"}`;
+    if (m[2] === "xml") {
+      if (!inv.xml) throw new ORPCError("NOT_FOUND");
+      return fileResponse({ name: `${name}.xml`, mime: "application/xml", data: Buffer.from(inv.xml) }, "attachment", "private, no-store");
+    }
+    const pdf = await invoicePdf(inv.id);
+    if (!pdf) throw new ORPCError("NOT_FOUND");
+    return fileResponse({ name: `${name}.pdf`, mime: "application/pdf", data: pdf }, "attachment", "private, no-store");
+  }));
+  return app;
+}
