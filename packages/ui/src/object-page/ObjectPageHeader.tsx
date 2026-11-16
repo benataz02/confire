@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import {
-  FlexBox, Label, ObjectPageHeader, ObjectPageTitle, ObjectStatus, Text, Title, Toolbar, ToolbarButton, ToolbarItem,
+  Button, FlexBox, Label, ObjectPageHeader, ObjectPageTitle, ObjectStatus, Text, Title, Toolbar, ToolbarButton, ToolbarItem,
   type ObjectPageHeaderPropTypes, type ObjectPageTitlePropTypes,
 } from "@ui5/webcomponents-react";
 import { formatValue } from "../format.ts";
@@ -69,25 +69,7 @@ export function objectPageTitle(o: {
       breadcrumbs={o.breadcrumbs ? <PageBreadcrumbs items={o.breadcrumbs} current={crumb} /> : undefined}
       header={<Title>{title}</Title>}
       subHeader={subtitle ? <Text>{subtitle}</Text> : undefined}
-      navigationBar={recordNav || navActions ? (
-        <Toolbar design="Transparent">
-          {navActions ? <ToolbarItem>{navActions}</ToolbarItem> : null}
-          {/* Same overflowGroup: the four moves stay together. A bar that cannot fit all of them
-              puts every one in the overflow menu, rather than leaving First visible and Last hidden. */}
-          {recordNav ? (
-            <>
-              <ToolbarButton overflowGroup="record" design="Transparent" icon="media-rewind" tooltip={o.t("UI_FIRST")} accessibleName={o.t("UI_FIRST")}
-                disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.first} />
-              <ToolbarButton overflowGroup="record" design="Transparent" icon="navigation-left-arrow" tooltip={o.t("UI_PREVIOUS")} accessibleName={o.t("UI_PREVIOUS")}
-                disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.prev} />
-              <ToolbarButton overflowGroup="record" design="Transparent" icon="navigation-right-arrow" tooltip={o.t("UI_NEXT")} accessibleName={o.t("UI_NEXT")}
-                disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.next} />
-              <ToolbarButton overflowGroup="record" design="Transparent" icon="media-forward" tooltip={o.t("UI_LAST")} accessibleName={o.t("UI_LAST")}
-                disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.last} />
-            </>
-          ) : null}
-        </Toolbar>
-      ) : undefined}
+      navigationBar={navActions ? <Toolbar design="Transparent"><ToolbarItem>{navActions}</ToolbarItem></Toolbar> : undefined}
       actionsBar={
         <Toolbar design="Transparent">
           {o.messages}
@@ -99,7 +81,23 @@ export function objectPageTitle(o: {
           {o.layout}
         </Toolbar>
       }
-    />
+    >
+      {/* The record arrows beside the title, as in the B1 Web Client: the title's own content slot,
+          so the Title stays header's direct child and keeps the object-header font size. A click
+          stops here — the title area toggles the header otherwise. */}
+      {recordNav ? (
+        <FlexBox alignItems="Center" onClick={(e) => e.stopPropagation()}>
+          <Button design="Transparent" icon="open-command-field" tooltip={o.t("UI_FIRST")} accessibleName={o.t("UI_FIRST")}
+            disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.first} />
+          <Button design="Transparent" icon="navigation-left-arrow" tooltip={o.t("UI_PREVIOUS")} accessibleName={o.t("UI_PREVIOUS")}
+            disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.prev} />
+          <Button design="Transparent" icon="navigation-right-arrow" tooltip={o.t("UI_NEXT")} accessibleName={o.t("UI_NEXT")}
+            disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.next} />
+          <Button design="Transparent" icon="close-command-field" tooltip={o.t("UI_LAST")} accessibleName={o.t("UI_LAST")}
+            disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.last} />
+        </FlexBox>
+      ) : null}
+    </ObjectPageTitle>
   );
 }
 

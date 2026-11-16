@@ -11,13 +11,13 @@ import { LANGUAGES, useLanguage } from "@confire/ui/i18n.ts";
 import { useI18n } from "../i18n.ts";
 import { ROLE_KEY } from "../features/labels.ts";
 import { authClient } from "../auth-client.ts";
-import { lobbyQuery, meQuery, notifications, type Me } from "../orpc.ts";
+import { lobbyQuery, meQuery, notifications, orpc, type Me } from "../orpc.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
 import { initials } from "@confire/ui/format.ts";
 import { useEntityNav } from "@confire/ui/EntityLink.tsx";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
 import { DOC_PAGES } from "../features/documents.ts";
-import { PortalSearch, type SearchHit } from "./PortalSearch.tsx";
+import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/ShellSearch.tsx";
 
 // The supplier's portal chrome (spec §9): the same NavigationLayout + ShellBar + SideNavigation
 // pattern as the internal AppShell, wearing the supplier's name and logo (D20): a Back button as the
@@ -100,6 +100,11 @@ export function PortalShell() {
     ...(me.company.role === "owner" ? [{ text: i18n.getText("PORTAL_COMPANY"), icon: "building", to: "/company" }] : []),
     { text: i18n.getText("NOTIF_MENU"), icon: "bell", to: "/notifications" },
   ];
+  // Besides the pages, the search reads the client's projects; its SAP documents are found on their lists.
+  const searchSources = (page: SearchPage): SearchSource[] => [
+    { key: "projects", header: i18n.getText("PORTAL_PROJECTS"), options: orpc.projects.rows.queryOptions({ input: page, select: (d) =>
+      d.rows.map((r) => ({ text: r.name, description: r.modelName, icon: "product", to: `/projects/${r.id}` })) }) },
+  ];
 
   const signOut = async () => {
     await authClient.signOut();
@@ -130,7 +135,7 @@ export function PortalShell() {
                 {me.tenant.name}
               </ShellBarBranding>
             }
-            searchField={<PortalSearch pages={searchPages} />}
+            searchField={<ShellSearch pages={searchPages} sources={searchSources} />}
             showSearchField
             profile={<Avatar id="portal-user-menu" initials={initials(me.user.name)}>
               {me.user.image ? <img src={me.user.image} alt={me.user.name} /> : null}

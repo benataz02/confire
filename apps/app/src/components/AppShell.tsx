@@ -13,7 +13,7 @@ import { useEntityNav } from "@confire/ui/EntityLink.tsx";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
 import { B1_DOCUMENTS, B1_FEATURES } from "../features/b1/index.ts";
 import { b1Label } from "../features/b1/localize.ts";
-import { GlobalSearch, type SearchHit } from "./GlobalSearch.tsx";
+import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/ShellSearch.tsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { THEMES, useAppearance } from "@confire/ui/appearance.ts";
@@ -22,6 +22,9 @@ import { useI18n } from "../i18n.ts";
 import { AssistantProvider } from "../assistant/AssistantProvider.tsx";
 import { useAssistantShell } from "../assistant/shell.ts";
 import { assistantToggle } from "../assistant/toggle.ts";
+
+/** A search hit's description: the parts that are set. */
+const join = (...v: (string | null | undefined)[]) => v.filter(Boolean).join(" · ") || undefined;
 
 const CflDialog = lazy(() => import("@confire/ui/cfl/CflDialog.tsx"));
 
@@ -112,7 +115,7 @@ function Shell() {
   const b1 = (docs: boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => B1_DOCUMENTS.has(f.entity) === docs)
     .map((f) => ({ text: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}` }));
   const groups: { text: string; items: SearchHit[] }[] = [
-    { text: t("NAV_SALES"), items: [{ text: t("NAV_CONFIGS"), icon: "sales-quote", to: "/configs" }, ...b1(true)] },
+    { text: t("NAV_SALES"), items: [{ text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configs" }, ...b1(true)] },
     {
       text: t("NAV_MASTER_DATA"), items: [
         ...b1(false),
@@ -139,6 +142,19 @@ function Shell() {
     },
   ];
   const searchPages = [home, ...groups.flatMap((g) => g.items.map((i) => ({ ...i, description: g.text }))), settings];
+  // What the search reads besides the pages: the workspace's own lists, models and master data for admins.
+  const searchSources = (page: SearchPage): SearchSource[] => [
+    { key: "configs", header: t("NAV_CONFIGS"), options: orpc.configs.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+      ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configs/${r.id}` })) }) },
+    { key: "requests", header: t("NAV_REQUESTS"), options: orpc.requests.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+      ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configs/${r.id}` })) }) },
+    ...(isAdmin ? [
+      { key: "models", header: t("NAV_MODELS"), options: orpc.models.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+        ({ text: r.name, icon: "tree", to: `/models/${r.id}` })) }) },
+      { key: "masterdata", header: t("NAV_MASTERDATA"), options: orpc.masterdata.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+        ({ text: r.name, description: join(r.source), icon: "table-view", to: `/masterdata/${r.id}` })) }) },
+    ] : []),
+  ];
   const navItem = (i: SearchHit) => <SideNavigationItem key={i.to} text={i.text} icon={i.icon} data-to={i.to} selected={at(i.to)} />;
 
   const signOut = async () => {
@@ -165,7 +181,7 @@ function Shell() {
                 Confire
               </ShellBarBranding>
             }
-            searchField={<GlobalSearch pages={searchPages} isAdmin={isAdmin} />}
+            searchField={<ShellSearch pages={searchPages} sources={searchSources} />}
             showSearchField
             profile={<Avatar id="user-menu-opener" initials={initials(user?.name ?? "")}>
               {user?.image ? <img src={user.image} alt={user.name} /> : null}

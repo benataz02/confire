@@ -175,7 +175,7 @@ export function documentFeature(entity: string, o: {
         MINE_FILTER,
       ],
       // All / Open / Assigned to me are the workspace's seeded shared views (server ui-views.ts);
-      // Standard is the fallback when an admin takes their default away, and GlobalSearch's order.
+      // Standard is the fallback when an admin takes their default away.
       systemViews: [{ key: "default", name: "Standard", isDefault: true, state: { sortBy: NEWEST } }],
     },
     // The grid, filter and form show the sales employee's name, not B1's number.
@@ -183,10 +183,11 @@ export function documentFeature(entity: string, o: {
     detail: {
       header: {
         titleField: "DocNum",
-        subtitleFields: ["CardName", "DocDate"],
+        subtitleFields: ["CardName"],
         createTitle: `New ${o.one}`,
         facets: [
           { field: "DocumentStatus", type: "status", statusMapping: DOCUMENT_STATUS },
+          { field: "DocDueDate", type: "date" },
           { field: "DocTotal", type: "numeric", unitField: "DocCurrency" },
         ],
         actions: (ctx) => <DocumentActions entity={entity} ctx={ctx} />,

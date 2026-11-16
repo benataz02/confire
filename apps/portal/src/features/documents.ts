@@ -79,9 +79,9 @@ export function docFeature(entity: DocEntity, c: EntityConstraints, t: TextFn, s
     detail: {
       header: {
         titleField: "DocNum",
-        subtitleFields: ["DocDate"],
         facets: [
           { field: "DocumentStatus", type: "status", statusMapping },
+          { field: "DocDueDate", type: "date" },
           { field: "DocTotal", type: "numeric", unitField: UNIT },
         ],
       },

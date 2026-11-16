@@ -52,7 +52,7 @@ function Home() {
     {
       id: "configurator", title: t("NAV_CONFIGURATOR"),
       tiles: [
-        { title: t("NAV_CONFIGS"), subtitle: t("HOME_DRAFTS"), icon: "sales-quote", value: o?.drafts, to: "/configs", search: { status: "draft" } },
+        { title: t("NAV_CONFIGS"), subtitle: t("HOME_DRAFTS"), icon: "puzzle", value: o?.drafts, to: "/configs", search: { status: "draft" } },
         ...(isAdmin ? [
           { title: t("NAV_MODELS"), icon: "tree", value: o?.models, to: "/models" },
           { title: t("NAV_MASTERDATA"), subtitle: t("HOME_SYNC_ERRORS"), icon: "table-view", value: o?.syncErrors, state: flag(o?.syncErrors, "Negative"), to: "/masterdata" },
