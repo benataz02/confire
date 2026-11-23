@@ -53,6 +53,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   PIPELINE_DELETE_DEFAULT: "Haga predeterminado otro pipeline antes de eliminar este",
   PIPELINE_DELETE_IN_USE: "Hay configuraciones en este pipeline",
   PIPELINE_NO_DEFAULT: "Este espacio aún no tiene un pipeline para ello",
+  PROJECT_HOLDS_OTHER_CUSTOMER: "El proyecto contiene configuraciones de otro cliente",
   PROJECT_OTHER_CUSTOMER: "El proyecto es de otro cliente",
   ASSIGN_ONLY_REQUESTS: "Solo la solicitud de un cliente tiene un responsable",
   ASSIGN_ONLY_STAFF: "Solo se puede asignar a alguien de este espacio de trabajo",

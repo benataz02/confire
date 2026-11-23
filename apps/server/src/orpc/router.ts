@@ -14,6 +14,7 @@ import { assistantRouter } from "./routers/assistant.ts";
 import { documentMailRouter } from "./routers/document-mail.ts";
 import { billingRouter } from "./routers/billing.ts";
 import { pipelinesRouter } from "./routers/pipelines.ts";
+import { projectsRouter } from "./routers/projects.ts";
 import { sessionProcedure, membershipOf } from "./base.ts";
 import { tenantCurrency } from "../b1.ts";
 import { rememberActiveOrganization } from "../auth.ts";
@@ -44,6 +45,7 @@ export const router = {
   masterdata: masterdataRouter,
   configs: configsRouter,
   pipelines: pipelinesRouter,
+  projects: projectsRouter,
   entities: entitiesRouter,
   sap: sapRouter,
   // The assistant's SAP tools (b1-tools spec); `sap` is pairing and status.

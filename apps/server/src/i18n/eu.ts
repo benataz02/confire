@@ -53,6 +53,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   PIPELINE_DELETE_DEFAULT: "Egin beste pipeline bat lehenetsia hau ezabatu aurretik",
   PIPELINE_DELETE_IN_USE: "Pipeline honetan konfigurazioak daude",
   PIPELINE_NO_DEFAULT: "Lantoki honek ez du oraindik horretarako pipelinerik",
+  PROJECT_HOLDS_OTHER_CUSTOMER: "Proiektuak beste bezero baten konfigurazioak ditu",
   PROJECT_OTHER_CUSTOMER: "Proiektua beste bezero batena da",
   ASSIGN_ONLY_REQUESTS: "Bezero baten eskaerak soilik du arduraduna",
   ASSIGN_ONLY_STAFF: "Lan-eremu honetako norbait soilik eslei daiteke",

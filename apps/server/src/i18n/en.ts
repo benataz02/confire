@@ -56,6 +56,7 @@ export const en = {
   PIPELINE_DELETE_DEFAULT: "Make another pipeline the default before deleting this one",
   PIPELINE_DELETE_IN_USE: "Configurations are on this pipeline",
   PIPELINE_NO_DEFAULT: "This workspace has no pipeline for it yet",
+  PROJECT_HOLDS_OTHER_CUSTOMER: "The project holds another customer's configurations",
   PROJECT_OTHER_CUSTOMER: "The project is another customer's",
   ASSIGN_ONLY_REQUESTS: "Only a client's request has an assignee",
   ASSIGN_ONLY_STAFF: "Only someone in this workspace can be assigned",
