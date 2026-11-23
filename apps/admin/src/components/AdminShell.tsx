@@ -28,6 +28,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             branding={<ShellBarBranding logo={<img alt="Confire" src="/confire-logo.png" />} onClick={() => go("/")}>Confire admin</ShellBarBranding>}
             profile={<Avatar id="admin-user-menu" initials={initials(user?.name ?? "")}>{user?.image ? <img src={user.image} alt={user.name} /> : null}</Avatar>}
             onProfileClick={() => setMenuOpen((open) => !open)}
+            accessibilityAttributes={{ profile: { expanded: menuOpen, hasPopup: "menu" } }}
           />
           <UserMenu open={menuOpen} opener="admin-user-menu" onClose={() => setMenuOpen(false)} onSignOutClick={() => void signOut()}
             accounts={<UserMenuAccount avatarInitials={initials(user?.name ?? "")} avatarSrc={user?.image ?? undefined} titleText={user?.name} description={user?.email} />} />

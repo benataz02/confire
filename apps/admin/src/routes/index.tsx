@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { FlexBox, Input, MessageStrip, Title } from "@ui5/webcomponents-react";
+import { FlexBox, Icon, Input, MessageStrip, Title } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { money } from "@confire/ui/money.ts";
 import { toIsoDay } from "@confire/ui/format.ts";
@@ -50,7 +50,7 @@ function Workspaces() {
     <FlexBox direction="Column" gap="1rem" style={{ padding: "1rem 1.5rem 2rem", height: "100%", boxSizing: "border-box" }}>
       <FlexBox alignItems="Center" justifyContent="SpaceBetween" gap="1rem">
         <Title level="H3">Workspaces</Title>
-        <Input placeholder="Search name or slug" icon={null} value={search} onInput={(e) => setSearch(e.target.value)} style={{ width: "18rem" }} />
+        <Input type="Search" placeholder="Search name or slug" accessibleName="Search workspaces" icon={<Icon name="search" />} showClearIcon value={search} onInput={(e) => setSearch(e.target.value)} style={{ width: "18rem" }} />
       </FlexBox>
       {q.error ? <MessageStrip design="Negative" hideCloseButton>{q.error.message}</MessageStrip> : null}
       <Grid columns={COLUMNS} state={state} onStateChange={(p) => setState((s) => ({ ...s, ...p }))} rows={rows}

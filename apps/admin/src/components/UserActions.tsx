@@ -58,7 +58,8 @@ export function UserActions({ user, onDone, landing }: {
   };
   return (
     <>
-      <Button id={opener} icon="overflow" design="Transparent" tooltip={`Actions for ${user.email}`} onClick={() => setOpen((o) => !o)} />
+      <Button id={opener} icon="overflow" design="Transparent" tooltip={`Actions for ${user.email}`}
+        accessibilityAttributes={{ hasPopup: "menu", expanded: open }} onClick={() => setOpen((o) => !o)} />
       <Menu open={open} opener={opener} onClose={() => setOpen(false)}
         onItemClick={(e) => { const k = (e.detail.item as HTMLElement).dataset.k; if (k) void actions[k]!(); }}>
         <MenuItem text="Sign in as" icon="visits" data-k="signInAs" />

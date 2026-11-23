@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Dialog, FlexBox, Input, Label, MessageStrip, Title } from "@ui5/webcomponents-react";
+import {
+  Bar, Button, Dialog, FlexBox, Form, FormItem, Icon, Input, Label, MessageStrip, ObjectStatus, Title, type InputPropTypes,
+} from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { toIsoDay } from "@confire/ui/format.ts";
 import { sortRows } from "@confire/ui/sortRows.ts";
@@ -46,7 +48,7 @@ function Users() {
     id: u.id, name: u.name, email: u.email, role: u.role ?? "user", banned: !!u.banned, createdAt: toIsoDay(new Date(u.createdAt)),
   })) as Row[], state.sortBy), [q.data, state.sortBy]);
   const cells = useMemo(() => ({
-    banned: (r: Row) => <span>{r.banned ? "Banned" : ""}</span>,
+    banned: (r: Row) => (r.banned ? <ObjectStatus state="Negative">Banned</ObjectStatus> : <span />),
     actions: (r: Row) => <UserActions user={{ id: String(r.id), name: String(r.name), email: String(r.email), banned: !!r.banned }} onDone={refresh} />,
   }), []);
 
@@ -55,7 +57,7 @@ function Users() {
       <FlexBox alignItems="Center" justifyContent="SpaceBetween" gap="1rem">
         <Title level="H3">Users</Title>
         <FlexBox gap="0.5rem">
-          <Input placeholder="Search email" value={search} onInput={(e) => setSearch(e.target.value)} style={{ width: "18rem" }} />
+          <Input type="Search" placeholder="Search email" accessibleName="Search users by email" icon={<Icon name="search" />} showClearIcon value={search} onInput={(e) => setSearch(e.target.value)} style={{ width: "18rem" }} />
           <Button design="Emphasized" icon="add" onClick={() => setCreating(true)}>Create user</Button>
         </FlexBox>
       </FlexBox>
@@ -74,12 +76,12 @@ function Users() {
 function CreateUser({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [busy, setBusy] = useState(false);
-  const field = (k: keyof typeof form, label: string, type = "Text") => (
-    <FlexBox direction="Column" gap="0.25rem">
-      <Label for={`new-${k}`} required>{label}</Label>
-      <Input id={`new-${k}`} type={type as "Text"} value={form[k]} onInput={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />
-    </FlexBox>
+  const field = (k: keyof typeof form, label: string, type: InputPropTypes["type"] = "Text") => (
+    <FormItem labelContent={<Label for={`new-${k}`} required showColon>{label}</Label>}>
+      <Input id={`new-${k}`} type={type} required value={form[k]} onInput={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />
+    </FormItem>
   );
+  const ready = !busy && !!form.name.trim() && !!form.email.trim() && form.password.length >= 8;
   const create = async () => {
     setBusy(true);
     const { error } = await authClient.admin.createUser({ name: form.name.trim(), email: form.email.trim(), password: form.password });
@@ -90,16 +92,16 @@ function CreateUser({ onClose, onCreated }: { onClose: () => void; onCreated: ()
     onClose();
   };
   return (
-    <Dialog open headerText="Create user" onClose={onClose} style={{ width: "min(28rem, 90vw)" }}
-      footer={<FlexBox justifyContent="End" gap="0.5rem" style={{ width: "100%", padding: "0.5rem 0" }}>
-        <Button design="Emphasized" disabled={busy || !form.name.trim() || !form.email.trim() || form.password.length < 8} onClick={() => void create()}>Create</Button>
+    <Dialog open headerText="Create user" onClose={onClose} initialFocus="new-name" style={{ width: "min(32rem, 90vw)" }}
+      footer={<Bar design="Footer" endContent={<>
+        <Button design="Emphasized" disabled={!ready} onClick={() => void create()}>Create</Button>
         <Button design="Transparent" onClick={onClose}>Cancel</Button>
-      </FlexBox>}>
-      <FlexBox direction="Column" gap="0.75rem">
+      </>} />}>
+      <Form layout="S1 M1 L1 XL1">
         {field("name", "Name")}
         {field("email", "Email", "Email")}
         {field("password", "Password (at least 8 characters)", "Password")}
-      </FlexBox>
+      </Form>
     </Dialog>
   );
 }
