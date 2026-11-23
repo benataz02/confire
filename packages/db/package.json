@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./pipeline": "./src/pipeline.ts"
   },
   "dependencies": {
     "@confire/b1": "workspace:*",
