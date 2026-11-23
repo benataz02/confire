@@ -7,6 +7,13 @@ delete process.env.RESEND_API_KEY;
 delete process.env.MICROSOFT_CLIENT_SECRET;
 delete process.env.CF_API_TOKEN;
 delete process.env.ANTHROPIC_API_KEY;
+// Nor write to dev's database: every run made tenants and users that were never deleted (28k orgs
+// by 2026-11). `confire` → `confire_test`, created and schema-synced by `bun run db:test`.
+if (process.env.DATABASE_URL) {
+  const url = new URL(process.env.DATABASE_URL);
+  if (!url.pathname.endsWith("_test")) url.pathname += "_test";
+  process.env.DATABASE_URL = url.toString();
+}
 // Nor reach Gipuzkoa: a test that uploads the fixture certificate would otherwise POST to TicketBAI
 // (billing/sender.ts records to tbaiOutbox instead).
 process.env.TICKETBAI_SEND = "off";
