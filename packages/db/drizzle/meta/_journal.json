@@ -211,6 +211,13 @@
       "when": 1794831570793,
       "tag": "0029_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795466190927,
+      "tag": "0030_pipelines",
+      "breakpoints": true
     }
   ]
 }

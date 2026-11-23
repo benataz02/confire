@@ -117,8 +117,10 @@ const NEWEST: ViewState["sortBy"] = [{ field: "DocEntry", direction: "desc" }];
  *  the user's to do. */
 const OPEN_DOC = { DocumentStatus: ["bost_Open"] };
 const ACTIVE = { Frozen: ["tNO"] };
-const OPEN_CONFIG = { status: ["draft"] };
-const OPEN_REQUEST = { status: ["submitted", "in_review", "returned"] };
+/** Open = the step's outcome is open (open custom steps and `quoted`) — `outcome` is a pseudo-field each
+ *  list resolves from the row's pipeline (pipeline-sql.ts), since step keys differ per pipeline. */
+const OPEN = { outcome: ["open"] };
+const STALLED = { stalled: ["yes"] };
 const MINE = { mine: ["yes"] };
 // Open first: a document list opens on what is still to do.
 const DOCUMENTS = [
@@ -131,8 +133,8 @@ const DOCUMENTS = [
  *  shows them by name, so the order says nothing else), which
  *  replaces the declared Standard (`useViews`). `mine` is no column: each list's server reads it
  *  per caller — the sales employee the user picked (B1, `withMine`), the configuration's creator,
- *  the request's assignee. Migration 0016 gave them to the workspaces made before; keep the two
- *  in step.
+ *  the request's assignee. Migrations 0016 and 0030 gave them to the workspaces made before; keep
+ *  them in step.
  *  The names are stored in English and shown translated while unchanged (`viewLabel`, @confire/ui). */
 export const SEEDED_VIEWS: Record<string, readonly (readonly [string, ViewState])[]> = {
   "b1:Quotations": DOCUMENTS,
@@ -147,13 +149,15 @@ export const SEEDED_VIEWS: Record<string, readonly (readonly [string, ViewState]
   "b1:Items": [["All", seeded()], ["Active", seeded(ACTIVE)]],
   configs: [
     ["All", seeded()],
-    ["Open", seeded(OPEN_CONFIG)],
-    ["Created by me", seeded({ ...OPEN_CONFIG, ...MINE })],
+    ["Open", seeded(OPEN)],
+    ["Created by me", seeded({ ...OPEN, ...MINE })],
+    ["Stalled", seeded(STALLED)],
   ],
   requests: [
     ["All", seeded()],
-    ["Open", seeded(OPEN_REQUEST)],
-    ["Assigned to me", seeded({ ...OPEN_REQUEST, ...MINE })],
+    ["Open", seeded(OPEN)],
+    ["Assigned to me", seeded({ ...OPEN, ...MINE })],
+    ["Stalled", seeded(STALLED)],
   ],
 };
 
