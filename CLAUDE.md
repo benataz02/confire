@@ -27,6 +27,8 @@ bun run dev:pair                        # pair a real SAP server's agent with de
                                         # after it, dev reaches the agent on its <label>.confire.app
                                         # (CF_* in .env), so later dev runs need no tunnel
 bun run db:push                         # drizzle-kit push: dev's schema sync, never production's
+bun run db:test                         # create/sync `confire_test`: bun test uses it, never dev's DB
+                                        # (test-preload.ts rewrites DATABASE_URL); rerun after a schema change
 bun run db:generate                     # a schema change's migration SQL — commit it with the change
 bun run auth:generate                   # regenerate schema/auth.ts after a Better Auth config change
 bun run build:site                      # apps/site → apps/site/dist (its prebuild first, see below)
@@ -249,8 +251,10 @@ quoted project back — an internal one to draft, a request to in review — so 
 open quotation in place; a reopened draft keeps `b1DocEntry`, so `configs.remove` refuses it. **One status, one lifecycle**: a request
 has the portal's steps before `quoted`, and from `quoted` on internal configurations and requests alike
 follow SAP — `advanceStep` moves the status to `ordered`/`delivered`/`invoiced` (forward only) with
-that step's event, at once on a copy (`postWrite`'s `stepAfterCopy`, any path: page, chat, MCP) and on
-a page's SAP read (`advanceSapSteps` behind `configs.progress`, `projects.progress`, `home.progress`). **Files** (D14) are `project_file` bytea rows behind plain Hono routes,
+that step's event, on a copy (`postWrite`'s `stepAfterCopy` walks the projects behind its sources
+again, any path: page, chat, MCP) and on a page's SAP read (`advanceSapSteps` behind `configs.progress`,
+`projects.progress`, `home.progress`) — each project following **its own quotation lines** (`lineChain`),
+so a configuration quoted beside it moves only when its lines do. **Files** (D14) are `project_file` bytea rows behind plain Hono routes,
 `files.ts`, mounted by both processes past the 2 MB RPC cap: `addFile` writes the row and its `file`
 event together, a download is always an attachment, and the one row served without a session is the
 tenant's branding logo (`projectId` null), which mail links to absolutely. Staff work requests in Portal →
@@ -749,7 +753,11 @@ express nothing but paging.
 `nextSkip`, so no multi-page branch can hide an unbounded read.
 
 `doc-chain.ts` uses `$crossjoin`, not `$expand`: B1's `$filter` has no lambda operators, and the
-file records the three verified 400s that prove it. The `DocEntry` equality **is** the join.
+file records the three verified 400s that prove it. The `DocEntry` equality **is** the join. Its walk
+is **per line** (`lineChain`, the timeline's chain and `advanceSapSteps` alike): a quotation line names
+its configuration (`U_CF_Config`; an untagged one, posted before the tag, is the naming project's —
+`lineOwners`), and every later line is credited through its `BaseType`/`BaseEntry`/`BaseLine`, so a
+copy made in the B1 client is followed too.
 
 ## The SAP cache — the runtime never touches SAP
 
@@ -815,7 +823,7 @@ request.
   browser as per-field `Editable`/`Required` (`toConstraints`), so the form and the allowlist cannot
   drift.
 - **Idempotent quote write-back.** `configDocumentCommandId()` (SHA-256 over
-  `tenant|project|canonicalJson(selected assignments)`, keys sorted because Postgres reorders
+  `tenant|canonicalJson(each configuration's selected assignments and rows)`, keys sorted because Postgres reorders
   jsonb) is written to `U_CF_Key` and checked before create. It hashes the selected
   *assignments*, not their indices — an index only means something against the candidate list that
   produced it, and a recalculate replaces that list. `config_project.b1DocEntry` covers a double
@@ -823,14 +831,21 @@ request.
   A missing UDF **refuses to run** rather than risk a double-post — see `docs/sap-b1-durable-writes.md`.
   Nobody installs the UDFs by hand: `agentStatus` (the onboarding and Settings poll) runs
   `ensureUdfs` (`agent-pairing.ts`) once per company per process, off its own path — `CONFIRE_UDFS`:
-  `U_CF_Key` on OQUT and OCRD, `U_CF_ItemCode` on QUT1. One row per kind is the install: B1 adds a
+  `U_CF_Key` on OQUT and OCRD, `U_CF_ItemCode` and `U_CF_Config` on QUT1. One row per kind is the install: B1 adds a
   marketing document's UDF to every document of its kind (verified live: OQUT's reached ORDR…, QUT1's
   every lines table). Creating one drops the tenant's stored schemas, which never expire on their own.
   **Several picks are one offer**: `buildQuoteLines` orders them (candidate, batch) and sends every pair
 after the first as `LineType: dlt_Alternative`, which B1 leaves out of DocTotal — and so does
 `quotedValue`.
-  `createQuote` (`config-quote.ts`) is create-**or-modify**: a reopened request re-quotes its open
-  quotation in place (PATCH + If-Match + replaced lines + a rewritten key; a 412 whose re-read shows
+  **Several configurations are one quotation**: `quoteDraft`/`createQuote` take `projectIds` — one
+  customer's internal drafts without a quotation (the Configurations list's *Copy to → Quotation*,
+  `docs/superpowers/specs/2026-11-16-configs-to-quotation-design.md`). Every line carries its
+  configuration's id in `U_CF_Config` (`CONFIG_UDF`), each configuration's picks are an offer of their
+  own (its first pair regular), and each points back with `b1DocEntry` and its own `quotedValue`. A
+  half-finished merged post is finished by the same call, once the quotation's key proves it is this
+  post (`assertPartial`). A lone candidate with no picks is quoted at every batch (`effectiveSelection`).
+  `createQuote` (`config-quote.ts`) is create-**or-modify**: a reopened configuration re-quotes its open
+  quotation in place — only its own lines: the others are sent back by `LineNum` alone (PATCH + If-Match + replaced lines + a rewritten key; a 412 whose re-read shows
   our key is the lost-response success), and posts a new one once B1 has closed it — then the hash
   covers the replaced `DocEntry` and the pre-check excludes it. Staff close a quotation with
   `entities.close`. The §16 behaviours of a live B1 are marked `unverified (spec §16)` in code.

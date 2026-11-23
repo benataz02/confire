@@ -47,7 +47,7 @@ export function CandidatesCard({ projectId, view }: { projectId: string; view: C
         selected={best.filter((b) => picks.has(b.key)).map((b) => b.key)} onSelect={(keys) => void pick(keys)}
         footer={
           <Button design="Emphasized" disabled={!view.selection.picks.length}
-            onClick={() => void navigate({ to: "/$slug/configs/$id/quote", params: { id: projectId } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
+            onClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: [projectId] } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
         } />
       {similar.data?.results.length ? (
         <Panel collapsed headerText={t("ASSISTANT_SIMILAR")} headerLevel="H6">

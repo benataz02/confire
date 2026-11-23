@@ -355,6 +355,9 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(await readsClientContent(w.tenantId, "configs_get", { id: req!.id })).toBe(true);
     expect(await readsClientContent(w.tenantId, "timeline_list", { projectId: req!.id })).toBe(true);
     expect(await readsClientContent(w.tenantId, "configs_get", { id: own!.id })).toBe(false);
+    // a quotation of several configurations reads a client's when any of them is one
+    expect(await readsClientContent(w.tenantId, "propose_quotation", { projectIds: [own!.id, req!.id] })).toBe(true);
+    expect(await readsClientContent(w.tenantId, "propose_quotation", { projectIds: [own!.id] })).toBe(false);
     expect(await readsClientContent(w.tenantId, "requests_rows", {})).toBe(true);
     expect(await readsClientContent(w.tenantId, "b1_read", { entity: "Orders", key: 5 })).toBe(false);
     // Another workspace's request is not this one's.

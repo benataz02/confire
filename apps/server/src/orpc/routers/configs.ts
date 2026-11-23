@@ -5,7 +5,8 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, configModel, configProject, configProjectEvent, portalCompany, SAP_STEPS, user } from "@confire/db";
 import { EntriesZ, historyFields, historyKey, referencedTables, syncTables, type Entries, type Val } from "@confire/config-engine";
 import { userProcedure } from "../base.ts";
-import { tenantCompany } from "../../b1.ts";
+import { tenantCompany, tenantConnector } from "../../b1.ts";
+import { ensureUdfs } from "../../agent-pairing.ts";
 import { queryRowOf } from "../../lookups.ts";
 import { ensureFresh, rowCache, syncNow } from "../../masterdata-sync.ts";
 import { priceListOf, syncPriceList } from "../../price-list.ts";
@@ -103,6 +104,11 @@ const docNum = (company: string | null) => sql<number | null>`(${lastDoc(company
 const docEntry = (company: string | null) => sql<number | null>`(${lastDoc(company)}->>'docEntry')::int`;
 const docEntity = (company: string | null) => sql<string | null>`${lastDoc(company)}->>'entity'`;
 
+/** Whether the candidates are picked: picks stored, or a lone candidate — nothing to choose, the quote
+ *  takes it at every batch (config-quote.ts' effectiveSelection). */
+const PICKED = sql<"yes" | "no">`case when jsonb_array_length(coalesce(${configProject.selection}, '[]'::jsonb)) > 0
+  or jsonb_array_length(${configProject.candidates}) = 1 then 'yes' else 'no' end`;
+
 /** Filterable/sortable columns of the configurations list. `mine` is per caller, so the fields are too. */
 const configFields = (userId: string, company: string | null): SqlFields => ({
   name: { col: configProject.name, kind: "string" },
@@ -111,6 +117,7 @@ const configFields = (userId: string, company: string | null): SqlFields => ({
   customerName: { col: CUSTOMER_NAME, kind: "string" },
   docNum: { col: docNum(company), kind: "number" },
   status: { col: configProject.status, kind: "enum" },
+  picked: { col: PICKED, kind: "enum" },
   mine: { col: sql<string>`case when ${configProject.createdBy} = ${userId} then 'yes' else 'no' end`, kind: "enum" },
   updatedAt: { col: configProject.updatedAt, kind: "date" },
 });
@@ -153,6 +160,17 @@ const partial = async (tenantId: string, id: string) => {
   return view;
 };
 
+/** The quote writes Confire's UDFs (U_CF_Key, U_CF_Config): make them here too, not only on the agent's
+ *  status poll — a company nobody opened Settings for since an UDF was added would refuse the post.
+ *  Once per company per process (memoised); a failure is ensureUdfs' own log, and the quote's own
+ *  pre-check then names what is missing. */
+const withUdfs = async (tenantId: string) => {
+  await ensureUdfs(tenantId, await tenantConnector(tenantId)).catch(() => {});
+};
+
+/** The configurations one quotation carries. ponytail: 20, the list's selection; raise with the page. */
+const ProjectIdsZ = z.array(z.uuid()).min(1).max(20).describe("The configurations to quote, one customer's; one for a single configuration");
+
 export const Customer = z.object({ cardCode: z.string().min(1), cardName: z.string() });
 
 /** A new configuration of a model, and its `created` event in the same transaction. The assistant's
@@ -194,7 +212,7 @@ export const configsRouter = {
   rows: userProcedure
     .meta(openapi({
       summary: "List the configurations",
-      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, docNum (the last document's DocNum: the order, delivery or invoice its status names, else the current quotation; docEntity and docEntry open it), status (draft, quoted, ordered, delivered, invoiced), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
+      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, docNum (the last document's DocNum: the order, delivery or invoice its status names, else the current quotation; docEntity and docEntry open it), status (draft, quoted, ordered, delivered, invoiced), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
     }))
     .input(ListPageZ).handler(async ({ input, context }) => {
     const company = await tenantCompany(context.tenantId);
@@ -202,7 +220,7 @@ export const configsRouter = {
     const raw = await db
       .select({
         id: configProject.id, name: configProject.name, status: configProject.status,
-        cardCode: CARD_CODE, customerName: CUSTOMER_NAME, modelName: configModel.name, updatedAt: configProject.updatedAt,
+        cardCode: CARD_CODE, customerName: CUSTOMER_NAME, modelName: configModel.name, updatedAt: configProject.updatedAt, picked: PICKED,
         docEntity: docEntity(company), docEntry: docEntry(company), docNum: docNum(company),
         _total: TOTAL,
       })
@@ -525,23 +543,29 @@ export const configsRouter = {
   quoteDraft: userProcedure
     .meta(openapi({
       summary: "Preview the quotation",
-      description: "The SAP Sales Quotation the current picks would post — header and lines, recomputed on the server — with its totals and the `commandId` that `configs.createQuote` must echo.",
+      description: "The SAP Sales Quotation the configurations' current picks would post — header and lines, recomputed on the server — with its totals and the `commandId` that `configs.createQuote` must echo. Several configurations of one customer may be merged into one quotation; each line names its configuration (U_CF_Config).",
     }))
-    .input(z.object({ projectId: z.uuid().describe("The configuration's id") }))
-    .handler(({ input, context }) => quoteDraft(context.tenantId, input.projectId)),
+    .input(z.object({ projectIds: ProjectIdsZ }))
+    .handler(async ({ input, context }) => {
+      await withUdfs(context.tenantId);
+      return quoteDraft(context.tenantId, input.projectIds);
+    }),
 
   createQuote: userProcedure
     .meta(openapi({
       summary: "Post the quotation to SAP",
-      description: "Create the SAP Sales Quotation for the current picks, or update the open one of a reopened request. Idempotent: a retry with the same `commandId` finds the document already posted. Refused (CONFLICT, `data.reason` STATE_CHANGED) when the picks moved since `configs.quoteDraft`.",
+      description: "Create the SAP Sales Quotation for the configurations' current picks — several configurations of one customer may be merged into one quotation, each line naming its configuration (U_CF_Config) — or update the open one of a reopened configuration (its own lines only). Idempotent: a retry with the same `commandId` finds the document already posted. Refused (CONFLICT, `data.reason` STATE_CHANGED) when the picks moved since `configs.quoteDraft`.",
     }))
     .input(z.object({
-      projectId: z.uuid().describe("The configuration's id"),
+      projectIds: ProjectIdsZ,
       commandId: z.string().length(64).describe("The commandId configs.quoteDraft answered"),
       // Header fields only, and only the ones QUOTE_HEADER names — filtered in the handler so a
       // rejection can name them. Every number on the document is recomputed server-side.
       header: z.record(z.string(), z.unknown()).optional().describe("Quotation header fields to set (dates, currency, contact…)"),
       notify: z.boolean().optional().describe("Email the quotation to the customer's SAP contact from the workspace's mailbox (Settings → Email); absent = no"),
     }))
-    .handler(({ input, context }) => createQuote(context.tenantId, context.userId, input)),
+    .handler(async ({ input, context }) => {
+      await withUdfs(context.tenantId);
+      return createQuote(context.tenantId, context.userId, input);
+    }),
 };

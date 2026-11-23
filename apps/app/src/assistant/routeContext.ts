@@ -5,15 +5,18 @@
 export type RouteContext = { routeId: string; params: Record<string, string>; projectId: string | null };
 
 /** The routes whose `$id` is a configuration. */
-const CONFIGURATION = new Set(["/$slug/configs/$id", "/$slug/configs/$id_/configuration", "/$slug/configs/$id_/quote"]);
+const CONFIGURATION = new Set(["/$slug/configs/$id", "/$slug/configs/$id_/configuration"]);
+/** The quote page: a configuration's when it quotes one (`?ids=<id>`); several are no one's chat. */
+const QUOTE = "/$slug/configs/quote";
 
-export function routeContext(matches: { routeId: string; params: Record<string, string> }[]): RouteContext {
+export function routeContext(matches: { routeId: string; params: Record<string, string>; search?: Record<string, unknown> }[]): RouteContext {
   const deepest = matches.at(-1);
   if (!deepest) return { routeId: "/", params: {}, projectId: null };
+  const ids = deepest.routeId === QUOTE && Array.isArray(deepest.search?.ids) ? deepest.search.ids : [];
   return {
     routeId: deepest.routeId,
     params: deepest.params,
-    projectId: CONFIGURATION.has(deepest.routeId) ? deepest.params.id ?? null : null,
+    projectId: CONFIGURATION.has(deepest.routeId) ? deepest.params.id ?? null : ids.length === 1 ? String(ids[0]) : null,
   };
 }
 

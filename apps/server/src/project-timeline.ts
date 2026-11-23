@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNotNull, type SQL } from "drizzle-orm";
 import { db, configModel, configProject, configProjectEvent, user, type ProjectEventPayload } from "@confire/db";
 import { tenantConnector, viaB1 } from "./b1.ts";
-import { documentChain, furthestSteps, type ChainDoc } from "./doc-chain.ts";
+import { furthestOf, lineChain, type ChainDoc } from "./doc-chain.ts";
 import { modelLabels } from "./config-project.ts";
 import { advanceStep, internalVisible, type Actor } from "./project-lifecycle.ts";
 
@@ -104,9 +104,11 @@ export async function projectDocuments(tenantId: string, projectId: string, acto
   const cardCode = p.customer?.cardCode;
   const mine = (d: ChainDoc) => actor.side === "internal" || d.cardCode === cardCode;
   return viaB1(async () => {
+    // This project's `quoted` events name these quotations, so their untagged lines are its own.
+    const chains = (await lineChain(b1, entries.map((docEntry) => ({ docEntry, projects: [projectId] })))).get(projectId);
     const quotations: ProjectDocuments["quotations"] = [];
     for (const docEntry of entries) {
-      // ponytail: one read + three crossjoins per quotation, sequential, on every timeline open.
+      // ponytail: one header read per quotation plus one walk, on every timeline open.
       // Cache on the event row if it ever shows up in a trace.
       const q = (await b1.readEntity("Quotations", docEntry, {
         select: ["DocEntry", "DocNum", "DocDate", "DocTotal", "DocumentStatus", "CardCode"],
@@ -117,7 +119,7 @@ export async function projectDocuments(tenantId: string, projectId: string, acto
       };
       if (!mine(quotation)) continue;
       quotations.push({
-        quotation, chain: (await documentChain(b1, docEntry)).filter(mine), current: docEntry === p.b1DocEntry && p.b1Company === companyDb,
+        quotation, chain: (chains?.get(docEntry) ?? []).filter(mine), current: docEntry === p.b1DocEntry && p.b1Company === companyDb,
       });
     }
     return { quotations };
@@ -125,8 +127,8 @@ export async function projectDocuments(tenantId: string, projectId: string, acto
 }
 
 /** How far SAP has taken the tenant's projects `fence` selects — internal configurations and client
- *  requests alike: walks the document chains of their quotations in the agent's company (a DocEntry
- *  means nothing in another) and moves each status SAP took further (advanceStep: forward only, with
+ *  requests alike: walks each one's own lines of its quotation in the agent's company (lineChain; a
+ *  DocEntry means nothing in another) and moves each status SAP took further (advanceStep: forward only, with
  *  its event). An invoiced project is never walked again. `userId`: whoever made the document through
  *  Confire, null for a read that only found it. Answers how many moved. The portal home runs it over
  *  the company, each project page over itself, and a copy over the projects behind its sources. */
@@ -140,10 +142,13 @@ export async function advanceSapSteps(tenantId: string, fence: SQL | undefined, 
       isNotNull(configProject.b1DocEntry), eq(configProject.b1Company, companyDb),
     ));
   if (!open.length) return 0;
-  const found = await viaB1(() => furthestSteps(b1, open.map((p) => p.docEntry!)));
+  // The configurations naming each quotation; the walk credits each only with its own lines.
+  const byQuotation = new Map<number, string[]>();
+  for (const p of open) byQuotation.set(p.docEntry!, [...(byQuotation.get(p.docEntry!) ?? []), p.id]);
+  const found = await viaB1(() => lineChain(b1, [...byQuotation].map(([docEntry, projects]) => ({ docEntry, projects }))));
   let changed = 0;
   for (const p of open) {
-    const f = found.get(p.docEntry!);
+    const f = furthestOf(found.get(p.id)?.get(p.docEntry!) ?? []);
     if (!f) continue;
     const doc = { entity: f.entity, docEntry: f.docEntry, docNum: f.docNum, docDate: f.at, company: companyDb };
     if (await advanceStep(tenantId, p.id, f.step, doc, userId)) changed++;

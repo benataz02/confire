@@ -57,12 +57,12 @@ const LANGS = new Set(["en", "es", "eu"]);
 /** The deepest route match, as a string so the selector is stable between renders. */
 export function useRoute(): RouteContext {
   const key = useRouterState({
-    select: (s) => { const m = s.matches.at(-1); return m ? JSON.stringify([m.routeId, m.params]) : ""; },
+    select: (s) => { const m = s.matches.at(-1); return m ? JSON.stringify([m.routeId, m.params, m.search]) : ""; },
   });
   return useMemo(() => {
     if (!key) return routeContext([]);
-    const [routeId, params] = JSON.parse(key) as [string, Record<string, string>];
-    return routeContext([{ routeId, params }]);
+    const [routeId, params, search] = JSON.parse(key) as [string, Record<string, string>, Record<string, unknown>];
+    return routeContext([{ routeId, params, search }]);
   }, [key]);
 }
 

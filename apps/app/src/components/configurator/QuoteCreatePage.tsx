@@ -12,7 +12,8 @@ import { useFieldConstraints } from "@confire/ui/metadata.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 
-// The last step of a configuration, as the Quotations document it actually is: the declared
+// The last step of one configuration — or of several of one customer, merged into one quotation whose
+// lines each name their configuration — as the Quotations document it actually is: the declared
 // Quotations object page, in create mode, opened on a server-built draft.
 //
 // The draft — lines, quantities, prices, the dedup key — is recomputed from the persisted project on
@@ -29,7 +30,7 @@ const LOCKED = ["DocumentLines"];
 /** A client's request is quoted to the client's own business partner (spec §10). */
 const LOCKED_REQUEST = ["DocumentLines", "CardCode"];
 
-export function QuoteCreatePage({ projectId }: { projectId: string }) {
+export function QuoteCreatePage({ projectIds }: { projectIds: string[] }) {
   const i18n = useI18n();
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   // A language change replaces the bundle object, so this copy of the quotation form follows it.
@@ -40,9 +41,13 @@ export function QuoteCreatePage({ projectId }: { projectId: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate({ from: "/$slug" });
   const meta = useFieldConstraints("Quotations");
-  const draft = useQuery({ ...orpc.configs.quoteDraft.queryOptions({ input: { projectId } }), retry: false });
-  // A client's request draws its configuration at /configuration; its /configs/$id is the project page.
-  const backToConfig = () => navigate({ to: draft.data?.portal ? "/$slug/configs/$id/configuration" : "/$slug/configs/$id", params: { id: projectId } });
+  const draft = useQuery({ ...orpc.configs.quoteDraft.queryOptions({ input: { projectIds } }), retry: false });
+  // One configuration: back to it (a client's request draws its configuration at /configuration; its
+  // /configs/$id is the project page). Several: back to the list they were picked in.
+  const one = projectIds.length === 1 ? projectIds[0]! : null;
+  const backToConfig = () => one
+    ? navigate({ to: draft.data?.portal ? "/$slug/configs/$id/configuration" : "/$slug/configs/$id", params: { id: one } })
+    : navigate({ to: "/$slug/configs" });
   // The lines' only editor: the configuration's items grid.
   const tableActions = {
     lines: () => (
@@ -99,9 +104,10 @@ export function QuoteCreatePage({ projectId }: { projectId: string }) {
       createLabel={d.replaces ? t("CONFIG_UPDATE_IN_SAP") : t("CONFIG_CREATE_IN_SAP")}
       createControls={d.portal ? undefined : notifyClient.control}
       // A reopened request re-quotes its quotation (spec §7.3) — said before the post, not after.
-      notice={d.replaces ? (
+      // Several configurations: which ones this quotation carries.
+      notice={d.replaces || !one ? (
         <MessageStrip design="Information" hideCloseButton>
-          {t("CONFIG_REPLACES", replacedNum)}
+          {d.replaces ? t("CONFIG_REPLACES", replacedNum) : t("CONFIG_QUOTE_OF", d.projects.map((p) => p.name).join(", "))}
         </MessageStrip>
       ) : undefined}
       tableActions={tableActions}
@@ -109,16 +115,19 @@ export function QuoteCreatePage({ projectId }: { projectId: string }) {
       // A client's request is reached from Requests, a configuration from Configurations.
       breadcrumbs={[
         d.portal ? { text: t("NAV_REQUESTS"), to: "/requests" } : { text: t("NAV_CONFIGS"), to: "/configs" },
-        { text: d.name.trim() || t("CONFIG_NEW"), to: `/configs/${projectId}` },
-        ...(d.portal ? [{ text: t("CONFIG_CONFIGURATION"), to: `/configs/${projectId}/configuration` }] : []),
+        ...(one ? [{ text: d.projects[0]!.name.trim() || t("CONFIG_NEW"), to: `/configs/${one}` }] : []),
+        ...(one && d.portal ? [{ text: t("CONFIG_CONFIGURATION"), to: `/configs/${one}/configuration` }] : []),
       ]}
       // The draft carries the commandId it was built from, so the server refuses to post a
       // selection that moved between preview and Create rather than quoting something else.
       onSave={async (header) => {
-        const r = await create.mutateAsync({ projectId, commandId: d.commandId, header, notify: d.portal ? undefined : notifyClient.notify });
-        void qc.invalidateQueries({ queryKey: orpc.configs.get.queryOptions({ input: { id: projectId } }).queryKey });
+        const r = await create.mutateAsync({ projectIds, commandId: d.commandId, header, notify: d.portal ? undefined : notifyClient.notify });
+        for (const id of projectIds) {
+          void qc.invalidateQueries({ queryKey: orpc.configs.get.queryOptions({ input: { id } }).queryKey });
+          void qc.invalidateQueries({ queryKey: orpc.timeline.list.queryOptions({ input: { projectId: id } }).queryKey });
+        }
+        void qc.invalidateQueries({ queryKey: orpc.configs.rows.key() });
         void qc.invalidateQueries({ queryKey: orpc.requests.rows.key() });
-        void qc.invalidateQueries({ queryKey: orpc.timeline.list.queryOptions({ input: { projectId } }).queryKey });
         // SAP had closed the quotation since the reopen, so createQuote posted a new one instead —
         // the page promised an update, so say what happened.
         const replaced = d.replaces && r.mode === "created"
@@ -127,7 +136,7 @@ export function QuoteCreatePage({ projectId }: { projectId: string }) {
         // A request goes back to the request: its status and timeline are what moved.
         if (d.portal) {
           toast(replaced ?? (r.mode === "updated" ? t("CONFIG_TOAST_QUOTE_UPDATED") : t("CONFIG_TOAST_QUOTE_SENT")));
-          void navigate({ to: "/$slug/configs/$id", params: { id: projectId } });
+          void navigate({ to: "/$slug/configs/$id", params: { id: one! } });
           return;
         }
         // SAP answers the POST with the whole document, which is exactly what entities.one reads —

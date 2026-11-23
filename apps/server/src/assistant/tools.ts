@@ -382,8 +382,9 @@ export function quotationMessage(d: QuoteDraft, header: Record<string, unknown> 
     return `• ${k}: ${shown(v)}${changed ? ` (the configuration says ${shown(d.data[k])})` : ""}`;
   });
   const body = lines.map((l) => `  – ${shown(l.ItemCode ?? l.ItemDescription)} × ${shown(l.Quantity)} @ ${shown(l.UnitPrice ?? l.Price)}`);
+  const names = d.projects.map((p) => p.name).join("”, “");
   return [
-    d.replaces ? `Update SAP quotation ${d.replaces.docEntry} for “${d.name}”?` : `Post a SAP quotation for “${d.name}”?`,
+    d.replaces ? `Update SAP quotation ${d.replaces.docEntry} for “${names}”?` : `Post a SAP quotation for “${names}”?`,
     ...head, `• Lines (${lines.length}):`, ...body, `• Total: ${shown(d.totals.value)}`,
   ].join("\n");
 }
@@ -443,10 +444,10 @@ function postQuotation(ctx: (call: unknown) => CallCtx): AnyServerTool {
   }).server(async (args: unknown, toolCall: unknown) => {
     const { projectId, header } = args as { projectId: string; header?: Record<string, unknown> };
     const context = contextOf(ctx(toolCall));
-    const draft = await run(() => call(configsRouter.quoteDraft as AnyProcedure, { projectId }, { context })) as QuoteDraft;
+    const draft = await run(() => call(configsRouter.quoteDraft as AnyProcedure, { projectIds: [projectId] }, { context })) as QuoteDraft;
     if (draft.quoted) return { posted: false, note: `Already quoted: SAP quotation ${draft.quoted.docEntry}.` };
     const no = await confirmed(toolCall, quotationMessage(draft, header));
     if (no) return no;
-    return run(() => call(configsRouter.createQuote as AnyProcedure, { projectId, commandId: draft.commandId, header }, { context }));
+    return run(() => call(configsRouter.createQuote as AnyProcedure, { projectIds: [projectId], commandId: draft.commandId, header }, { context }));
   }) as AnyServerTool;
 }

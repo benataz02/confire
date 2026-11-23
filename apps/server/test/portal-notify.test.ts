@@ -207,9 +207,9 @@ describe("notifications", () => {
     await call(router.configs.select, {
       projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
     }, s.as(s.admin.cookie));
-    const d = await call(router.configs.quoteDraft, { projectId: id }, s.as(s.admin.cookie));
+    const d = await call(router.configs.quoteDraft, { projectIds: [id] }, s.as(s.admin.cookie));
     let m = await mark();
-    const posted = await call(router.configs.createQuote, { projectId: id, commandId: d.commandId }, s.as(s.admin.cookie));
+    const posted = await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId }, s.as(s.admin.cookie));
     let to = await mailSince(m);
     expect(to(s.buyer.email).map((x) => x.subject)).toEqual([`Quotation ${posted.docNum} for Kabel 1`]);
     expect([s.colleague, s.viewer].flatMap((u) => to(u.email))).toHaveLength(0);
@@ -468,7 +468,10 @@ describe("settings and home", () => {
       portalCardCode: s.company.cardCode, status: "quoted" as const, b1DocEntry, b1Company, quotedAt: new Date(),
     });
     const [here, there] = await db.insert(configProject).values([quoted(501, agent.company.db), quoted(502, "OTHER")]).returning();
-    const line = (BaseType: number, BaseEntry: number) => ({ BaseType, BaseEntry });
+    // Posted before lines carried their configuration: an untagged line is the one naming it's.
+    const quotes = agent.store.Quotations;
+    agent.store.Quotations = [...(quotes ?? []), ...[501, 502].map((DocEntry) => ({ DocEntry, DocumentLines: [{ LineNum: 0 }] }))];
+    const line = (BaseType: number, BaseEntry: number) => ({ LineNum: 0, BaseType, BaseEntry, BaseLine: 0 });
     agent.store.Orders = [
       { DocEntry: 610, DocNum: 610, DocDate: "2026-11-01", CardCode: s.company.cardCode, DocumentLines: [line(23, 501)] },
       { DocEntry: 611, DocNum: 611, DocDate: "2026-11-01", CardCode: s.company.cardCode, DocumentLines: [line(23, 502)] },
@@ -494,6 +497,7 @@ describe("settings and home", () => {
       expect(agent.calls.filter((c) => c.route === "/cross-join").length).toBe(before);
     } finally {
       delete agent.store.Orders;
+      agent.store.Quotations = quotes!;
     }
   });
 
@@ -508,7 +512,9 @@ describe("settings and home", () => {
       quoted(521), quoted(522), quoted(523, { portalCardCode: "OTHER" }), quoted(524, { b1Company: "OTHER" }),
       quoted(525, { portalCardCode: null }),
     ]).returning();
-    const line = (BaseEntry: number) => ({ BaseType: 23, BaseEntry });
+    const quotes = agent.store.Quotations;
+    agent.store.Quotations = [...(quotes ?? []), ...[521, 522, 523, 524, 525].map((DocEntry) => ({ DocEntry, DocumentLines: [{ LineNum: 0 }] }))];
+    const line = (BaseEntry: number) => ({ LineNum: 0, BaseType: 23, BaseEntry, BaseLine: 0 });
     agent.store.Orders = [521, 522, 523, 524, 525].map((q, i) =>
       ({ DocEntry: 620 + i, DocNum: 620 + i, DocDate: "2026-11-03", CardCode: s.company.cardCode, DocumentLines: [line(q)] }));
     const stepOf = async (id: string) => (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!.status;
@@ -532,6 +538,7 @@ describe("settings and home", () => {
       expect(await stepOf(otherDb!.id)).toBe("quoted");
     } finally {
       delete agent.store.Orders;
+      agent.store.Quotations = quotes!;
     }
   });
 

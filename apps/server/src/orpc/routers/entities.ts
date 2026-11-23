@@ -204,8 +204,9 @@ export const entitiesRouter = {
       // descend from, in this company (document-mail spec §5.6).
       const mail = notify ? await afterPost({
         tenantId: context.tenantId, userId: context.userId, b1, companyDb, entity: entity as DocumentMailType, doc: row,
-        projects: async () => projectsOfQuotations(context.tenantId, companyDb, await viaB1(() =>
-          quotationsBehind(b1, input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as DocumentMailType, docEntry }))))),
+        projects: async () => projectsOfQuotations(context.tenantId, b1, companyDb, await viaB1(() =>
+          quotationsBehind(b1, input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as DocumentMailType, docEntry })))),
+          { entity, docEntry: Number(row.DocEntry) }),
       }) : null;
       return { entity, docEntry: Number(row.DocEntry), docNum: row.DocNum ?? null, row, mail };
     }),

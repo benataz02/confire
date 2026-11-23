@@ -45,13 +45,12 @@ export function useConfigProcess(id: string, isNew: boolean, on: { left: (to: "l
   }));
   // Create quote with a single candidate picks it on the way out. Only offered while the queue is
   // idle, so it cannot overtake anything; its own call, so the page can go on once it answered.
-  const pickNow = useMutation(orpc.configs.select.mutationOptions({ onSuccess: patchView }));
   // A sync moves the option tables and, being newer than the calculation, the prices: one refetch.
   const sync = useMutation(orpc.configs.sync.mutationOptions({ onSuccess: refetch }));
 
   const view = q.data;
   return {
-    q, view, queue, update, create, duplicate, remove, sync, pickNow, refetch,
+    q, view, queue, update, create, duplicate, remove, sync, refetch,
     /** the project as the user sees it: their pending edit over the last answer */
     project: view ? overlay(view.project, queue.pending) : undefined,
     form: view ? overlayForm(view.form, queue.pending) : undefined,

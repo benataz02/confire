@@ -1,8 +1,11 @@
-import type { B1Transport, CrossJoinSpec } from "@confire/b1";
+import { B1Error, type B1Transport, type CrossJoinSpec } from "@confire/b1";
 import { SAP_STEPS, type SapStep } from "@confire/db";
 
-// The forward document walk: from the quotation Confire wrote (config_project.b1DocEntry — the only B1
-// link Confire stores) to whatever SAP has since made of it.
+// The forward document walk, per line. `config_project.b1DocEntry` is a configuration's way back to its
+// quotation; the quotation's lines say whose each one is (U_CF_Config, config-quote.ts' CONFIG_UDF —
+// several configurations can share one quotation). From there SAP's own line links are followed:
+// every copied line carries BaseType/BaseEntry/BaseLine, whether Confire or the B1 client made the
+// copy, so an order of A's lines moves A and not the B quoted beside it.
 //
 // $crossjoin, not $expand: B1's $filter has no lambda operators, so a document cannot be filtered
 // by its lines directly. All three alternatives were tried against b1s/v2 and all three 400 with
@@ -46,7 +49,7 @@ export function chainQuery(entity: ChainEntity, clauses: string[], top = 50): Cr
     entities: [entity, `${entity}/DocumentLines`],
     expand: [
       { entity, select: SELECT },
-      { entity: `${entity}/DocumentLines`, select: ["BaseType", "BaseEntry"] },
+      { entity: `${entity}/DocumentLines`, select: ["BaseType", "BaseEntry", "BaseLine", "LineNum"] },
     ],
     filter: `${entity}/DocEntry eq ${entity}/DocumentLines/DocEntry and (${clauses.join(" or ")})`,
     orderby: `${entity}/DocDate desc`,
@@ -60,27 +63,6 @@ const pairsOf = (json: unknown): Record<string, unknown>[] => {
   const pairs = Array.isArray(json) ? json : ((json as { value?: unknown } | null)?.value ?? []);
   return Array.isArray(pairs) ? pairs as Record<string, unknown>[] : [];
 };
-
-/** Crossjoin pairs -> documents, deduped by DocEntry (one pair per matching line). */
-export function flattenChain(entity: ChainEntity, json: unknown): ChainDoc[] {
-  const pairs = pairsOf(json);
-  const seen = new Map<number, ChainDoc>();
-  for (const p of pairs) {
-    const d = (p[entity] ?? {}) as Record<string, unknown>;
-    const docEntry = Number(d.DocEntry ?? 0);
-    if (!docEntry || seen.has(docEntry)) continue;
-    seen.set(docEntry, {
-      entity,
-      docEntry,
-      docNum: Number(d.DocNum ?? 0),
-      docDate: String(d.DocDate ?? ""),
-      docTotal: Number(d.DocTotal ?? 0),
-      docStatus: String(d.DocumentStatus ?? ""),
-      cardCode: String(d.CardCode ?? ""),
-    });
-  }
-  return [...seen.values()];
-}
 
 export type DocRef = { entity: ChainEntity; docEntry: number };
 
@@ -119,110 +101,128 @@ export async function quotationsBehind(
   return [...found];
 }
 
-/**
- * The whole chain for one quotation, oldest hop first. Three sequential crossjoins: each hop
- * needs the previous hop's DocEntries to filter on, so they cannot be parallelised.
- * A hop whose source set is empty is skipped entirely rather than sent as `BaseEntry eq ()`.
- *
- * // ponytail: 3 sequential crossjoins per open project; cache the result on config_project if it
- * //           ever shows up in a trace.
- */
-export async function documentChain(b1: B1Transport, quotationDocEntry: number): Promise<ChainDoc[]> {
-  const hop = async (entity: ChainEntity, clauses: string[]) =>
-    clauses.length ? flattenChain(entity, (await b1.crossJoin(chainQuery(entity, clauses))).data) : [];
-
-  const orders = await hop("Orders", [baseClause("Orders", 23, [quotationDocEntry])]);
-  const orderEntries = orders.map((o) => o.docEntry);
-
-  const deliveries = await hop("DeliveryNotes", orderEntries.length ? [baseClause("DeliveryNotes", 17, orderEntries)] : []);
-  const deliveryEntries = deliveries.map((d) => d.docEntry);
-
-  // An invoice can be raised straight from the order OR from the delivery — both, in one read.
-  const invoices = await hop("Invoices", [
-    ...(orderEntries.length ? [baseClause("Invoices", 17, orderEntries)] : []),
-    ...(deliveryEntries.length ? [baseClause("Invoices", 15, deliveryEntries)] : []),
-  ]);
-
-  return [...orders, ...deliveries, ...invoices];
+/** Which configurations a quotation line belongs to: its U_CF_Config's when the caller asked about
+ *  that configuration; an untagged line (a quotation posted before the tag existed, so only ever one
+ *  configuration's) belongs to every configuration the caller says names the quotation. A tag naming
+ *  someone else — a sibling since re-quoted elsewhere — belongs to none of them. */
+export function lineOwners(tag: unknown, projects: string[]): string[] {
+  if (tag === null || tag === undefined || tag === "") return projects;
+  return projects.includes(String(tag)) ? [String(tag)] : [];
 }
 
-/** A document with every line's base: what a batched walk needs to say where each one came from. */
-type Linked = { docEntry: number; docNum: number; docDate: string; bases: { type: number; entry: number }[] };
-
-function linkedChain(entity: ChainEntity, json: unknown): Linked[] {
-  const docs = new Map<number, Linked>();
-  for (const p of pairsOf(json)) {
-    const d = (p[entity] ?? {}) as Record<string, unknown>;
-    const l = (p[`${entity}/DocumentLines`] ?? {}) as Record<string, unknown>;
-    const docEntry = Number(d.DocEntry ?? 0);
-    if (!docEntry) continue;
-    const doc = docs.get(docEntry) ?? { docEntry, docNum: Number(d.DocNum ?? 0), docDate: String(d.DocDate ?? "").slice(0, 10), bases: [] };
-    doc.bases.push({ type: Number(l.BaseType), entry: Number(l.BaseEntry) });
-    docs.set(docEntry, doc);
-  }
-  return [...docs.values()];
-}
+/** A quotation and the configurations that name it (b1DocEntry, or their `quoted` events). */
+export type QuotationOwners = { docEntry: number; projects: string[] };
 
 // ponytail: 25 quotations per walk (the OR group rides in the URL) and $top 1000 pairs per hop —
-//           $top counts (doc, line) pairs (see chainQuery); raise it if a chunk's orders carry more lines.
+//           $top counts (doc, line) pairs (see chainQuery); raise it if a chunk's documents carry more lines.
 const CHUNK = 25;
 const PAIRS = 1000;
+/** A hop's own BaseType, the code its lines are known by to the next hop. Invoices are never a base. */
+const TYPE: Record<ChainEntity, number> = { Quotations: 23, Orders: 17, DeliveryNotes: 15, Invoices: 13 };
 
-/** The step a quotation reached, and the document that took it there: the latest of that step. */
-export type FurthestStep = { step: SapStep; entity: ChainEntity; docEntry: number; docNum: number; at: string };
-const STEP_ENTITY: Record<SapStep, ChainEntity> = { ordered: "Orders", delivered: "DeliveryNotes", invoiced: "Invoices" };
+const docOf = (entity: ChainEntity, d: Record<string, unknown>): ChainDoc => ({
+  entity,
+  docEntry: Number(d.DocEntry ?? 0),
+  docNum: Number(d.DocNum ?? 0),
+  docDate: String(d.DocDate ?? ""),
+  docTotal: Number(d.DocTotal ?? 0),
+  docStatus: String(d.DocumentStatus ?? ""),
+  cardCode: String(d.CardCode ?? ""),
+});
 
 /**
- * How far SAP has taken each quotation (a project's status past "Quoted"): ordered, delivered or
- * invoiced, with the latest document of that step. One walk per 25 quotations — three crossjoins,
- * not three per quotation. A document counts for a quotation only through a line base that points
- * into the previous hop's set, so a reply wider than the filter (the test agent ignores filters)
- * credits nothing to anyone. A quotation with no order has no key.
+ * What SAP made of each configuration's lines: configuration → quotation → the orders, deliveries
+ * and invoices descending from that configuration's lines of that quotation (a hop's documents in
+ * the reply's order, `DocDate desc`; hops oldest first). Per 25 quotations: one read of their lines,
+ * then one crossjoin per hop — never per quotation. A line is credited only through a
+ * (BaseType, BaseEntry, BaseLine) already credited, so a reply wider than the filter (the test agent
+ * ignores filters) credits nothing to anyone, and DocEntry, numbered per document type, never
+ * confuses order 10 with delivery 10.
  */
-export async function furthestSteps(
-  b1: Pick<B1Transport, "crossJoin">, quotations: number[],
-): Promise<Map<number, FurthestStep>> {
-  const out = new Map<number, FurthestStep>();
-  const record = (qs: Iterable<number>, step: SapStep, d: Linked) => {
-    for (const q of qs) {
-      const cur = out.get(q);
-      const rank = SAP_STEPS.indexOf(step) - (cur ? SAP_STEPS.indexOf(cur.step) : -1);
-      if (rank > 0 || (rank === 0 && d.docDate > cur!.at))
-        out.set(q, { step, entity: STEP_ENTITY[step], docEntry: d.docEntry, docNum: d.docNum, at: d.docDate });
-    }
-  };
-  /** docEntry → the quotations behind it, through the bases of `type` that `from` knows. */
-  const credit = (docs: Linked[], from: { type: number; of: Map<number, Set<number>> }[]) => {
-    const of = new Map<number, Set<number>>();
-    for (const d of docs) {
-      const qs = new Set<number>();
-      for (const b of d.bases) for (const f of from) if (b.type === f.type) for (const q of f.of.get(b.entry) ?? []) qs.add(q);
-      if (qs.size) of.set(d.docEntry, qs);
-    }
-    return of;
+export async function lineChain(
+  b1: Pick<B1Transport, "crossJoin">, quotations: QuotationOwners[],
+): Promise<Map<string, Map<number, ChainDoc[]>>> {
+  const out = new Map<string, Map<number, ChainDoc[]>>();
+  const add = (owner: string, doc: ChainDoc) => {
+    const [project, q] = owner.split("|") as [string, string];
+    const byQ = out.get(project) ?? new Map<number, ChainDoc[]>();
+    out.set(project, byQ);
+    const docs = byQ.get(Number(q)) ?? [];
+    byQ.set(Number(q), docs);
+    if (!docs.some((d) => d.entity === doc.entity && d.docEntry === doc.docEntry)) docs.push(doc);
   };
 
   for (let i = 0; i < quotations.length; i += CHUNK) {
     const chunk = quotations.slice(i, i + CHUNK);
-    const hop = async (entity: ChainEntity, clauses: string[]) =>
-      clauses.length ? linkedChain(entity, (await b1.crossJoin(chainQuery(entity, clauses, PAIRS))).data) : [];
+    /** `<type>:<docEntry>:<LineNum>` → owners, as `<project>|<quotation>` */
+    const credit = new Map<string, Set<string>>();
 
-    const asked = new Map(chunk.map((q) => [q, new Set([q])]));
-    const orders = await hop("Orders", [baseClause("Orders", 23, chunk)]);
-    const ofOrder = credit(orders, [{ type: 23, of: asked }]);
-    const deliveries = await hop("DeliveryNotes", ofOrder.size ? [baseClause("DeliveryNotes", 17, [...ofOrder.keys()])] : []);
-    const ofDelivery = credit(deliveries, [{ type: 17, of: ofOrder }]);
+    const asked = new Map(chunk.map((q) => [q.docEntry, q.projects]));
+    const readLines = (select: string[]) => b1.crossJoin({
+      entities: ["Quotations", "Quotations/DocumentLines"],
+      expand: [
+        { entity: "Quotations", select: ["DocEntry"] },
+        { entity: "Quotations/DocumentLines", select },
+      ],
+      filter: `Quotations/DocEntry eq Quotations/DocumentLines/DocEntry and (${chunk.map((q) => `Quotations/DocEntry eq ${q.docEntry}`).join(" or ")})`,
+      top: PAIRS,
+    });
+    // A company whose line UDF is not made yet (ensureUdfs runs on the agent's status and the quote
+    // path) refuses the field: every line is then untagged — the rule for quotations from before it.
+    const qLines = await readLines(["DocEntry", "LineNum", "U_CF_Config"]).catch((e) => {
+      if (e instanceof B1Error && e.status === 400) return readLines(["DocEntry", "LineNum"]);
+      throw e;
+    });
+    for (const p of pairsOf(qLines.data)) {
+      const q = Number((p.Quotations as Record<string, unknown> | undefined)?.DocEntry ?? 0);
+      const l = (p["Quotations/DocumentLines"] ?? {}) as Record<string, unknown>;
+      const projects = asked.get(q);
+      if (!projects) continue;
+      const owners = lineOwners(l.U_CF_Config, projects).map((pr) => `${pr}|${q}`);
+      if (owners.length) credit.set(`23:${q}:${Number(l.LineNum)}`, new Set(owners));
+    }
+
+    /** One hop: its documents credited through `bases` (the previous hops' types); answers the docEntries it credited. */
+    const hop = async (entity: ChainEntity, from: { type: number; entries: number[] }[]): Promise<number[]> => {
+      const clauses = from.filter((f) => f.entries.length).map((f) => baseClause(entity, f.type, f.entries));
+      if (!clauses.length) return [];
+      const res = await b1.crossJoin(chainQuery(entity, clauses, PAIRS));
+      const credited = new Set<number>();
+      for (const p of pairsOf(res.data)) {
+        const d = (p[entity] ?? {}) as Record<string, unknown>;
+        const l = (p[`${entity}/DocumentLines`] ?? {}) as Record<string, unknown>;
+        const owners = credit.get(`${Number(l.BaseType)}:${Number(l.BaseEntry)}:${Number(l.BaseLine)}`);
+        const docEntry = Number(d.DocEntry ?? 0);
+        if (!owners || !docEntry) continue;
+        credit.set(`${TYPE[entity]}:${docEntry}:${Number(l.LineNum)}`, owners);
+        credited.add(docEntry);
+        const doc = docOf(entity, d);
+        for (const o of owners) add(o, doc);
+      }
+      return [...credited];
+    };
+
+    const orders = await hop("Orders", [{ type: 23, entries: chunk.map((q) => q.docEntry) }]);
+    const deliveries = await hop("DeliveryNotes", [{ type: 17, entries: orders }]);
     // An invoice can be raised straight from the order OR from the delivery — both, in one read.
-    const invoices = await hop("Invoices", [
-      ...(ofOrder.size ? [baseClause("Invoices", 17, [...ofOrder.keys()])] : []),
-      ...(ofDelivery.size ? [baseClause("Invoices", 15, [...ofDelivery.keys()])] : []),
-    ]);
-    const ofInvoice = credit(invoices, [{ type: 17, of: ofOrder }, { type: 15, of: ofDelivery }]);
-
-    // Each hop dates its own documents: DocEntry is numbered per document type, so order 10 and
-    // delivery 10 are strangers.
-    for (const [docs, of, step] of [[orders, ofOrder, "ordered"], [deliveries, ofDelivery, "delivered"], [invoices, ofInvoice, "invoiced"]] as const)
-      for (const d of docs) record(of.get(d.docEntry) ?? [], step, d);
+    await hop("Invoices", [{ type: 17, entries: orders }, { type: 15, entries: deliveries }]);
   }
   return out;
+}
+
+/** The step a configuration reached, and the document that took it there: the latest of that step. */
+export type FurthestStep = { step: SapStep; entity: ChainEntity; docEntry: number; docNum: number; at: string };
+const STEP_OF: Partial<Record<ChainEntity, SapStep>> = { Orders: "ordered", DeliveryNotes: "delivered", Invoices: "invoiced" };
+
+/** The latest document of the highest step among `docs` (a configuration's chain), null for none. */
+export function furthestOf(docs: ChainDoc[]): FurthestStep | null {
+  let best: FurthestStep | null = null;
+  for (const d of docs) {
+    const step = STEP_OF[d.entity];
+    if (!step) continue;
+    const at = d.docDate.slice(0, 10);
+    const rank = SAP_STEPS.indexOf(step) - (best ? SAP_STEPS.indexOf(best.step) : -1);
+    if (rank > 0 || (rank === 0 && at > best!.at)) best = { step, entity: d.entity, docEntry: d.docEntry, docNum: d.docNum, at };
+  }
+  return best;
 }

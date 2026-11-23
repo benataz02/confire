@@ -77,8 +77,8 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
     await call(router.configs.select, {
       projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
     }, staff);
-    const d = await call(router.configs.quoteDraft, { projectId: id }, staff);
-    const posted = await call(router.configs.createQuote, { projectId: id, commandId: d.commandId, notify }, staff);
+    const d = await call(router.configs.quoteDraft, { projectIds: [id] }, staff);
+    const posted = await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId, notify }, staff);
     return { id, posted };
   };
   const copy = (sourceEntity: string, targetEntity: string, docEntry: number, notify?: boolean) =>
@@ -182,8 +182,8 @@ describe("document mail", () => {
     await call(router.configs.select, {
       projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
     }, s.staff);
-    const d = await call(router.configs.quoteDraft, { projectId: id }, s.staff);
-    const posted = await call(router.configs.createQuote, { projectId: id, commandId: d.commandId, notify: true }, s.staff);
+    const d = await call(router.configs.quoteDraft, { projectIds: [id] }, s.staff);
+    const posted = await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId, notify: true }, s.staff);
     expect(posted.mail).toEqual({ to: ["ap@kunde.example"] });
     await notificationsSettled();
     expect(since(documentOutbox, m.docs).map((x) => x.subject)).toEqual([`${s.slug} — Oferta ${posted.docNum}`]);

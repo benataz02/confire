@@ -218,7 +218,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   const margin = queue.pending?.margin ?? view.margin;
 
   // Which row to quote is chosen in the Candidates section. A single candidate leaves nothing to
-  // pick, so Create quote selects every batch quantity of it on the way out. The bar stays down
+  // pick: the server quotes every batch quantity of it (effectiveSelection). The bar stays down
   // until that quote can actually be created — messages already say why it can't — then slides in.
   // An edit in flight does not drop it: the button waits, the bar does not bounce.
   const needsPick = candidates.rows.length > 1 && !view.selection.picks.length;
@@ -232,13 +232,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: "start" });
   };
-  const toQuote = () => void navigate({ to: "/$slug/configs/$id/quote", params: { id } });
-  const finalize = () =>
-    view.selection.picks.length ? toQuote()
-    : proc.pickNow.mutate(
-        { projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })) },
-        { onSuccess: toQuote },
-      );
+  const finalize = () => void navigate({ to: "/$slug/configs/quote", search: { ids: [id] } });
 
   // Fills only empty params, never a read-only one, and an items-grid column (`<table>.<column>`)
   // in the grid row the past row matched (the first, or a new one, when none did); the server takes
@@ -273,7 +267,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
     missing: view.missing, issues: view.issues, form, calculation: view.calculation,
     syncError: proc.sync.error as Error | null,
     writeError: queue.error,
-    configErrors: [proc.update.error, proc.pickNow.error, proc.duplicate.error, proc.remove.error, accept.error, sendBack.error, decline.error, reopen.error] as (Error | null)[],
+    configErrors: [proc.update.error, proc.duplicate.error, proc.remove.error, accept.error, sendBack.error, decline.error, reopen.error] as (Error | null)[],
     locked: locked && { request: !!request, status: project.status, quoteResponse: project.quoteResponse },
   });
 
@@ -305,7 +299,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
     <ProcessFooter shown={showFooter} onGone={() => setFooterUp(false)}
       quote={quoting ? {
         text: quotationHere ? t("CONFIG_UPDATE_QUOTE") : t("CONFIG_CREATE_QUOTE"),
-        pending: queue.busy || proc.pickNow.isPending || deciding,
+        pending: queue.busy || deciding,
         onClick: finalize,
       } : null}
       decide={canDecide ? {

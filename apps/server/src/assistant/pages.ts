@@ -74,7 +74,8 @@ export const PAGES: Record<string, Page> = {
   // A client's request: `$id` is its project page, which route.ts makes CONFIGURE_CHAT (no form on it).
   "/$slug/configs/$id": configure,
   "/$slug/configs/$id_/configuration": configure,
-  "/$slug/configs/$id_/quote": configure,
+  // one configuration's quote page (the panel sends its id); several are a general page (route.ts)
+  "/$slug/configs/quote": configure,
   "/$slug/reports/$id": REPORT,
 };
 

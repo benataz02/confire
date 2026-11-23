@@ -10,7 +10,7 @@ import { TableCard } from "./kit.tsx";
 // from the page's own footer. Nothing in the panel posts (spec §4.6).
 
 type Line = { ItemCode?: string; ItemDescription?: string; Quantity?: number; UnitPrice?: number };
-export type QuoteDraft = { data: { DocumentLines?: Line[]; DocCurrency?: string }; totals: { value: number }; name: string };
+export type QuoteDraft = { data: { DocumentLines?: Line[]; DocCurrency?: string }; totals: { value: number }; projects: { id: string; name: string }[] };
 
 export function QuoteCard({ projectId, d }: { projectId: string; d: QuoteDraft }) {
   const i18n = useI18n();
@@ -20,7 +20,7 @@ export function QuoteCard({ projectId, d }: { projectId: string; d: QuoteDraft }
   const currency = d.data.DocCurrency ?? tenant;
   const lines = d.data.DocumentLines ?? [];
   return (
-    <TableCard title={t("ASSISTANT_QUOTE")} subtitle={d.name}
+    <TableCard title={t("ASSISTANT_QUOTE")} subtitle={d.projects.map((p) => p.name).join(", ")}
       columns={[
         { key: "item", label: t("ASSISTANT_ITEM") }, { key: "qty", label: t("ASSISTANT_QUANTITY"), end: true },
         { key: "unit", label: t("ASSISTANT_UNIT_PRICE"), end: true }, { key: "total", label: t("ASSISTANT_LINE_TOTAL"), end: true },
@@ -35,7 +35,7 @@ export function QuoteCard({ projectId, d }: { projectId: string; d: QuoteDraft }
       footer={
         <>
           <Text style={{ flex: 1, alignSelf: "center", fontWeight: "bold" }}>{t("ASSISTANT_QUOTE_TOTAL", money(d.totals.value, currency))}</Text>
-          <Button design="Emphasized" onClick={() => void navigate({ to: "/$slug/configs/$id/quote", params: { id: projectId } })}>
+          <Button design="Emphasized" onClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: [projectId] } })}>
             {t("ASSISTANT_CARD_REVIEW")}
           </Button>
         </>

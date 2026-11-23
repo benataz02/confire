@@ -23,7 +23,7 @@ export const userAutoWrite = async (tenantId: string, userId: string): Promise<b
 export const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["requests_rows"]);
 export const CLIENT_PROJECT_TOOLS: Readonly<Record<string, string>> = {
   configs_get: "id", configs_calculate: "id", configs_select: "id", configs_similar: "id",
-  propose_quotation: "projectId", timeline_list: "projectId",
+  propose_quotation: "projectIds", timeline_list: "projectId",
 };
 
 /** A configuration that is a client's request (portal), in this workspace. */
@@ -45,7 +45,10 @@ export async function readsClientContent(tenantId: string, toolName: string, arg
     return Object.values(datasets).some((d) => (d?.from ?? []).some((s) => s?.source === "confire"));
   }
   const field = CLIENT_PROJECT_TOOLS[toolName];
-  return !!field && isClientProject(tenantId, (args as Record<string, unknown> | null)?.[field]);
+  if (!field) return false;
+  // propose_quotation names several (projectIds): any client's request among them taints.
+  const ids = [(args as Record<string, unknown> | null)?.[field]].flat();
+  return (await Promise.all(ids.map((id) => isClientProject(tenantId, id)))).some(Boolean);
 }
 
 /** The chat holds client content: a drop in the thread, any file of its configuration (the portal

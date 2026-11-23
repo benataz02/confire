@@ -204,7 +204,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
     case "masterdata_propose":
       return <MasterdataCard out={out as MasterdataProposal} ctx={ctx} />;
     case "propose_quotation":
-      return <QuoteCard projectId={String(input.projectId ?? "")} d={out as QuoteDraft} />;
+      return <QuoteCard projectId={String((input.projectIds as unknown[] | undefined)?.[0] ?? "")} d={out as QuoteDraft} />;
     case "timeline_list":
       return <HistoryCard projectId={String(input.projectId ?? "")} out={out} here={ctx.projectId === input.projectId} />;
     default: {
@@ -247,7 +247,7 @@ function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
         <>
           {here ? null : <Button onClick={() => open({ to: `/configs/${p.id}/configuration` })}>{t("ASSISTANT_CARD_OPEN")}</Button>}
           {picked && staffWritable(p)
-            ? <Button design="Emphasized" onClick={() => open({ to: `/configs/${p.id}/quote` })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
+            ? <Button design="Emphasized" onClick={() => open({ to: "/configs/quote", search: { ids: p.id } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
             : null}
         </>
       } />

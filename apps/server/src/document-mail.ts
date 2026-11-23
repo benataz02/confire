@@ -8,6 +8,8 @@ import {
   type DocumentMailSettings, type DocumentMailType,
 } from "@confire/db";
 import type { B1Transport } from "@confire/b1";
+import { viaB1 } from "./b1.ts";
+import { lineChain } from "./doc-chain.ts";
 import { auth } from "./auth.ts";
 import { decryptSecret, encryptSecret } from "./crypto.ts";
 import { letterHtml, letterSubject, letterTitle } from "./mail/document-mail.tsx";
@@ -355,19 +357,27 @@ async function sendLetter(tenantId: string, l: Letter): Promise<void> {
   }
 }
 
-/** The projects whose quotations a document descends from (§5.6): their `quoted` events naming one
- *  of `quotations` in this company — a DocEntry means nothing in another. */
-export async function projectsOfQuotations(tenantId: string, companyDb: string | null, quotations: number[]): Promise<string[]> {
+/** The projects a document belongs to (§5.6): of those whose `quoted` events name one of `quotations`
+ *  in this company (a DocEntry means nothing in another), the ones whose own lines of it reached
+ *  `doc` (lineChain) — an order of A's lines out of an A+B quotation is A's, not B's. */
+export async function projectsOfQuotations(
+  tenantId: string, b1: B1Transport, companyDb: string | null, quotations: number[], doc: { entity: string; docEntry: number },
+): Promise<string[]> {
   if (!quotations.length || !companyDb) return [];
-  const rows = await db.selectDistinct({ id: configProject.id }).from(configProjectEvent)
+  const docEntry = sql<number>`(${configProjectEvent.payload}->>'docEntry')::int`;
+  const rows = await db.selectDistinct({ docEntry, id: configProject.id }).from(configProjectEvent)
     .innerJoin(configProject, eq(configProject.id, configProjectEvent.projectId))
     .where(and(
       eq(configProjectEvent.tenantId, tenantId), eq(configProjectEvent.kind, "quoted"),
-      inArray(sql<number>`(${configProjectEvent.payload}->>'docEntry')::int`, quotations),
+      inArray(docEntry, quotations),
       eq(configProject.tenantId, tenantId),
       sql`coalesce(${configProjectEvent.payload}->>'company', ${configProject.b1Company}) = ${companyDb}`,
     ));
-  return rows.map((r) => r.id);
+  const byQuotation = new Map<number, string[]>();
+  for (const r of rows) byQuotation.set(r.docEntry, [...(byQuotation.get(r.docEntry) ?? []), r.id]);
+  const chains = await viaB1(() => lineChain(b1, [...byQuotation].map(([q, projects]) => ({ docEntry: q, projects }))));
+  return [...new Set(rows.map((r) => r.id))].filter((id) =>
+    [...(chains.get(id)?.values() ?? [])].some((docs) => docs.some((d) => d.entity === doc.entity && d.docEntry === doc.docEntry)));
 }
 
 /** Each of `quotations` (this company) → the configuration that quoted it, by the same `quoted`

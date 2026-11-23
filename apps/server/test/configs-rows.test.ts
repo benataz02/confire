@@ -39,3 +39,21 @@ test("configs.rows carries the customer code and the last document of the connec
   const filtered = await call(router.configs.rows, { query: { ...NO_QUERY, filter: [{ field: "docNum", op: "eq", value: 1001 }] }, top: 10 }, staff);
   expect(filtered.rows.map((r) => r.name)).toEqual(["SBODEMO"]);
 });
+
+// The list's Picked column: candidates picked, or a lone candidate (nothing to pick); filterable.
+test("configs.rows says whether a configuration's candidates are picked", async () => {
+  const t = await makeTenant();
+  const admin = await makeUser("admin", t.tenantId);
+  const staff = { context: { headers: tenantHeaders(t.slug, admin.cookie) } };
+  const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "M", definition: TEST_MODEL }).returning();
+  const cand = { assignment: {}, perBatch: [{ batchQty: 100, outputs: {} as never }] };
+  const row = (name: string, candidates: (typeof cand)[], selection: { candidateIdx: number; batchQty: number }[] | null) =>
+    ({ tenantId: t.tenantId, modelId: model!.id, name, createdBy: admin.userId, candidates, selection });
+  await db.insert(configProject).values([
+    row("none", [], null), row("lone", [cand], null), row("open", [cand, cand], null), row("chosen", [cand, cand], [{ candidateIdx: 1, batchQty: 100 }]),
+  ]);
+  const { rows } = await call(router.configs.rows, { query: NO_QUERY, top: 10 }, staff);
+  expect(Object.fromEntries(rows.map((r) => [r.name, r.picked]))).toEqual({ none: "no", lone: "yes", open: "no", chosen: "yes" });
+  const picked = await call(router.configs.rows, { query: { ...NO_QUERY, filter: [{ field: "picked", op: "eq", value: "yes" }] }, top: 10 }, staff);
+  expect(picked.rows.map((r) => r.name).sort()).toEqual(["chosen", "lone"]);
+});

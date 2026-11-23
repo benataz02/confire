@@ -155,7 +155,7 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.agentStatus", () => {
 
     // Connected, it makes Confire's UDFs in the company — once: the next status read asks SAP nothing.
     await ensureUdfs(tenantId, await tenantConnector(tenantId)); // the status read's own, still in flight
-    expect(agent.store.UserFieldsMD!.map((u) => `${u.TableName}.${u.Name}`)).toEqual(["OQUT.CF_Key", "OCRD.CF_Key", "QUT1.CF_ItemCode"]);
+    expect(agent.store.UserFieldsMD!.map((u) => `${u.TableName}.${u.Name}`)).toEqual(["OQUT.CF_Key", "OCRD.CF_Key", "QUT1.CF_ItemCode", "QUT1.CF_Config"]);
     expect(agent.store.UserFieldsMD![0]).toMatchObject(CONFIRE_UDFS[0]!);
     const udfCalls = () => agent.calls.filter((c) => c.body.entitySet === "UserFieldsMD").length;
     const asked = udfCalls();

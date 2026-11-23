@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@ui5/webcomponents-react";
+import { Button, Menu, MenuItem, type ButtonDomRef } from "@ui5/webcomponents-react";
 import { orpc } from "../../../orpc.ts";
 import { viewsQuery } from "@confire/ui/views.ts";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
@@ -14,6 +14,7 @@ import { useUiI18n } from "@confire/ui/i18n.ts";
 import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { useI18n } from "../../../i18n.ts";
+import { copyToQuoteBlock } from "../../../components/configurator/copyToQuote.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 export const Route = createFileRoute("/$slug/configs/")({
@@ -30,6 +31,33 @@ const CELLS = {
     <EntityLink route={`/b1/${String(row.docEntity)}`} target={String(row.docEntry)}>{String(row.docNum)}</EntityLink>
   ),
 };
+
+/** Copy to ▾ → Quotation: the configuration is the step before the quotation, as the quotation is
+ *  before the order (features/b1/documents.tsx' CopyTo). Several rows, one customer's, are one
+ *  quotation; it posts nothing — the quote page does. */
+function CopyToQuotation({ rows }: { rows: Row[] }) {
+  const i18n = useI18n();
+  const navigate = useNavigate({ from: "/$slug" });
+  const opener = useRef<ButtonDomRef>(null);
+  const [open, setOpen] = useState(false);
+  const block = copyToQuoteBlock(rows);
+  return (
+    <>
+      <Button ref={opener} icon="copy" endIcon="slim-arrow-down" design="Transparent" disabled={!!block}
+        tooltip={block ? i18n.getText(block) : undefined}
+        accessibilityAttributes={{ hasPopup: "menu", expanded: open }}
+        onClick={() => setOpen(true)}>
+        {i18n.getText("CONFIG_COPY_TO")}
+      </Button>
+      {open ? (
+        <Menu open opener={opener.current} onClose={() => setOpen(false)}
+          onItemClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: rows.map((r) => String(r.id)) } })}>
+          <MenuItem text={i18n.getText("CONFIG_COPY_TARGET_QUOTATION")} />
+        </Menu>
+      ) : null}
+    </>
+  );
+}
 
 function Configs() {
   const i18n = useI18n();
@@ -102,6 +130,7 @@ function Configs() {
   const colStatus = t("CONFIG_COL_STATUS");
   const colUpdated = t("CONFIG_COL_UPDATED");
   const colMine = t("CONFIG_COL_MINE");
+  const colPicked = t("CONFIG_COL_PICKED");
   const yes = t("ADMIN_YES");
   const no = t("ADMIN_NO");
   const statusOptions = projectStatusOptions((k) => ui.getText(k));
@@ -115,6 +144,8 @@ function Configs() {
       { key: "modelName", label: colModel, type: "string", groupable: true },
       { key: "cardCode", label: colCardCode, type: "string", linkConfig: { route: "/b1/BusinessPartners" } },
       { key: "customerName", label: colCustomer, type: "string", groupable: true },
+      // Candidates picked, or only one (nothing to pick): what Copy to → Quotation needs.
+      { key: "picked", label: colPicked, type: "enum", groupable: true, options: [{ value: "yes", label: yes }, { value: "no", label: no }] },
       { key: "status", label: colStatus, type: "enum", groupable: true, options: statusOptions },
       // The status's SAP document (order, delivery, invoice), else the quotation: the DocNum, opened by
       // DocEntry (CELLS); the server leaves it empty for another company's document.
@@ -123,9 +154,9 @@ function Configs() {
       // The server computes it per caller: the home page's "My drafts" links here with ?mine=yes.
       { key: "mine", label: colMine, type: "enum", options: [{ value: "yes", label: yes }, { value: "no", label: no }], hidden: true },
     ],
-    filterFields: [{ key: "name" }, { key: "customerName" }, { key: "status" }],
+    filterFields: [{ key: "name" }, { key: "customerName" }, { key: "status" }, { key: "picked" }],
   // The status words change with the language, as `title` does.
-  }), [title, colName, colModel, colCardCode, colCustomer, colDocument, colStatus, colUpdated, colMine, yes, no]);
+  }), [title, colName, colModel, colCardCode, colCustomer, colDocument, colStatus, colUpdated, colMine, colPicked, yes, no]);
 
   return (
     <ListReport
@@ -140,6 +171,7 @@ function Configs() {
         const quotedSel = sel.some((r) => r.status === "quoted");
         return (
           <>
+            <CopyToQuotation rows={sel} />
             <Button icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
               onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })}>
               {duplicate.isPending ? t("CONFIG_DUPLICATING") : t("CONFIG_DUPLICATE")}

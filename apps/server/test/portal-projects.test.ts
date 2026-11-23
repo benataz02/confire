@@ -48,8 +48,8 @@ async function acceptAndPick(s: Awaited<ReturnType<typeof setup>>, id: string) {
 }
 
 const quote = async (s: Awaited<ReturnType<typeof setup>>, id: string) => {
-  const d = await call(router.configs.quoteDraft, { projectId: id }, s.staff);
-  return { draft: d, posted: await call(router.configs.createQuote, { projectId: id, commandId: d.commandId }, s.staff) };
+  const d = await call(router.configs.quoteDraft, { projectIds: [id] }, s.staff);
+  return { draft: d, posted: await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId }, s.staff) };
 };
 
 describe("revisionDiff", () => {
@@ -148,7 +148,7 @@ describe("portal projects", () => {
     const { candidates: p2 } = await call(router.configs.calculate, { id }, s.staff);
     await call(router.configs.select, { projectId: id, selection: [{ candidateIdx: 0, batchQty: p2.rows[0]!.perBatch[0]!.batchQty }] }, s.staff);
     const second = await quote(s, id);
-    expect(second.draft.replaces).toEqual({ docEntry: first.posted.docEntry });
+    expect(second.draft.replaces).toMatchObject({ docEntry: first.posted.docEntry });
     expect(second.posted).toMatchObject({ mode: "updated", docEntry: first.posted.docEntry });
     const patch = agent.calls.filter((c) => c.route === "/update" && c.body.key === first.posted.docEntry).at(-1)!;
     expect(patch.body.replaceCollections).toBe(true);
@@ -203,7 +203,7 @@ describe("portal projects", () => {
     await call(router.configs.calculate, { id, set: { material: "alu" } }, s.staff);
     await pick();
     const second = await quote(s, id);
-    expect(second.draft.replaces).toEqual({ docEntry: first.posted.docEntry });
+    expect(second.draft.replaces).toMatchObject({ docEntry: first.posted.docEntry });
     expect(second.posted).toMatchObject({ mode: "updated", docEntry: first.posted.docEntry });
     expect(doc.U_CF_Key).toBe(second.draft.commandId);
     expect((await events(id)).map((e) => e.kind)).toEqual(["created", "quoted", "reopened", "quoted"]);

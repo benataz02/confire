@@ -158,8 +158,10 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
             rows.push(bp);
             return Response.json({ status: 201, data: bp });
           }
-          // A new document is open, as B1 makes it.
-          const row = { DocEntry: nextDocEntry, DocNum: 900 + nextDocEntry, DocumentStatus: "bost_Open", "@odata.etag": `W/"${nextEtag++}"`, ...body.data };
+          // A new document is open, dated today unless told otherwise, its lines numbered from 0 — as B1 makes it.
+          const row = { DocEntry: nextDocEntry, DocNum: 900 + nextDocEntry, DocumentStatus: "bost_Open", DocDate: new Date().toISOString().slice(0, 10), "@odata.etag": `W/"${nextEtag++}"`, ...body.data };
+          if (Array.isArray(row.DocumentLines))
+            row.DocumentLines = (row.DocumentLines as Record<string, unknown>[]).map((l, i) => ({ LineNum: i, ...l }));
           nextDocEntry++;
           rows.push(row);
           return Response.json({ status: 201, data: row });
@@ -183,14 +185,18 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
           // ponytail: unverified (spec §16) — the code and text a live B1 gives a PATCH on a closed
           // quotation. Record the real one here once it has been seen.
           if (found.DocumentStatus === "bost_Close") return fail(400, -5002, "Document is already closed");
-          // Lines merge by LineNum, as B1 does, unless B1S-ReplaceCollectionsOnPatch asked to replace them.
+          // Lines merge by LineNum, as B1 does; B1S-ReplaceCollectionsOnPatch also deletes the lines it
+          // was not sent (unverified (spec §16): that a `{ LineNum }`-only line is kept as it is).
           const { DocumentLines: sent, ...rest } = (body.data ?? {}) as Record<string, unknown>;
           Object.assign(found, rest, { "@odata.etag": `W/"${nextEtag++}"` });
           if (Array.isArray(sent)) {
-            const lines = body.replaceCollections || !Array.isArray(found.DocumentLines) ? [] : found.DocumentLines as Record<string, unknown>[];
+            const stored = Array.isArray(found.DocumentLines) ? found.DocumentLines as Record<string, unknown>[] : [];
+            const lines = body.replaceCollections ? stored.filter((x) => (sent as Record<string, unknown>[]).some((l) => l.LineNum === x.LineNum)) : stored;
             for (const l of sent as Record<string, unknown>[]) {
               const at = l.LineNum === undefined ? undefined : lines.find((x) => x.LineNum === l.LineNum);
-              if (at) Object.assign(at, l); else lines.push(l);
+              // A line sent without a LineNum is added, numbered after the highest kept, as B1 does.
+              if (at) Object.assign(at, l);
+              else lines.push(l.LineNum === undefined ? { LineNum: Math.max(-1, ...lines.map((x) => Number(x.LineNum))) + 1, ...l } : l);
             }
             found.DocumentLines = lines;
           }

@@ -4,7 +4,7 @@ import { db, configMasterdata, configModel, configProject, type ConfigCandidate 
 import { fill, forget } from "../src/sap-cache.ts";
 import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine";
 import { cachedLookups, calculateProject, liveEngine, liveProject, loadModel, recalculate } from "../src/config-project.ts";
-import { applySelection, buildQuoteLines, configDocumentCommandId, createQuote } from "../src/config-quote.ts";
+import { applySelection, buildQuoteLines, CONFIG_UDF, configDocumentCommandId, createQuote, effectiveSelection } from "../src/config-quote.ts";
 import { router } from "../src/orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
 import type { RowCache } from "../src/lookups.ts";
@@ -88,6 +88,22 @@ const seed = async (name: string, def: ModelDef, entries: Entries, batches: numb
 const load = async (id: string) =>
   (await db.select().from(configProject).where(eq(configProject.id, id)).limit(1))[0]!;
 
+describe("effectiveSelection", () => {
+  const cand = (batches: number[]) => ({ assignment: {}, perBatch: batches.map((batchQty) => ({ batchQty, outputs: {} as never })) });
+  test("the stored picks when there are any", () => {
+    const selection = [{ candidateIdx: 1, batchQty: 10 }];
+    expect(effectiveSelection({ selection, candidates: [cand([10]), cand([10])] })).toEqual(selection);
+  });
+  test("a lone candidate with no picks is picked at every batch quantity", () => {
+    expect(effectiveSelection({ selection: null, candidates: [cand([100, 500])] }))
+      .toEqual([{ candidateIdx: 0, batchQty: 100 }, { candidateIdx: 0, batchQty: 500 }]);
+    expect(effectiveSelection({ selection: [], candidates: [cand([100])] })).toEqual([{ candidateIdx: 0, batchQty: 100 }]);
+  });
+  test("several candidates and no picks: nothing", () => {
+    expect(effectiveSelection({ selection: null, candidates: [cand([10]), cand([10])] })).toEqual([]);
+  });
+});
+
 // configDocumentCommandId is pure — this half runs without a database.
 describe("configDocumentCommandId", () => {
   const candidates = [
@@ -95,7 +111,15 @@ describe("configDocumentCommandId", () => {
     { assignment: { size: "L" }, perBatch: [{ batchQty: 10, outputs: {} as never }] },
   ] satisfies ConfigCandidate[];
   const id = (sel: { candidateIdx: number; batchQty: number }[], c = candidates, tables = {}) =>
-    configDocumentCommandId({ tenantId: "t", projectId: "p", candidates: c, selection: sel, tables });
+    configDocumentCommandId({ tenantId: "t", projects: [{ projectId: "p", candidates: c, selection: sel, tables }] });
+
+  test("several configurations: the same set in any order keeps its key, a changed pick does not", () => {
+    const p = (projectId: string, batchQty = 10) => ({ projectId, candidates, selection: [{ candidateIdx: 0, batchQty }], tables: {} });
+    const a = configDocumentCommandId({ tenantId: "t", projects: [p("a"), p("b")] });
+    expect(configDocumentCommandId({ tenantId: "t", projects: [p("b"), p("a")] })).toBe(a);
+    expect(configDocumentCommandId({ tenantId: "t", projects: [p("a"), p("b", 20)] })).not.toBe(a);
+    expect(configDocumentCommandId({ tenantId: "t", projects: [p("a")] })).not.toBe(a);
+  });
 
   test("a reordered retry of the same picks keeps its key", () => {
     const a = id([{ candidateIdx: 0, batchQty: 10 }, { candidateIdx: 1, batchQty: 10 }]);
@@ -405,6 +429,19 @@ describe("config tables (integration)", () => {
     expect(lines[0]!.Quantity).toBe(3);
   });
 
+  test("every line names its configuration, so one quotation can carry several", async () => {
+    const projectId = await seed("tagged", tableModel, { thickness: 3 }, [3]);
+    await db.update(configProject).set({ tables: rows }).where(eq(configProject.id, projectId));
+    await calculateProject(tenantId, projectId, noFetch);
+    const [project] = await db.select().from(configProject).where(eq(configProject.id, projectId));
+    const { lines } = buildQuoteLines(
+      { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
+      tableModel, SHEET_LOOKUPS,
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.map((l) => l[CONFIG_UDF])).toEqual(lines.map(() => projectId));
+  });
+
   test("a hand-typed unit price wins over the split and moves the quoted value", async () => {
     const projectId = await seed("priced", tableModel, { thickness: 3 }, [3]);
     const priced = { ...rows, parts: [{ ...rows.parts[0]!, unitprice: 99 }, rows.parts[1]!] };
@@ -428,11 +465,10 @@ describe("config tables (integration)", () => {
 
   test("editing a unit price yields a new dedup key, so the retry check cannot find the old document", () => {
     const candidates = [{ assignment: { thickness: 3 }, perBatch: [] }] as unknown as ConfigCandidate[];
-    const args = { tenantId, projectId: "p1", candidates, selection: [{ candidateIdx: 0, batchQty: 3 }] };
-    const before = configDocumentCommandId({ ...args, tables: rows });
+    const args = { projectId: "p1", candidates, selection: [{ candidateIdx: 0, batchQty: 3 }] };
+    const before = configDocumentCommandId({ tenantId, projects: [{ ...args, tables: rows }] });
     const after = configDocumentCommandId({
-      ...args,
-      tables: { ...rows, parts: [{ ...rows.parts[0]!, unitprice: 99 }, rows.parts[1]!] },
+      tenantId, projects: [{ ...args, tables: { ...rows, parts: [{ ...rows.parts[0]!, unitprice: 99 }, rows.parts[1]!] } }],
     });
     expect(after).not.toBe(before);
   });
@@ -440,7 +476,7 @@ describe("config tables (integration)", () => {
   test("createQuote refuses a header field the Quotations profile does not name", async () => {
     // Rejected before anything reaches the database or SAP, so the ids need not exist.
     await expect(createQuote(tenantId, "tester", {
-      projectId: crypto.randomUUID(),
+      projectIds: [crypto.randomUUID()],
       commandId: "0".repeat(64),
       header: { Comments: "fine", DocTotal: 1, DocumentLines: [] },
     })).rejects.toThrow(/DocTotal, DocumentLines/);

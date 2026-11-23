@@ -8,7 +8,7 @@ import { db, organization, sapConnection, verification } from "@confire/db";
 import { agentPost } from "@confire/b1";
 import { adoptCompany, agentTarget, tenantConnector, type Connector } from "./b1.ts";
 import { forget, put } from "./sap-cache.ts";
-import { DEDUP_UDF } from "./config-quote.ts";
+import { CONFIG_UDF, DEDUP_UDF } from "./config-quote.ts";
 import { ITEM_UDF } from "./doc-copy.ts";
 import { agentHost, cloudflareConfig, provisionAgent } from "./cloudflare.ts";
 import { encryptSecret } from "./crypto.ts";
@@ -150,6 +150,8 @@ export const CONFIRE_UDFS = [
   { TableName: "OCRD", Name: DEDUP_UDF.slice(2), Type: "db_Alpha", Size: 64, Description: "Confire key" },
   // B1's ItemCode is 50 characters.
   { TableName: "QUT1", Name: ITEM_UDF.slice(2), Type: "db_Alpha", Size: 50, Description: "Confire item code" },
+  // A configuration's id (uuid): which configuration each quotation line came from.
+  { TableName: "QUT1", Name: CONFIG_UDF.slice(2), Type: "db_Alpha", Size: 36, Description: "Confire configuration" },
 ];
 
 const udfsMade = new Map<string, Promise<void>>();

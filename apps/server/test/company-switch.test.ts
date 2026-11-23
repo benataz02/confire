@@ -69,8 +69,8 @@ describe("following a company switch", () => {
       agent.company.db = company;
       expect(await call(router.sap.agentStatus, undefined, staff)).toMatchObject({ connected: true, companyDb: company });
     };
-    const draft = () => call(router.configs.quoteDraft, { projectId: id }, staff);
-    const post = async () => call(router.configs.createQuote, { projectId: id, commandId: (await draft()).commandId }, staff);
+    const draft = () => call(router.configs.quoteDraft, { projectIds: [id] }, staff);
+    const post = async () => call(router.configs.createQuote, { projectIds: [id], commandId: (await draft()).commandId }, staff);
     const decline = () => call(portalRouter.projects.respondQuote, { id, accept: false }, portal);
     const project = async () => (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!;
 
@@ -96,7 +96,7 @@ describe("following a company switch", () => {
 
     // Home again: the same quotation is patched in place.
     await switchTo("SBODEMO");
-    expect((await draft()).replaces).toEqual({ docEntry: first.docEntry });
+    expect((await draft()).replaces).toMatchObject({ docEntry: first.docEntry });
     expect(await post()).toMatchObject({ mode: "updated", docEntry: first.docEntry });
     await decline();
 
@@ -105,10 +105,12 @@ describe("following a company switch", () => {
     await seedCache(t.tenantId, "currency", "", "EUR");
     agent.company.db = "OTHER";
     const updates = agent.calls.filter((c) => c.route === "/update").length;
-    const stale = await draft(); // still believes SBODEMO: no SAP call to find out otherwise
-    expect(stale.replaces).toEqual({ docEntry: first.docEntry });
-    await expect(call(router.configs.createQuote, { projectId: id, commandId: stale.commandId }, staff))
-      .rejects.toMatchObject({ code: "CONFLICT", message: "SAP company changed to OTHER — try again." });
+    const stale = await draft(); // still believes SBODEMO — though its DocNum read is what tells Confire otherwise
+    expect(stale.replaces).toMatchObject({ docEntry: first.docEntry });
+    // Refused either way before any PATCH: COMPANY_CHANGED from the agent, or — once the draft's DocNum
+    // read adopted the new company — STATE_CHANGED, the commandId no longer naming a quotation to replace.
+    await expect(call(router.configs.createQuote, { projectIds: [id], commandId: stale.commandId }, staff))
+      .rejects.toMatchObject({ code: "CONFLICT" });
     const second = await post();
     expect(second.mode).toBe("created");
     expect(second.docEntry).not.toBe(first.docEntry);
