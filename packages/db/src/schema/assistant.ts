@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { bytea, configProject } from "./configurator.ts";
+import { bytea, configuration } from "./configurator.ts";
 import { assistantReport } from "./report.ts";
 
 // The assistant (spec docs/superpowers/specs/2026-10-24-ai-assistant-design.md §4.7): the workspace
@@ -20,7 +20,7 @@ export const assistantSettings = pgTable("assistant_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// One thread per (user, configuration), plus the user's general threads (`projectId` null).
+// One thread per (user, configuration), plus the user's general threads (`configurationId` null).
 // `messages` is TanStack AI's ModelMessage[], typed loosely so this package takes no @tanstack/ai
 // dependency (threads.ts casts at its boundary). Append-only: Sonnet 5.5 refuses edited history
 // (preserved thinking), so nothing rewrites or deletes a stored message. `busyUntil` is the one-run
@@ -32,7 +32,7 @@ export const assistantThread = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
     userId: text("user_id").notNull(),
-    projectId: uuid("project_id").references(() => configProject.id, { onDelete: "cascade" }),
+    configurationId: uuid("configuration_id").references(() => configuration.id, { onDelete: "cascade" }),
     /** A report's chat (reports spec §4): one per (user, report); deleting the report deletes it. */
     reportId: uuid("report_id").references(() => assistantReport.id, { onDelete: "cascade" }),
     title: text("title").notNull().default(""),
@@ -44,14 +44,14 @@ export const assistantThread = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("assistant_thread_project_uq").on(t.tenantId, t.userId, t.projectId).where(sql`${t.projectId} is not null`),
+    uniqueIndex("assistant_thread_configuration_uq").on(t.tenantId, t.userId, t.configurationId).where(sql`${t.configurationId} is not null`),
     uniqueIndex("assistant_thread_report_uq").on(t.tenantId, t.userId, t.reportId).where(sql`${t.reportId} is not null`),
     index("assistant_thread_user_idx").on(t.tenantId, t.userId, t.updatedAt),
   ],
 );
 
 /** A thread's dropped files before a configuration exists; `assistant.start` copies them into
- *  `project_file` through `addFile`. */
+ *  `configuration_file` through `addFile`. */
 export const assistantFile = pgTable("assistant_file", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: text("tenant_id").notNull(),
@@ -66,7 +66,7 @@ export const assistantFile = pgTable("assistant_file", {
 export type AiUsageKind = "intake" | "extract" | "chat";
 
 // The meter: one row per model call. No foreign keys on purpose — a billing row outlives its thread
-// and its project. An "assisted configuration" is a distinct projectId here.
+// and its configuration. An "assisted configuration" is a distinct configurationId here.
 export const aiUsage = pgTable(
   "ai_usage",
   {
@@ -74,7 +74,7 @@ export const aiUsage = pgTable(
     tenantId: text("tenant_id").notNull(),
     userId: text("user_id").notNull(),
     threadId: uuid("thread_id"),
-    projectId: uuid("project_id"),
+    configurationId: uuid("configuration_id"),
     model: text("model").notNull(),
     kind: text("kind").$type<AiUsageKind>().notNull(),
     /** The chat's loaded skill when the call ran (`configure`, `report`); null = none. */

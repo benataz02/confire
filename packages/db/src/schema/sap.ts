@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 // One row per tenant: where that tenant's on-prem agent is and how to authenticate to it, written by
 // pairing (apps/server/src/agent-pairing.ts). agentUrl is http://localhost:<port> in dev and
@@ -17,6 +17,9 @@ export const sapConnection = pgTable("sap_connection", {
   /** The engine `/print` uses (print spec §5.1): the SAP API Gateway, or Direct — Crystal run by
    *  the agent's confire-print.exe — only once the agent reports it set up (`sap.setPrintEngine`). */
   printEngine: text("print_engine", { enum: ["gateway", "crystal"] }).notNull().default("gateway"),
+  /** Whether the agent serves Beas (its /health's `services.beas`), written by `agentStatus` on every
+   *  status read. The Beas steps (In production, Reclamation) move only with it (spec 2026-11-23 §5.2). */
+  beas: boolean("beas").notNull().default(false),
   status: text("status", { enum: ["ok", "error"] }).notNull().default("ok"),
   lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
   lastError: text("last_error"),
