@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ModelMessage } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
-import { db, assistantFile, configModel, configProjectEvent, projectFile } from "@confire/db";
+import { db, assistantFile, configModel, configurationEvent, configurationFile } from "@confire/db";
 import { utils, write } from "xlsx";
 import { assistantFileRoutes, copyToProject, filePart, fileParts, unlabeled, type FileRef } from "../src/assistant/files.ts";
 import {
@@ -27,8 +27,8 @@ async function world() {
   const b = await makeUser("member", tenantId);
   const [m] = await db.insert(configModel).values({ tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
   const ctx = { context: { headers: tenantHeaders(slug, a.cookie) } };
-  const { id: projectId } = await call(router.configs.create, { modelId: m!.id, name: "Cable", customer: null }, ctx);
-  return { tenantId, slug, a, b, projectId };
+  const { id: configId } = await call(router.configs.create, { modelId: m!.id, name: "Cable", customer: null }, ctx);
+  return { tenantId, slug, a, b, configId };
 }
 
 // The adapter spreads a text part's metadata onto Claude's block, which refuses `fileLabel` (400).
@@ -54,14 +54,14 @@ test("each stored message carries when it was stored, on the message, never on a
 describe.skipIf(!process.env.DATABASE_URL)("threads", () => {
   test("one thread per (user, configuration); general threads are the user's own", async () => {
     const w = await world();
-    const t1 = await threadFor(w.tenantId, w.a.userId, w.projectId);
-    expect((await threadFor(w.tenantId, w.a.userId, w.projectId)).id).toBe(t1.id);
-    expect((await threadFor(w.tenantId, w.b.userId, w.projectId)).id).not.toBe(t1.id);
+    const t1 = await threadFor(w.tenantId, w.a.userId, w.configId);
+    expect((await threadFor(w.tenantId, w.a.userId, w.configId)).id).toBe(t1.id);
+    expect((await threadFor(w.tenantId, w.b.userId, w.configId)).id).not.toBe(t1.id);
     expect(await codeOf(ownThread(w.tenantId, w.b.userId, t1.id))).toBe("NOT_FOUND");
     expect(await codeOf(threadFor(w.tenantId, w.a.userId, crypto.randomUUID()))).toBe("NOT_FOUND");
 
     const g = await threadFor(w.tenantId, w.a.userId, null);
-    expect(g.projectId).toBeNull();
+    expect(g.configId).toBeNull();
     expect((await threadFor(w.tenantId, w.a.userId, null)).id).toBe(g.id); // the latest general thread
     const fresh = await newThread(w.tenantId, w.a.userId);
     expect((await threadFor(w.tenantId, w.a.userId, null)).id).toBe(fresh.id);
@@ -82,7 +82,7 @@ describe.skipIf(!process.env.DATABASE_URL)("threads", () => {
   test("append-only; files are stored as references and come back hydrated", async () => {
     const w = await world();
     const t = await newThread(w.tenantId, w.a.userId);
-    const [f] = await db.insert(projectFile).values({ tenantId: w.tenantId, projectId: w.projectId, name: "RFQ.pdf", mime: "application/pdf", size: PDF.length, data: PDF }).returning({ id: projectFile.id });
+    const [f] = await db.insert(configurationFile).values({ tenantId: w.tenantId, configurationId: w.configId, name: "RFQ.pdf", mime: "application/pdf", size: PDF.length, data: PDF }).returning({ id: configurationFile.id });
     const ref: FileRef = { kind: "project", id: f!.id, name: "RFQ.pdf", mime: "application/pdf" };
     const user: ModelMessage = {
       role: "user",
@@ -97,7 +97,7 @@ describe.skipIf(!process.env.DATABASE_URL)("threads", () => {
     expect(stored.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
     expect(JSON.stringify(stored.messages)).not.toContain(PDF.toString("base64"));
     expect(JSON.stringify(await hydrate(w.tenantId, stored.messages))).not.toContain(PDF.toString("base64")); // no project named: not read
-    const [back] = await hydrate(w.tenantId, stored.messages, { projectId: w.projectId });
+    const [back] = await hydrate(w.tenantId, stored.messages, { configId: w.configId });
     expect((back!.content as { source?: { value: string } }[])[0]!.source!.value).toBe(PDF.toString("base64"));
     expect(lastDrop(stored.messages)).toEqual({ refs: [ref], text: "50 pcs" });
     expect(stored.messages.every((m) => typeof (m.metadata as { at?: unknown } | undefined)?.at === "string")).toBe(true);
@@ -123,13 +123,13 @@ describe.skipIf(!process.env.DATABASE_URL)("threads", () => {
       { role: "assistant", content: "The cable comes in steel or aluminium." },
     ]);
     expect((await call(router.assistant.newThread, undefined, as(w.a))).id).not.toBe(blank);
-    const configChat = await threadFor(w.tenantId, w.a.userId, w.projectId);
+    const configChat = await threadFor(w.tenantId, w.a.userId, w.configId);
     await tick();
     await appendMessages(configChat.id, [{ role: "user", content: "What is missing?" }], "What is missing?");
 
     // Blank chats are left out; the latest first; a configuration's chat carries its name.
     expect((await list()).map((t) => t.id)).toEqual([configChat.id, blank, older.id]);
-    expect((await list())[0]).toMatchObject({ projectId: w.projectId, projectName: "Cable", pinned: false });
+    expect((await list())[0]).toMatchObject({ configId: w.configId, configName: "Cable", pinned: false });
 
     // Search: title, configuration name, and the chat's words — not tool output; LIKE characters are literal.
     expect((await list("brack")).map((t) => t.id)).toEqual([older.id]);
@@ -162,7 +162,7 @@ describe.skipIf(!process.env.DATABASE_URL)("threads", () => {
     await run;
     await call(router.assistant.deleteThread, { id: configChat.id }, as(w.a));
     expect((await list()).map((t) => t.id)).toEqual([older.id, blank]);
-    expect((await call(router.configs.get, { id: w.projectId }, as(w.a))).project.name).toBe("Cable");
+    expect((await call(router.configs.get, { id: w.configId }, as(w.a))).project.name).toBe("Cable");
     expect((await call(router.assistant.thread, { id: blank }, as(w.a))).id).toBe(blank);
   });
 });
@@ -212,12 +212,12 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant files", () => {
     const t = await newThread(w.tenantId, w.a.userId);
     const res = await upload(w.slug, t.id, w.a.cookie, "RFQ_ACME.pdf", PDF);
     const { ref } = (await res.json()) as { ref: FileRef };
-    const [copied] = await copyToProject(w.tenantId, w.projectId, { userId: w.a.userId, side: "internal" }, [ref]);
+    const [copied] = await copyToProject(w.tenantId, w.configId, { userId: w.a.userId, side: "internal" }, [ref]);
     expect(copied).toMatchObject({ kind: "project", name: "RFQ_ACME.pdf" });
-    const [row] = await db.select().from(projectFile).where(eq(projectFile.id, copied!.id));
+    const [row] = await db.select().from(configurationFile).where(eq(configurationFile.id, copied!.id));
     expect(row!.data.equals(PDF)).toBe(true);
-    const events = await db.select().from(configProjectEvent)
-      .where(and(eq(configProjectEvent.projectId, w.projectId), eq(configProjectEvent.kind, "file")));
+    const events = await db.select().from(configurationEvent)
+      .where(and(eq(configurationEvent.configurationId, w.configId), eq(configurationEvent.kind, "file")));
     expect(events).toHaveLength(1);
   });
 });

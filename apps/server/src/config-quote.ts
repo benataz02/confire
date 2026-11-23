@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, configProject, type ConfigCandidate, type ConfigSelection } from "@confire/db";
+import { db, canQuote, configuration, type ConfigCandidate, type ConfigSelection } from "@confire/db";
 import {
   computeOutputs,
   ITEM_COL,
@@ -22,11 +22,12 @@ import { canonicalJson } from "./canon.ts";
 import { quotationIn, tenantConnector, tenantCurrency, viaB1 } from "./b1.ts";
 import { lineOwners } from "./doc-chain.ts";
 import { liveEngine } from "./config-project.ts";
-import { assertWritable, inputsOf, internalVisible, transition, quotedOrLater } from "./project-lifecycle.ts";
+import { assertWritable, enterFixed, inputsOf, staffVisible } from "./lifecycle.ts";
+import { tenantPipelines, type TenantPipelines } from "./pipeline-sql.ts";
 import { afterPost, type MailAnswer } from "./document-mail.ts";
 import { t } from "./i18n/index.ts";
 
-export type ConfigProjectRow = typeof configProject.$inferSelect;
+export type ConfigurationRow = typeof configuration.$inferSelect;
 
 /** UDF on OQUT carrying configDocumentCommandId, so a retried createQuote finds the quotation it
  *  already posted instead of posting a second one. Must exist in the customer's B1: Confire makes
@@ -58,7 +59,7 @@ export function configDocumentCommandId(input: {
   tenantId: string;
   /** every configuration the quotation carries; their order does not matter */
   projects: {
-    projectId: string;
+    configId: string;
     candidates: ConfigCandidate[];
     selection: ConfigSelection[];
     /** row data: it decides how many lines the quotation has and what is on them, so editing the
@@ -72,8 +73,8 @@ export function configDocumentCommandId(input: {
   replaces?: number;
 }): string {
   // Sorted so a pure reorder of the same picks, or of the configurations, keeps the same id.
-  const projects = [...input.projects].sort((a, b) => a.projectId.localeCompare(b.projectId)).map((p) => ({
-    projectId: p.projectId,
+  const projects = [...input.projects].sort((a, b) => a.configId.localeCompare(b.configId)).map((p) => ({
+    configId: p.configId,
     sel: [...p.selection]
       .sort((a, b) => a.candidateIdx - b.candidateIdx || a.batchQty - b.batchQty)
       .map((s) => ({ assignment: p.candidates[s.candidateIdx]?.assignment ?? null, batchQty: s.batchQty })),
@@ -107,7 +108,7 @@ export const QUOTE_HEADER = new Set(ENTITY_PROFILES.Quotations!.editable);
  * DocTotal agreeing by construction.
  */
 export function buildQuoteLines(
-  project: ConfigProjectRow, model: ModelDef, lookups: ResolvedLookups, sapItems: SapItems = new Map(),
+  project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups, sapItems: SapItems = new Map(),
 ): { lines: Record<string, unknown>[]; value: number; cost: number } {
   const items = itemsTableOf(model);
   const lines: Record<string, unknown>[] = [];
@@ -176,7 +177,7 @@ const itemKey = (v: Val | undefined) => (typeof v === "string" ? v.trim().toUppe
  *  cache is one filtered page of SAP, not its item master. Keyed case-blind, as SQL Server's
  *  collation matches, and answered in SAP's own spelling.
  *  ponytail: one call per code — a grid is a handful of parts; one `or` filter if they grow. */
-export async function sapItemsOf(b1: B1Transport, project: ConfigProjectRow, model: ModelDef): Promise<SapItems> {
+export async function sapItemsOf(b1: B1Transport, project: ConfigurationRow, model: ModelDef): Promise<SapItems> {
   const items = itemsTableOf(model);
   const codes = new Set((items ? project.tables[items.key] ?? [] : []).map((r) => r[ITEM_COL]).filter((v): v is string => !!itemKey(v)).map((v) => v.trim()));
   const found = await Promise.all([...codes].map(async (code) => {
@@ -195,7 +196,7 @@ export async function sapItemsOf(b1: B1Transport, project: ConfigProjectRow, mod
  *  page's header patch over this seed — so a salesperson quoting a foreign-currency customer can
  *  still pick their currency in the quote page's value help. */
 export function buildQuoteSeed(
-  project: ConfigProjectRow, model: ModelDef, lookups: ResolvedLookups, currency?: string | null, sapItems?: SapItems,
+  project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups, currency?: string | null, sapItems?: SapItems,
 ): Record<string, unknown> {
   if (!project.customer) {
     throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_NEEDS_CUSTOMER") });
@@ -229,7 +230,7 @@ export function buildQuoteSeed(
 /** Engineered value and cost of the selected candidates. Same builder as the lines, so the stored
  *  margin matches the quotation that was sent to the cent. */
 export function quotedTotals(
-  project: ConfigProjectRow, model: ModelDef, lookups: ResolvedLookups,
+  project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups,
 ): { value: number; cost: number } {
   const { value, cost } = buildQuoteLines(project, model, lookups);
   return { value, cost };
@@ -278,10 +279,10 @@ export function applySelection(
 // browser can influence *which* selection is quoted (via commandId) and nothing else.
 
 /** The configurations as staff may quote them, in the order asked: a client's draft does not exist for them. */
-async function loadQuotable(tenantId: string, projectIds: string[]): Promise<ConfigProjectRow[]> {
-  const ids = [...new Set(projectIds)];
-  const rows = await db.select().from(configProject)
-    .where(and(inArray(configProject.id, ids), eq(configProject.tenantId, tenantId), internalVisible));
+async function loadQuotable(tenantId: string, configIds: string[]): Promise<ConfigurationRow[]> {
+  const ids = [...new Set(configIds)];
+  const rows = await db.select().from(configuration)
+    .where(and(inArray(configuration.id, ids), eq(configuration.tenantId, tenantId), staffVisible));
   const byId = new Map(rows.map((r) => [r.id, r]));
   return ids.map((id) => {
     const p = byId.get(id);
@@ -293,15 +294,23 @@ async function loadQuotable(tenantId: string, projectIds: string[]): Promise<Con
 }
 
 /** A refusal about one of several configurations names it; about the only one, it needs not. */
-const named = (p: ConfigProjectRow, n: number, message: string) => (n > 1 ? `${p.name}: ${message}` : message);
+const named = (p: ConfigurationRow, n: number, message: string) => (n > 1 ? `${p.name}: ${message}` : message);
+
+/** Where a configuration's step sits against `quoted` in its pipeline: at it or past it, the quotation
+ *  is posted and posting it again is a no-op. */
+function quotedOrLater(pipelines: TenantPipelines, p: ConfigurationRow): boolean {
+  const steps = pipelines.find((x) => x.id === p.pipelineId)?.steps ?? [];
+  const q = steps.findIndex((s) => s.fixed === "quoted");
+  return q >= 0 && steps.findIndex((s) => s.key === p.step) >= q;
+}
 
 /** What the configurations' quotation already is. `done`: every one is quoted with it here (a retry
- *  that got its answer, nothing to post). `partial`: some are — a merged post whose transitions did
- *  not all land; the rest join it once its key proves it is this very post (`assertPartial`).
- *  Several configurations are only ever one customer's drafts without a quotation, internal ones:
- *  a reopened configuration re-quotes from its own page, rewriting only its own lines. */
-function groupOf(projects: ConfigProjectRow[], companyDb: string | null) {
-  const quotedHere = (p: ConfigProjectRow) => quotedOrLater(p.status) && quotationIn(p, companyDb);
+ *  that got its answer, nothing to post). `partial`: some are — a merged post whose moves did not all
+ *  land; the rest join it once its key proves it is this very post (`assertPartial`).
+ *  Several configurations are only ever one customer's own configurations without a quotation: a
+ *  reopened configuration re-quotes from its own page, rewriting only its own lines. */
+function groupOf(projects: ConfigurationRow[], companyDb: string | null, pipelines: TenantPipelines) {
+  const quotedHere = (p: ConfigurationRow) => quotedOrLater(pipelines, p) && quotationIn(p, companyDb);
   const quoted = projects.filter(quotedHere);
   if (projects.length > 1) {
     const first = projects[0]!;
@@ -309,7 +318,8 @@ function groupOf(projects: ConfigProjectRow[], companyDb: string | null) {
       if (p.portalCardCode !== null) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_NO_REQUESTS", p.name) });
       if (p.customer?.cardCode !== first.customer?.cardCode)
         throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_ONE_CUSTOMER", p.name) });
-      const fresh = p.status === "draft" && !quotationIn(p, companyDb);
+      const steps = pipelines.find((x) => x.id === p.pipelineId)?.steps ?? [];
+      const fresh = canQuote(steps, { step: p.step, portal: false, clientPrivate: false, entered: null }) && !quotationIn(p, companyDb);
       if (!fresh && !quotedHere(p)) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_DRAFT_ONLY", p.name) });
     }
     const entries = new Set(quoted.map((p) => p.b1DocEntry));
@@ -331,14 +341,14 @@ async function assertPartial(b1: B1Transport, group: ReturnType<typeof groupOf>,
 /** The configurations' commandId. `replaces`: the quotation a lone configuration modifies or
  *  replaces — its own, in the company this quote goes to (quotationIn); elsewhere a quote is a first
  *  one. */
-const commandIdOf = (tenantId: string, projects: ConfigProjectRow[], replaces?: number) => configDocumentCommandId({
+const commandIdOf = (tenantId: string, projects: ConfigurationRow[], replaces?: number) => configDocumentCommandId({
   tenantId, replaces,
-  projects: projects.map((p) => ({ projectId: p.id, candidates: p.candidates, selection: effectiveSelection(p), tables: p.tables })),
+  projects: projects.map((p) => ({ configId: p.id, candidates: p.candidates, selection: effectiveSelection(p), tables: p.tables })),
 });
 
 /** Each configuration's seed (its checks named when there are several), merged: the first one's
  *  header, every configuration's lines in the order asked; and each one's engineered totals. */
-async function seedOf(tenantId: string, b1: B1Transport, projects: ConfigProjectRow[]) {
+async function seedOf(tenantId: string, b1: B1Transport, projects: ConfigurationRow[]) {
   const currency = await tenantCurrency(tenantId);
   const parts = await Promise.all(projects.map(async (p) => {
     const { model, lookups } = await liveEngine(tenantId, p);
@@ -357,10 +367,10 @@ async function seedOf(tenantId: string, b1: B1Transport, projects: ConfigProject
   };
 }
 
-export async function quoteDraft(tenantId: string, projectIds: string[]) {
-  const projects = await loadQuotable(tenantId, projectIds);
+export async function quoteDraft(tenantId: string, configIds: string[]) {
+  const projects = await loadQuotable(tenantId, configIds);
   const { b1, companyDb } = await tenantConnector(tenantId);
-  const group = groupOf(projects, companyDb);
+  const group = groupOf(projects, companyDb, await tenantPipelines(tenantId));
   const one = projects.length === 1 ? projects[0]! : null;
   const here = !!one && quotationIn(one, companyDb);
   const replaces = !group.done && here ? one!.b1DocEntry! : null;
@@ -411,7 +421,7 @@ async function readQuotation(b1: B1Transport, docEntry: number, owner: string) {
 export async function createQuote(
   tenantId: string,
   userId: string,
-  input: { projectIds: string[]; commandId: string; header?: Record<string, unknown>; notify?: boolean },
+  input: { configIds: string[]; commandId: string; header?: Record<string, unknown>; notify?: boolean },
 ) {
   // Refuse rather than silently write less than the page asked for — the same contract
   // entities.create honours. Checked before anything reaches SAP.
@@ -419,12 +429,12 @@ export async function createQuote(
   if (rejected.length)
     throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_NOT_SETTABLE", rejected.join(", ")) });
 
-  const projects = await loadQuotable(tenantId, input.projectIds);
+  const projects = await loadQuotable(tenantId, input.configIds);
   // One connector for the whole write: `here` is decided against the company its calls carry, so a
   // switch landing mid-way turns into the agent's 409, never a PATCH of another company's DocEntry.
   const conn = await tenantConnector(tenantId);
   const { b1 } = conn;
-  const group = groupOf(projects, conn.companyDb);
+  const group = groupOf(projects, conn.companyDb, await tenantPipelines(tenantId));
   // Already posted: the rows ARE the idempotency record for a retry that got its response.
   // It sends nothing either: whichever call quoted it sent it then (document-mail spec §5.3).
   if (group.done)
@@ -518,25 +528,21 @@ export async function createQuote(
     };
   });
 
-  // One transition per configuration, each with its own figures; one already quoted with this
-  // quotation (a half-finished merged post) keeps the transition it had.
+  // Each configuration enters `quoted` with its own figures; one already quoted with this quotation (a
+  // half-finished merged post) keeps the move it had. enterFixed freezes the inputs under its lock.
   const now = new Date();
   for (const p of todo) {
     const total = totals[projects.indexOf(p)]!;
-    await transition({
-      tenantId, projectId: p.id, action: "quote", actor,
-      payload: (row) => ({
-        docEntry: posted.docEntry, docNum: posted.docNum, value: total.value, mode: posted.mode, inputs: inputsOf(row),
-        company: conn.companyDb,
-      }),
-      set: {
-        b1DocEntry: posted.docEntry, b1Company: conn.companyDb, quotedAt: now, selection: effectiveSelection(p),
-        quotedValue: total.value.toFixed(4), quotedCost: total.cost.toFixed(4),
-      },
+    await enterFixed(tenantId, p.id, "quoted", {
+      docEntry: posted.docEntry, docNum: posted.docNum, value: total.value, mode: posted.mode, inputs: inputsOf(p),
+      company: conn.companyDb,
+    }, userId, {
+      b1DocEntry: posted.docEntry, b1Company: conn.companyDb, quotedAt: now, selection: effectiveSelection(p),
+      quotedValue: total.value.toFixed(4), quotedCost: total.cost.toFixed(4),
     });
   }
-  // This call performed the transition, so it sends — its two `reused` paths included: they are
-  // reached only when an earlier call failed before its transition, so nothing was sent then. A
+  // This call made the move, so it sends — its two `reused` paths included: they are reached only
+  // when an earlier call failed before its move, so nothing was sent then. A
   // re-quote in place sends the revised quotation. Only created has the document in hand.
   // A client's request never goes from the tenant's mailbox: the client hears by Confire's own mail
   // (the `quoted` event's notification) and answers in the portal. The workspace's Outlook is for an

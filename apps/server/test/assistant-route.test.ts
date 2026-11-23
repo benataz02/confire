@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { fakeText } from "@tanstack/ai/testing";
-import { db, aiUsage, assistantSettings, assistantThread, configModel, configProject } from "@confire/db";
+import { db, aiUsage, assistantSettings, assistantThread, configModel, configuration } from "@confire/db";
 import type { ModelMessage } from "@tanstack/ai";
 import { useTestAdapter } from "../src/assistant/model.ts";
 import { assistantRoutes, CHAT_OPTIONS, completeUpTo, REFUSAL_EVENT } from "../src/assistant/route.ts";
@@ -10,7 +10,7 @@ import { newThread, releaseLease, renewLease, takeLease, threadFor } from "../sr
 import { MONTHLY_LIMIT_USD } from "../src/assistant/usage.ts";
 import { router } from "../src/orpc/router.ts";
 import { TENANT_HEADER } from "../src/tenant.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, asRequest } from "./harness.ts";
 
 // POST /api/assistant (spec §4.8): the chat, streamed. Authenticated like userProcedure, refused when
 // off or over budget, history from the server only, every tool through its own builder.
@@ -113,7 +113,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     const { id } = await call(router.configs.create, { modelId: m!.id, name: "ACME cable", customer: null }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
-    await db.update(configProject).set({ portalCardCode: "C1", status: "in_review" }).where(eq(configProject.id, id));
+    await asRequest(id, "in_review");
     const pt = await threadFor(w.tenantId, w.u.userId, id);
     const lastNote = async () => JSON.stringify(note((await w.stored(pt.id)).messages.findLast((x) => x.role === "user")!));
     w.fake.setResponses([{ text: "a" }, { text: "b" }]);
@@ -199,7 +199,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     expect(tools).toEqual(expect.arrayContaining(["configs_create", "configs_get", "configs_calculate"]));
     expect(created).toContain("# Model: Cable"); // the create answers the model, so the run goes on with it
     const t = await w.stored();
-    expect(t.projectId).not.toBeNull();
+    expect(t.configurationId).not.toBeNull();
     // the next turn from a general page (the panel stayed where it was): the configuration's tools and model
     let system = "";
     w.fake.setResponses([({ request }) => { system = JSON.stringify(request.systemPrompts); tools = (request.tools ?? []).map((x) => x.name); return { text: "ok" }; }]);
@@ -351,7 +351,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     ]);
     await (await w.post({ text: "a cable, and a report please" })).text();
     const t = await w.stored();
-    expect(t.projectId).not.toBeNull();
+    expect(t.configurationId).not.toBeNull();
     expect(t.reportId).toBeNull();
     expect(String(t.messages.filter((m) => m.role === "tool").at(-1)!.content)).toContain("configuration");
   });

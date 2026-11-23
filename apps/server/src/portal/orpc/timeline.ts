@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { portalMemberProcedure } from "./base.ts";
-import { addComment, type Actor } from "../../project-lifecycle.ts";
-import { projectDocuments, timelineEvents } from "../../project-timeline.ts";
+import { addComment, type Actor } from "../../lifecycle.ts";
+import { projectDocuments, timelineEvents } from "../../config-timeline.ts";
 import {
   CreateInputZ, GetStateInputZ, IdInputZ, ListInputZ, SetActiveInputZ, SetStateInputZ, UpdateInputZ, views,
   type ViewCtx,
@@ -13,19 +13,19 @@ import {
 
 const actorOf = (c: { user: { id: string }; cardCode: string }): Actor =>
   ({ userId: c.user.id, side: "external", cardCode: c.cardCode });
-const ProjectZ = z.object({ projectId: z.uuid() });
+const ProjectZ = z.object({ configId: z.uuid() });
 
 export const timelineRouter = {
   list: portalMemberProcedure.input(ProjectZ).handler(({ input, context }) =>
-    timelineEvents(context.tenantId, input.projectId, actorOf(context))),
+    timelineEvents(context.tenantId, input.configId, actorOf(context))),
 
   documents: portalMemberProcedure.input(ProjectZ).handler(({ input, context }) =>
-    projectDocuments(context.tenantId, input.projectId, actorOf(context))),
+    projectDocuments(context.tenantId, input.configId, actorOf(context))),
 
   comment: portalMemberProcedure
-    .input(z.object({ projectId: z.uuid(), note: z.string().trim().min(1).max(4000) }))
+    .input(z.object({ configId: z.uuid(), note: z.string().trim().min(1).max(4000) }))
     .handler(async ({ input, context }) => ({
-      id: await addComment(context.tenantId, input.projectId, actorOf(context), input.note, false),
+      id: await addComment(context.tenantId, input.configId, actorOf(context), input.note, false),
     })),
 };
 

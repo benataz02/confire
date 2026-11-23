@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
-import { configProject, db, portalCompany } from "@confire/db";
+import { configuration, db, portalCompany } from "@confire/db";
 import { B1Error, coerceKey, type B1EntitySchema, type B1Field, type B1Transport, type Key } from "@confire/b1";
 import { entitySchema } from "./entity-meta.ts";
 import { missingRequired, pickEditable, profileOf, type EntityProfile } from "./entity-profiles.ts";
@@ -10,7 +10,7 @@ import { viaB1 } from "./b1.ts";
 import { bad } from "./entity-read.ts";
 import { t } from "./i18n/index.ts";
 import { quotationsBehind, type ChainEntity } from "./doc-chain.ts";
-import { advanceSapSteps } from "./project-timeline.ts";
+import { advanceSapSteps } from "./config-timeline.ts";
 import { background } from "./notify.ts";
 
 // The B1 write bodies, once (b1-tools spec §5.0): create, update and copy for the pages' procedures
@@ -269,7 +269,7 @@ async function stepAfterCopy(ctx: WriteCtx, input: CopyInput, entity: string) {
   if (!STEP_OF.has(entity) || !ctx.companyDb) return;
   const quotations = await viaB1(() => quotationsBehind(ctx.b1,
     input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as ChainEntity, docEntry }))));
-  if (quotations.length) await advanceSapSteps(ctx.tenantId, inArray(configProject.b1DocEntry, quotations), ctx.userId);
+  if (quotations.length) await advanceSapSteps(ctx.tenantId, inArray(configuration.b1DocEntry, quotations), ctx.userId);
 }
 
 /** A collection's fields, for b1.schema. */

@@ -43,7 +43,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the model tools", () => {
     const thread = await newThread(tenantId, admin.userId);
     const ctx = (h = headers, model?: ToolCtx["model"]): ToolCtx => ({
       headers: h, tenantId, userId: admin.userId, thread, taint: { client: false },
-      meter: { tenantId, userId: admin.userId, threadId: thread.id, projectId: null, kind: "chat" },
+      meter: { tenantId, userId: admin.userId, threadId: thread.id, configId: null, kind: "chat" },
       ...(model ? { model } : {}),
     });
     const page = ctx(headers, { id: created.id, definition: valid(), dirty: false });

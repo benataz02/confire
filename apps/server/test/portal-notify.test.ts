@@ -1,17 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, configModel, configProject, configProjectEvent, member, portalCompany, uiUserState, type PortalRole } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, member, portalCompany, uiUserState, type PortalRole } from "@confire/db";
 import { router } from "../src/orpc/router.ts";
 import { portalRouter } from "../src/portal/orpc/router.ts";
 import { devOutbox, mailDomain } from "../src/mail/mailer.ts";
 import { notificationsSettled } from "../src/notify.ts";
-import { transition } from "../src/project-lifecycle.ts";
+import { enterFixed } from "../src/lifecycle.ts";
 import { NOTIFICATION_TYPES } from "../src/notifications.ts";
 import { fileRoutes, imageType, cleanName } from "../src/files.ts";
 import { contrastOnWhite } from "../src/portal/settings.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL,
-} from "./harness.ts";
+  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 // Who hears about a project event and how (notifications spec 2026-10-22 §4, §12: bell and mail, each
@@ -83,19 +82,19 @@ describe("notifications", () => {
     const id = await s.draft();
     // rep keeps mail only; admin switches both channels off.
     for (const [u, channel] of [[s.rep, "bell"], [s.admin, "bell"], [s.admin, "mail"]] as const) {
-      await call(router.notifications.setPreference, { type: "request.submitted", channel, enabled: false }, s.as(u.cookie));
+      await call(router.notifications.setPreference, { type: "request.moved", channel, enabled: false }, s.as(u.cookie));
     }
 
     // A client's draft is private: a comment on it reaches nobody at the supplier.
     let m = await mark();
-    await call(portalRouter.timeline.comment, { projectId: id, note: "Hm" }, s.on(s.buyer.cookie));
+    await call(portalRouter.timeline.comment, { configId: id, note: "Hm" }, s.on(s.buyer.cookie));
     let to = await mailSince(m);
     expect([s.owner, s.admin, s.rep].flatMap((u) => to(u.email))).toHaveLength(0);
     expect(await s.bell(s.owner)).toHaveLength(0);
 
     // No assignee yet: every staff member, minus each one's own switch-offs.
     m = await mark();
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
     to = await mailSince(m);
     expect(to(s.owner.email).map((x) => x.subject)).toEqual([`New request from Kunde GmbH: Kabel 1`]);
     // Internal mail is Confire's own, from notify@.
@@ -104,7 +103,7 @@ describe("notifications", () => {
     expect(to(s.rep.email)).toHaveLength(1);
     expect(to(s.admin.email)).toHaveLength(0);
     expect(await s.bell(s.owner)).toMatchObject([{
-      type: "request.submitted", path: `/configs/${id}`, read: false,
+      type: "request.moved", path: `/configs/${id}`, read: false,
       params: { projectName: "Kabel 1", companyName: "Kunde GmbH", actorName: s.buyer.email },
     }]);
     expect(await s.bell(s.rep)).toHaveLength(0);
@@ -112,22 +111,22 @@ describe("notifications", () => {
     expect(await call(router.notifications.unreadCount, undefined, s.as(s.owner.cookie))).toEqual({ count: 1 });
 
     // Accepted: the acceptor holds it, and hears the client's activity alone.
-    await call(router.requests.accept, { id }, s.as(s.rep.cookie));
+    await call(router.configs.move, { id, to: "in_review" }, s.as(s.rep.cookie));
     m = await mark();
-    await call(portalRouter.timeline.comment, { projectId: id, note: "Any news?" }, s.on(s.buyer.cookie));
+    await call(portalRouter.timeline.comment, { configId: id, note: "Any news?" }, s.on(s.buyer.cookie));
     to = await mailSince(m);
     expect(to(s.rep.email).map((x) => x.subject)).toEqual([`${s.buyer.email} (Kunde GmbH) commented on Kabel 1`]);
     expect(to(s.rep.email)[0]!.text).toContain("Any news?");
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
     expect(await s.bell(s.rep)).toMatchObject([{ type: "request.comment", params: { note: "Any news?" } }]);
     expect(await s.bell(s.owner)).toHaveLength(1);
-    const events = await db.select().from(configProjectEvent).where(eq(configProjectEvent.projectId, id));
+    const events = await db.select().from(configurationEvent).where(eq(configurationEvent.configurationId, id));
     expect(events.every((e) => e.mailError === null)).toBe(true);
 
     // An assignee who has left counts as none: the request falls back to everyone, never silent.
     await db.delete(member).where(and(eq(member.organizationId, s.tenantId), eq(member.userId, s.rep.userId)));
     m = await mark();
-    await call(portalRouter.timeline.comment, { projectId: id, note: "Hello?" }, s.on(s.buyer.cookie));
+    await call(portalRouter.timeline.comment, { configId: id, note: "Hello?" }, s.on(s.buyer.cookie));
     to = await mailSince(m);
     expect(to(s.owner.email)).toHaveLength(1);
     expect(to(s.admin.email)).toHaveLength(1);
@@ -140,46 +139,46 @@ describe("notifications", () => {
       .where(and(eq(portalCompany.tenantId, s.tenantId), eq(portalCompany.cardCode, s.company.cardCode)));
     const id = await s.draft();
     let m = await mark();
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
     let to = await mailSince(m);
     expect(to(s.owner.email)[0]!.subject).toContain("New request from");
 
     m = await mark();
-    await call(router.requests.accept, { id, note: "On it" }, s.as(s.admin.cookie));
+    await call(router.configs.move, { id, to: "in_review", note: "On it" }, s.as(s.admin.cookie));
     to = await mailSince(m);
-    expect(to(s.buyer.email).map((x) => x.subject)).toEqual([`${s.slug} está revisando Kabel 1`]);
+    expect(to(s.buyer.email).map((x) => x.subject)).toEqual(["Kabel 1: En revisión"]);
     expect(to(s.buyer.email)[0]!.text).toContain("Abrir el proyecto");
   });
 
   test("client: the creator only, while still at the company; internal notes never; revisions folded in", async () => {
     const s = await setup();
     const id = await s.draft();
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
 
     let m = await mark();
-    await call(router.requests.accept, { id, note: "On it" }, s.as(s.admin.cookie));
+    await call(router.configs.move, { id, to: "in_review", note: "On it" }, s.as(s.admin.cookie));
     let to = await mailSince(m);
-    expect(to(s.buyer.email).map((x) => x.subject)).toEqual([`${s.slug} is reviewing Kabel 1`]);
+    expect(to(s.buyer.email).map((x) => x.subject)).toEqual(["Kabel 1: In review"]);
     expect([s.colleague, s.viewer].flatMap((u) => to(u.email))).toHaveLength(0);
     // Client mail: the supplier's name, Confire's domain, the project's portal page.
     expect(to(s.buyer.email)[0]).toMatchObject({ from: `"${s.slug}" <${s.slug}@${mailDomain}>` });
     expect(to(s.buyer.email)[0]!.text).toContain(`/projects/${id}`);
-    expect(await s.bell(s.buyer)).toMatchObject([{ type: "project.accepted", path: `/projects/${id}`, params: { note: "On it" } }]);
+    expect(await s.bell(s.buyer)).toMatchObject([{ type: "project.moved", path: `/projects/${id}`, params: { note: "On it", step: "in_review", stepLabel: null } }]);
     expect(await s.bell(s.colleague)).toHaveLength(0);
     // The timeline says who was mailed: staff read every address, a client only its own side's.
-    const mailedOf = (r: { events: { kind: string; mailedTo?: string[] | null }[] }, kind: string) =>
-      r.events.find((e) => e.kind === kind)?.mailedTo;
-    const staffView = await call(router.timeline.list, { projectId: id }, s.as(s.admin.cookie));
-    const clientView = await call(portalRouter.timeline.list, { projectId: id }, s.on(s.buyer.cookie));
-    expect(mailedOf(staffView, "accepted")).toEqual([s.buyer.email]);
-    expect(mailedOf(clientView, "accepted")).toEqual([s.buyer.email]);
+    const mailedOf = (r: { events: { kind: string; payload: unknown; mailedTo?: string[] | null }[] }, to: string) =>
+      r.events.find((e) => e.kind === "moved" && (e.payload as { to: string }).to === to)?.mailedTo;
+    const staffView = await call(router.timeline.list, { configId: id }, s.as(s.admin.cookie));
+    const clientView = await call(portalRouter.timeline.list, { configId: id }, s.on(s.buyer.cookie));
+    expect(mailedOf(staffView, "in_review")).toEqual([s.buyer.email]);
+    expect(mailedOf(clientView, "in_review")).toEqual([s.buyer.email]);
     expect(mailedOf(staffView, "submitted")?.toSorted()).toEqual([s.owner.email, s.admin.email, s.rep.email].toSorted());
     expect(mailedOf(clientView, "submitted")).toBeNull();
 
     // An internal note tells nobody; a comment for the client tells its creator.
     m = await mark();
-    await call(router.timeline.comment, { projectId: id, note: "Check the margin", internalOnly: true }, s.as(s.admin.cookie));
-    await call(router.timeline.comment, { projectId: id, note: "Steel is late this month" }, s.as(s.admin.cookie));
+    await call(router.timeline.comment, { configId: id, note: "Check the margin", internalOnly: true }, s.as(s.admin.cookie));
+    await call(router.timeline.comment, { configId: id, note: "Steel is late this month" }, s.as(s.admin.cookie));
     to = await mailSince(m);
     expect(to(s.buyer.email)).toHaveLength(1);
     expect(to(s.buyer.email)[0]!.text).toContain("Steel is late this month");
@@ -188,28 +187,57 @@ describe("notifications", () => {
     // `revised` sends nothing of its own: the send-back lists the change.
     m = await mark();
     await call(router.configs.calculate, { id, set: { material: "alu" } }, s.as(s.admin.cookie));
-    await call(router.requests.sendBack, { id, note: "Aluminium is what we can do" }, s.as(s.admin.cookie));
+    await call(router.configs.move, { id, to: "draft", note: "Aluminium is what we can do" }, s.as(s.admin.cookie));
     to = await mailSince(m);
     expect(to(s.buyer.email).map((x) => x.subject)).toEqual(["Changes requested on Kabel 1"]);
     const sent = to(s.buyer.email)[0]!;
     expect(sent).not.toHaveProperty("replyTo"); // no-reply notification mail
     expect(sent.text).toContain("Material: steel → alu");
     expect(sent.text).toContain("Aluminium is what we can do");
-    expect((await s.bell(s.buyer)).map((n) => n.type)).toEqual(["project.returned", "project.comment", "project.accepted"]);
+    expect((await s.bell(s.buyer)).map((n) => n.type)).toEqual(["project.moved", "project.comment", "project.moved"]);
+  });
+
+  test("moves: a withdraw tells nobody; an answer to the quote tells staff; staff's move after quoted tells the client", async () => {
+    const s = await setup();
+    const id = await s.draft();
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
+    await notificationsSettled();
+    let m = await mark();
+    await call(portalRouter.projects.move, { id, to: "draft" }, s.on(s.buyer.cookie)); // withdraw
+    let to = await mailSince(m);
+    expect([s.owner, s.admin, s.rep].flatMap((u) => to(u.email))).toHaveLength(0);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
+    await call(router.configs.move, { id, to: "in_review" }, s.as(s.admin.cookie));
+    const { candidates } = await call(router.configs.calculate, { id }, s.as(s.admin.cookie));
+    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: candidates.rows[0]!.perBatch[0]!.batchQty }] }, s.as(s.admin.cookie));
+    const d = await call(router.configs.quoteDraft, { configIds: [id] }, s.as(s.admin.cookie));
+    await call(router.configs.createQuote, { configIds: [id], commandId: d.commandId }, s.as(s.admin.cookie));
+    await notificationsSettled();
+    m = await mark();
+    await call(portalRouter.projects.move, { id, to: "accepted" }, s.on(s.buyer.cookie));
+    to = await mailSince(m);
+    expect(to(s.admin.email).map((x) => x.subject)).toEqual(["Kunde GmbH accepted the quotation for Kabel 1"]);
+    expect((await s.bell(s.admin))[0]).toMatchObject({ type: "request.moved", params: { step: "accepted" } });
+    // Staff take it on to a step of their own after quoted: the client hears it, in the step's words.
+    m = await mark();
+    await call(router.configs.move, { id, to: "declined", note: "Lost to a competitor" }, s.as(s.admin.cookie));
+    to = await mailSince(m);
+    expect(to(s.buyer.email).map((x) => x.subject)).toEqual(["Kabel 1 was declined"]);
+    expect((await s.bell(s.buyer))[0]).toMatchObject({ type: "project.moved", params: { step: "declined" } });
   });
 
   test("client: a staff quote tells the creator; once they have left the company, nobody", async () => {
     const s = await setup();
     const id = await s.draft();
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
-    await call(router.requests.accept, { id }, s.as(s.admin.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
+    await call(router.configs.move, { id, to: "in_review" }, s.as(s.admin.cookie));
     const { candidates } = await call(router.configs.calculate, { id }, s.as(s.admin.cookie));
     await call(router.configs.select, {
-      projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
+      configId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
     }, s.as(s.admin.cookie));
-    const d = await call(router.configs.quoteDraft, { projectIds: [id] }, s.as(s.admin.cookie));
+    const d = await call(router.configs.quoteDraft, { configIds: [id] }, s.as(s.admin.cookie));
     let m = await mark();
-    const posted = await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId }, s.as(s.admin.cookie));
+    const posted = await call(router.configs.createQuote, { configIds: [id], commandId: d.commandId }, s.as(s.admin.cookie));
     let to = await mailSince(m);
     expect(to(s.buyer.email).map((x) => x.subject)).toEqual([`Quotation ${posted.docNum} for Kabel 1`]);
     expect([s.colleague, s.viewer].flatMap((u) => to(u.email))).toHaveLength(0);
@@ -217,7 +245,7 @@ describe("notifications", () => {
 
     await db.delete(member).where(and(eq(member.organizationId, s.tenantId), eq(member.userId, s.buyer.userId)));
     m = await mark();
-    await call(router.timeline.comment, { projectId: id, note: "Any questions?" }, s.as(s.admin.cookie));
+    await call(router.timeline.comment, { configId: id, note: "Any questions?" }, s.as(s.admin.cookie));
     to = await mailSince(m);
     expect([s.buyer, s.colleague, s.viewer].flatMap((u) => to(u.email))).toHaveLength(0);
   });
@@ -225,16 +253,16 @@ describe("notifications", () => {
   test("reassign: staff only, never a draft, never told to the actor; accept keeps it", async () => {
     const s = await setup();
     const id = await s.draft();
-    const assign = (userId: string, as = s.admin) => call(router.requests.assign, { projectId: id, userId }, s.as(as.cookie));
+    const assign = (userId: string, as = s.admin) => call(router.requests.assign, { configId: id, userId }, s.as(as.cookie));
     // A draft is not the supplier's to see, let alone assign.
     expect(await codeOf(assign(s.rep.userId))).toBe("NOT_FOUND");
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
     // Only the workspace's staff: not its client, not someone else's staff.
     const stranger = await makeUser("owner", (await makeTenant()).tenantId);
     expect(await codeOf(assign(s.buyer.userId))).toBe("BAD_REQUEST");
     expect(await codeOf(assign(stranger.userId))).toBe("BAD_REQUEST");
     // A client cannot reach the staff router at all.
-    expect(await codeOf(call(router.requests.assign, { projectId: id, userId: s.buyer.userId }, s.as(s.buyer.cookie)))).toBe("FORBIDDEN");
+    expect(await codeOf(call(router.requests.assign, { configId: id, userId: s.buyer.userId }, s.as(s.buyer.cookie)))).toBe("FORBIDDEN");
 
     // Reassigned before anyone accepted: the new assignee hears, the actor does not.
     let m = await mark();
@@ -244,16 +272,16 @@ describe("notifications", () => {
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
     expect((await s.bell(s.rep))[0]).toMatchObject({ type: "request.assigned", path: `/configs/${id}`, params: { actorName: s.admin.email } });
     // An internal event: the staff timeline has it, the client's doesn't.
-    const staffTl = await call(router.timeline.list, { projectId: id }, s.as(s.owner.cookie));
+    const staffTl = await call(router.timeline.list, { configId: id }, s.as(s.owner.cookie));
     expect(staffTl.events.find((e) => e.kind === "assigned")).toMatchObject({
       visibility: "internal", payload: { assigneeId: s.rep.userId, assigneeName: s.rep.email },
     });
-    const clientTl = await call(portalRouter.timeline.list, { projectId: id }, s.on(s.buyer.cookie));
+    const clientTl = await call(portalRouter.timeline.list, { configId: id }, s.on(s.buyer.cookie));
     expect(clientTl.events.some((e) => e.kind === "assigned")).toBe(false);
 
     // Accept keeps an existing assignee: the request stays rep's, and accept tells no one it was assigned.
     m = await mark();
-    await call(router.requests.accept, { id }, s.as(s.admin.cookie));
+    await call(router.configs.move, { id, to: "in_review" }, s.as(s.admin.cookie));
     expect((await call(router.configs.get, { id }, s.as(s.admin.cookie))).request?.assigneeName).toBe(s.rep.email);
     to = await mailSince(m);
     expect([s.owner, s.admin, s.rep].flatMap((u) => to(u.email))).toHaveLength(0);
@@ -264,7 +292,7 @@ describe("notifications", () => {
     to = await mailSince(m);
     expect([s.owner, s.admin, s.rep].flatMap((u) => to(u.email))).toHaveLength(0);
     expect((await s.bell(s.admin)).some((n) => n.type === "request.assigned")).toBe(false);
-    const count = async () => (await db.select().from(configProjectEvent).where(eq(configProjectEvent.projectId, id))).length;
+    const count = async () => (await db.select().from(configurationEvent).where(eq(configurationEvent.configurationId, id))).length;
     const before = await count();
     await assign(s.admin.userId);
     expect(await count()).toBe(before);
@@ -273,7 +301,7 @@ describe("notifications", () => {
   test("the fence: own rows, the path's tenant, the caller's side of the catalog", async () => {
     const s = await setup();
     const id = await s.draft();
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
     await notificationsSettled();
     const [row] = await s.bell(s.owner);
 
@@ -303,7 +331,7 @@ describe("notifications", () => {
     expect(staffSettings.every((t) => t.bell && t.mail)).toBe(true);
     expect([...new Set(staffSettings.map((t) => t.group))]).toEqual(["portal", "documents"]);
     expect(await codeOf(call(router.notifications.setPreference, { type: "project.quoted", channel: "mail", enabled: false }, s.as(s.rep.cookie)))).toBe("BAD_REQUEST");
-    expect(await codeOf(call(portalRouter.notifications.setPreference, { type: "request.submitted", channel: "mail", enabled: false }, s.on(s.buyer.cookie)))).toBe("BAD_REQUEST");
+    expect(await codeOf(call(portalRouter.notifications.setPreference, { type: "request.moved", channel: "mail", enabled: false }, s.on(s.buyer.cookie)))).toBe("BAD_REQUEST");
     await call(portalRouter.notifications.setPreference, { type: "project.quoted", channel: "mail", enabled: false }, s.on(s.buyer.cookie));
     await call(portalRouter.notifications.setPreference, { type: "project.quoted", channel: "mail", enabled: false }, s.on(s.buyer.cookie));
     const quoted = () => call(portalRouter.notifications.settings, undefined, s.on(s.buyer.cookie)).then((r) => r.find((t) => t.id === "project.quoted"));
@@ -317,16 +345,16 @@ describe("files", () => {
   const internal = fileRoutes("internal");
   const external = fileRoutes("external");
   // The tenant is the route's first segment (a download is a plain link: no x-tenant header).
-  const upload = (app: typeof internal, slug: string, cookie: string, projectId: string, body: Uint8Array | string, q = "name=Zeichnung%20%C3%BC.pdf") =>
-    app.request(`/files/${slug}/${projectId}?${q}`, { method: "POST", body, headers: { cookie, "content-type": "application/pdf" } });
+  const upload = (app: typeof internal, slug: string, cookie: string, configId: string, body: Uint8Array | string, q = "name=Zeichnung%20%C3%BC.pdf") =>
+    app.request(`/files/${slug}/${configId}?${q}`, { method: "POST", body, headers: { cookie, "content-type": "application/pdf" } });
   const download = (app: typeof internal, slug: string, fileId: string, cookie?: string) =>
     app.request(`/files/${slug}/${fileId}`, { headers: cookie ? { cookie } : {} });
 
   test("upload on the timeline, download as an attachment, fenced per side; viewers read only; 10 MB", async () => {
     const s = await setup();
     const id = await s.draft();
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
-    await call(router.requests.accept, { id }, s.as(s.admin.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
+    await call(router.configs.move, { id, to: "in_review" }, s.as(s.admin.cookie));
 
     let m = await mark();
     const res = await upload(external, s.slug, s.buyer.cookie, id, "%PDF-1.4 drawing");
@@ -336,7 +364,7 @@ describe("files", () => {
     expect(to(s.admin.email).map((x) => x.subject)).toEqual([`${s.buyer.email} (Kunde GmbH) added a file to Kabel 1`]);
     expect((await s.bell(s.admin))[0]).toMatchObject({ type: "request.file", params: { fileName: "Zeichnung ü.pdf" } });
 
-    const tl = await call(portalRouter.timeline.list, { projectId: id }, s.on(s.buyer.cookie));
+    const tl = await call(portalRouter.timeline.list, { configId: id }, s.on(s.buyer.cookie));
     expect(tl.events.find((e) => e.kind === "file")!.payload).toEqual({ fileId, name: "Zeichnung ü.pdf", size: 16 });
 
     for (const [app, cookie] of [[external, s.viewer.cookie], [internal, s.rep.cookie]] as const) {
@@ -353,7 +381,7 @@ describe("files", () => {
     const { id: secretId } = (await secret.json()) as { id: string };
     expect((await download(external, s.slug, secretId, s.buyer.cookie)).status).toBe(404);
     expect((await mailSince(m))(s.buyer.email)).toHaveLength(0);
-    const seen = await call(portalRouter.timeline.list, { projectId: id }, s.on(s.buyer.cookie));
+    const seen = await call(portalRouter.timeline.list, { configId: id }, s.on(s.buyer.cookie));
     expect(seen.events.filter((e) => e.kind === "file")).toHaveLength(1);
 
     // Viewers don't upload; another company's buyer sees nothing; no session, nothing.
@@ -403,8 +431,8 @@ describe("files", () => {
     const m = await mark();
     const { id } = await call(portalRouter.projects.create, { modelId: (await db.select().from(configModel).where(eq(configModel.tenantId, s.tenantId)))[0]!.id, name: "P" }, s.on(s.buyer.cookie));
     await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.on(s.buyer.cookie));
-    await call(portalRouter.projects.submit, { id }, s.on(s.buyer.cookie));
-    await call(router.requests.accept, { id }, s.as(s.admin.cookie));
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
+    await call(router.configs.move, { id, to: "in_review" }, s.as(s.admin.cookie));
     const mail = (await mailSince(m))(s.buyer.email)[0]!;
     expect(mail.from).toBe(`"Müller & Söhne" <${s.slug}@${mailDomain}>`);
     expect(mail.html).toContain(`/files/${logoId}`);
@@ -417,32 +445,32 @@ describe("settings and home", () => {
     const s = await setup();
     const [m] = await db.select().from(configModel).where(eq(configModel.tenantId, s.tenantId));
     const t0 = Date.now();
-    const p = (name: string, v: Partial<typeof configProject.$inferInsert>, ago = 0) => ({
+    const p = (name: string, v: Partial<typeof configuration.$inferInsert>, ago = 0) => ({
       tenantId: s.tenantId, modelId: m!.id, name, createdBy: s.buyer.userId, portalCardCode: s.company.cardCode,
       updatedAt: new Date(t0 - ago * 60_000), ...v,
     });
-    const ids = Object.fromEntries((await db.insert(configProject).values([
+    const ids = Object.fromEntries((await db.insert(configuration).values(await onPipeline([
       p("draft", {}),
-      p("sent", { status: "submitted" }, 5),
-      p("returned", { status: "returned" }, 1),
-      p("answer", { status: "quoted", quotedAt: new Date(), quotedValue: "6950" }, 2),
-      p("accepted", { status: "quoted", quoteResponse: "accepted", quoteRespondedAt: new Date() }, 3),
-      p("ordered", { status: "ordered", sapStepAt: "2026-11-01" }, 4),
-      p("invoiced", { status: "invoiced", sapStepAt: "2026-11-02" }),
-      p("declined", { status: "declined" }),
+      p("sent", { step: "submitted" }, 5),
+      p("returned", { step: "draft", clientPrivate: false }, 1),
+      p("answer", { step: "quoted", quotedAt: new Date(), quotedValue: "6950" }, 2),
+      p("accepted", { step: "accepted" }, 3),
+      p("ordered", { step: "ordered", sapStepAt: "2026-11-01" }, 4),
+      p("invoiced", { step: "invoiced", sapStepAt: "2026-11-02" }),
+      p("declined", { step: "declined" }),
       p("elsewhere", { portalCardCode: "OTHER" }),
-    ]).returning()).map((r) => [r.name, r.id]));
+    ])).returning()).map((r) => [r.name, r.id]));
 
     const o = await call(portalRouter.home.overview, undefined, s.on(s.viewer.cookie));
     expect(o.figures).toEqual({ needAnswer: 2, withSupplier: 2, inDelivery: 1 });
     expect(o.inquiries.map((r) => r.name)).toEqual(["returned", "answer", "accepted", "ordered", "sent", "draft"]);
-    expect(o.inquiries.find((r) => r.name === "answer")).toMatchObject({ step: 2, next: "answer", quotedValue: 6950, pinned: false });
+    expect(o.inquiries.find((r) => r.name === "answer")).toMatchObject({ step: 3, next: "answer", quotedValue: 6950, pinned: false });
     expect(o.inquiries.find((r) => r.name === "ordered")!.at).toStartWith("2026-11-01");
 
     // A pin is the user's own and keeps a finished project on top.
     await call(portalRouter.home.pin, { id: ids.invoiced!, pinned: true }, s.on(s.viewer.cookie));
     const pinned = await call(portalRouter.home.overview, undefined, s.on(s.viewer.cookie));
-    expect(pinned.inquiries[0]).toMatchObject({ name: "invoiced", pinned: true, step: 6, next: "done" });
+    expect(pinned.inquiries[0]).toMatchObject({ name: "invoiced", pinned: true, step: 7, next: "done" });
     expect(pinned.figures).toEqual(o.figures);
     expect((await call(portalRouter.home.overview, undefined, s.on(s.buyer.cookie))).inquiries.map((r) => r.name)).not.toContain("invoiced");
     await call(portalRouter.home.pin, { id: ids.invoiced!, pinned: false }, s.on(s.viewer.cookie));
@@ -460,14 +488,14 @@ describe("settings and home", () => {
     expect((await call(portalRouter.home.overview, undefined, s.on(s.viewer.cookie))).inquiries).toEqual([]);
   });
 
-  test("home.progress: moves the status to the furthest SAP step, with its event and the client's bell, forward only, in the agent's company only", async () => {
+  test("home.progress: moves the step to the furthest SAP document, with its event and the client's bell, forward only, in the agent's company only", async () => {
     const s = await setup();
     const [m] = await db.select().from(configModel).where(eq(configModel.tenantId, s.tenantId));
     const quoted = (b1DocEntry: number, b1Company: string) => ({
       tenantId: s.tenantId, modelId: m!.id, name: `Q${b1DocEntry}`, createdBy: s.buyer.userId,
-      portalCardCode: s.company.cardCode, status: "quoted" as const, b1DocEntry, b1Company, quotedAt: new Date(),
+      portalCardCode: s.company.cardCode, step: "quoted", b1DocEntry, b1Company, quotedAt: new Date(),
     });
-    const [here, there] = await db.insert(configProject).values([quoted(501, agent.company.db), quoted(502, "OTHER")]).returning();
+    const [here, there] = await db.insert(configuration).values(await onPipeline([quoted(501, agent.company.db), quoted(502, "OTHER")])).returning();
     // Posted before lines carried their configuration: an untagged line is the one naming it's.
     const quotes = agent.store.Quotations;
     agent.store.Quotations = [...(quotes ?? []), ...[501, 502].map((DocEntry) => ({ DocEntry, DocumentLines: [{ LineNum: 0 }] }))];
@@ -478,20 +506,21 @@ describe("settings and home", () => {
     ];
     try {
       expect(await call(portalRouter.home.progress, undefined, s.on(s.viewer.cookie))).toEqual({ changed: 1 });
-      const rows = await db.select().from(configProject).where(inArray(configProject.id, [here!.id, there!.id]));
-      expect(rows.find((r) => r.id === here!.id)).toMatchObject({ status: "ordered", sapStepAt: "2026-11-01" });
-      expect(rows.find((r) => r.id === there!.id)!.status).toBe("quoted"); // quoted in another company
+      const rows = await db.select().from(configuration).where(inArray(configuration.id, [here!.id, there!.id]));
+      expect(rows.find((r) => r.id === here!.id)).toMatchObject({ step: "ordered", sapStepAt: "2026-11-01" });
+      expect(rows.find((r) => r.id === there!.id)!.step).toBe("quoted"); // quoted in another company
       // Its event names the order, nobody made it here (a read found it), and the client hears of it once.
-      const events = await db.select().from(configProjectEvent)
-        .where(and(eq(configProjectEvent.projectId, here!.id), eq(configProjectEvent.kind, "ordered")));
+      const events = await db.select().from(configurationEvent)
+        .where(and(eq(configurationEvent.configurationId, here!.id), eq(configurationEvent.kind, "moved")));
       expect(events).toMatchObject([{ actorUserId: null, actorSide: "internal",
-        payload: { entity: "Orders", docEntry: 610, docNum: 610, docDate: "2026-11-01", company: agent.company.db } }]);
+        payload: { to: "ordered", from: "quoted", by: "sap", entity: "Orders", docEntry: 610, docNum: 610, docDate: "2026-11-01", company: agent.company.db } }]);
       expect(await s.bell(s.buyer)).toMatchObject([{ type: "project.order" }]);
 
       expect(await call(portalRouter.home.progress, undefined, s.on(s.viewer.cookie))).toEqual({ changed: 0 });
 
-      // Invoiced is final: never walked again.
-      await db.update(configProject).set({ status: "invoiced" }).where(eq(configProject.id, here!.id));
+      // Walked for 12 months after its last fixed step (a reclamation may still come), then never again.
+      await db.update(configuration).set({ step: "invoiced", sapStepAt: "2024-01-01", quotedAt: new Date("2024-01-01") })
+        .where(eq(configuration.id, here!.id));
       const before = agent.calls.filter((c) => c.route === "/cross-join").length;
       await call(portalRouter.home.progress, undefined, s.on(s.viewer.cookie));
       expect(agent.calls.filter((c) => c.route === "/cross-join").length).toBe(before);
@@ -504,20 +533,20 @@ describe("settings and home", () => {
   test("projects.progress / configs.progress: one project's SAP step, on each side, internal configurations too, fenced", async () => {
     const s = await setup();
     const [m] = await db.select().from(configModel).where(eq(configModel.tenantId, s.tenantId));
-    const quoted = (b1DocEntry: number, v: Partial<typeof configProject.$inferInsert> = {}) => ({
+    const quoted = (b1DocEntry: number, v: Partial<typeof configuration.$inferInsert> = {}) => ({
       tenantId: s.tenantId, modelId: m!.id, name: `Q${b1DocEntry}`, createdBy: s.buyer.userId, portalCardCode: s.company.cardCode,
-      status: "quoted" as const, b1DocEntry, b1Company: agent.company.db, quotedAt: new Date(), ...v,
+      step: "quoted", b1DocEntry, b1Company: agent.company.db, quotedAt: new Date(), ...v,
     });
-    const [a, b, elsewhere, otherDb, internal] = await db.insert(configProject).values([
+    const [a, b, elsewhere, otherDb, internal] = await db.insert(configuration).values(await onPipeline([
       quoted(521), quoted(522), quoted(523, { portalCardCode: "OTHER" }), quoted(524, { b1Company: "OTHER" }),
       quoted(525, { portalCardCode: null }),
-    ]).returning();
+    ])).returning();
     const quotes = agent.store.Quotations;
     agent.store.Quotations = [...(quotes ?? []), ...[521, 522, 523, 524, 525].map((DocEntry) => ({ DocEntry, DocumentLines: [{ LineNum: 0 }] }))];
     const line = (BaseEntry: number) => ({ LineNum: 0, BaseType: 23, BaseEntry, BaseLine: 0 });
     agent.store.Orders = [521, 522, 523, 524, 525].map((q, i) =>
       ({ DocEntry: 620 + i, DocNum: 620 + i, DocDate: "2026-11-03", CardCode: s.company.cardCode, DocumentLines: [line(q)] }));
-    const stepOf = async (id: string) => (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!.status;
+    const stepOf = async (id: string) => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!.step;
     try {
       // The client's page moves its own project only — the other one waits for its own page.
       expect(await call(portalRouter.projects.progress, { id: a!.id }, s.on(s.viewer.cookie))).toEqual({ changed: true });
@@ -546,19 +575,18 @@ describe("settings and home", () => {
     const s = await setup();
     const [m] = await db.select().from(configModel).where(eq(configModel.tenantId, s.tenantId));
     // A date left from Q1, the customer declined it here (back to in_review), and staff re-quote.
-    const [p] = await db.insert(configProject).values({
+    const [p] = await db.insert(configuration).values(await onPipeline({
       tenantId: s.tenantId, modelId: m!.id, name: "Requoted", createdBy: s.buyer.userId, portalCardCode: s.company.cardCode,
-      status: "in_review", b1DocEntry: 501, b1Company: agent.company.db, sapStepAt: "2026-11-01",
-    }).returning();
-    await transition({
-      tenantId: s.tenantId, projectId: p!.id, action: "quote", actor: { userId: s.admin.userId, side: "internal" },
-      set: { b1DocEntry: 502, quotedAt: new Date() },
-    });
+      step: "in_review", b1DocEntry: 501, b1Company: agent.company.db, sapStepAt: "2026-11-01",
+    })).returning();
+    await enterFixed(s.tenantId, p!.id, "quoted",
+      { docEntry: 502, docNum: 502, value: 1, mode: "created", inputs: { entries: {}, batches: [], tables: {} }, company: agent.company.db },
+      s.admin.userId, { b1DocEntry: 502, quotedAt: new Date() });
     await notificationsSettled();
-    const [row] = await db.select().from(configProject).where(eq(configProject.id, p!.id));
-    expect(row).toMatchObject({ status: "quoted", sapStepAt: null });
+    const [row] = await db.select().from(configuration).where(eq(configuration.id, p!.id));
+    expect(row).toMatchObject({ step: "quoted", sapStepAt: null });
     const o = await call(portalRouter.home.overview, undefined, s.on(s.buyer.cookie));
-    expect(o.inquiries.find((r) => r.id === p!.id)).toMatchObject({ step: 2, next: "answer" });
+    expect(o.inquiries.find((r) => r.id === p!.id)).toMatchObject({ step: 3, next: "answer" });
   });
 
   test("home.documents: CardCode-fenced, ALWAYS fields only", async () => {

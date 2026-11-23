@@ -48,7 +48,7 @@ async function append(threadId: string, msgs: ModelMessage[], title?: string) {
 }
 
 /** A general thread's configuration: created `via` the assistant, the thread linked to it (and
- *  `thread.projectId` set, for the rest of a chat run), the last drop copied in as its files. */
+ *  `thread.configId` set, for the rest of a chat run), the last drop copied in as its files. */
 export async function startFromThread(
   ctx: { tenantId: string; userId: string }, t: Thread,
   input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null },
@@ -56,12 +56,12 @@ export async function startFromThread(
   // Read again: a chat run's thread is as it was when the run began, and a report_set earlier in the
   // same run may have made it a report's.
   const now = await ownThread(ctx.tenantId, ctx.userId, t.id);
-  if (now.projectId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_HAS_CONFIG") });
+  if (now.configId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_HAS_CONFIG") });
   // A report's chat stays the report's (reports spec §4): it never adopts a configuration.
   if (now.reportId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_IS_REPORT") });
   const { id } = await createProject(ctx.tenantId, ctx.userId, input, "assistant");
   await linkProject(t.id, id);
-  t.projectId = id;
+  t.configId = id;
   const drop = lastDrop(t.messages);
   if (drop) await copyToProject(ctx.tenantId, id, { userId: ctx.userId, side: "internal" }, drop.refs);
   return { id };
@@ -86,12 +86,12 @@ export const assistantRouter = {
   /** One of this user's threads by id (one picked in the drawer, a report's), else theirs for a configuration, else their latest
    *  general one. */
   thread: userProcedure
-    .input(z.object({ projectId: z.uuid().optional(), id: z.uuid().optional() }))
+    .input(z.object({ configId: z.uuid().optional(), id: z.uuid().optional() }))
     .handler(async ({ input, context }) => {
       const t = input.id
         ? await ownThread(context.tenantId, context.userId, input.id)
-        : await threadFor(context.tenantId, context.userId, input.projectId ?? null);
-      return { id: t.id, projectId: t.projectId, reportId: t.reportId, messages: modelMessagesToUIMessages(withoutContext(t.messages)) };
+        : await threadFor(context.tenantId, context.userId, input.configId ?? null);
+      return { id: t.id, configId: t.configId, reportId: t.reportId, messages: modelMessagesToUIMessages(withoutContext(t.messages)) };
     }),
 
   /** New chat: a blank general thread (the user's blank one, if there is one). A configuration's chat
@@ -129,21 +129,21 @@ export const assistantRouter = {
   /** Read values into the thread's configuration: the files and text given, or the last drop. */
   extract: userProcedure
     .input(z.object({
-      threadId: z.uuid(), projectId: z.uuid(),
+      threadId: z.uuid(), configId: z.uuid(),
       text: z.string().max(50_000).optional(), refs: z.array(FileRefZ).max(10).optional(),
     }))
     .handler(async ({ input, context }) => {
       const t = await ownThread(context.tenantId, context.userId, input.threadId);
-      if (t.projectId !== input.projectId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_OTHER_CONFIG") });
+      if (t.configId !== input.configId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_OTHER_CONFIG") });
       return withThread(t.id, async () => {
         rateLimit(context.userId);
         const given = !!input.text?.trim() || !!input.refs?.length;
         const drop = given ? { refs: (input.refs ?? []) as FileRef[], text: input.text ?? "" } : lastDrop(t.messages);
         if (!drop) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_NO_DROP") });
         const result = await extractInto(
-          { headers: context.headers, tenantId: context.tenantId, userId: context.userId, threadId: t.id }, input.projectId, drop,
+          { headers: context.headers, tenantId: context.tenantId, userId: context.userId, threadId: t.id }, input.configId, drop,
         );
-        const user = given ? [userMessage(await fileParts(context.tenantId, drop.refs, { projectId: input.projectId, threadId: t.id }), drop.text)] : [];
+        const user = given ? [userMessage(await fileParts(context.tenantId, drop.refs, { configId: input.configId, threadId: t.id }), drop.text)] : [];
         return { messages: await append(t.id, [...user, ...toolPair("extract_values", result)]), result };
       });
     }),

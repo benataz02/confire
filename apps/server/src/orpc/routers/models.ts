@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
-import { db, configModel, configModelVersion, configProject, user } from "@confire/db";
+import { db, configModel, configModelVersion, configuration, user } from "@confire/db";
 import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type Issue, type KnownTable, type ModelDef, type ModelPatch } from "@confire/config-engine";
 import { adminProcedure } from "../base.ts";
 import { resolveLookups } from "../../lookups.ts";
@@ -254,9 +254,9 @@ export const modelsRouter = {
   remove: adminProcedure.input(z.object({ ids: z.array(z.uuid()).min(1) })).handler(async ({ input, context }) => {
     const inUse = await db
       .selectDistinct({ name: configModel.name })
-      .from(configProject)
-      .innerJoin(configModel, eq(configModel.id, configProject.modelId))
-      .where(and(eq(configProject.tenantId, context.tenantId), inArray(configProject.modelId, input.ids)));
+      .from(configuration)
+      .innerJoin(configModel, eq(configModel.id, configuration.modelId))
+      .where(and(eq(configuration.tenantId, context.tenantId), inArray(configuration.modelId, input.ids)));
     if (inUse.length)
       throw new ORPCError("BAD_REQUEST", {
         message: t(inUse.length === 1 ? "MODEL_IN_USE" : "MODELS_IN_USE", inUse.map((m) => m.name).join(", ")),

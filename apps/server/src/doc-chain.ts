@@ -1,5 +1,5 @@
 import { B1Error, type B1Transport, type CrossJoinSpec } from "@confire/b1";
-import { SAP_STEPS, type SapStep } from "@confire/db";
+import { FIXED_STEPS, type FixedStepKey } from "@confire/db";
 
 // The forward document walk, per line. `config_project.b1DocEntry` is a configuration's way back to its
 // quotation; the quotation's lines say whose each one is (U_CF_Config, config-quote.ts' CONFIG_UDF —
@@ -20,7 +20,9 @@ import { SAP_STEPS, type SapStep } from "@confire/db";
 // so the walk and the write agree by construction:
 //   Quotation(23) -> Orders     Order(17) -> DeliveryNotes, Invoices     Delivery(15) -> Invoices
 
-export type ChainEntity = "Quotations" | "Orders" | "DeliveryNotes" | "Invoices";
+export type ChainEntity = SapEntity | "Workorder" | "Reclamation";
+/** SAP's marketing documents; Workorder and Reclamation are Beas's, read on the Beas transport. */
+type SapEntity = "Quotations" | "Orders" | "DeliveryNotes" | "Invoices";
 
 export type ChainDoc = {
   entity: ChainEntity;
@@ -44,7 +46,7 @@ export function baseClause(entity: string, baseType: number, baseEntries: number
 
 /** One hop. The DocEntry equality IS the join — without it the crossjoin pairs every document
  *  with every line in the company. */
-export function chainQuery(entity: ChainEntity, clauses: string[], top = 50): CrossJoinSpec {
+export function chainQuery(entity: SapEntity, clauses: string[], top = 50): CrossJoinSpec {
   return {
     entities: [entity, `${entity}/DocumentLines`],
     expand: [
@@ -118,9 +120,9 @@ export type QuotationOwners = { docEntry: number; projects: string[] };
 const CHUNK = 25;
 const PAIRS = 1000;
 /** A hop's own BaseType, the code its lines are known by to the next hop. Invoices are never a base. */
-const TYPE: Record<ChainEntity, number> = { Quotations: 23, Orders: 17, DeliveryNotes: 15, Invoices: 13 };
+const TYPE: Record<SapEntity, number> = { Quotations: 23, Orders: 17, DeliveryNotes: 15, Invoices: 13 };
 
-const docOf = (entity: ChainEntity, d: Record<string, unknown>): ChainDoc => ({
+const docOf = (entity: SapEntity, d: Record<string, unknown>): ChainDoc => ({
   entity,
   docEntry: Number(d.DocEntry ?? 0),
   docNum: Number(d.DocNum ?? 0),
@@ -183,7 +185,7 @@ export async function lineChain(
     }
 
     /** One hop: its documents credited through `bases` (the previous hops' types); answers the docEntries it credited. */
-    const hop = async (entity: ChainEntity, from: { type: number; entries: number[] }[]): Promise<number[]> => {
+    const hop = async (entity: SapEntity, from: { type: number; entries: number[] }[]): Promise<number[]> => {
       const clauses = from.filter((f) => f.entries.length).map((f) => baseClause(entity, f.type, f.entries));
       if (!clauses.length) return [];
       const res = await b1.crossJoin(chainQuery(entity, clauses, PAIRS));
@@ -210,19 +212,29 @@ export async function lineChain(
   return out;
 }
 
-/** The step a configuration reached, and the document that took it there: the latest of that step. */
-export type FurthestStep = { step: SapStep; entity: ChainEntity; docEntry: number; docNum: number; at: string };
-const STEP_OF: Partial<Record<ChainEntity, SapStep>> = { Orders: "ordered", DeliveryNotes: "delivered", Invoices: "invoiced" };
+/** The fixed step a configuration's documents reached, and the document that took it there: the latest of
+ *  that step. */
+export type FurthestStep = { step: FixedStepKey; entity: ChainEntity; docEntry: number; docNum: number; at: string };
+const STEP_OF: Partial<Record<ChainEntity, FixedStepKey>> = {
+  Orders: "ordered", Workorder: "in_production", DeliveryNotes: "delivered", Invoices: "invoiced",
+};
+const rank = (s: FixedStepKey) => FIXED_STEPS.findIndex((f) => f.key === s);
 
-/** The latest document of the highest step among `docs` (a configuration's chain), null for none. */
-export function furthestOf(docs: ChainDoc[]): FurthestStep | null {
+/** A configuration's chain read: the latest document of the furthest fixed step (the reclamation overlay
+ *  aside, it moves forward only) and the latest open reclamation, apart — the overlay rides on top. */
+export function furthestOf(docs: ChainDoc[]): { furthest: FurthestStep | null; reclamation: ChainDoc | null } {
   let best: FurthestStep | null = null;
+  let reclamation: ChainDoc | null = null;
   for (const d of docs) {
+    if (d.entity === "Reclamation") {
+      if (d.docStatus === "open" && (!reclamation || d.docDate > reclamation.docDate)) reclamation = d;
+      continue;
+    }
     const step = STEP_OF[d.entity];
     if (!step) continue;
     const at = d.docDate.slice(0, 10);
-    const rank = SAP_STEPS.indexOf(step) - (best ? SAP_STEPS.indexOf(best.step) : -1);
-    if (rank > 0 || (rank === 0 && at > best!.at)) best = { step, entity: d.entity, docEntry: d.docEntry, docNum: d.docNum, at };
+    const r = rank(step) - (best ? rank(best.step) : -1);
+    if (r > 0 || (r === 0 && at > best!.at)) best = { step, entity: d.entity, docEntry: d.docEntry, docNum: d.docNum, at };
   }
-  return best;
+  return { furthest: best, reclamation };
 }

@@ -1,28 +1,28 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, inArray, isNotNull, type SQL } from "drizzle-orm";
-import { db, configModel, configProject, configProjectEvent, user, type ProjectEventPayload } from "@confire/db";
+import { and, asc, eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { db, configModel, configuration, configurationEvent, user, type ProjectEventPayload } from "@confire/db";
 import { tenantConnector, viaB1 } from "./b1.ts";
 import { furthestOf, lineChain, type ChainDoc } from "./doc-chain.ts";
 import { modelLabels } from "./config-project.ts";
-import { advanceStep, internalVisible, type Actor } from "./project-lifecycle.ts";
+import { enterFixed, quotedEvent, staffVisible, type Actor } from "./lifecycle.ts";
 
-// A project's timeline (spec §8), for both sides: the events, and the SAP documents its quotations
+// A configuration's timeline (spec §8), for both sides: the events, and the SAP documents its quotations
 // became. The two are separate reads on purpose — events are Postgres and always load; documents
 // are live SAP reads, and an agent that is down must cost the document rows, not the timeline.
 
-/** The project, fenced for the actor: a client reads only its company's, staff never a client's
- *  draft. */
-async function projectFor(tenantId: string, projectId: string, actor: Actor) {
+/** The configuration, fenced for the actor: a client reads only its company's, staff never a client's
+ *  private draft. */
+async function projectFor(tenantId: string, configId: string, actor: Actor) {
   if (actor.side === "external" && !actor.cardCode) throw new ORPCError("NOT_FOUND");
   const [p] = await db
     .select({
-      modelId: configProject.modelId, b1DocEntry: configProject.b1DocEntry, b1Company: configProject.b1Company,
-      portalCardCode: configProject.portalCardCode, customer: configProject.customer,
+      modelId: configuration.modelId, b1DocEntry: configuration.b1DocEntry, b1Company: configuration.b1Company,
+      portalCardCode: configuration.portalCardCode, customer: configuration.customer,
     })
-    .from(configProject)
+    .from(configuration)
     .where(and(
-      eq(configProject.id, projectId), eq(configProject.tenantId, tenantId),
-      actor.side === "external" ? eq(configProject.portalCardCode, actor.cardCode!) : internalVisible,
+      eq(configuration.id, configId), eq(configuration.tenantId, tenantId),
+      actor.side === "external" ? eq(configuration.portalCardCode, actor.cardCode!) : staffVisible,
     ))
     .limit(1);
   if (!p) throw new ORPCError("NOT_FOUND");
@@ -49,22 +49,22 @@ export function externalPayload(p: ProjectEventPayload | null): ProjectEventPayl
 /** The events, oldest first, with the actor's name, plus the labels to read a revision with —
  *  keys are stored, labels are the model's as it is now (§7.4). The portal reads `external` only:
  *  the SQL filter is the fence, nothing is hidden by the page. */
-export async function timelineEvents(tenantId: string, projectId: string, actor: Actor) {
-  const p = await projectFor(tenantId, projectId, actor);
+export async function timelineEvents(tenantId: string, configId: string, actor: Actor) {
+  const p = await projectFor(tenantId, configId, actor);
   const rows = await db
     .select({
-      id: configProjectEvent.id, at: configProjectEvent.at, kind: configProjectEvent.kind,
-      actorSide: configProjectEvent.actorSide, actorName: user.name, visibility: configProjectEvent.visibility,
-      note: configProjectEvent.note, payload: configProjectEvent.payload, mailedTo: configProjectEvent.mailedTo,
+      id: configurationEvent.id, at: configurationEvent.at, kind: configurationEvent.kind,
+      actorSide: configurationEvent.actorSide, actorName: user.name, visibility: configurationEvent.visibility,
+      note: configurationEvent.note, payload: configurationEvent.payload, mailedTo: configurationEvent.mailedTo,
     })
-    .from(configProjectEvent)
-    .leftJoin(user, eq(user.id, configProjectEvent.actorUserId))
+    .from(configurationEvent)
+    .leftJoin(user, eq(user.id, configurationEvent.actorUserId))
     .where(and(
-      eq(configProjectEvent.projectId, projectId),
-      eq(configProjectEvent.tenantId, tenantId),
-      ...(actor.side === "external" ? [eq(configProjectEvent.visibility, "external")] : []),
+      eq(configurationEvent.configurationId, configId),
+      eq(configurationEvent.tenantId, tenantId),
+      ...(actor.side === "external" ? [eq(configurationEvent.visibility, "external")] : []),
     ))
-    .orderBy(asc(configProjectEvent.at));
+    .orderBy(asc(configurationEvent.at));
   const [model] = await db.select({ definition: configModel.definition }).from(configModel)
     .where(eq(configModel.id, p.modelId)).limit(1);
   const labels = modelLabels(model?.definition);
@@ -88,11 +88,11 @@ export type ProjectDocuments = {
 /** Every quotation in the project's `quoted` events, and what SAP made of each (§8). Live. A client
  *  sees a document only when its CardCode is the company's; nobody sees one posted in another SAP
  *  company than the agent serves now — its DocEntry would name a stranger's document here. */
-export async function projectDocuments(tenantId: string, projectId: string, actor: Actor): Promise<ProjectDocuments> {
-  const p = await projectFor(tenantId, projectId, actor);
-  const quoted = await db.select({ payload: configProjectEvent.payload }).from(configProjectEvent)
-    .where(and(eq(configProjectEvent.projectId, projectId), eq(configProjectEvent.kind, "quoted")))
-    .orderBy(asc(configProjectEvent.at));
+export async function projectDocuments(tenantId: string, configId: string, actor: Actor): Promise<ProjectDocuments> {
+  const p = await projectFor(tenantId, configId, actor);
+  const quoted = await db.select({ payload: configurationEvent.payload }).from(configurationEvent)
+    .where(and(eq(configurationEvent.configurationId, configId), quotedEvent))
+    .orderBy(asc(configurationEvent.at));
   const { b1, companyDb } = await tenantConnector(tenantId);
   const entries = [...new Set(quoted
     .map((q) => q.payload as { docEntry?: number; company?: string | null } | null)
@@ -105,7 +105,7 @@ export async function projectDocuments(tenantId: string, projectId: string, acto
   const mine = (d: ChainDoc) => actor.side === "internal" || d.cardCode === cardCode;
   return viaB1(async () => {
     // This project's `quoted` events name these quotations, so their untagged lines are its own.
-    const chains = (await lineChain(b1, entries.map((docEntry) => ({ docEntry, projects: [projectId] })))).get(projectId);
+    const chains = (await lineChain(b1, entries.map((docEntry) => ({ docEntry, projects: [configId] })))).get(configId);
     const quotations: ProjectDocuments["quotations"] = [];
     for (const docEntry of entries) {
       // ponytail: one header read per quotation plus one walk, on every timeline open.
@@ -126,40 +126,48 @@ export async function projectDocuments(tenantId: string, projectId: string, acto
   });
 }
 
-/** How far SAP has taken the tenant's projects `fence` selects — internal configurations and client
- *  requests alike: walks each one's own lines of its quotation in the agent's company (lineChain; a
- *  DocEntry means nothing in another) and moves each status SAP took further (advanceStep: forward only, with
- *  its event). An invoiced project is never walked again. `userId`: whoever made the document through
- *  Confire, null for a read that only found it. Answers how many moved. The portal home runs it over
- *  the company, each project page over itself, and a copy over the projects behind its sources. */
+/** How far SAP has taken the tenant's configurations `fence` selects — internal ones and client requests
+ *  alike: walks each one's own lines of its quotation in the agent's company (lineChain; a DocEntry means
+ *  nothing in another) and enters the furthest fixed step its documents reached (enterFixed: forward only,
+ *  from any custom step — rule 1 — with its event). Walked: every configuration with a quotation whose
+ *  last fixed step is within 12 months, whatever its step (a reopened or Lost one still follows its
+ *  documents; an invoiced one may still get a reclamation), and every one on `reclamation` until it drops
+ *  back. `userId`: whoever made the document through Confire, null for a read that only found it.
+ *  Answers how many moved. The portal home runs it over the company, each page over itself, and a copy
+ *  over the configurations behind its sources.
+ *  ponytail: a 12-month window after the last fixed step; a workspace setting if a tenant's warranty runs longer. */
 export async function advanceSapSteps(tenantId: string, fence: SQL | undefined, userId: string | null = null): Promise<number> {
   const { b1, companyDb } = await tenantConnector(tenantId);
   if (!companyDb) return 0;
-  const open = await db.select({ id: configProject.id, docEntry: configProject.b1DocEntry })
-    .from(configProject)
+  const open = await db.select({ id: configuration.id, docEntry: configuration.b1DocEntry, step: configuration.step })
+    .from(configuration)
     .where(and(
-      eq(configProject.tenantId, tenantId), fence, inArray(configProject.status, ["quoted", "ordered", "delivered"]),
-      isNotNull(configProject.b1DocEntry), eq(configProject.b1Company, companyDb),
+      eq(configuration.tenantId, tenantId), fence,
+      isNotNull(configuration.b1DocEntry), eq(configuration.b1Company, companyDb),
+      or(
+        eq(configuration.step, "reclamation"),
+        sql`coalesce(${configuration.sapStepAt}::timestamptz, ${configuration.quotedAt}) > now() - interval '12 months'`,
+      ),
     ));
   if (!open.length) return 0;
   // The configurations naming each quotation; the walk credits each only with its own lines.
   const byQuotation = new Map<number, string[]>();
   for (const p of open) byQuotation.set(p.docEntry!, [...(byQuotation.get(p.docEntry!) ?? []), p.id]);
-  const found = await viaB1(() => lineChain(b1, [...byQuotation].map(([docEntry, projects]) => ({ docEntry, projects }))));
+  const found = await viaB1(() => lineChain(b1, [...byQuotation].map(([docEntry, configs]) => ({ docEntry, projects: configs }))));
   let changed = 0;
   for (const p of open) {
-    const f = furthestOf(found.get(p.id)?.get(p.docEntry!) ?? []);
-    if (!f) continue;
-    const doc = { entity: f.entity, docEntry: f.docEntry, docNum: f.docNum, docDate: f.at, company: companyDb };
-    if (await advanceStep(tenantId, p.id, f.step, doc, userId)) changed++;
+    const { furthest } = furthestOf(found.get(p.id)?.get(p.docEntry!) ?? []);
+    if (!furthest) continue;
+    const doc = { entity: furthest.entity, docEntry: furthest.docEntry, docNum: furthest.docNum, docDate: furthest.at, company: companyDb };
+    if (await enterFixed(tenantId, p.id, furthest.step, doc, userId)) changed++;
   }
   return changed;
 }
 
-/** advanceSapSteps for the one project a page opens, fenced like its timeline (a client's own
- *  company; staff never a client's draft). The page refetches the project when it moved. */
-export async function projectProgress(tenantId: string, projectId: string, actor: Actor): Promise<{ changed: boolean }> {
-  await projectFor(tenantId, projectId, actor);
-  const n = await advanceSapSteps(tenantId, eq(configProject.id, projectId));
+/** advanceSapSteps for the one configuration a page opens, fenced like its timeline (a client's own
+ *  company; staff never a client's private draft). The page refetches it when it moved. */
+export async function projectProgress(tenantId: string, configId: string, actor: Actor): Promise<{ changed: boolean }> {
+  await projectFor(tenantId, configId, actor);
+  const n = await advanceSapSteps(tenantId, eq(configuration.id, configId));
   return { changed: n > 0 };
 }

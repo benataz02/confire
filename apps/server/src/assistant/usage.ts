@@ -42,12 +42,12 @@ export function costOf(model: string, t: Tokens): number {
   return (t.input * r.input + (t.cacheWrite - long) * r.cacheWrite + long * r.cacheWrite1h + t.cacheRead * r.cacheRead + t.output * r.output) / 1e6;
 }
 
-/** Who a run is billed to, and what for. Mutable: a run that creates a configuration sets `projectId`
+/** Who a run is billed to, and what for. Mutable: a run that creates a configuration sets `configId`
  *  midway, a `load_skill` sets `skill` — and a tool's own call (intake) copies both as they are then.
  *  `tools` fixes what a call was for (the tool that made it); unset, each call reads the tools that
  *  answered since the one before. */
 export type Meter = {
-  tenantId: string; userId: string; threadId: string | null; projectId: string | null; kind: AiUsageKind;
+  tenantId: string; userId: string; threadId: string | null; configId: string | null; kind: AiUsageKind;
   skill?: string | null; tools?: string[];
 };
 
@@ -78,7 +78,7 @@ export function meter(m: Meter): ChatMiddleware {
       const tools = m.tools ?? [...new Set(answered)];
       answered = [];
       await db.insert(aiUsage).values({
-        tenantId: m.tenantId, userId: m.userId, threadId: m.threadId, projectId: m.projectId, kind: m.kind, model,
+        tenantId: m.tenantId, userId: m.userId, threadId: m.threadId, configurationId: m.configId, kind: m.kind, model,
         skill: m.skill ?? null, tools,
         inputTokens: t.input, outputTokens: t.output, cacheReadTokens: t.cacheRead, cacheWriteTokens: t.cacheWrite,
         cost: costOf(model, t).toFixed(6),
@@ -97,7 +97,7 @@ export async function monthUsage(tenantId: string): Promise<{ cost: number; assi
   const [r] = await db
     .select({
       cost: sql<string>`coalesce(sum(${aiUsage.cost}), 0)`,
-      assisted: sql<number>`count(distinct ${aiUsage.projectId})::int`,
+      assisted: sql<number>`count(distinct ${aiUsage.configurationId})::int`,
     })
     .from(aiUsage)
     .where(and(eq(aiUsage.tenantId, tenantId), gte(aiUsage.at, THIS_MONTH)));

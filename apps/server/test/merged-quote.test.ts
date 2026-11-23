@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configProject, configProjectEvent, documentMail } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, documentMail } from "@confire/db";
 import { encryptSecret } from "../src/crypto.ts";
 import { notificationsSettled } from "../src/notify.ts";
 import { router } from "../src/orpc/router.ts";
 import { CONFIG_UDF } from "../src/config-quote.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
+import { quotedEvent } from "../src/lifecycle.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, asRequest } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 // Configurations → quotation (docs/superpowers/specs/2026-11-16-configs-to-quotation-design.md): several
@@ -28,11 +29,11 @@ async function setup() {
     await call(router.configs.calculate, { id, set: { material } }, staff);
     return id;
   };
-  const quote = async (projectIds: string[]) => {
-    const draft = await call(router.configs.quoteDraft, { projectIds }, staff);
-    return { draft, posted: await call(router.configs.createQuote, { projectIds, commandId: draft.commandId }, staff) };
+  const quote = async (configIds: string[]) => {
+    const draft = await call(router.configs.quoteDraft, { configIds }, staff);
+    return { draft, posted: await call(router.configs.createQuote, { configIds, commandId: draft.commandId }, staff) };
   };
-  const row = async (id: string) => (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!;
+  const row = async (id: string) => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
   const quotation = (docEntry: number) => agent.store.Quotations!.find((q) => q.DocEntry === docEntry)!;
   return { ...t, admin, staff, config, quote, row, quotation };
 }
@@ -42,7 +43,7 @@ describe("one configuration", () => {
     const s = await setup();
     delete agent.store.UserFieldsMD;
     const id = await s.config("Kabel");
-    await call(router.configs.quoteDraft, { projectIds: [id] }, s.staff);
+    await call(router.configs.quoteDraft, { configIds: [id] }, s.staff);
     expect((agent.store.UserFieldsMD ?? []).map((u) => `${u.TableName}.${u.Name}`)).toContain("QUT1.CF_Config");
   });
 
@@ -55,7 +56,7 @@ describe("one configuration", () => {
     expect(lines.map((l) => [l.Quantity, l.LineType, l[CONFIG_UDF]])).toEqual([[100, undefined, id], [500, "dlt_Alternative", id]]);
     expect(draft.projects).toEqual([{ id, name: "Kabel" }]);
     const r = await s.row(id);
-    expect(r).toMatchObject({ status: "quoted", b1DocEntry: posted.docEntry });
+    expect(r).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry });
     expect(r.selection).toEqual([{ candidateIdx: 0, batchQty: 100 }, { candidateIdx: 0, batchQty: 500 }]);
     expect((s.quotation(posted.docEntry).DocumentLines as Record<string, unknown>[]).map((l) => l[CONFIG_UDF])).toEqual([id, id]);
   });
@@ -77,12 +78,12 @@ describe("several configurations, one quotation", () => {
       [a, 100, undefined, 0], [a, 500, "dlt_Alternative", 1], [b, 100, undefined, 2], [b, 500, "dlt_Alternative", 3],
     ]);
     const [ra, rb] = [await s.row(a), await s.row(b)];
-    expect(ra).toMatchObject({ status: "quoted", b1DocEntry: posted.docEntry });
-    expect(rb).toMatchObject({ status: "quoted", b1DocEntry: posted.docEntry });
+    expect(ra).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry });
+    expect(rb).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry });
     expect(Number(ra.quotedValue) + Number(rb.quotedValue)).toBeCloseTo(draft.totals.value, 4);
     for (const id of [a, b]) {
-      const quoted = await db.select().from(configProjectEvent)
-        .where(and(eq(configProjectEvent.projectId, id), eq(configProjectEvent.kind, "quoted")));
+      const quoted = await db.select().from(configurationEvent)
+        .where(and(eq(configurationEvent.configurationId, id), quotedEvent));
       expect(quoted.map((e) => (e.payload as { docEntry: number }).docEntry)).toEqual([posted.docEntry]);
     }
   });
@@ -94,13 +95,13 @@ describe("several configurations, one quotation", () => {
     const quoted = await s.config("Schon");
     await s.quote([quoted]);
     const request = await s.config("Anfrage");
-    await db.update(configProject).set({ portalCardCode: "C1", status: "in_review" }).where(eq(configProject.id, request));
+    await asRequest(request, "in_review");
     const before = agent.store.Quotations!.length;
-    expect(await codeOf(call(router.configs.quoteDraft, { projectIds: [a, other] }, s.staff))).toMatch(/^BAD_REQUEST: .*Fremd/);
-    expect(await codeOf(call(router.configs.quoteDraft, { projectIds: [a, quoted] }, s.staff))).toMatch(/^BAD_REQUEST: .*Schon/);
-    expect(await codeOf(call(router.configs.quoteDraft, { projectIds: [a, request] }, s.staff))).toMatch(/^BAD_REQUEST: .*Anfrage/);
+    expect(await codeOf(call(router.configs.quoteDraft, { configIds: [a, other] }, s.staff))).toMatch(/^BAD_REQUEST: .*Fremd/);
+    expect(await codeOf(call(router.configs.quoteDraft, { configIds: [a, quoted] }, s.staff))).toMatch(/^BAD_REQUEST: .*Schon/);
+    expect(await codeOf(call(router.configs.quoteDraft, { configIds: [a, request] }, s.staff))).toMatch(/^BAD_REQUEST: .*Anfrage/);
     // the post checks again: a draft fetched before the other was quoted cannot post
-    expect(await codeOf(call(router.configs.createQuote, { projectIds: [a, quoted], commandId: "0".repeat(64) }, s.staff))).toMatch(/^BAD_REQUEST: .*Schon/);
+    expect(await codeOf(call(router.configs.createQuote, { configIds: [a, quoted], commandId: "0".repeat(64) }, s.staff))).toMatch(/^BAD_REQUEST: .*Schon/);
     expect(agent.store.Quotations!.length).toBe(before);
   });
 
@@ -109,13 +110,13 @@ describe("several configurations, one quotation", () => {
     const a = await s.config("Kabel A");
     const b = await s.config("Kabel B");
     const { posted } = await s.quote([a, b]);
-    // as if the call died after SAP posted and A's transition, before B's
-    await db.update(configProject).set({ status: "draft", b1DocEntry: null, b1Company: null, quotedAt: null }).where(eq(configProject.id, b));
+    // as if the call died after SAP posted and A's move, before B's
+    await db.update(configuration).set({ step: "draft", b1DocEntry: null, b1Company: null, quotedAt: null }).where(eq(configuration.id, b));
     const before = agent.store.Quotations!.length;
     const again = await s.quote([a, b]);
     expect(again.posted).toMatchObject({ docEntry: posted.docEntry, reused: true });
     expect(agent.store.Quotations!.length).toBe(before);
-    expect(await s.row(b)).toMatchObject({ status: "quoted", b1DocEntry: posted.docEntry });
+    expect(await s.row(b)).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry });
   });
 
   test("re-quoting one configuration rewrites only its own lines", async () => {
@@ -125,7 +126,7 @@ describe("several configurations, one quotation", () => {
     const { posted } = await s.quote([a, b]);
     const bLines = structuredClone(linesOf(s.quotation(posted.docEntry)).filter((l) => l[CONFIG_UDF] === b));
 
-    await call(router.configs.reopen, { id: a }, s.staff);
+    await call(router.configs.move, { id: a, to: "draft" }, s.staff);
     await call(router.configs.calculate, { id: a, set: { coated: true } }, s.staff);
     const { draft, posted: again } = await s.quote([a]);
     expect(draft.replaces).toMatchObject({ docEntry: posted.docEntry });
@@ -133,8 +134,8 @@ describe("several configurations, one quotation", () => {
     const lines = linesOf(s.quotation(posted.docEntry));
     expect(lines.filter((l) => l[CONFIG_UDF] === b)).toEqual(bLines);
     expect(lines.filter((l) => l[CONFIG_UDF] === a).map((l) => l.LineNum)).toEqual([4, 5]);
-    expect(await s.row(b)).toMatchObject({ status: "quoted", b1DocEntry: posted.docEntry });
-    expect(await s.row(a)).toMatchObject({ status: "quoted", b1DocEntry: posted.docEntry });
+    expect(await s.row(b)).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry });
+    expect(await s.row(a)).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry });
   });
 
   test("an order of A's lines moves A to ordered; B, quoted beside it, stays quoted", async () => {
@@ -149,10 +150,10 @@ describe("several configurations, one quotation", () => {
     try {
       expect(await call(router.configs.progress, { id: a }, s.staff)).toEqual({ changed: true });
       expect(await call(router.configs.progress, { id: b }, s.staff)).toEqual({ changed: false });
-      expect((await s.row(a)).status).toBe("ordered");
-      expect((await s.row(b)).status).toBe("quoted");
+      expect((await s.row(a)).step).toBe("ordered");
+      expect((await s.row(b)).step).toBe("quoted");
       // the timeline draws the order on A's chain only
-      const chain = async (id: string) => (await call(router.timeline.documents, { projectId: id }, s.staff)).quotations[0]!.chain.map((d) => d.docEntry);
+      const chain = async (id: string) => (await call(router.timeline.documents, { configId: id }, s.staff)).quotations[0]!.chain.map((d) => d.docEntry);
       expect(await chain(a)).toEqual([7001]);
       expect(await chain(b)).toEqual([]);
     } finally {
@@ -174,11 +175,11 @@ describe("several configurations, one quotation", () => {
       lines: [{ baseEntry: posted.docEntry, baseLine: 0, quantity: 100 }, { baseEntry: posted.docEntry, baseLine: 1, quantity: 500 }],
     }, s.staff);
     await notificationsSettled();
-    const sent = async (id: string) => (await db.select().from(configProjectEvent)
-      .where(and(eq(configProjectEvent.projectId, id), eq(configProjectEvent.kind, "document_sent")))).map((e) => (e.payload as { docEntry: number }).docEntry);
+    const sent = async (id: string) => (await db.select().from(configurationEvent)
+      .where(and(eq(configurationEvent.configurationId, id), eq(configurationEvent.kind, "document_sent")))).map((e) => (e.payload as { docEntry: number }).docEntry);
     expect(await sent(a)).toEqual([order.docEntry]);
     expect(await sent(b)).toEqual([]);
-    expect((await s.row(a)).status).toBe("ordered");
-    expect((await s.row(b)).status).toBe("quoted");
+    expect((await s.row(a)).step).toBe("ordered");
+    expect((await s.row(b)).step).toBe("quoted");
   });
 });

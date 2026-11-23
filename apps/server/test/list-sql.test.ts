@@ -5,7 +5,7 @@ import type { ListQuery } from "@confire/db";
 import { compileList } from "../src/entity-list.ts";
 import { compileListSql, nextSkipOf, type SqlFields } from "../src/list-sql.ts";
 import type { B1EntitySchema } from "@confire/b1";
-import { configProject } from "@confire/db";
+import { configuration } from "@confire/db";
 
 // The SQL executor of a list query. Same query, same rules as entity-list.ts's OData compilation —
 // these lock in the two that differ from "just drop what you don't recognise": a filter naming a
@@ -15,10 +15,10 @@ const dialect = new PgDialect();
 const toSql = (s: SQL | undefined) => (s ? dialect.sqlToQuery(s) : undefined);
 
 const fields: SqlFields = {
-  name: { col: configProject.name, kind: "string" },
-  status: { col: configProject.status, kind: "enum" },
-  updatedAt: { col: configProject.updatedAt, kind: "date" },
-  customerName: { col: sql`${configProject.customer}->>'cardName'`, kind: "string" },
+  name: { col: configuration.name, kind: "string" },
+  status: { col: configuration.status, kind: "enum" },
+  updatedAt: { col: configuration.updatedAt, kind: "date" },
+  customerName: { col: sql`${configuration.customer}->>'cardName'`, kind: "string" },
 };
 
 const spec = (over: Partial<ListQuery> = {}): ListQuery =>
@@ -84,7 +84,7 @@ describe("compileListSql", () => {
   });
 
   test("a list with no string column searches nothing rather than everything", () => {
-    const dateOnly: SqlFields = { updatedAt: { col: configProject.updatedAt, kind: "date" } };
+    const dateOnly: SqlFields = { updatedAt: { col: configuration.updatedAt, kind: "date" } };
     expect(compileListSql(dateOnly, spec({ search: "x" })).where).toBeUndefined();
   });
 

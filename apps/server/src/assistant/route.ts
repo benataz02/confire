@@ -9,11 +9,11 @@ import {
   type AgentLoopStrategy, type AnyServerTool, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk, type UIMessage,
 } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
-import { configProject } from "@confire/db";
+import { configuration } from "@confire/db";
 import { auth } from "../auth.ts";
 import { configView } from "../config-view.ts";
 import { membershipOf } from "../orpc/base.ts";
-import { internalVisible } from "../project-lifecycle.ts";
+import { staffVisible } from "../lifecycle.ts";
 import { errorStatus } from "../serve.ts";
 import { TENANT_HEADER } from "../tenant.ts";
 import { chatHasClientContent, readsClientContent } from "./auto.ts";
@@ -224,7 +224,7 @@ export function assistantRoutes(): Hono {
     const hinted = pageFor(props.route.routeId);
     // A report's chat is the report's on any page; no other chat is a report page's.
     let page = thread.reportId ? REPORT
-      : thread.projectId ? (hinted.kind === "configure" ? hinted : CONFIGURE_CHAT)
+      : thread.configId ? (hinted.kind === "configure" ? hinted : CONFIGURE_CHAT)
       : hinted.kind === "configure" || hinted.kind === "report" ? GENERAL : hinted;
     let hydrated: ModelMessage[];
     let files: ContentPart[] = [];
@@ -232,7 +232,7 @@ export function assistantRoutes(): Hono {
     let name: string | undefined;
     const taint: Taint = { client: false };
     try {
-      const fence = { threadId: thread.id, ...(thread.projectId ? { projectId: thread.projectId } : {}) };
+      const fence = { threadId: thread.id, ...(thread.configId ? { configId: thread.configId } : {}) };
       hydrated = await hydrate(tenantId, thread.messages, fence);
       // A ref outside this chat's fence (another thread's drop, another configuration's file) is
       // refused rather than skipped: the user would otherwise be answered about files never read.
@@ -240,8 +240,8 @@ export function assistantRoutes(): Hono {
       files = refs.length ? await fileParts(tenantId, refs, fence) : [];
       if (files.length !== refs.length * 2) throw new ORPCError("BAD_REQUEST", { message: t("ASSISTANT_FILE_GONE") });
       taint.client = await chatHasClientContent(tenantId, userId, thread.id);
-      if (thread.projectId) {
-        const where = and(eq(configProject.id, thread.projectId), eq(configProject.tenantId, tenantId), internalVisible)!;
+      if (thread.configId) {
+        const where = and(eq(configuration.id, thread.configId), eq(configuration.tenantId, tenantId), staffVisible)!;
         const { live, view } = await configView(tenantId, where).catch(() => ({ live: null, view: null }));
         if (live && view) { block = modelBlock(live.model.definition, view.form, live.lookups.tables); name = view.project.name; }
         // A client's request opens on its project page (the timeline); its form is /configuration.
@@ -256,7 +256,7 @@ export function assistantRoutes(): Hono {
     const contextPart: ContentPart = {
       type: "text",
       content: contextText(page.section({
-        projectId: thread.projectId ?? undefined, name, dirty: props.dirty,
+        configId: thread.configId ?? undefined, name, dirty: props.dirty,
         ...(props.model ? { model: { id: props.model.id, name: String(props.model.definition.name ?? ""), dirty: props.model.dirty } } : {}),
       }), props.language),
       metadata: { pageContext: true },
@@ -266,7 +266,7 @@ export function assistantRoutes(): Hono {
     if (files.length) thread.messages = [...thread.messages, dehydrate(user)];
     const title = (text || (props.refs ?? []).map((r) => r.name).join(", ")).slice(0, 80);
 
-    const m: Meter = { tenantId, userId, threadId: thread.id, projectId: thread.projectId, kind: "chat" };
+    const m: Meter = { tenantId, userId, threadId: thread.id, configId: thread.configId, kind: "chat" };
     const tools = chatTools({ headers, tenantId, userId, thread, meter: m, taint, ...(props.model ? { model: props.model as PageModel } : {}) });
     const systemPrompts = [{ content: SYSTEM, metadata: CACHE }, ...(block ? [{ content: block, metadata: CACHE }] : [])];
     const prefix = prefixHash(systemPrompts, tools);

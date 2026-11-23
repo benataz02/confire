@@ -4,11 +4,11 @@ import { and, eq } from "drizzle-orm";
 import { call, ORPCError, type AnyProcedure } from "@orpc/server";
 import { getOpenAPIMeta } from "@orpc/openapi";
 import { toolDefinition, type AnyServerTool } from "@tanstack/ai";
-import { configProject, ListQueryZ } from "@confire/db";
+import { configuration, ListQueryZ } from "@confire/db";
 import { SourcesZ } from "../config-patch.ts";
 import { LIST_CAP } from "../entity-read.ts";
 import { configView } from "../config-view.ts";
-import { internalVisible } from "../project-lifecycle.ts";
+import { staffVisible } from "../lifecycle.ts";
 import { configsRouter } from "../orpc/routers/configs.ts";
 import { entitiesRouter } from "../orpc/routers/entities.ts";
 import { b1Router, type Proposal } from "../orpc/routers/b1.ts";
@@ -197,7 +197,7 @@ function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       inputSchema: z.object({}),
     }).server(async () => {
       const d = drop();
-      const parts = await fileParts(ctx.tenantId, d.refs, { threadId: ctx.thread.id, ...(ctx.thread.projectId ? { projectId: ctx.thread.projectId } : {}) });
+      const parts = await fileParts(ctx.tenantId, d.refs, { threadId: ctx.thread.id, ...(ctx.thread.configId ? { configId: ctx.thread.configId } : {}) });
       return run(() => readRequest(ctx, { parts, text: d.text, meter: { ...ctx.meter, kind: "intake", tools: ["read_request"] } }));
     }) as AnyServerTool,
     extract_values: toolDefinition({
@@ -205,9 +205,9 @@ function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       description: "Read this configuration's values again from the client's last dropped files and text. It fills empty fields only and turns everything else into questions.",
       inputSchema: z.object({}),
     }).server(async () => {
-      if (!ctx.thread.projectId) throw new Error("There is no configuration in this chat yet.");
-      const projectId = ctx.thread.projectId;
-      return run(() => extractInto({ ...ctx, threadId: ctx.thread.id, tool: "extract_values" }, projectId, drop()));
+      if (!ctx.thread.configId) throw new Error("There is no configuration in this chat yet.");
+      const configId = ctx.thread.configId;
+      return run(() => extractInto({ ...ctx, threadId: ctx.thread.id, tool: "extract_values" }, configId, drop()));
     }) as AnyServerTool,
   };
 }
@@ -270,10 +270,10 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       inputSchema: configsRouter.create["~orpc"].inputSchemas!.at(-1) as unknown as z.ZodType<{ modelId: string; name: string; customer?: { cardCode: string; cardName: string } | null }>,
     }).server(async (input) => run(async () => {
       const r = await startFromThread(ctx, ctx.thread, input as never);
-      ctx.meter.projectId = r.id;
+      ctx.meter.configId = r.id;
       // The run goes on with this configuration, as its page's chat would: its model block and what is
       // missing. A view that cannot be built yet leaves the run a configs_get away from it.
-      const where = and(eq(configProject.id, r.id), eq(configProject.tenantId, ctx.tenantId), internalVisible)!;
+      const where = and(eq(configuration.id, r.id), eq(configuration.tenantId, ctx.tenantId), staffVisible)!;
       const v = await configView(ctx.tenantId, where).catch(() => null);
       return v ? { ...r, model: modelBlock(v.live.model.definition, v.view.form, v.live.lookups.tables), missing: v.view.missing.map((m) => m.message) } : r;
     })) as AnyServerTool,
@@ -437,17 +437,17 @@ function postQuotation(ctx: (call: unknown) => CallCtx): AnyServerTool {
     name: "post_quotation",
     description: `Post this configuration's quotation (its picks, priced by Confire) to SAP as a Sales Quotation, or update the open one of a reopened request. \`header\` may set ${[...QUOTE_HEADER].join(", ")}. ${CONFIRM_NOTE}`,
     inputSchema: z.object({
-      projectId: z.uuid().describe("The configuration's id"),
+      configId: z.uuid().describe("The configuration's id"),
       header: z.record(z.string(), z.unknown()).optional().describe("Header fields to set, SAP's names; only the ones listed"),
     }),
     metadata: DESTRUCTIVE,
   }).server(async (args: unknown, toolCall: unknown) => {
-    const { projectId, header } = args as { projectId: string; header?: Record<string, unknown> };
+    const { configId, header } = args as { configId: string; header?: Record<string, unknown> };
     const context = contextOf(ctx(toolCall));
-    const draft = await run(() => call(configsRouter.quoteDraft as AnyProcedure, { projectIds: [projectId] }, { context })) as QuoteDraft;
+    const draft = await run(() => call(configsRouter.quoteDraft as AnyProcedure, { configIds: [configId] }, { context })) as QuoteDraft;
     if (draft.quoted) return { posted: false, note: `Already quoted: SAP quotation ${draft.quoted.docEntry}.` };
     const no = await confirmed(toolCall, quotationMessage(draft, header));
     if (no) return no;
-    return run(() => call(configsRouter.createQuote as AnyProcedure, { projectIds: [projectId], commandId: draft.commandId, header }, { context }));
+    return run(() => call(configsRouter.createQuote as AnyProcedure, { configIds: [configId], commandId: draft.commandId, header }, { context }));
   }) as AnyServerTool;
 }

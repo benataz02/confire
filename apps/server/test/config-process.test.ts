@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import type { InferRouterInputs } from "@orpc/server";
-import { db, configMasterdata, configModel, configProject } from "@confire/db";
+import { db, configMasterdata, configModel, configuration } from "@confire/db";
 import { fill } from "../src/sap-cache.ts";
 import { itemsTable, type ModelDef } from "@confire/config-engine";
 import { liveEngine, liveProject, recalculate } from "../src/config-project.ts";
@@ -61,7 +61,7 @@ async function setup(def: ModelDef = PRICED, price = 3) {
   return { tenantId, ctx, modelId: m!.id, create, sync, calc };
 }
 
-const load = async (id: string) => (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!;
+const load = async (id: string) => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
 const codes = (v: { missing: { code: string }[] }) => v.missing.map((m) => m.code);
 
 describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
@@ -124,14 +124,14 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     expect(v.candidates.rows).toHaveLength(1);
 
     // A rename feeds no figure: candidates and picks stay. Clearing the customer closes the gate.
-    await call(router.configs.select, { projectId: id, selection: [{ candidateIdx: 0, batchQty: 10 }] }, s.ctx);
+    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 10 }] }, s.ctx);
     v = await s.calc({ id, name: "Renamed" });
     expect([v.selection.picks.length, v.candidates.rows.length]).toEqual([1, 1]);
     v = await s.calc({ id, customer: null });
     expect([codes(v), v.candidates.rows, v.selection.picks]).toEqual([["customer_required"], [], []]);
 
     // A name is the gate too (a row stored without one, from before names were required).
-    await db.update(configProject).set({ name: "", customer: ACME }).where(eq(configProject.id, id));
+    await db.update(configuration).set({ name: "", customer: ACME }).where(eq(configuration.id, id));
     v = await call(router.configs.get, { id }, s.ctx);
     expect([codes(v), v.candidates.rows]).toEqual([["name_required"], []]);
   });
@@ -165,17 +165,17 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
       .where(eq(configModel.id, s.modelId));
     expect(price(await call(router.configs.get, { id }, s.ctx))).toBeCloseTo(20);
 
-    await db.update(configProject).set({ status: "quoted" }).where(eq(configProject.id, id));
+    await db.update(configuration).set({ step: "quoted" }).where(eq(configuration.id, id));
     await s.sync(7);
     const v = await call(router.configs.get, { id }, s.ctx);
-    expect([v.project.status, price(v)]).toEqual(["quoted", 20]);
+    expect([v.project.step, price(v)]).toEqual(["quoted", 20]);
   });
 
   test("a refill with unchanged prices keeps the calculation and its selection", async () => {
     const s = await setup(PRICED, 3);
     const id = await s.create();
     const v = await s.calc({ id, set: { size: "S" }, tables: { items: ITEMS } });
-    await call(router.configs.select, { projectId: id, selection: [{ candidateIdx: 0, batchQty: v.candidates.rows[0]!.perBatch[0]!.batchQty }] }, s.ctx);
+    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: v.candidates.rows[0]!.perBatch[0]!.batchQty }] }, s.ctx);
     const before = await load(id);
     expect(before.selection).not.toBeNull();
     await s.sync(3);
@@ -213,7 +213,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     const s = await setup();
     const id = await s.create();
     await s.calc({ id, set: { size: "S" }, tables: { items: ITEMS } });
-    const before = await liveProject(s.tenantId, and(eq(configProject.id, id), eq(configProject.tenantId, s.tenantId))!, "internal");
+    const before = await liveProject(s.tenantId, and(eq(configuration.id, id), eq(configuration.tenantId, s.tenantId))!, "internal");
     await s.calc({ id, set: { note: "late" } });
 
     const r = await recalculate(s.tenantId, before.row, before.model, before.lookups, { missing: [], conflicts: [] });
@@ -227,7 +227,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     const s = await setup();
     const id = await s.create();
     await s.calc({ id, set: { size: "L" }, tables: { items: [ITEMS[0]!, { ...ITEMS[1]!, unitprice: 4 }] } });
-    const v = await call(router.configs.select, { projectId: id, selection: [{ candidateIdx: 0, batchQty: 20 }] }, s.ctx);
+    const v = await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 20 }] }, s.ctx);
     expect(v.costs.map((c) => c.batchQty)).toEqual([10, 20]);
 
     const row = await load(id);
@@ -246,7 +246,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     const id = await s.create();
     await s.calc({ id, set: { size: "L" }, tables: { items: ITEMS } });
     // picked largest first: the order of the picks must not decide which line is regular
-    const v = await call(router.configs.select, { projectId: id, selection: [{ candidateIdx: 0, batchQty: 20 }, { candidateIdx: 0, batchQty: 10 }] }, s.ctx);
+    const v = await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 20 }, { candidateIdx: 0, batchQty: 10 }] }, s.ctx);
     const row = await load(id);
     const { model, lookups } = await liveEngine(s.tenantId, row);
     const q = buildQuoteLines(row, model.definition, lookups);

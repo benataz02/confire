@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { db, configModel, configProjectEvent } from "@confire/db";
+import { db, configModel, configurationEvent } from "@confire/db";
 import type { B1EntitySchema, B1Field } from "@confire/b1";
 import { router } from "../src/orpc/router.ts";
 import { portalRouter } from "../src/portal/orpc/router.ts";
@@ -120,13 +120,13 @@ async function clientSetup() {
   await insertSeat(t.tenantId, A.cardCode, buyer.userId, "buyer");
   const [model] = await db.insert(configModel)
     .values({ tenantId: t.tenantId, name: TEST_MODEL.name, definition: TEST_MODEL, portal: true, portalPricing: "request" }).returning();
-  const { id: projectId } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" },
+  const { id: configId } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" },
     { context: { headers: tenantHeaders(t.slug, buyer.cookie) } });
-  await db.insert(configProjectEvent).values({
-    tenantId: t.tenantId, projectId, kind: "quoted", actorSide: "internal",
-    payload: { docEntry: 1, docNum: 101, value: 10, mode: "created", inputs: { entries: {}, batches: [], tables: {} } },
+  await db.insert(configurationEvent).values({
+    tenantId: t.tenantId, configurationId: configId, kind: "moved", actorSide: "internal",
+    payload: { to: "quoted", from: "in_review", by: "staff", docEntry: 1, docNum: 101, value: 10, mode: "created", inputs: { entries: {}, batches: [], tables: {} } },
   });
-  return { ...t, A, B, portalA, portalB, projectId };
+  return { ...t, A, B, portalA, portalB, configId };
 }
 
 describe("portal documents", () => {
@@ -185,7 +185,7 @@ describe("portal documents", () => {
   test("project walks back to the quotation from every document type", async () => {
     const s = await clientSetup();
     for (const [entity, docEntry] of [["Quotations", 1], ["Orders", 7], ["DeliveryNotes", 8], ["Invoices", 9]] as const)
-      expect(await call(portalRouter.docs.project, { entity, docEntry }, s.portalA)).toEqual({ id: s.projectId, name: "Kabel 1" });
+      expect(await call(portalRouter.docs.project, { entity, docEntry }, s.portalA)).toEqual({ id: s.configId, name: "Kabel 1" });
   });
 
   test("a document of the company's that no project quoted has no project", async () => {

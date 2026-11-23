@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
-import { db, configModel, configProject, configProjectEvent } from "@confire/db";
+import { db, configModel, configuration, configurationEvent } from "@confire/db";
 import { router } from "../src/orpc/router.ts";
 import { portalRouter } from "../src/portal/orpc/router.ts";
-import { revisionDiff } from "../src/project-lifecycle.ts";
+import { revisionDiff } from "../src/lifecycle.ts";
 import {
   call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL,
 } from "./harness.ts";
@@ -35,21 +35,25 @@ async function setup(pricing: "indicative" | "request" = "indicative") {
   return { ...t, admin, client, company, model: model!, staff, portal, create };
 }
 
-const events = async (projectId: string) =>
-  db.select().from(configProjectEvent).where(eq(configProjectEvent.projectId, projectId)).orderBy(asc(configProjectEvent.at));
+const events = async (configId: string) =>
+  db.select().from(configurationEvent).where(eq(configurationEvent.configurationId, configId)).orderBy(asc(configurationEvent.at));
+/** An event as a word: `moved` as `→<step>`, the rest by kind. */
+const word = (e: { kind: string; payload: unknown }) => (e.kind === "moved" ? `→${(e.payload as { to: string }).to}` : e.kind);
+const words = async (configId: string) => (await events(configId)).map(word);
+const moveTo = (to: string) => (e: { kind: string; payload: unknown }) => word(e) === `→${to}`;
 
 /** Staff take a submitted request into review and pick the first candidate at every quantity. */
 async function acceptAndPick(s: Awaited<ReturnType<typeof setup>>, id: string) {
-  await call(router.requests.accept, { id }, s.staff);
+  await call(router.configs.move, { id, to: "in_review" }, s.staff);
   const { candidates } = await call(router.configs.calculate, { id }, s.staff);
   await call(router.configs.select, {
-    projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
+    configId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
   }, s.staff);
 }
 
 const quote = async (s: Awaited<ReturnType<typeof setup>>, id: string) => {
-  const d = await call(router.configs.quoteDraft, { projectIds: [id] }, s.staff);
-  return { draft: d, posted: await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId }, s.staff) };
+  const d = await call(router.configs.quoteDraft, { configIds: [id] }, s.staff);
+  return { draft: d, posted: await call(router.configs.createQuote, { configIds: [id], commandId: d.commandId }, s.staff) };
 };
 
 describe("revisionDiff", () => {
@@ -82,37 +86,41 @@ describe("portal projects", () => {
     expect(JSON.stringify(pl)).not.toContain("candidates");
     expect(pl.model.definition.routing).toEqual([]);
 
-    await call(portalRouter.projects.submit, { id }, s.portal);
-    const [submitted] = (await events(id)).filter((e) => e.kind === "submitted");
-    expect(submitted!.payload).toMatchObject({ inputs: { entries: { material: "steel" } }, prices: [{ batchQty: 100 }, { batchQty: 500 }] });
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
+    const [submitted] = (await events(id)).filter(moveTo("submitted"));
+    expect(submitted!.payload).toMatchObject({ by: "client", from: "draft", inputs: { entries: { material: "steel" } }, prices: [{ batchQty: 100 }, { batchQty: 500 }] });
 
     // Submitted: nobody edits. The client withdraws or waits; staff accept first.
     expect(await codeOf(call(portalRouter.projects.calculate, { id, set: {} }, s.portal))).toBe("CONFLICT");
     expect(await codeOf(call(router.configs.calculate, { id, set: {} }, s.staff))).toBe("CONFLICT");
-    expect((await inbox()).rows.map((r) => r.status)).toEqual(["submitted"]);
+    expect((await inbox()).rows.map((r) => r.step)).toEqual(["submitted"]);
 
-    await call(router.requests.accept, { id }, s.staff);
-    const [row] = await db.select().from(configProject).where(eq(configProject.id, id));
-    expect(row).toMatchObject({ status: "in_review", assigneeId: s.admin.userId });
+    await call(router.configs.move, { id, to: "in_review" }, s.staff);
+    const [row] = await db.select().from(configuration).where(eq(configuration.id, id));
+    expect(row).toMatchObject({ step: "in_review", assigneeId: s.admin.userId, clientPrivate: false });
 
     // Staff edits write no event of their own; the transition that closes the round writes one.
     await call(router.configs.calculate, { id, set: { material: "alu" } }, s.staff);
     expect((await events(id)).some((e) => e.kind === "revised")).toBe(false);
-    await call(router.requests.sendBack, { id, note: "Aluminium is what we can do" }, s.staff);
-    const kinds = (await events(id)).map((e) => e.kind);
-    expect(kinds.slice(-2)).toEqual(["revised", "returned"]);
+    await call(router.configs.move, { id, to: "draft", note: "Aluminium is what we can do" }, s.staff);
+    expect((await words(id)).slice(-2)).toEqual(["revised", "→draft"]);
+    // Sent back, not private: staff still see it, and the client reads "Changes requested".
+    expect((await inbox()).rows.map((r) => r.step)).toEqual(["draft"]);
+    expect((await call(portalRouter.projects.get, { id }, s.portal))).toMatchObject({ changesRequested: true, canEdit: true });
 
     // The client reads the diff, never the frozen inputs.
-    const tl = await call(portalRouter.timeline.list, { projectId: id }, s.portal);
+    const tl = await call(portalRouter.timeline.list, { configId: id }, s.portal);
     const revised = tl.events.find((e) => e.kind === "revised")!;
     expect(revised.payload).toEqual({ entries: { material: ["steel", "alu"] }, tables: {} });
-    expect(JSON.stringify(tl.events.find((e) => e.kind === "submitted")!.payload)).not.toContain("inputs");
+    expect(JSON.stringify(tl.events.find(moveTo("submitted"))!.payload)).not.toContain("inputs");
     expect(tl.labels.material).toBe("Material");
 
-    // Returned: the client's again.
+    // Sent back: the client's again, and its resubmit is a forward move like the first; never private.
     await call(portalRouter.projects.calculate, { id, set: { material: "alu", coated: true } }, s.portal);
-    await call(portalRouter.projects.resubmit, { id }, s.portal);
-    expect((await inbox()).rows.map((r) => r.status)).toEqual(["submitted"]);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
+    expect((await inbox()).rows.map((r) => r.step)).toEqual(["submitted"]);
+    expect((await db.select().from(configuration).where(eq(configuration.id, id)))[0]!.clientPrivate).toBe(false);
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).changesRequested).toBe(false);
   });
 
   test("quote, decline, re-quote modifies the same quotation; a closed one is replaced; accept is final", async () => {
@@ -121,32 +129,34 @@ describe("portal projects", () => {
     await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.portal);
     // A request model shows no number before the quotation.
     expect((await call(portalRouter.projects.get, { id }, s.portal)).prices.kind).toBe("request");
-    await call(portalRouter.projects.submit, { id }, s.portal);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
     await acceptAndPick(s, id);
-    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 1, next: "review" });
-    expect((await call(router.configs.get, { id }, s.staff)).request?.journey).toEqual({ step: 1, next: "review" });
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 2, next: "review" });
+    expect((await call(router.configs.get, { id }, s.staff)).request?.journey).toEqual({ step: 2, next: "review" });
 
     const first = await quote(s, id);
-    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 2, next: "answer" });
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 3, next: "answer" });
     expect(first.draft.replaces).toBeNull();
     expect(first.posted).toMatchObject({ mode: "created", reused: false });
     const doc = agent.store.Quotations!.find((q) => q.DocEntry === first.posted.docEntry)!;
     expect(doc.CardCode).toBe(s.company.cardCode); // the company, lead or customer
 
     const pl = await call(portalRouter.projects.get, { id }, s.portal);
-    expect(pl.project.status).toBe("quoted");
+    expect(pl.project.step).toBe("quoted");
     expect(pl.prices).toEqual({ kind: "quotation", declined: false });
+    expect(pl.moves).toEqual([{ to: "accepted", kind: "forward" }, { to: "in_review", kind: "back" }]);
     expect((await call(portalRouter.projects.quotation, { id }, s.portal))?.docNum).toBe(Number(doc.DocNum));
 
     // Declined: back in review, same assignee, the quotation stays the current one.
-    await call(portalRouter.projects.respondQuote, { id, accept: false, note: "Too expensive" }, s.portal);
-    const reopened = (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!;
-    expect(reopened).toMatchObject({ status: "in_review", quoteResponse: "declined", assigneeId: s.admin.userId, b1DocEntry: first.posted.docEntry });
+    await call(portalRouter.projects.move, { id, to: "in_review", note: "Too expensive" }, s.portal);
+    const reopened = (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
+    expect(reopened).toMatchObject({ step: "in_review", assigneeId: s.admin.userId, b1DocEntry: first.posted.docEntry });
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).prices).toEqual({ kind: "quotation", declined: true });
 
     // Re-quote an open quotation: PATCH in place, collections replaced, the key rewritten.
     await call(router.configs.calculate, { id, set: { material: "alu" } }, s.staff);
     const { candidates: p2 } = await call(router.configs.calculate, { id }, s.staff);
-    await call(router.configs.select, { projectId: id, selection: [{ candidateIdx: 0, batchQty: p2.rows[0]!.perBatch[0]!.batchQty }] }, s.staff);
+    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: p2.rows[0]!.perBatch[0]!.batchQty }] }, s.staff);
     const second = await quote(s, id);
     expect(second.draft.replaces).toMatchObject({ docEntry: first.posted.docEntry });
     expect(second.posted).toMatchObject({ mode: "updated", docEntry: first.posted.docEntry });
@@ -154,13 +164,12 @@ describe("portal projects", () => {
     expect(patch.body.replaceCollections).toBe(true);
     expect(patch.body.data).not.toHaveProperty("CardCode");
     expect(doc.U_CF_Key).toBe(second.draft.commandId);
-    const quotedEvents = (await events(id)).filter((e) => e.kind === "quoted");
+    const quotedEvents = (await events(id)).filter(moveTo("quoted"));
     expect(quotedEvents.map((e) => (e.payload as { mode: string }).mode)).toEqual(["created", "updated"]);
-    expect((await events(id)).map((e) => e.kind)).toContain("revised");
-    expect((await db.select().from(configProject).where(eq(configProject.id, id)))[0]!.quoteResponse).toBeNull();
+    expect(await words(id)).toContain("revised");
 
     // Declined again, and staff close the quotation in SAP: the next quote is a new document.
-    await call(portalRouter.projects.respondQuote, { id, accept: false }, s.portal);
+    await call(portalRouter.projects.move, { id, to: "in_review" }, s.portal);
     await call(router.entities.close, { entity: "Quotations", key: first.posted.docEntry }, s.staff);
     expect(doc.DocumentStatus).toBe("bost_Close");
     const third = await quote(s, id);
@@ -168,15 +177,18 @@ describe("portal projects", () => {
     expect(third.posted.docEntry).not.toBe(first.posted.docEntry);
 
     // Both quotations stay on the timeline; the closed one is superseded.
-    const docs = await call(portalRouter.timeline.documents, { projectId: id }, s.portal);
+    const docs = await call(portalRouter.timeline.documents, { configId: id }, s.portal);
     expect(docs.quotations.map((q) => [q.quotation.docEntry, q.current])).toEqual([
       [third.posted.docEntry, true], [first.posted.docEntry, false],
     ]);
 
-    // Accept is final.
-    await call(portalRouter.projects.respondQuote, { id, accept: true }, s.portal);
-    expect((await db.select().from(configProject).where(eq(configProject.id, id)))[0]).toMatchObject({ status: "quoted", quoteResponse: "accepted" });
-    expect(await codeOf(call(portalRouter.projects.respondQuote, { id, accept: false }, s.portal))).toBe("CONFLICT");
+    // Accept is final: Accepted is staff's, and nothing is the client's to move from there.
+    await call(portalRouter.projects.move, { id, to: "accepted" }, s.portal);
+    expect((await db.select().from(configuration).where(eq(configuration.id, id)))[0]).toMatchObject({ step: "accepted" });
+    expect(await codeOf(call(portalRouter.projects.move, { id, to: "in_review" }, s.portal))).toBe("CONFLICT");
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).moves).toEqual([]);
+    // After quoted the quotation stands: no edit, no quote, until staff take it back before quoted.
+    expect(await codeOf(call(router.configs.calculate, { id, set: { material: "steel" } }, s.staff))).toBe("CONFLICT");
   });
 
   test("reopen: a quoted configuration goes back to draft, changes, and updates its SAP quotation in place", async () => {
@@ -184,7 +196,7 @@ describe("portal projects", () => {
     const { id } = await call(router.configs.create, { modelId: s.model.id, name: "Internal", customer: { cardCode: "C1", cardName: "Acme" } }, s.staff);
     const pick = async () => {
       const { candidates } = await call(router.configs.calculate, { id }, s.staff);
-      await call(router.configs.select, { projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })) }, s.staff);
+      await call(router.configs.select, { configId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })) }, s.staff);
     };
     await call(router.configs.calculate, { id, set: { material: "steel" } }, s.staff);
     await pick();
@@ -195,8 +207,8 @@ describe("portal projects", () => {
 
     // Quoted: locked, and not reopenable twice.
     expect(await codeOf(call(router.configs.calculate, { id, set: { material: "alu" } }, s.staff))).toBe("CONFLICT");
-    expect(await call(router.configs.reopen, { id }, s.staff)).toEqual({ status: "draft" });
-    expect(await codeOf(call(router.configs.reopen, { id }, s.staff))).toBe("CONFLICT");
+    expect(await call(router.configs.move, { id, to: "draft" }, s.staff)).toEqual({ step: "draft" });
+    expect(await codeOf(call(router.configs.move, { id, to: "draft" }, s.staff))).toBe("CONFLICT");
     // A reopened draft still has its quotation in SAP: never deleted from under it.
     expect(await codeOf(call(router.configs.remove, { ids: [id] }, s.staff))).toBe("CONFLICT");
 
@@ -206,7 +218,7 @@ describe("portal projects", () => {
     expect(second.draft.replaces).toMatchObject({ docEntry: first.posted.docEntry });
     expect(second.posted).toMatchObject({ mode: "updated", docEntry: first.posted.docEntry });
     expect(doc.U_CF_Key).toBe(second.draft.commandId);
-    expect((await events(id)).map((e) => e.kind)).toEqual(["created", "quoted", "reopened", "quoted"]);
+    expect(await words(id)).toEqual(["created", "→quoted", "→draft", "→quoted"]);
   });
 
   test("the fences: another company, a viewer, a refused input, staff-only notes, staff deletes", async () => {
@@ -231,18 +243,18 @@ describe("portal projects", () => {
     expect(await codeOf(call(portalRouter.projects.queryPage, { modelId: s.model.id, table: "anything" }, s.portal))).toBe("NOT_FOUND");
 
     await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.portal);
-    await call(portalRouter.projects.submit, { id }, s.portal);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
 
     // Staff may not delete a request or change its model; an internal note never reaches the client.
     expect(await codeOf(call(router.configs.remove, { ids: [id] }, s.staff))).toBe("CONFLICT");
-    await call(router.requests.accept, { id }, s.staff);
+    await call(router.configs.move, { id, to: "in_review" }, s.staff);
     expect(await codeOf(call(router.configs.update, { id, modelId: s.model.id }, s.staff))).toBe("BAD_REQUEST");
-    await call(router.timeline.comment, { projectId: id, note: "Margin is thin", internalOnly: true }, s.staff);
-    await call(router.timeline.comment, { projectId: id, note: "We are on it" }, s.staff);
-    await call(portalRouter.timeline.comment, { projectId: id, note: "Thanks" }, viewerCtx);
-    const seen = (await call(portalRouter.timeline.list, { projectId: id }, s.portal)).events.map((e) => e.note).filter(Boolean);
+    await call(router.timeline.comment, { configId: id, note: "Margin is thin", internalOnly: true }, s.staff);
+    await call(router.timeline.comment, { configId: id, note: "We are on it" }, s.staff);
+    await call(portalRouter.timeline.comment, { configId: id, note: "Thanks" }, viewerCtx);
+    const seen = (await call(portalRouter.timeline.list, { configId: id }, s.portal)).events.map((e) => e.note).filter(Boolean);
     expect(seen).toEqual(["We are on it", "Thanks"]);
-    const all = (await call(router.timeline.list, { projectId: id }, s.staff)).events.map((e) => e.note).filter(Boolean);
+    const all = (await call(router.timeline.list, { configId: id }, s.staff)).events.map((e) => e.note).filter(Boolean);
     expect(all).toEqual(["Margin is thin", "We are on it", "Thanks"]);
 
     // A draft is the client's to delete; anything later is not.
@@ -253,15 +265,36 @@ describe("portal projects", () => {
     const s = await setup();
     const { id } = await s.create();
     await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.portal);
-    await call(portalRouter.projects.submit, { id }, s.portal);
-    await call(router.requests.accept, { id }, s.staff);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
+    await call(router.configs.move, { id, to: "in_review" }, s.staff);
     const src = { file: "RFQ.pdf", page: 1, quote: "ALU" };
     const staff = await call(router.configs.calculate, { id, set: { material: "alu" }, sources: { material: src } }, s.staff);
     expect(staff.project.sources).toEqual({ material: { value: "alu", source: src } });
-    await call(router.requests.sendBack, { id, note: "Aluminium" }, s.staff);
+    await call(router.configs.move, { id, to: "draft", note: "Aluminium" }, s.staff);
     const view = await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.portal);
     expect(JSON.stringify(view).includes('"sources"')).toBe(false);
-    expect((await db.select().from(configProject).where(eq(configProject.id, id)))[0]!.sources).toEqual({});
+    expect((await db.select().from(configuration).where(eq(configuration.id, id)))[0]!.sources).toEqual({});
+  });
+
+  test("withdraw is the client's undo, until staff accept; the first staff move takes the request", async () => {
+    const s = await setup();
+    const { id } = await s.create();
+    await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.portal);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).moves).toEqual([{ to: "draft", kind: "undo" }]);
+    await call(portalRouter.projects.move, { id, to: "draft" }, s.portal);
+    // Withdrawn: private again, gone from staff.
+    expect((await db.select().from(configuration).where(eq(configuration.id, id)))[0]!.clientPrivate).toBe(true);
+    expect(await codeOf(call(router.configs.get, { id }, s.staff))).toBe("NOT_FOUND");
+    await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
+    // Reassigned before anyone accepted: the accept keeps the assignee.
+    const other = await makeUser("member", s.tenantId);
+    await call(router.requests.assign, { configId: id, userId: other.userId }, s.staff);
+    await call(router.configs.move, { id, to: "in_review" }, s.staff);
+    expect((await db.select().from(configuration).where(eq(configuration.id, id)))[0]!.assigneeId).toBe(other.userId);
+    expect(await codeOf(call(portalRouter.projects.move, { id, to: "draft" }, s.portal))).toBe("CONFLICT");
+    // Staff may not quote from Submitted-like steps, nor move into a fixed step by hand.
+    expect(await codeOf(call(router.configs.move, { id, to: "quoted" }, s.staff))).toBe("CONFLICT");
   });
 
   test("an unpublished model is not in the catalog and cannot be started", async () => {

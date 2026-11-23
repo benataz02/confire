@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import type { ContentPart, ModelMessage } from "@tanstack/ai";
 import { and, desc, eq, ilike, isNull, or, lt, sql } from "drizzle-orm";
-import { db, assistantFile, assistantReport, assistantThread, configProject } from "@confire/db";
-import { internalVisible } from "../project-lifecycle.ts";
+import { db, assistantFile, assistantReport, assistantThread, configuration } from "@confire/db";
+import { staffVisible } from "../lifecycle.ts";
 import { fileBytes, type Fence, type FileMeta, type FileRef } from "./files.ts";
 import { cachedSheetText } from "./sheet.ts";
 import { t as text } from "../i18n/index.ts";
@@ -11,12 +11,12 @@ import { t as text } from "../i18n/index.ts";
 // from the client. Append-only — Sonnet 5.5 refuses edited history (preserved thinking), so nothing
 // here rewrites or deletes a stored message — and one run at a time per thread, under a lease.
 
-/** `projectId`: a configuration's chat; `reportId`: a report's (reports spec §4); neither: a general chat. */
-export type Thread = { id: string; tenantId: string; userId: string; projectId: string | null; reportId: string | null; messages: ModelMessage[] };
+/** `configId`: a configuration's chat; `reportId`: a report's (reports spec §4); neither: a general chat. */
+export type Thread = { id: string; tenantId: string; userId: string; configId: string | null; reportId: string | null; messages: ModelMessage[] };
 
 const cols = {
   id: assistantThread.id, tenantId: assistantThread.tenantId, userId: assistantThread.userId,
-  projectId: assistantThread.projectId, reportId: assistantThread.reportId, messages: assistantThread.messages,
+  configId: assistantThread.configurationId, reportId: assistantThread.reportId, messages: assistantThread.messages,
 };
 // The one cast: @confire/db types the column loosely so it takes no @tanstack/ai dependency.
 const asThread = (r: { messages: Record<string, unknown>[] } & Omit<Thread, "messages">): Thread =>
@@ -24,20 +24,20 @@ const asThread = (r: { messages: Record<string, unknown>[] } & Omit<Thread, "mes
 
 /** The user's thread for a configuration (created on first use; the configuration must be one staff
  *  may see), or with no configuration their latest general thread, or a new one. */
-export async function threadFor(tenantId: string, userId: string, projectId: string | null): Promise<Thread> {
-  if (projectId) {
-    const [p] = await db.select({ id: configProject.id }).from(configProject)
-      .where(and(eq(configProject.id, projectId), eq(configProject.tenantId, tenantId), internalVisible)).limit(1);
+export async function threadFor(tenantId: string, userId: string, configId: string | null): Promise<Thread> {
+  if (configId) {
+    const [p] = await db.select({ id: configuration.id }).from(configuration)
+      .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId), staffVisible)).limit(1);
     if (!p) throw new ORPCError("NOT_FOUND");
     // The partial unique index (tenant, user, project) is what makes two first opens one thread.
-    await db.insert(assistantThread).values({ tenantId, userId, projectId }).onConflictDoNothing();
+    await db.insert(assistantThread).values({ tenantId, userId, configurationId: configId }).onConflictDoNothing();
     const [t] = await db.select(cols).from(assistantThread).where(and(
-      eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), eq(assistantThread.projectId, projectId),
+      eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), eq(assistantThread.configurationId, configId),
     )).limit(1);
     return asThread(t!);
   }
   const [latest] = await db.select(cols).from(assistantThread)
-    .where(and(eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), isNull(assistantThread.projectId), isNull(assistantThread.reportId)))
+    .where(and(eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), isNull(assistantThread.configurationId), isNull(assistantThread.reportId)))
     .orderBy(desc(assistantThread.updatedAt), desc(assistantThread.createdAt)).limit(1);
   return latest ? asThread(latest) : newThread(tenantId, userId);
 }
@@ -52,7 +52,7 @@ export async function newThread(tenantId: string, userId: string): Promise<Threa
  *  chats. Else a new one. */
 export async function blankThread(tenantId: string, userId: string): Promise<Thread> {
   const [t] = await db.update(assistantThread).set({ updatedAt: new Date() }).where(and(
-    eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), isNull(assistantThread.projectId),
+    eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), isNull(assistantThread.configurationId),
     isNull(assistantThread.reportId),
     sql`jsonb_array_length(${assistantThread.messages}) = 0`,
     or(isNull(assistantThread.busyUntil), lt(assistantThread.busyUntil, sql`now()`)),
@@ -62,7 +62,7 @@ export async function blankThread(tenantId: string, userId: string): Promise<Thr
 }
 
 export type ThreadRow = {
-  id: string; title: string; projectId: string | null; projectName: string | null;
+  id: string; title: string; configId: string | null; configName: string | null;
   reportId: string | null; reportTitle: string | null; pinned: boolean; updatedAt: Date;
 };
 
@@ -80,16 +80,16 @@ export async function listThreads(tenantId: string, userId: string, q?: string):
         where p->>'type' = 'text' and coalesce(p->'metadata'->>'pageContext', '') <> 'true')
     end ilike ${like})`;
   return db.select({
-    id: assistantThread.id, title: assistantThread.title, projectId: assistantThread.projectId,
-    projectName: configProject.name, reportId: assistantThread.reportId, reportTitle: assistantReport.title,
+    id: assistantThread.id, title: assistantThread.title, configId: assistantThread.configurationId,
+    configName: configuration.name, reportId: assistantThread.reportId, reportTitle: assistantReport.title,
     pinned: assistantThread.pinned, updatedAt: assistantThread.updatedAt,
   }).from(assistantThread)
-    .leftJoin(configProject, eq(configProject.id, assistantThread.projectId))
+    .leftJoin(configuration, eq(configuration.id, assistantThread.configurationId))
     .leftJoin(assistantReport, eq(assistantReport.id, assistantThread.reportId))
     .where(and(
       eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId),
       sql`jsonb_array_length(${assistantThread.messages}) > 0`,
-      like ? or(ilike(assistantThread.title, like), ilike(configProject.name, like), ilike(assistantReport.title, like), said) : undefined,
+      like ? or(ilike(assistantThread.title, like), ilike(configuration.name, like), ilike(assistantReport.title, like), said) : undefined,
     ))
     .orderBy(desc(assistantThread.pinned), desc(assistantThread.updatedAt))
     .limit(100);
@@ -179,8 +179,8 @@ export async function appendMessages(threadId: string, msgs: ModelMessage[], tit
 }
 
 /** A general thread that started a configuration becomes that configuration's thread. */
-export async function linkProject(threadId: string, projectId: string): Promise<void> {
-  await db.update(assistantThread).set({ projectId, updatedAt: new Date() }).where(eq(assistantThread.id, threadId));
+export async function linkProject(threadId: string, configId: string): Promise<void> {
+  await db.update(assistantThread).set({ configurationId: configId, updatedAt: new Date() }).where(eq(assistantThread.id, threadId));
 }
 
 /** The file a part carries: a PDF or an image, or a spreadsheet read as text (sheet.ts). */

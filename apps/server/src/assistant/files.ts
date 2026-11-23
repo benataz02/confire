@@ -3,9 +3,9 @@ import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import type { ContentPart } from "@tanstack/ai";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, assistantFile, assistantThread, projectFile } from "@confire/db";
+import { db, assistantFile, assistantThread, configurationFile } from "@confire/db";
 import { cleanName, FILE_MAX, handle, imageType, readCapped, UUID, whoFor } from "../files.ts";
-import { addFile, type Actor } from "../project-lifecycle.ts";
+import { addFile, type Actor } from "../lifecycle.ts";
 import { cachedSheetText, isSheet } from "./sheet.ts";
 import { t as text } from "../i18n/index.ts";
 
@@ -41,28 +41,28 @@ export type FileMeta = { title: string; file: FileRef };
 
 /** Where a call's refs may point beyond the tenant: a project's files to that project (none without
  *  one), a drop's to that thread — so a crafted ref cannot read a colleague's drop or a client's draft. */
-export type Fence = { projectId?: string; threadId?: string };
+export type Fence = { configId?: string; threadId?: string };
 
 /** The bytes behind refs, fenced by tenant and `fence`. Sizes are summed before any byte is read, so
  *  a refused request never loads them. */
 export async function fileBytes(tenantId: string, refs: FileRef[], fence: Fence = {}): Promise<Map<string, Buffer>> {
-  const { projectId, threadId } = fence;
+  const { configId, threadId } = fence;
   const ids = (kind: FileRef["kind"]) => refs.filter((r) => r.kind === kind).map((r) => r.id);
   const pIds = ids("project");
   const aIds = ids("assistant");
   // A configuration's file only with that configuration named: tenant alone would let a crafted ref
   // read any configuration's files, a client's private draft included.
-  const pFence = pIds.length && projectId ? and(eq(projectFile.tenantId, tenantId), inArray(projectFile.id, pIds), eq(projectFile.projectId, projectId)) : null;
+  const pFence = pIds.length && configId ? and(eq(configurationFile.tenantId, tenantId), inArray(configurationFile.id, pIds), eq(configurationFile.configurationId, configId)) : null;
   const aFence = aIds.length ? and(eq(assistantFile.tenantId, tenantId), inArray(assistantFile.id, aIds), threadId ? eq(assistantFile.threadId, threadId) : undefined) : null;
   const sizes = [
-    ...(pFence ? await db.select({ size: projectFile.size }).from(projectFile).where(pFence) : []),
+    ...(pFence ? await db.select({ size: configurationFile.size }).from(configurationFile).where(pFence) : []),
     ...(aFence ? await db.select({ size: assistantFile.size }).from(assistantFile).where(aFence) : []),
   ];
   const total = sizes.reduce((n, r) => n + r.size, 0);
   if (total > REQUEST_FILE_CAP)
     throw new ORPCError("PAYLOAD_TOO_LARGE", { message: text("ASSISTANT_FILES_TOO_LARGE", Math.ceil(total / 2 ** 20), REQUEST_FILE_CAP / 2 ** 20) });
   const rows = [
-    ...(pFence ? await db.select({ id: projectFile.id, data: projectFile.data }).from(projectFile).where(pFence) : []),
+    ...(pFence ? await db.select({ id: configurationFile.id, data: configurationFile.data }).from(configurationFile).where(pFence) : []),
     ...(aFence ? await db.select({ id: assistantFile.id, data: assistantFile.data }).from(assistantFile).where(aFence) : []),
   ];
   return new Map(rows.map((r) => [r.id, r.data]));
@@ -132,14 +132,14 @@ export function assistantFileRoutes(): Hono {
 
 /** A drop becomes the configuration's files: each assistant file through `addFile`, which writes its
  *  `file` event. Answers the refs as the configuration now holds them. */
-export async function copyToProject(tenantId: string, projectId: string, actor: Actor, refs: FileRef[]): Promise<FileRef[]> {
+export async function copyToProject(tenantId: string, configId: string, actor: Actor, refs: FileRef[]): Promise<FileRef[]> {
   const bytes = await fileBytes(tenantId, refs.filter((r) => r.kind === "assistant"));
   const out: FileRef[] = [];
   for (const ref of refs) {
     const data = ref.kind === "assistant" ? bytes.get(ref.id) : undefined;
     if (ref.kind === "project") { out.push(ref); continue; }
     if (!data) continue;
-    const { id } = await addFile(tenantId, projectId, actor, { name: ref.name, mime: ref.mime, data }, false);
+    const { id } = await addFile(tenantId, configId, actor, { name: ref.name, mime: ref.mime, data }, false);
     out.push({ kind: "project", id, name: ref.name, mime: ref.mime });
   }
   return out;

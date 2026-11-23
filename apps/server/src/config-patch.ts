@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { sql, type SQL } from "drizzle-orm";
-import { configProject, type ValueSource } from "@confire/db";
+import { configuration, type ValueSource } from "@confire/db";
 import {
   EntriesZ, PRICE_COL, QTY_COL, TableRowsZ,
   type Entries, type ModelDef, type Param, type TableDef, type TableRows, type Val,
 } from "@confire/config-engine";
-import type { Side } from "./project-lifecycle.ts";
+import type { Side } from "./lifecycle.ts";
 import { t } from "./i18n/index.ts";
 
 // One edit to a configuration's engine inputs, as both processes take it: the fields that changed
@@ -126,9 +126,9 @@ export function patchColumns(
   if (Object.keys(p.set ?? {}).length || p.unset?.length) {
     // `jsonb - text` once per key: drizzle spreads an array parameter into a list, so a text[] would
     // not survive as one parameter.
-    out.entries = sql`(${configProject.entries} || ${JSON.stringify(p.set ?? {})}::jsonb)${sql.join((p.unset ?? []).map((k) => sql` - ${k}::text`))}`;
+    out.entries = sql`(${configuration.entries} || ${JSON.stringify(p.set ?? {})}::jsonb)${sql.join((p.unset ?? []).map((k) => sql` - ${k}::text`))}`;
   }
-  if (Object.keys(p.tables ?? {}).length) out.tables = sql`${configProject.tables} || ${JSON.stringify(p.tables)}::jsonb`;
+  if (Object.keys(p.tables ?? {}).length) out.tables = sql`${configuration.tables} || ${JSON.stringify(p.tables)}::jsonb`;
   if (p.batches !== undefined) out.batches = p.batches;
   // Provenance moves with the values in the same statement: a written key with a source stores
   // { value, source }, and one without (a human edit, the portal's included) drops its marker.
@@ -138,7 +138,7 @@ export function patchColumns(
     Object.entries(written).filter(([k]) => sources?.[k] && !p.unset?.includes(k)).map(([k, value]) => [k, { value, source: sources![k] }]),
   );
   if (dropped.length || Object.keys(fresh).length)
-    out.sources = sql`(${configProject.sources} || ${JSON.stringify(fresh)}::jsonb)${sql.join(dropped.map((k) => sql` - ${k}::text`))}`;
+    out.sources = sql`(${configuration.sources} || ${JSON.stringify(fresh)}::jsonb)${sql.join(dropped.map((k) => sql` - ${k}::text`))}`;
   return out;
 }
 

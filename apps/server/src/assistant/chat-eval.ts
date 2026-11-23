@@ -44,7 +44,7 @@ A steel or aluminium cable, cut to length.
 - width — Width (number, mm; required). Range 10–500.
 - coated — Coated (yes/no).`;
 const PROJECT = "11111111-1111-4111-8111-111111111111";
-const CONFIG_CONTEXT = contextText(CONFIGURE_CHAT.section({ projectId: PROJECT, name: "ACME cable", dirty: false }), "en");
+const CONFIG_CONTEXT = contextText(CONFIGURE_CHAT.section({ configId: PROJECT, name: "ACME cable", dirty: false }), "en");
 const GENERAL_CONTEXT = contextText(GENERAL.section({ dirty: false }), "en");
 const skills = (t: Transcript) => named(t, LOAD_SKILL).map((c) => c.input.name);
 const REPORT_SUMMARY = { title: "Report", widgets: [{ kpi: "Overdue", value: 12_400, compare: null }], partial: false, warnings: [] };
@@ -181,8 +181,8 @@ export const scenarioEstimate = () => costOf(ASSISTANT_MODEL, { input: 25_000, c
 /** One scenario's run: the real tools' names, descriptions and schemas, each answering the scenario's
  *  fixture; the chat's own prompt, options and loop. Nothing is stored or metered in the database. */
 export async function runScenario(s: Scenario, effort: Effort): Promise<{ transcript: Transcript; calls: number; cost: number }> {
-  const thread = { id: "eval", tenantId: "eval", userId: "eval", projectId: null, reportId: null, messages: [] };
-  const meter = { tenantId: "eval", userId: "eval", threadId: null, projectId: null, kind: "chat" as const };
+  const thread = { id: "eval", tenantId: "eval", userId: "eval", configId: null, reportId: null, messages: [] };
+  const meter = { tenantId: "eval", userId: "eval", threadId: null, configId: null, kind: "chat" as const };
   const real = chatTools({ headers: new Headers(), tenantId: "eval", userId: "eval", thread, meter, taint: { client: false } });
   const t: Transcript = { calls: [], text: "" };
   const tools = real.map((x) => toolDefinition({ name: x.name, description: x.description, inputSchema: x.inputSchema as never })

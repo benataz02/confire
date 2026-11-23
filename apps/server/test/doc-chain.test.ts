@@ -69,11 +69,11 @@ test("lineOwners: a tag is its project's when asked for; no tag is everyone's wh
 test("furthestOf: the highest step, then the latest of it", () => {
   const d = (entity: ChainDoc["entity"], docEntry: number, docDate: string): ChainDoc =>
     ({ entity, docEntry, docNum: docEntry, docDate, docTotal: 0, docStatus: "bost_Open", cardCode: "C1" });
-  expect(furthestOf([d("Orders", 1, "2026-10-01"), d("Invoices", 3, "2026-10-02"), d("DeliveryNotes", 2, "2026-10-09")]))
+  expect(furthestOf([d("Orders", 1, "2026-10-01"), d("Invoices", 3, "2026-10-02"), d("DeliveryNotes", 2, "2026-10-09")]).furthest)
     .toEqual({ step: "invoiced", entity: "Invoices", docEntry: 3, docNum: 3, at: "2026-10-02" });
-  expect(furthestOf([d("Orders", 1, "2026-10-01T00:00:00Z"), d("Orders", 2, "2026-10-05T00:00:00Z")]))
+  expect(furthestOf([d("Orders", 1, "2026-10-01T00:00:00Z"), d("Orders", 2, "2026-10-05T00:00:00Z")]).furthest)
     .toEqual({ step: "ordered", entity: "Orders", docEntry: 2, docNum: 2, at: "2026-10-05" });
-  expect(furthestOf([])).toBeNull();
+  expect(furthestOf([])).toEqual({ furthest: null, reclamation: null });
 });
 
 test("lineChain: no quotations, no SAP call", async () => {

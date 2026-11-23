@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { Hono } from "hono";
 import { call, type Router } from "@orpc/server";
-import { db, configModel, configProject } from "@confire/db";
+import { db, configModel, configuration } from "@confire/db";
 import { auth } from "../src/auth.ts";
 import { router } from "../src/orpc/router.ts";
 import { portalRouter } from "../src/portal/orpc/router.ts";
 import { serve } from "../src/serve.ts";
-import { makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
+import { makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
 
 // The procedures as plain HTTP under /api/openapi (serve.ts): the docs and spec for signed-in users
 // only, and every procedure behind the same builder it has on /rpc.
@@ -18,7 +18,7 @@ const req = (a: ReturnType<typeof app>, path: string, init?: RequestInit) =>
 
 test("spec and docs: signed-in only, and every procedure of both routers converts", async () => {
   const { cookie } = await makeUser();
-  for (const [r, path] of [[router, "/configs/calculate"], [portalRouter, "/projects/submit"]] as const) {
+  for (const [r, path] of [[router, "/configs/calculate"], [portalRouter, "/projects/move"]] as const) {
     const a = app(r);
     expect((await req(a, "/api/openapi/spec.json")).status).toBe(404); // unmatched, as if not mounted
     expect((await req(a, "/api/openapi")).status).toBe(404);
@@ -53,10 +53,10 @@ test("a configuration's view is plain JSON: get over /api/openapi is get over RP
   const { tenantId, slug } = await makeTenant();
   const { userId, cookie } = await makeUser("admin", tenantId);
   const [m] = await db.insert(configModel).values({ tenantId, name: TEST_MODEL.name, definition: TEST_MODEL }).returning({ id: configModel.id });
-  const [p] = await db.insert(configProject).values({
+  const [p] = await db.insert(configuration).values(await onPipeline({
     tenantId, modelId: m!.id, name: "Plain", customer: { cardCode: "C1", cardName: "Acme" },
     entries: { material: "steel" }, batches: [100, 500], createdBy: userId,
-  }).returning({ id: configProject.id });
+  })).returning({ id: configuration.id });
   const headers = tenantHeaders(slug, cookie);
   await call(router.configs.get, { id: p!.id }, { context: { headers } }); // the first read calculates
   const rpc = await call(router.configs.get, { id: p!.id }, { context: { headers } });

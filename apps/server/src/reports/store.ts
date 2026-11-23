@@ -16,7 +16,7 @@ export async function adoptReport(tenantId: string, userId: string, threadId: st
   return db.transaction(async (tx) => {
     const [r] = await tx.insert(assistantReport).values({ tenantId, userId }).returning({ id: assistantReport.id });
     const linked = await tx.update(assistantThread).set({ reportId: r!.id })
-      .where(and(eq(assistantThread.id, threadId), eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), isNull(assistantThread.reportId), isNull(assistantThread.projectId)))
+      .where(and(eq(assistantThread.id, threadId), eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId), isNull(assistantThread.reportId), isNull(assistantThread.configurationId)))
       .returning({ id: assistantThread.id });
     if (!linked.length) throw new ORPCError("CONFLICT");
     return r!.id;

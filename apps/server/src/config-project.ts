@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
-import { db, configMasterdata, configModel, configProject, type ConfigCandidate, type ConfigProject } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, type ConfigCandidate, type Configuration } from "@confire/db";
 import {
   computeOutputs, DslError, ValZ, enumerate, missingInputs, propagate, syncTables,
   type Entries, type ModelDef, type Notice, type Propagation, type ResolvedLookups, type TableRows,
@@ -14,7 +14,8 @@ import { ensureFresh, pageRows, rowCache } from "./masterdata-sync.ts";
 import { header } from "./sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "./b1.ts";
-import { canWrite, type Side } from "./project-lifecycle.ts";
+import { canEdit } from "@confire/db";
+import { pipelineOf, type Side } from "./lifecycle.ts";
 import type { InputPatch } from "./config-patch.ts";
 import { t } from "./i18n/index.ts";
 
@@ -192,7 +193,7 @@ export const BATCHES_KEY = "__batches";
  *  the whole gate — the calculation waits for it, and the page's Create quote shows once it is. */
 export function missingOf(
   model: ModelDef, lookups: ResolvedLookups, prop: Propagation,
-  p: Pick<ConfigProject, "name" | "customer" | "batches" | "tables">,
+  p: Pick<Configuration, "name" | "customer" | "batches" | "tables">,
 ): Notice[] {
   return [
     ...(p.name.trim() ? [] : [{ key: NAME_KEY, code: "name_required", params: [], message: t("MISSING_NAME") }]),
@@ -240,9 +241,9 @@ export type Calculation = { state: "waiting" | "current" | "failed"; message?: s
  */
 export async function keepsCandidates(
   tenantId: string,
-  row: Pick<ConfigProject, "modelId" | "margin" | "name" | "customer" | "batches" | "entries" | "tables">,
+  row: Pick<Configuration, "modelId" | "margin" | "name" | "customer" | "batches" | "entries" | "tables">,
   patch: InputPatch,
-  over: { name?: string; customer?: ConfigProject["customer"] } = {},
+  over: { name?: string; customer?: Configuration["customer"] } = {},
 ): Promise<boolean> {
   const entries: Entries = { ...row.entries, ...patch.set };
   for (const k of patch.unset ?? []) delete entries[k];
@@ -267,8 +268,8 @@ export async function keepsCandidates(
 /** The row as the calculation reads it, plus its version: `updated_at` as text, exact to the
  *  microsecond — a JS Date would round a database-set default to the millisecond and never match. */
 const projectRow = (where: SQL) =>
-  db.select({ ...getTableColumns(configProject), version: sql<string>`${configProject.updatedAt}::text` })
-    .from(configProject).where(where).limit(1).then((r) => r[0]);
+  db.select({ ...getTableColumns(configuration), version: sql<string>`${configuration.updatedAt}::text` })
+    .from(configuration).where(where).limit(1).then((r) => r[0]);
 export type ProjectRow = NonNullable<Awaited<ReturnType<typeof projectRow>>>;
 
 /**
@@ -285,11 +286,11 @@ export async function recalculate(
   tenantId: string, row: ProjectRow, model: LoadedModel, lookups: ResolvedLookups,
   gate: { missing: Notice[]; conflicts: unknown[] },
 ): Promise<Calculation & { lost: boolean }> {
-  const write = async (set: Partial<typeof configProject.$inferInsert>) => {
-    const done = await db.update(configProject).set(set)
-      .where(and(eq(configProject.id, row.id), eq(configProject.tenantId, tenantId),
-        sql`${configProject.updatedAt} = ${row.version}::timestamptz`))
-      .returning({ id: configProject.id });
+  const write = async (set: Partial<typeof configuration.$inferInsert>) => {
+    const done = await db.update(configuration).set(set)
+      .where(and(eq(configuration.id, row.id), eq(configuration.tenantId, tenantId),
+        sql`${configuration.updatedAt} = ${row.version}::timestamptz`))
+      .returning({ id: configuration.id });
     return done.length === 0;
   };
   // A missing input or a failure drops the candidates: nothing replaces them. A broken rule does
@@ -350,7 +351,10 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   // Candidates may outlive a broken rule. That is not a current calculation: nothing is quoted off it.
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
   const gateOpen = !d.missing.length && !d.prop.conflicts.length;
-  if (canWrite(row, side) && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
+  const p = await pipelineOf(db, tenantId, row.pipelineId);
+  const writable = canEdit(p.steps, { step: row.step, portal: row.portalCardCode !== null, clientPrivate: row.clientPrivate, entered: null },
+    side === "external" ? "client" : "staff");
+  if (writable && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
     const r = await recalculate(tenantId, row, model, d.lookups, { missing: d.missing, conflicts: d.prop.conflicts });
     row = await read();
     // Lost: the newer row is built once, as it is — no loop.
@@ -366,7 +370,7 @@ export type LiveProject = Awaited<ReturnType<typeof liveProject>>;
 
 /** Bring one project's calculation up to date, as a staff read would. What `configs.duplicate`
  *  runs on its copy, and the tests' way in. */
-export async function calculateProject(tenantId: string, projectId: string, cache?: RowCache): Promise<Calculation> {
-  const live = await liveProject(tenantId, and(eq(configProject.id, projectId), eq(configProject.tenantId, tenantId))!, "internal", cache);
+export async function calculateProject(tenantId: string, configId: string, cache?: RowCache): Promise<Calculation> {
+  const live = await liveProject(tenantId, and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))!, "internal", cache);
   return live.calculation;
 }

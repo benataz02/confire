@@ -3,12 +3,12 @@ import { call, ORPCError } from "@orpc/server";
 import { chat, type ContentPart } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
 import { ITEM_COL, QTY_COL, refKeyCols, type Entries, type FieldOption, type FormState, type LookupRef, type ModelDef, type Param, type ResolvedTable, type TableColumn, type TableDef, type TableRows, type Val } from "@confire/config-engine";
-import { configProject, type ValueSource } from "@confire/db";
+import { configuration, type ValueSource } from "@confire/db";
 import { queryTablePage } from "../config-project.ts";
 import { PatchZ, patchProblems } from "../config-patch.ts";
 import { configView } from "../config-view.ts";
 import { configsRouter } from "../orpc/routers/configs.ts";
-import { assertWritable, internalVisible } from "../project-lifecycle.ts";
+import { assertWritable, staffVisible } from "../lifecycle.ts";
 import { fileParts, unlabeled, type FileRef } from "./files.ts";
 import { modelOptions, textAdapter } from "./model.ts";
 import { assertAssistant, meter, type Meter } from "./usage.ts";
@@ -345,7 +345,7 @@ export const EXTRACT_SYSTEM = `You read a manufacturer's quote request (the clie
 export async function readExtraction(a: { def: ModelDef; form: FormState; tables: Record<string, ResolvedTable>; parts: ContentPart[]; text: string; meter: Meter }): Promise<Extraction> {
   const w = await chat({
     adapter: textAdapter(),
-    threadId: a.meter.threadId ?? `extract-${a.meter.projectId ?? crypto.randomUUID()}`,
+    threadId: a.meter.threadId ?? `extract-${a.meter.configId ?? crypto.randomUUID()}`,
     systemPrompts: [EXTRACT_SYSTEM, { content: modelBlock(a.def, a.form, a.tables), metadata: { cache_control: { type: "ephemeral" } } }],
     messages: [{ role: "user", content: [...unlabeled(a.parts), { type: "text", content: a.text.trim() ? `Pasted text:\n${a.text}` : "(no text)" }] }],
     outputSchema: extractionSchema(a.def),
@@ -374,17 +374,17 @@ type Ctx = { headers: Headers; tenantId: string; userId: string; threadId: strin
  * ponytail: between the re-read and the write a typed value can still be overwritten — a window of
  * one round trip to Postgres. Close it with a "set only where absent" merge in SQL if it bites.
  */
-export async function extractInto(ctx: Ctx, projectId: string, input: { refs: FileRef[]; text: string }): Promise<ExtractResult> {
-  const fence = { projectId, ...(ctx.threadId ? { threadId: ctx.threadId } : {}) };
+export async function extractInto(ctx: Ctx, configId: string, input: { refs: FileRef[]; text: string }): Promise<ExtractResult> {
+  const fence = { configId, ...(ctx.threadId ? { threadId: ctx.threadId } : {}) };
   await assertAssistant(ctx.tenantId);
-  await assertWritable(ctx.tenantId, projectId, { userId: ctx.userId, side: "internal" });
-  const where = and(eq(configProject.id, projectId), eq(configProject.tenantId, ctx.tenantId), internalVisible)!;
+  await assertWritable(ctx.tenantId, configId, { userId: ctx.userId, side: "internal" });
+  const where = and(eq(configuration.id, configId), eq(configuration.tenantId, ctx.tenantId), staffVisible)!;
   const before = await configView(ctx.tenantId, where);
   const parts = await fileParts(ctx.tenantId, input.refs, fence);
   if (!parts.length && !input.text.trim()) throw new ORPCError("BAD_REQUEST", { message: text("EXTRACT_NOTHING") });
 
   // Extraction is the configure skill's work, however it was started.
-  const m: Meter = { tenantId: ctx.tenantId, userId: ctx.userId, threadId: ctx.threadId, projectId, kind: "extract", skill: "configure", tools: ctx.tool ? [ctx.tool] : [] };
+  const m: Meter = { tenantId: ctx.tenantId, userId: ctx.userId, threadId: ctx.threadId, configId, kind: "extract", skill: "configure", tools: ctx.tool ? [ctx.tool] : [] };
   const x = await readExtraction({ def: before.live.model.definition, form: before.view.form, tables: before.live.lookups.tables, parts, text: input.text, meter: m });
 
   const { live, view } = await configView(ctx.tenantId, where);
@@ -430,7 +430,7 @@ export async function extractInto(ctx: Ctx, projectId: string, input: { refs: Fi
 
   const applied: ExtractResult["applied"] = [];
   if (Object.keys(plan.sources).length) {
-    const answered = await call(configsRouter.calculate, { id: projectId, ...plan.patch, sources: plan.sources }, { context: { headers: ctx.headers } });
+    const answered = await call(configsRouter.calculate, { id: configId, ...plan.patch, sources: plan.sources }, { context: { headers: ctx.headers } });
     const tables = new Map((def.tables ?? []).map((t) => [t.key, t.title]));
     for (const [key, source] of Object.entries(plan.sources)) {
       const value = key === "batches" ? plan.patch.batches : tables.has(key) ? plan.patch.tables?.[key] : plan.patch.set[key];

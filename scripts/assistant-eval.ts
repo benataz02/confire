@@ -50,7 +50,7 @@ async function main(): Promise<void> {
   const go = process.argv.includes("--yes");
 
   const { and, eq, gte, inArray, isNotNull, sql } = await import("drizzle-orm");
-  const { db, pool, aiUsage, assistantSettings, configProject, projectFile } = await import("@confire/db");
+  const { db, pool, aiUsage, assistantSettings, configuration, configurationFile } = await import("@confire/db");
   const { formState, propagate } = await import("@confire/config-engine");
   const { liveEngine } = await import("../apps/server/src/config-project.ts");
   const { modelBlock, readExtraction } = await import("../apps/server/src/assistant/extract.ts");
@@ -61,17 +61,17 @@ async function main(): Promise<void> {
 
   // Files first, sniffed: a case is a configuration with at least one file the assistant reads.
   const files = await db.select({
-    id: projectFile.id, name: projectFile.name, mime: projectFile.mime, data: projectFile.data,
-    projectId: projectFile.projectId, tenantId: projectFile.tenantId,
-  }).from(projectFile)
-    .innerJoin(assistantSettings, and(eq(assistantSettings.tenantId, projectFile.tenantId), eq(assistantSettings.assistant, true)))
-    .where(isNotNull(projectFile.projectId));
+    id: configurationFile.id, name: configurationFile.name, mime: configurationFile.mime, data: configurationFile.data,
+    configId: configurationFile.configurationId, tenantId: configurationFile.tenantId,
+  }).from(configurationFile)
+    .innerJoin(assistantSettings, and(eq(assistantSettings.tenantId, configurationFile.tenantId), eq(assistantSettings.assistant, true)))
+    .where(isNotNull(configurationFile.configurationId));
   const byProject = new Map<string, typeof files>();
-  for (const f of files) if (docType(f.data)) byProject.set(f.projectId!, [...(byProject.get(f.projectId!) ?? []), f]);
+  for (const f of files) if (docType(f.data)) byProject.set(f.configId!, [...(byProject.get(f.configId!) ?? []), f]);
   const ids = [...byProject.keys()].slice(0, limit);
   const projects = ids.length
-    ? await db.select({ id: configProject.id, tenantId: configProject.tenantId, modelId: configProject.modelId, name: configProject.name, entries: configProject.entries })
-      .from(configProject).where(inArray(configProject.id, ids))
+    ? await db.select({ id: configuration.id, tenantId: configuration.tenantId, modelId: configuration.modelId, name: configuration.name, entries: configuration.entries })
+      .from(configuration).where(inArray(configuration.id, ids))
     : [];
 
   // ~1.5k tokens a page (an image is a page), plus the model block, plus ~1k out.
@@ -98,10 +98,10 @@ async function main(): Promise<void> {
   const totals = { filled: 0, asked: 0, total: 0, differs: 0, proposed: 0 };
   for (const { p, model, form, tables } of cases) {
     const refs = byProject.get(p.id)!.map((f) => ({ kind: "project" as const, id: f.id, name: f.name, mime: f.mime }));
-    const parts = await fileParts(p.tenantId, refs, { projectId: p.id });
+    const parts = await fileParts(p.tenantId, refs, { configId: p.id });
     // Confire's own spend, metered apart: it never counts against the workspace's limit or its
     // assisted configurations.
-    const meter = { tenantId: EVAL, userId: EVAL, threadId: null, projectId: null, kind: "extract" as const };
+    const meter = { tenantId: EVAL, userId: EVAL, threadId: null, configId: null, kind: "extract" as const };
     const x = await readExtraction({ def: model.definition, form, tables, parts, text: "", meter });
     const intakeMeter = { ...meter, kind: "intake" as const };
     // The first call too: does it propose the model the configuration was made with? No SAP read is

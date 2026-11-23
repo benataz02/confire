@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configModel, configProject } from "@confire/db";
+import { db, configModel, configuration } from "@confire/db";
 import { requireAdmin } from "../src/orpc/base.ts";
 import { CHAT_TOOLS, GENERAL, pageFor, SYSTEM } from "../src/assistant/pages.ts";
 import { SKILL_LIST } from "../src/assistant/skills.ts";
@@ -93,7 +93,7 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
     const headers = tenantHeaders(slug, u.cookie);
     const { id } = await call(router.configs.create, { modelId: m!.id, name: "Cable", customer: null }, { context: { headers } });
     const thread = await newThread(tenantId, u.userId);
-    const ctx: ToolCtx = { headers, tenantId, userId: u.userId, thread, meter: { tenantId, userId: u.userId, threadId: thread.id, projectId: null, kind: "chat" }, taint: { client: false } };
+    const ctx: ToolCtx = { headers, tenantId, userId: u.userId, thread, meter: { tenantId, userId: u.userId, threadId: thread.id, configId: null, kind: "chat" }, taint: { client: false } };
     const tool = (name: string, c = ctx) => {
       const t = chatTools(c).find((x) => x.name === name)!;
       return (input: unknown) => (t as unknown as { execute: (i: unknown) => Promise<any> }).execute(input);
@@ -112,7 +112,7 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
     const w = await world();
     const calc = w.tool("configs_calculate");
     await expect(calc({ id: w.id, set: { material: "steel" }, sources: {} })).rejects.toThrow("material");
-    expect((await db.select().from(configProject).where(eq(configProject.id, w.id)))[0]!.entries).toEqual({});
+    expect((await db.select().from(configuration).where(eq(configuration.id, w.id)))[0]!.entries).toEqual({});
     const v = await calc({ id: w.id, set: { material: "steel" }, sources: { material: CHAT } });
     expect(v.project.sources).toEqual({ material: { value: "steel", source: CHAT } });
   });

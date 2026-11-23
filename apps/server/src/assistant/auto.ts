@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { db, assistantFile, assistantSettings, assistantThread, configProject, projectFile } from "@confire/db";
+import { db, assistantFile, assistantSettings, assistantThread, configuration, configurationFile } from "@confire/db";
 import { getUserState } from "../ui-views.ts";
 
 // Auto mode (b1-tools spec §5.3): whether a b1.write/b1.copy posts at once or answers a proposal the
@@ -23,14 +23,14 @@ export const userAutoWrite = async (tenantId: string, userId: string): Promise<b
 export const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["requests_rows"]);
 export const CLIENT_PROJECT_TOOLS: Readonly<Record<string, string>> = {
   configs_get: "id", configs_calculate: "id", configs_select: "id", configs_similar: "id",
-  propose_quotation: "projectIds", timeline_list: "projectId",
+  propose_quotation: "configIds", timeline_list: "configId",
 };
 
 /** A configuration that is a client's request (portal), in this workspace. */
-export async function isClientProject(tenantId: string, projectId: unknown): Promise<boolean> {
-  if (typeof projectId !== "string" || !/^[0-9a-f-]{36}$/i.test(projectId)) return false;
-  const [p] = await db.select({ id: configProject.id }).from(configProject)
-    .where(and(eq(configProject.id, projectId), eq(configProject.tenantId, tenantId), isNotNull(configProject.portalCardCode))).limit(1);
+export async function isClientProject(tenantId: string, configId: unknown): Promise<boolean> {
+  if (typeof configId !== "string" || !/^[0-9a-f-]{36}$/i.test(configId)) return false;
+  const [p] = await db.select({ id: configuration.id }).from(configuration)
+    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId), isNotNull(configuration.portalCardCode))).limit(1);
   return !!p;
 }
 
@@ -46,7 +46,7 @@ export async function readsClientContent(tenantId: string, toolName: string, arg
   }
   const field = CLIENT_PROJECT_TOOLS[toolName];
   if (!field) return false;
-  // propose_quotation names several (projectIds): any client's request among them taints.
+  // propose_quotation names several (configIds): any client's request among them taints.
   const ids = [(args as Record<string, unknown> | null)?.[field]].flat();
   return (await Promise.all(ids.map((id) => isClientProject(tenantId, id)))).some(Boolean);
 }
@@ -57,7 +57,7 @@ export async function readsClientContent(tenantId: string, toolName: string, arg
  *  text written to steer the model comes from. */
 export async function chatHasClientContent(tenantId: string, userId: string, threadId: string): Promise<boolean> {
   const [t] = await db.select({
-    projectId: assistantThread.projectId,
+    configId: assistantThread.configurationId,
     read: sql<boolean>`exists (select 1 from jsonb_array_elements(${assistantThread.messages}) m where m->'metadata'->>'clientContent' = 'true')`,
   }).from(assistantThread)
     .where(and(eq(assistantThread.id, threadId), eq(assistantThread.tenantId, tenantId), eq(assistantThread.userId, userId)))
@@ -68,10 +68,10 @@ export async function chatHasClientContent(tenantId: string, userId: string, thr
   const [drop] = await db.select({ id: assistantFile.id }).from(assistantFile)
     .where(and(eq(assistantFile.threadId, threadId), eq(assistantFile.tenantId, tenantId))).limit(1);
   if (drop) return true;
-  if (!t.projectId) return false;
-  if (await isClientProject(tenantId, t.projectId)) return true;
-  const [file] = await db.select({ id: projectFile.id }).from(projectFile)
-    .where(and(eq(projectFile.tenantId, tenantId), eq(projectFile.projectId, t.projectId))).limit(1);
+  if (!t.configId) return false;
+  if (await isClientProject(tenantId, t.configId)) return true;
+  const [file] = await db.select({ id: configurationFile.id }).from(configurationFile)
+    .where(and(eq(configurationFile.tenantId, tenantId), eq(configurationFile.configurationId, t.configId))).limit(1);
   return !!file;
 }
 

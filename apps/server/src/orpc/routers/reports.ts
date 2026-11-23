@@ -36,7 +36,7 @@ export const reportsRouter = {
     .handler(async ({ input, context }) => {
       if (!context.assistantThreadId) throw new ORPCError("FORBIDDEN", { message: t("REPORT_CHAT_ONLY") });
       const thread = await ownThread(context.tenantId, context.userId, context.assistantThreadId);
-      if (thread.projectId) throw new ORPCError("FORBIDDEN", { message: t("REPORT_NOT_IN_CONFIG") });
+      if (thread.configId) throw new ORPCError("FORBIDDEN", { message: t("REPORT_NOT_IN_CONFIG") });
       // Run first: a refused definition leaves a general chat general (no empty report behind it).
       const result = await run(context, input.definition);
       const reportId = thread.reportId ?? await adoptReport(context.tenantId, context.userId, thread.id);

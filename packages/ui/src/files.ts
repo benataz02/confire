@@ -25,8 +25,8 @@ async function post<T>(url: string, file: File): Promise<T> {
 }
 
 /** One file onto a project's timeline. `internalOnly` is staff's: the portal never sees it. */
-export const uploadFile = (projectId: string, file: File, internalOnly = false) =>
-  post<{ id: string; eventId: string }>(`${tenantFiles()}/${projectId}?${new URLSearchParams({ name: file.name, ...(internalOnly ? { internal: "1" } : {}) })}`, file);
+export const uploadFile = (configId: string, file: File, internalOnly = false) =>
+  post<{ id: string; eventId: string }>(`${tenantFiles()}/${configId}?${new URLSearchParams({ name: file.name, ...(internalOnly ? { internal: "1" } : {}) })}`, file);
 
 /** The tenant's branding logo (D20): internal admins, PNG or JPEG, 1 MB. */
 export const uploadLogo = (file: File) => post<{ id: string }>(`${tenantFiles()}/logo`, file);

@@ -118,10 +118,11 @@ export function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "pr
 
   return {
     project: {
-      id: row.id, name: row.name, customer: row.customer, status: row.status, modelId: row.modelId,
+      id: row.id, name: row.name, customer: row.customer, step: row.step, stepAt: row.stepAt, pipelineId: row.pipelineId,
+      modelId: row.modelId, projectId: row.projectId,
       entries: row.entries, batches: row.batches, tables: row.tables, sources: row.sources, selection: row.selection,
       calculatedAt: row.calculatedAt, b1DocEntry: row.b1DocEntry, b1Company: row.b1Company,
-      quoteResponse: row.quoteResponse, portalCardCode: row.portalCardCode, assigneeId: row.assigneeId,
+      portalCardCode: row.portalCardCode, assigneeId: row.assigneeId,
       updatedAt: row.updatedAt,
     },
     form: formState(model, lookups, prop, row.tables),

@@ -99,7 +99,9 @@ const Note = ({ who, note }: { who: string; note: string | null }) => note
   ? <P><strong>{who}:</strong> “{note}”</P>
   : null;
 
-export type ClientEventKind = "accepted" | "returned" | "declined" | "quoted" | "comment" | "file" | "order" | "delivery" | "invoice";
+/** What a staff move means to the client: sent back to them (`returned`), given up (`declined`), any other
+ *  step (`moved`); and what a document did (`quoted`, `order`…). */
+export type ClientEventKind = "moved" | "returned" | "declined" | "quoted" | "comment" | "file" | "order" | "production" | "delivery" | "invoice";
 
 /** A project event a client hears about: the supplier acted on their request. */
 export type ClientProjectProps = {
@@ -113,7 +115,9 @@ export type ClientProjectProps = {
   /** `quoted`: the quotation's number and its value, formatted */
   quote: { docNum: number | null; value: string } | null;
   fileName: string | null;
-  /** `order`/`delivery`/`invoice`: the number of the SAP document that took the project a step on.
+  /** `moved`: the step it is on now, in the mail's language (or the supplier's own name for it) */
+  stepName?: string;
+  /** `order`/`production`/`delivery`/`invoice`: the number of the SAP document that took the project a step on.
    *  Nothing is attached: a document mailed goes from the supplier's own mailbox (document-mail spec §5.7). */
   docNum?: number | null;
   url: string;
@@ -123,9 +127,13 @@ export type ClientProjectProps = {
 type ClientCopy = Record<ClientEventKind, (p: ClientProjectProps) => { subject: string; title: string; lead: string }>;
 
 const CLIENT_COPY_ES: ClientCopy = {
-  accepted: (p) => ({
-    subject: `${p.brand.name} está revisando ${p.projectName}`, title: "Su solicitud está en revisión",
-    lead: `${p.actorName}, de ${p.brand.name}, ya está trabajando en ${p.projectName}.`,
+  moved: (p) => ({
+    subject: `${p.projectName}: ${p.stepName ?? ""}`, title: `Su solicitud está en «${p.stepName ?? ""}»`,
+    lead: `${p.actorName}, de ${p.brand.name}, ha pasado ${p.projectName} a «${p.stepName ?? ""}».`,
+  }),
+  production: (p) => ({
+    subject: `${p.projectName} está en producción`, title: "En producción",
+    lead: `${p.brand.name} ha lanzado la orden de fabricación ${p.docNum ?? ""} de ${p.projectName}.`,
   }),
   returned: (p) => ({
     subject: `Cambios solicitados en ${p.projectName}`, title: "Cambios solicitados",
@@ -162,9 +170,13 @@ const CLIENT_COPY_ES: ClientCopy = {
 };
 
 const CLIENT_COPY_EN: ClientCopy = {
-  accepted: (p) => ({
-    subject: `${p.brand.name} is reviewing ${p.projectName}`, title: "Your request is in review",
-    lead: `${p.actorName} at ${p.brand.name} is now working on ${p.projectName}.`,
+  moved: (p) => ({
+    subject: `${p.projectName}: ${p.stepName ?? ""}`, title: `Your request is ${p.stepName ?? ""}`,
+    lead: `${p.actorName} at ${p.brand.name} moved ${p.projectName} to ${p.stepName ?? ""}.`,
+  }),
+  production: (p) => ({
+    subject: `${p.projectName} is in production`, title: "In production",
+    lead: `${p.brand.name} started work order ${p.docNum ?? ""} for ${p.projectName}.`,
   }),
   returned: (p) => ({
     subject: `Changes requested on ${p.projectName}`, title: "Changes requested",
@@ -222,7 +234,9 @@ export const clientProjectMail = (p: ClientProjectProps & { to: string }): Mail 
   body: <ClientProjectMail {...p} />,
 });
 
-export type StaffEventKind = "submitted" | "resubmitted" | "comment" | "file" | "quote_accepted" | "quote_declined" | "assigned";
+/** What a client's move means to staff (`submitted`, `resubmitted`, `quote_accepted`, `quote_declined`, else
+ *  `moved`), a comment, a file, a hand-over, or a Beas reclamation opened on its delivery or invoice. */
+export type StaffEventKind = "submitted" | "resubmitted" | "moved" | "comment" | "file" | "quote_accepted" | "quote_declined" | "assigned" | "reclamation";
 
 /** A request event staff hear about: a client acted on the portal, or a colleague handed it over. */
 export type StaffRequestProps = {
@@ -234,6 +248,9 @@ export type StaffRequestProps = {
   actorName: string;
   note: string | null;
   fileName: string | null;
+  /** `moved`: the step, `reclamation`: the reclamation's number */
+  stepName?: string;
+  docNum?: number | null;
   url: string;
 };
 
@@ -261,6 +278,14 @@ const STAFF_COPY: Record<StaffEventKind, (p: StaffRequestProps) => { subject: st
   quote_declined: (p) => ({
     subject: `${p.companyName} declined the quotation for ${p.projectName}`, title: "Quotation declined",
     lead: `${p.actorName} (${p.companyName}) declined the quotation for ${p.projectName}. The request is back in review.`,
+  }),
+  moved: (p) => ({
+    subject: `${p.companyName} moved ${p.projectName} to ${p.stepName ?? ""}`, title: "Request moved",
+    lead: `${p.actorName} (${p.companyName}) moved ${p.projectName} to ${p.stepName ?? ""}.`,
+  }),
+  reclamation: (p) => ({
+    subject: `Reclamation ${p.docNum ?? ""} on ${p.projectName}`, title: "Reclamation opened",
+    lead: `A reclamation${p.docNum ? ` (${p.docNum})` : ""} was opened in Beas on ${p.projectName}${p.companyName ? ` for ${p.companyName}` : ""}.`,
   }),
   assigned: (p) => ({
     subject: `${p.actorName} assigned ${p.projectName} (${p.companyName}) to you`, title: "Request assigned to you",

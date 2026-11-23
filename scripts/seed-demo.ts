@@ -15,7 +15,7 @@
 import { and, eq } from "drizzle-orm";
 import { call } from "@orpc/server";
 import {
-  assistantReport, assistantSettings, assistantThread, configModel, configProject, db, organization, pool,
+  assistantReport, assistantSettings, assistantThread, configModel, configuration, db, organization, pool,
   portalCompany, sapConnection, user as userTable,
 } from "@confire/db";
 import { itemsTable, type ModelDef } from "@confire/config-engine";
@@ -23,7 +23,7 @@ import { auth } from "../apps/server/src/auth.ts";
 import { encryptSecret } from "../apps/server/src/crypto.ts";
 import { fill, put } from "../apps/server/src/sap-cache.ts";
 import { addPortalMember } from "../apps/server/src/portal/members.ts";
-import { addComment, addFile, advanceStep, transition } from "../apps/server/src/project-lifecycle.ts";
+import { addComment, addFile, enterFixed } from "../apps/server/src/lifecycle.ts";
 import { appendMessages, newThread } from "../apps/server/src/assistant/threads.ts";
 import { notificationsSettled } from "../apps/server/src/notify.ts";
 import { router } from "../apps/server/src/orpc/router.ts";
@@ -131,7 +131,7 @@ async function main(): Promise<void> {
 
   // The internal configuration a customer's email filled: each value carries what it was read from.
   const project = async (name: string) =>
-    (await db.select({ id: configProject.id }).from(configProject).where(and(eq(configProject.tenantId, tenantId), eq(configProject.name, name))))[0]?.id;
+    (await db.select({ id: configuration.id }).from(configuration).where(and(eq(configuration.tenantId, tenantId), eq(configuration.name, name))))[0]?.id;
   const CONFIG = "Nordic Handling · 4 conveyors, line 3";
   let configId = await project(CONFIG);
   const madeConfig = !configId;
@@ -149,9 +149,8 @@ async function main(): Promise<void> {
   await db.insert(portalCompany).values({ tenantId, ...CUSTOMER, cardType: "cCustomer", languageCode: 3 }).onConflictDoNothing();
   await db.transaction((tx) => addPortalMember(tx, { tenantId, cardCode: CUSTOMER.cardCode, userId: portal.userId, role: "owner" }));
   const client = { userId: portal.userId, side: "external" as const, cardCode: CUSTOMER.cardCode };
-  const staffActor = { userId: staff.userId, side: "internal" as const };
 
-  // Three requests at three points of one lifecycle, each step through project-lifecycle.ts.
+  // Three requests at three points of one lifecycle, each step through lifecycle.ts.
   const REQUESTS = [
     { name: "Packing hall extension", set: { length: 18, belt: 650, motor: 4 }, stage: "in_review" },
     { name: "Line 3 conveyors", set: { length: 12, belt: 800, motor: 5.5 }, stage: "quoted", docEntry: 10482 },
@@ -164,22 +163,21 @@ async function main(): Promise<void> {
     if (!id) {
       id = (await call(portalRouter.projects.create, { modelId, name: r.name }, asClient)).id;
       await call(portalRouter.projects.calculate, { id, set: r.set, tables: { items: ITEMS(r.set.length, r.set.belt, r.set.motor) } }, asClient);
-      await call(portalRouter.projects.submit, { id }, asClient);
-      await call(router.requests.accept, { id }, asStaff);
+      await call(portalRouter.projects.move, { id, to: "submitted" }, asClient);
+      await call(router.configs.move, { id, to: "in_review" }, asStaff);
       if (r.stage !== "in_review") {
         const view = await call(router.configs.calculate, { id }, asStaff);
         const pick = view.candidates.rows[0]!;
-        await call(router.configs.select, { projectId: id, selection: pick.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })) }, asStaff);
-        // createQuote's own transition, minus the SAP post this workspace has no agent for.
+        await call(router.configs.select, { configId: id, selection: pick.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })) }, asStaff);
+        // createQuote's own move, minus the SAP post this workspace has no agent for.
         const value = pick.perBatch.reduce((n, b) => n + (b.total ?? 0), 0);
-        await transition({
-          tenantId, projectId: id, action: "quote", actor: staffActor,
-          payload: (row) => ({ docEntry: r.docEntry, docNum: r.docEntry, value, mode: "created", inputs: { entries: row.entries, batches: row.batches, tables: row.tables }, company: COMPANY_DB }),
-          set: { b1DocEntry: r.docEntry, b1Company: COMPANY_DB, quotedAt: new Date(), quotedValue: value.toFixed(4), quotedCost: (value * 0.68).toFixed(4) },
-        });
+        await enterFixed(tenantId, id, "quoted",
+          { docEntry: r.docEntry, docNum: r.docEntry, value, mode: "created", inputs: { entries: {}, batches: [], tables: {} }, company: COMPANY_DB },
+          staff.userId,
+          { b1DocEntry: r.docEntry, b1Company: COMPANY_DB, quotedAt: new Date(), quotedValue: value.toFixed(4), quotedCost: (value * 0.68).toFixed(4) });
       }
       if (r.stage === "ordered") {
-        await advanceStep(tenantId, id, "ordered", { entity: "Orders", docEntry: 5120, docNum: 5120, docDate: "2026-11-05", company: COMPANY_DB }, staff.userId);
+        await enterFixed(tenantId, id, "ordered", { entity: "Orders", docEntry: 5120, docNum: 5120, docDate: "2026-11-05", company: COMPANY_DB }, staff.userId);
       }
       if (r.stage === "quoted") {
         await addComment(tenantId, id, client, "Could the frames be galvanised instead of stainless?", false);

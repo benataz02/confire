@@ -64,7 +64,7 @@ describe.skipIf(!process.env.DATABASE_URL)("budget", () => {
 
   test("meter writes one row per model call", async () => {
     const { tenantId } = await makeTenant();
-    const m = { tenantId, userId: "u1", threadId: null, projectId: null, kind: "chat" as const };
+    const m = { tenantId, userId: "u1", threadId: null, configId: null, kind: "chat" as const };
     const fake = fakeText();
     fake.setResponses([{ text: "a" }]);
     for await (const _ of chat({ adapter: fake, threadId: "t1", messages: [{ role: "user", content: "hi" }], middleware: [meter(m)] }));
@@ -76,7 +76,7 @@ describe.skipIf(!process.env.DATABASE_URL)("budget", () => {
 
   test("meter tags each call with the chat's skill and the tools whose results it read", async () => {
     const { tenantId } = await makeTenant();
-    const m = { tenantId, userId: "u1", threadId: null, projectId: null, kind: "chat" as const };
+    const m = { tenantId, userId: "u1", threadId: null, configId: null, kind: "chat" as const };
     const lookup = toolDefinition({ name: "lookup", description: "x", inputSchema: z.object({}) }).server(async () => "ok");
     const fake = fakeText();
     fake.setResponses([

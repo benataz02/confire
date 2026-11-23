@@ -1,8 +1,8 @@
 import { and, eq, sql, type Column, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { db, configModel, configProject, user, type FilterCond } from "@confire/db";
+import { db, configModel, configuration, pipeline, project, user, type FilterCond } from "@confire/db";
 import { compileQuery, TOTAL, type SqlFields } from "../list-sql.ts";
-import { internalVisible } from "../project-lifecycle.ts";
+import { staffVisible } from "../lifecycle.ts";
 
 // Confire's own data as a report source (reports spec §3.5): configurations, client requests among
 // them (`channel` portal). Its own field map, not the configurations list's: a report reads figures
@@ -13,18 +13,21 @@ const assignee = alias(user, "report_assignee");
 
 export const CONFIRE_FIELDS = {
   Configurations: {
-    name: { col: configProject.name, kind: "string" },
+    name: { col: configuration.name, kind: "string" },
     model: { col: configModel.name, kind: "string" },
-    customerCode: { col: sql<string>`${configProject.customer}->>'cardCode'`, kind: "string" },
-    customerName: { col: sql<string>`${configProject.customer}->>'cardName'`, kind: "string" },
-    status: { col: configProject.status, kind: "enum" },
-    channel: { col: sql<string>`case when ${configProject.portalCardCode} is null then 'internal' else 'portal' end`, kind: "enum" },
-    createdAt: { col: configProject.createdAt, kind: "date" },
-    updatedAt: { col: configProject.updatedAt, kind: "date" },
-    quotedAt: { col: configProject.quotedAt, kind: "date" },
-    quotedValue: { col: sql<number>`${configProject.quotedValue}::float8`, kind: "number" },
-    quotedCost: { col: sql<number>`${configProject.quotedCost}::float8`, kind: "number" },
-    margin: { col: configProject.margin, kind: "number" },
+    customerCode: { col: sql<string>`${configuration.customer}->>'cardCode'`, kind: "string" },
+    customerName: { col: sql<string>`${configuration.customer}->>'cardName'`, kind: "string" },
+    pipeline: { col: pipeline.name, kind: "string" },
+    step: { col: configuration.step, kind: "enum" },
+    stepAt: { col: configuration.stepAt, kind: "date" },
+    project: { col: project.name, kind: "string" },
+    channel: { col: sql<string>`case when ${configuration.portalCardCode} is null then 'internal' else 'portal' end`, kind: "enum" },
+    createdAt: { col: configuration.createdAt, kind: "date" },
+    updatedAt: { col: configuration.updatedAt, kind: "date" },
+    quotedAt: { col: configuration.quotedAt, kind: "date" },
+    quotedValue: { col: sql<number>`${configuration.quotedValue}::float8`, kind: "number" },
+    quotedCost: { col: sql<number>`${configuration.quotedCost}::float8`, kind: "number" },
+    margin: { col: configuration.margin, kind: "number" },
     createdBy: { col: creator.name, kind: "string" },
     assignee: { col: assignee.name, kind: "string" },
   },
@@ -41,11 +44,13 @@ export async function readConfire(
   const { where, orderBy } = compileQuery(fields, { select: [], filter, orderby });
   const names = (select.length ? select : Object.keys(fields)).filter((n) => fields[n]);
   const cols: Record<string, Column | SQL> = Object.fromEntries(names.map((n) => [n, fields[n]!.col]));
-  const rows = await db.select({ ...cols, _total: TOTAL }).from(configProject)
-    .innerJoin(configModel, eq(configModel.id, configProject.modelId))
-    .leftJoin(creator, eq(creator.id, configProject.createdBy))
-    .leftJoin(assignee, eq(assignee.id, configProject.assigneeId))
-    .where(and(eq(configProject.tenantId, tenantId), internalVisible, where))
+  const rows = await db.select({ ...cols, _total: TOTAL }).from(configuration)
+    .innerJoin(configModel, eq(configModel.id, configuration.modelId))
+    .leftJoin(creator, eq(creator.id, configuration.createdBy))
+    .leftJoin(assignee, eq(assignee.id, configuration.assigneeId))
+    .innerJoin(pipeline, eq(pipeline.id, configuration.pipelineId))
+    .leftJoin(project, eq(project.id, configuration.projectId))
+    .where(and(eq(configuration.tenantId, tenantId), staffVisible, where))
     .orderBy(...orderBy)
     .limit(cap);
   const total = Number((rows[0] as { _total?: number } | undefined)?._total ?? 0);

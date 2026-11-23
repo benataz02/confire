@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configProject, documentMail, projectFile } from "@confire/db";
+import { db, configModel, configuration, documentMail, configurationFile } from "@confire/db";
 import { router } from "../src/orpc/router.ts";
 import { portalRouter } from "../src/portal/orpc/router.ts";
 import { encryptSecret } from "../src/crypto.ts";
@@ -71,14 +71,14 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   const quoted = async (notify?: boolean) => {
     const { id } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" }, client);
     await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, client);
-    await call(portalRouter.projects.submit, { id }, client);
-    await call(router.requests.accept, { id }, staff);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, client);
+    await call(router.configs.move, { id, to: "in_review" }, staff);
     const { candidates } = await call(router.configs.calculate, { id }, staff);
     await call(router.configs.select, {
-      projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
+      configId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
     }, staff);
-    const d = await call(router.configs.quoteDraft, { projectIds: [id] }, staff);
-    const posted = await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId, notify }, staff);
+    const d = await call(router.configs.quoteDraft, { configIds: [id] }, staff);
+    const posted = await call(router.configs.createQuote, { configIds: [id], commandId: d.commandId, notify }, staff);
     return { id, posted };
   };
   const copy = (sourceEntity: string, targetEntity: string, docEntry: number, notify?: boolean) =>
@@ -86,8 +86,8 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   const timeline = async (id: string, side: "staff" | "client") => {
     await notificationsSettled();
     return side === "staff"
-      ? (await call(router.timeline.list, { projectId: id }, staff)).events
-      : (await call(portalRouter.timeline.list, { projectId: id }, client)).events;
+      ? (await call(router.timeline.list, { configId: id }, staff)).events
+      : (await call(portalRouter.timeline.list, { configId: id }, client)).events;
   };
   const bell = async (who: "admin" | "buyer") => {
     await notificationsSettled();
@@ -141,7 +141,7 @@ describe("document mail", () => {
       payload: { entity: "Invoices", docEntry: invoice.docEntry, docNum: invoice.docNum, company: "SBODEMO", to: ["ap@kunde.example"] },
     });
     const fileId = (sent!.payload as { fileId: string }).fileId;
-    const [file] = await db.select().from(projectFile).where(and(eq(projectFile.id, fileId), eq(projectFile.projectId, id)));
+    const [file] = await db.select().from(configurationFile).where(and(eq(configurationFile.id, fileId), eq(configurationFile.configurationId, id)));
     expect(file).toMatchObject({ mime: "application/pdf", visibility: "external", name: `Factura ${invoice.docNum}.pdf` });
     expect(file!.data.toString()).toStartWith("%PDF-1.4\nInvoices:");
     expect((await s.timeline(id, "client")).find((e) => e.kind === "document_sent")?.payload).toMatchObject({ fileId, to: ["ap@kunde.example"] });
@@ -153,7 +153,7 @@ describe("document mail", () => {
       { type: "project.invoice", path: `/projects/${id}`, params: { docNum: invoice.docNum } },
       { type: "project.order", params: { docNum: order.docNum } },
     ]);
-    expect((await db.select({ status: configProject.status }).from(configProject).where(eq(configProject.id, id)))[0]!.status).toBe("invoiced");
+    expect((await db.select({ step: configuration.step }).from(configuration).where(eq(configuration.id, id)))[0]!.step).toBe("invoiced");
     const notice = since(devOutbox, m.mails).filter((x) => x.to === s.buyer.email);
     expect(notice.map((x) => x.subject)).toEqual([`Invoice ${invoice.docNum} for Kabel 1`]);
     expect(notice[0]!.text).toContain(`/projects/${id}`);
@@ -168,7 +168,7 @@ describe("document mail", () => {
     await notificationsSettled();
     expect(since(documentOutbox, m.docs)).toHaveLength(0);
     expect((await s.timeline(id, "staff")).some((e) => e.kind === "document_sent")).toBe(false);
-    expect((await s.bell("buyer")).map((n) => n.type)).toEqual(["project.quoted", "project.accepted"]);
+    expect((await s.bell("buyer")).map((n) => n.type)).toEqual(["project.quoted", "project.moved"]);
   });
 
   test("an internal configuration's quotation goes from the tenant's mailbox", async () => {
@@ -180,22 +180,22 @@ describe("document mail", () => {
     }, s.staff);
     const { candidates } = await call(router.configs.calculate, { id, set: { material: "steel" } }, s.staff);
     await call(router.configs.select, {
-      projectId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
+      configId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
     }, s.staff);
-    const d = await call(router.configs.quoteDraft, { projectIds: [id] }, s.staff);
-    const posted = await call(router.configs.createQuote, { projectIds: [id], commandId: d.commandId, notify: true }, s.staff);
+    const d = await call(router.configs.quoteDraft, { configIds: [id] }, s.staff);
+    const posted = await call(router.configs.createQuote, { configIds: [id], commandId: d.commandId, notify: true }, s.staff);
     expect(posted.mail).toEqual({ to: ["ap@kunde.example"] });
     await notificationsSettled();
     expect(since(documentOutbox, m.docs).map((x) => x.subject)).toEqual([`${s.slug} — Oferta ${posted.docNum}`]);
 
-    // An order off its quotation moves it on as it would a client's request: the status, and the
-    // step's event naming the order and who made it — mailed or not.
+    // An order off its quotation moves it on as it would a client's request: the step, and the move's
+    // event naming the order and who made it — mailed or not.
     const order = await s.copy("Quotations", "Orders", posted.docEntry);
-    const ordered = (await s.timeline(id, "staff")).find((e) => e.kind === "ordered");
-    expect(ordered).toMatchObject({ actorSide: "internal", payload: { entity: "Orders", docEntry: order.docEntry, docNum: order.docNum } });
+    const ordered = (await s.timeline(id, "staff")).find((e) => e.kind === "moved" && (e.payload as { to: string }).to === "ordered");
+    expect(ordered).toMatchObject({ actorSide: "internal", payload: { by: "sap", entity: "Orders", docEntry: order.docEntry, docNum: order.docNum } });
     expect(ordered!.actorName).not.toBeNull();
-    const [row] = await db.select().from(configProject).where(eq(configProject.id, id));
-    expect(row!.status).toBe("ordered");
+    const [row] = await db.select().from(configuration).where(eq(configuration.id, id));
+    expect(row!.step).toBe("ordered");
     // Past draft, it is locked like a quoted one.
     expect(await call(router.configs.calculate, { id, set: { material: "copper" } }, s.staff).catch((e) => e.code)).toBe("CONFLICT");
   });

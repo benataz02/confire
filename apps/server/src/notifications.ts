@@ -19,22 +19,22 @@ export type Audience = "staff" | "client";
 /** One row of a user's settings table, in its order. Labels are each SPA's (`NOTIF_<ID>`), so adding
  *  an event is an entry here, its i18n keys and a producer call — no schema change, no backfill. */
 export const NOTIFICATION_TYPES = [
-  { id: "request.submitted", audience: "staff", group: "portal" },
+  // A client moved a request to staff's turn: submitted it, resubmitted it, answered the quote.
+  { id: "request.moved", audience: "staff", group: "portal" },
   { id: "request.assigned", audience: "staff", group: "portal" },
-  { id: "request.resubmitted", audience: "staff", group: "portal" },
   { id: "request.comment", audience: "staff", group: "portal" },
   { id: "request.file", audience: "staff", group: "portal" },
-  { id: "request.quote_accepted", audience: "staff", group: "portal" },
-  { id: "request.quote_declined", audience: "staff", group: "portal" },
+  // A Beas reclamation opened on a configuration's delivery or invoice — internal configurations too.
+  { id: "reclamation.opened", audience: "staff", group: "portal" },
   { id: "client.onboarded", audience: "staff", group: "portal" },
-  { id: "project.accepted", audience: "client", group: "portal" },
-  { id: "project.returned", audience: "client", group: "portal" },
-  { id: "project.declined", audience: "client", group: "portal" },
+  // Staff moved the client's request (accepted it, sent it back, declined it, any other step).
+  { id: "project.moved", audience: "client", group: "portal" },
   { id: "project.quoted", audience: "client", group: "portal" },
   { id: "project.comment", audience: "client", group: "portal" },
   { id: "project.file", audience: "client", group: "portal" },
-  // SAP took the project a step on: an order, a delivery, an invoice (advanceStep). A quotation is `project.quoted`.
+  // A document took the request a step on: an order, a work order, a delivery, an invoice (enterFixed).
   { id: "project.order", audience: "client", group: "portal" },
+  { id: "project.production", audience: "client", group: "portal" },
   { id: "project.delivery", audience: "client", group: "portal" },
   { id: "project.invoice", audience: "client", group: "portal" },
   // To the poster only: the document mail did not go out.

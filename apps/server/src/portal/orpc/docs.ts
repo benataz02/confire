@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { db, configProject, configProjectEvent, ListQueryZ } from "@confire/db";
+import { db, configuration, configurationEvent, ListQueryZ } from "@confire/db";
 import { escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
@@ -10,6 +10,7 @@ import { bad, readRows } from "../../entity-read.ts";
 import { printDocument } from "../../print.ts";
 import { quotationsBehind } from "../../doc-chain.ts";
 import { configsOfQuotations } from "../../document-mail.ts";
+import { quotedEvent } from "../../lifecycle.ts";
 import { DEFAULT_PAGE } from "../../lookups.ts";
 import { DocEntityZ, portalSchema, projectRow, type DocEntity } from "../doc-fields.ts";
 import { loadPortalSettings } from "../settings.ts";
@@ -121,17 +122,17 @@ export const docsRouter = {
       (d) => ownDoc(b1, context, d.entity as DocEntity, d.docEntry, ["CardCode", "DocumentLines"])));
     if (!quotations.length) return null;
     const [hit] = await db
-      .select({ id: configProject.id, name: configProject.name })
-      .from(configProjectEvent)
-      .innerJoin(configProject, eq(configProject.id, configProjectEvent.projectId))
+      .select({ id: configuration.id, name: configuration.name })
+      .from(configurationEvent)
+      .innerJoin(configuration, eq(configuration.id, configurationEvent.configurationId))
       .where(and(
-        eq(configProjectEvent.tenantId, context.tenantId),
-        eq(configProjectEvent.kind, "quoted"),
-        inArray(sql<number>`(${configProjectEvent.payload}->>'docEntry')::int`, quotations),
-        eq(configProject.tenantId, context.tenantId),
-        eq(configProject.portalCardCode, context.cardCode),
+        eq(configurationEvent.tenantId, context.tenantId),
+        quotedEvent,
+        inArray(sql<number>`(${configurationEvent.payload}->>'docEntry')::int`, quotations),
+        eq(configuration.tenantId, context.tenantId),
+        eq(configuration.portalCardCode, context.cardCode),
       ))
-      .orderBy(desc(configProjectEvent.at))
+      .orderBy(desc(configurationEvent.at))
       .limit(1);
     return hit ?? null;
   }),

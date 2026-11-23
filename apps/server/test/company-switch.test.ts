@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel, configProject, sapCache, sapConnection } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, sapCache, sapConnection } from "@confire/db";
 import { fill, put } from "../src/sap-cache.ts";
 import { adoptCompany, tenantConnector, viaB1 } from "../src/b1.ts";
 import { router } from "../src/orpc/router.ts";
@@ -69,17 +69,17 @@ describe("following a company switch", () => {
       agent.company.db = company;
       expect(await call(router.sap.agentStatus, undefined, staff)).toMatchObject({ connected: true, companyDb: company });
     };
-    const draft = () => call(router.configs.quoteDraft, { projectIds: [id] }, staff);
-    const post = async () => call(router.configs.createQuote, { projectIds: [id], commandId: (await draft()).commandId }, staff);
-    const decline = () => call(portalRouter.projects.respondQuote, { id, accept: false }, portal);
-    const project = async () => (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!;
+    const draft = () => call(router.configs.quoteDraft, { configIds: [id] }, staff);
+    const post = async () => call(router.configs.createQuote, { configIds: [id], commandId: (await draft()).commandId }, staff);
+    const decline = () => call(portalRouter.projects.move, { id, to: "in_review" }, portal);
+    const project = async () => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
 
     const { id } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel" }, portal);
     await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, portal);
-    await call(portalRouter.projects.submit, { id }, portal);
-    await call(router.requests.accept, { id }, staff);
+    await call(portalRouter.projects.move, { id, to: "submitted" }, portal);
+    await call(router.configs.move, { id, to: "in_review" }, staff);
     const { candidates: calc } = await call(router.configs.calculate, { id }, staff);
-    await call(router.configs.select, { projectId: id, selection: [{ candidateIdx: 0, batchQty: calc.rows[0]!.perBatch[0]!.batchQty }] }, staff);
+    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: calc.rows[0]!.perBatch[0]!.batchQty }] }, staff);
 
     const first = await post();
     expect(first.mode).toBe("created");
@@ -91,7 +91,7 @@ describe("following a company switch", () => {
     expect((await draft()).replaces).toBeNull();
     const page = await call(router.configs.get, { id }, staff);
     expect([page.sapCompany, page.project.b1Company]).toEqual(["OTHER", "SBODEMO"]);
-    expect((await call(router.timeline.documents, { projectId: id }, staff)).quotations).toEqual([]);
+    expect((await call(router.timeline.documents, { configId: id }, staff)).quotations).toEqual([]);
     expect(await call(portalRouter.projects.quotation, { id }, portal)).toBeNull();
 
     // Home again: the same quotation is patched in place.
@@ -109,7 +109,7 @@ describe("following a company switch", () => {
     expect(stale.replaces).toMatchObject({ docEntry: first.docEntry });
     // Refused either way before any PATCH: COMPANY_CHANGED from the agent, or — once the draft's DocNum
     // read adopted the new company — STATE_CHANGED, the commandId no longer naming a quotation to replace.
-    await expect(call(router.configs.createQuote, { projectIds: [id], commandId: stale.commandId }, staff))
+    await expect(call(router.configs.createQuote, { configIds: [id], commandId: stale.commandId }, staff))
       .rejects.toMatchObject({ code: "CONFLICT" });
     const second = await post();
     expect(second.mode).toBe("created");
@@ -117,7 +117,7 @@ describe("following a company switch", () => {
     expect(agent.calls.filter((c) => c.route === "/update").length).toBe(updates);
     expect(await project()).toMatchObject({ b1DocEntry: second.docEntry, b1Company: "OTHER" });
     // Each company's timeline names its own quotation only.
-    expect((await call(router.timeline.documents, { projectId: id }, staff)).quotations.map((q) => q.quotation.docEntry))
+    expect((await call(router.timeline.documents, { configId: id }, staff)).quotations.map((q) => q.quotation.docEntry))
       .toEqual([second.docEntry]);
   });
 });

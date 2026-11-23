@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel, configProject, type ConfigCandidate } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, type ConfigCandidate } from "@confire/db";
 import { fill, forget } from "../src/sap-cache.ts";
 import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine";
 import { cachedLookups, calculateProject, liveEngine, liveProject, loadModel, recalculate } from "../src/config-project.ts";
 import { applySelection, buildQuoteLines, CONFIG_UDF, configDocumentCommandId, createQuote, effectiveSelection } from "../src/config-quote.ts";
 import { router } from "../src/orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
 import type { RowCache } from "../src/lookups.ts";
 
 const tenantId = `test-cfg-${crypto.randomUUID()}`;
@@ -79,14 +79,13 @@ const seedQueryTable = async (name: string, columns: string[]) => {
 const seed = async (name: string, def: ModelDef, entries: Entries, batches: number[]) => {
   const [m] = await db.insert(configModel).values({ tenantId, name: def.name, definition: def })
     .returning({ id: configModel.id });
-  const [p] = await db.insert(configProject)
-    .values({ tenantId, modelId: m!.id, name, batches, entries, customer: ACME, createdBy: "tester" })
-    .returning({ id: configProject.id });
+  const [p] = await db.insert(configuration).values(await onPipeline({ tenantId, modelId: m!.id, name, batches, entries, customer: ACME, createdBy: "tester" }))
+    .returning({ id: configuration.id });
   return p!.id;
 };
 
 const load = async (id: string) =>
-  (await db.select().from(configProject).where(eq(configProject.id, id)).limit(1))[0]!;
+  (await db.select().from(configuration).where(eq(configuration.id, id)).limit(1))[0]!;
 
 describe("effectiveSelection", () => {
   const cand = (batches: number[]) => ({ assignment: {}, perBatch: batches.map((batchQty) => ({ batchQty, outputs: {} as never })) });
@@ -111,10 +110,10 @@ describe("configDocumentCommandId", () => {
     { assignment: { size: "L" }, perBatch: [{ batchQty: 10, outputs: {} as never }] },
   ] satisfies ConfigCandidate[];
   const id = (sel: { candidateIdx: number; batchQty: number }[], c = candidates, tables = {}) =>
-    configDocumentCommandId({ tenantId: "t", projects: [{ projectId: "p", candidates: c, selection: sel, tables }] });
+    configDocumentCommandId({ tenantId: "t", projects: [{ configId: "p", candidates: c, selection: sel, tables }] });
 
   test("several configurations: the same set in any order keeps its key, a changed pick does not", () => {
-    const p = (projectId: string, batchQty = 10) => ({ projectId, candidates, selection: [{ candidateIdx: 0, batchQty }], tables: {} });
+    const p = (configId: string, batchQty = 10) => ({ configId, candidates, selection: [{ candidateIdx: 0, batchQty }], tables: {} });
     const a = configDocumentCommandId({ tenantId: "t", projects: [p("a"), p("b")] });
     expect(configDocumentCommandId({ tenantId: "t", projects: [p("b"), p("a")] })).toBe(a);
     expect(configDocumentCommandId({ tenantId: "t", projects: [p("a"), p("b", 20)] })).not.toBe(a);
@@ -155,12 +154,12 @@ describe("configDocumentCommandId", () => {
 
 describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () => {
   afterAll(async () => {
-    await db.delete(configProject).where(eq(configProject.tenantId, tenantId));
+    await db.delete(configuration).where(eq(configuration.tenantId, tenantId));
     await db.delete(configModel).where(eq(configModel.tenantId, tenantId));
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, tenantId));
   });
 
-  test("candidates land on config_project and flip its status; applySelection recomputes them", async () => {
+  test("candidates land on config_project and leave its step; applySelection recomputes them", async () => {
     await seedQueryTable("items", ["ItemCode"]);
     const id = await seed("proj", model, {}, [10]);
 
@@ -169,7 +168,7 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
 
     const project = await load(id);
     // 2 sizes × 2 grades, nothing constrained away
-    expect(project.status).toBe("draft"); // "calculated" is calculatedAt, not a status
+    expect(project.step).toBe("draft"); // "calculated" is calculatedAt, not a step
     expect(project.calculatedAt).not.toBeNull();
     expect(project.candidates).toHaveLength(4);
 
@@ -264,8 +263,8 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
     // A real edit through the API: configs.calculate writes entries AND empties candidates in one
     // statement, which is the invariant that lets a non-null calculatedAt stand in for "these
     // entries produced these candidates". Reuse must not fire.
-    await db.update(configProject).set({ entries: { size: "L" }, candidates: [], calculatedAt: null })
-      .where(eq(configProject.id, id));
+    await db.update(configuration).set({ entries: { size: "L" }, candidates: [], calculatedAt: null })
+      .where(eq(configuration.id, id));
     await calculateProject(tenantId, id, counting);
     expect((await load(id)).candidates).toHaveLength(2); // size pinned to L, two grades left
 
@@ -293,8 +292,8 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
     await seedQueryTable("items", ["ItemCode"]);
     const id = await seed("reselect", model, {}, [10]);
     await calculateProject(tenantId, id, fakeFetch);
-    await db.update(configProject).set({ selection: [{ candidateIdx: 0, batchQty: 10 }] })
-      .where(eq(configProject.id, id));
+    await db.update(configuration).set({ selection: [{ candidateIdx: 0, batchQty: 10 }] })
+      .where(eq(configuration.id, id));
     // A current calculation replaces nothing, so the pick survives a read.
     await calculateProject(tenantId, id, fakeFetch);
     expect((await load(id)).selection).toHaveLength(1);
@@ -358,17 +357,17 @@ describe("config tables (integration)", () => {
   };
 
   test("rows reach the routing, and the split lines sum to the quoted total", async () => {
-    const projectId = await seed("merged", tableModel, { thickness: 3 }, [3]);
-    await db.update(configProject).set({ tables: rows }).where(eq(configProject.id, projectId));
+    const configId = await seed("merged", tableModel, { thickness: 3 }, [3]);
+    await db.update(configuration).set({ tables: rows }).where(eq(configuration.id, configId));
 
-    await calculateProject(tenantId, projectId, noFetch);
-    const { candidates } = await load(projectId);
+    await calculateProject(tenantId, configId, noFetch);
+    const { candidates } = await load(configId);
     expect(candidates).toHaveLength(1);
     const out = candidates[0]!.perBatch[0]!.outputs;
     // holes_minutes = (10*3 + 20*3)/10 = 9 -> total 5 + 9*3 = 32 min at 60/h = 32 EUR labour
     expect(out.ops[0]!.totalMin).toBe(32);
 
-    const [project] = await db.select().from(configProject).where(eq(configProject.id, projectId));
+    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const withPick = {
       ...project!,
       customer: { cardCode: "C1", cardName: "Acme" },
@@ -400,11 +399,11 @@ describe("config tables (integration)", () => {
         ? { ...t, map: { itemcode: "U_CF_ItemCode" }, columns: t.columns.map((c) => (c.key === "code" ? { ...c, key: "itemcode" } : c)) }
         : t)),
     };
-    const projectId = await seed("sap-items", items, { thickness: 3 }, [3]);
-    await db.update(configProject).set({ tables: { holes: rows.holes, parts: rows.parts.map(({ code, ...r }) => ({ ...r, itemcode: code })) } })
-      .where(eq(configProject.id, projectId));
-    await calculateProject(tenantId, projectId, noFetch);
-    const [project] = await db.select().from(configProject).where(eq(configProject.id, projectId));
+    const configId = await seed("sap-items", items, { thickness: 3 }, [3]);
+    await db.update(configuration).set({ tables: { holes: rows.holes, parts: rows.parts.map(({ code, ...r }) => ({ ...r, itemcode: code })) } })
+      .where(eq(configuration.id, configId));
+    await calculateProject(tenantId, configId, noFetch);
+    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const { lines } = buildQuoteLines(
       { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       items, SHEET_LOOKUPS, new Map([["PART-A", "PART-A"]]),
@@ -415,11 +414,11 @@ describe("config tables (integration)", () => {
   // An empty grid is missing (the calculation waits for a row), so the case left is rows that ship
   // nothing: the split has nobody to divide over, and the pair is one line again.
   test("an item matrix that ships nothing is the pre-feature single line", async () => {
-    const projectId = await seed("unmerged", tableModel, { thickness: 3 }, [3]);
-    await db.update(configProject).set({ tables: { holes: rows.holes, parts: [{ code: "PART-A", quantity: 0, area: 1 }] } })
-      .where(eq(configProject.id, projectId));
-    await calculateProject(tenantId, projectId, noFetch);
-    const [project] = await db.select().from(configProject).where(eq(configProject.id, projectId));
+    const configId = await seed("unmerged", tableModel, { thickness: 3 }, [3]);
+    await db.update(configuration).set({ tables: { holes: rows.holes, parts: [{ code: "PART-A", quantity: 0, area: 1 }] } })
+      .where(eq(configuration.id, configId));
+    await calculateProject(tenantId, configId, noFetch);
+    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const { lines } = buildQuoteLines(
       { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       tableModel, SHEET_LOOKUPS,
@@ -430,25 +429,25 @@ describe("config tables (integration)", () => {
   });
 
   test("every line names its configuration, so one quotation can carry several", async () => {
-    const projectId = await seed("tagged", tableModel, { thickness: 3 }, [3]);
-    await db.update(configProject).set({ tables: rows }).where(eq(configProject.id, projectId));
-    await calculateProject(tenantId, projectId, noFetch);
-    const [project] = await db.select().from(configProject).where(eq(configProject.id, projectId));
+    const configId = await seed("tagged", tableModel, { thickness: 3 }, [3]);
+    await db.update(configuration).set({ tables: rows }).where(eq(configuration.id, configId));
+    await calculateProject(tenantId, configId, noFetch);
+    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const { lines } = buildQuoteLines(
       { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       tableModel, SHEET_LOOKUPS,
     );
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines.map((l) => l[CONFIG_UDF])).toEqual(lines.map(() => projectId));
+    expect(lines.map((l) => l[CONFIG_UDF])).toEqual(lines.map(() => configId));
   });
 
   test("a hand-typed unit price wins over the split and moves the quoted value", async () => {
-    const projectId = await seed("priced", tableModel, { thickness: 3 }, [3]);
+    const configId = await seed("priced", tableModel, { thickness: 3 }, [3]);
     const priced = { ...rows, parts: [{ ...rows.parts[0]!, unitprice: 99 }, rows.parts[1]!] };
-    await db.update(configProject).set({ tables: priced }).where(eq(configProject.id, projectId));
-    await calculateProject(tenantId, projectId, noFetch);
+    await db.update(configuration).set({ tables: priced }).where(eq(configuration.id, configId));
+    await calculateProject(tenantId, configId, noFetch);
 
-    const [project] = await db.select().from(configProject).where(eq(configProject.id, projectId));
+    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const { lines, value } = buildQuoteLines(
       { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       tableModel, SHEET_LOOKUPS,
@@ -465,7 +464,7 @@ describe("config tables (integration)", () => {
 
   test("editing a unit price yields a new dedup key, so the retry check cannot find the old document", () => {
     const candidates = [{ assignment: { thickness: 3 }, perBatch: [] }] as unknown as ConfigCandidate[];
-    const args = { projectId: "p1", candidates, selection: [{ candidateIdx: 0, batchQty: 3 }] };
+    const args = { configId: "p1", candidates, selection: [{ candidateIdx: 0, batchQty: 3 }] };
     const before = configDocumentCommandId({ tenantId, projects: [{ ...args, tables: rows }] });
     const after = configDocumentCommandId({
       tenantId, projects: [{ ...args, tables: { ...rows, parts: [{ ...rows.parts[0]!, unitprice: 99 }, rows.parts[1]!] } }],
@@ -476,7 +475,7 @@ describe("config tables (integration)", () => {
   test("createQuote refuses a header field the Quotations profile does not name", async () => {
     // Rejected before anything reaches the database or SAP, so the ids need not exist.
     await expect(createQuote(tenantId, "tester", {
-      projectIds: [crypto.randomUUID()],
+      configIds: [crypto.randomUUID()],
       commandId: "0".repeat(64),
       header: { Comments: "fine", DocTotal: 1, DocumentLines: [] },
     })).rejects.toThrow(/DocTotal, DocumentLines/);
@@ -494,14 +493,13 @@ describe("config tables (integration)", () => {
     const noBom: ModelDef = { ...tableModel, bom: [] };
     const [m] = await db.insert(configModel).values({ tenantId: tid, name: noBom.name, definition: noBom })
       .returning({ id: configModel.id });
-    const [p] = await db.insert(configProject)
-      .values({ tenantId: tid, modelId: m!.id, name: "stale", batches: [3], entries: { thickness: 3 }, tables: rows, customer: ACME, createdBy: admin.userId })
-      .returning({ id: configProject.id });
-    const projectId = p!.id;
+    const [p] = await db.insert(configuration).values(await onPipeline({ tenantId: tid, modelId: m!.id, name: "stale", batches: [3], entries: { thickness: 3 }, tables: rows, customer: ACME, createdBy: admin.userId }))
+      .returning({ id: configuration.id });
+    const configId = p!.id;
 
-    await calculateProject(tid, projectId, noFetch);
+    await calculateProject(tid, configId, noFetch);
     const stored = async () =>
-      (await db.select().from(configProject).where(eq(configProject.id, projectId)))[0]!;
+      (await db.select().from(configuration).where(eq(configuration.id, configId)))[0]!;
     const before = await stored();
     expect(before.calculatedAt).not.toBeNull();
     expect(before.candidates.length).toBeGreaterThan(0);
@@ -509,7 +507,7 @@ describe("config tables (integration)", () => {
     // One call does the write and the recompute. The returned payload is what `get` returns, so
     // the client never needs a follow-up read.
     const res = await call(
-      router.configs.calculate, { id: projectId, tables: { ...rows, holes: [{ size: 99 }] } }, ctx,
+      router.configs.calculate, { id: configId, tables: { ...rows, holes: [{ size: 99 }] } }, ctx,
     );
     expect(res.project.tables).toEqual({ ...rows, holes: [{ size: 99 }] });
     expect(res.candidates.rows.length).toBeGreaterThan(0);
@@ -517,9 +515,9 @@ describe("config tables (integration)", () => {
     // The edit nulled calculatedAt, so this is a fresh calculation.
     const after = await stored();
     expect(after.calculatedAt!.getTime()).toBeGreaterThan(before.calculatedAt!.getTime());
-    expect(after.status).toBe("draft"); // still a draft — "calculated" is not a status any more
+    expect(after.step).toBe("draft"); // still a draft — "calculated" is not a step
 
-    await db.delete(configProject).where(eq(configProject.tenantId, tid));
+    await db.delete(configuration).where(eq(configuration.tenantId, tid));
     await db.delete(configModel).where(eq(configModel.tenantId, tid));
   });
 });
@@ -536,18 +534,18 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.duplicate (integration)", ()
       .values({ tenantId: tid, name: TEST_MODEL.name, definition: TEST_MODEL })
       .returning({ id: configModel.id });
     const entries: Entries = { material: "steel", coated: false };
-    const [src] = await db.insert(configProject).values({
+    const [src] = await db.insert(configuration).values(await onPipeline({
       tenantId: tid, modelId: m!.id, name: "Bridge cable", createdBy: admin.userId,
       customer: { cardCode: "C0001", cardName: "Acme" },
       entries, batches: [100],
       // Every field the copy must not inherit, set.
-      status: "quoted", b1DocEntry: 4711, quotedAt: new Date(),
+      step: "quoted", b1DocEntry: 4711, quotedAt: new Date(),
       quotedValue: "1234.5600", quotedCost: "600.0000", calculatedAt: new Date(),
       selection: [],
-    }).returning({ id: configProject.id });
+    })).returning({ id: configuration.id });
 
     const { id: copyId } = await call(router.configs.duplicate, { id: src!.id }, ctx);
-    const [copy] = await db.select().from(configProject).where(eq(configProject.id, copyId));
+    const [copy] = await db.select().from(configuration).where(eq(configuration.id, copyId));
 
     expect(copy!.name).toBe("Bridge cable (copy)");
     expect(copy!.modelId).toBe(m!.id);
@@ -555,7 +553,7 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.duplicate (integration)", ()
     expect(copy!.batches).toEqual([100]);
     expect(copy!.customer).toEqual({ cardCode: "C0001", cardName: "Acme" });
 
-    expect(copy!.status).toBe("draft");
+    expect(copy!.step).toBe("draft");
     // b1DocEntry is the quote idempotency record — inheriting it would make the copy unquotable.
     expect(copy!.b1DocEntry).toBeNull();
     expect(copy!.quotedAt).toBeNull();
@@ -568,8 +566,8 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.duplicate (integration)", ()
     expect(copy!.candidates.length).toBeGreaterThan(0);
 
     // The source is untouched and still locked.
-    const [after] = await db.select().from(configProject).where(eq(configProject.id, src!.id));
-    expect(after!.status).toBe("quoted");
+    const [after] = await db.select().from(configuration).where(eq(configuration.id, src!.id));
+    expect(after!.step).toBe("quoted");
     expect(after!.b1DocEntry).toBe(4711);
     expect(after!.name).toBe("Bridge cable");
   });
@@ -584,25 +582,25 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.remove (integration)", () =>
     const [m] = await db.insert(configModel)
       .values({ tenantId: tid, name: TEST_MODEL.name, definition: TEST_MODEL })
       .returning({ id: configModel.id });
-    const [quoted] = await db.insert(configProject).values({
+    const [quoted] = await db.insert(configuration).values(await onPipeline({
       tenantId: tid, modelId: m!.id, name: "Quoted cable", createdBy: member.userId,
-      status: "quoted", b1DocEntry: 1, quotedAt: new Date(),
-    }).returning({ id: configProject.id });
-    const [draft] = await db.insert(configProject).values({
+      step: "quoted", b1DocEntry: 1, quotedAt: new Date(),
+    })).returning({ id: configuration.id });
+    const [draft] = await db.insert(configuration).values(await onPipeline({
       tenantId: tid, modelId: m!.id, name: "Draft cable", createdBy: member.userId,
-    }).returning({ id: configProject.id });
+    })).returning({ id: configuration.id });
 
     await expect(call(router.configs.remove, { ids: [quoted!.id] }, ctx))
       .rejects.toThrow(/quoted and locked/);
-    expect(await db.select().from(configProject).where(eq(configProject.id, quoted!.id))).toHaveLength(1);
+    expect(await db.select().from(configuration).where(eq(configuration.id, quoted!.id))).toHaveLength(1);
 
     await expect(call(router.configs.remove, { ids: [quoted!.id, draft!.id] }, ctx))
       .rejects.toThrow(/quoted and locked/);
-    expect(await db.select().from(configProject).where(eq(configProject.id, draft!.id))).toHaveLength(1);
+    expect(await db.select().from(configuration).where(eq(configuration.id, draft!.id))).toHaveLength(1);
 
     await call(router.configs.remove, { ids: [draft!.id] }, ctx);
-    expect(await db.select().from(configProject).where(eq(configProject.id, draft!.id))).toHaveLength(0);
-    expect(await db.select().from(configProject).where(eq(configProject.id, quoted!.id))).toHaveLength(1);
+    expect(await db.select().from(configuration).where(eq(configuration.id, draft!.id))).toHaveLength(0);
+    expect(await db.select().from(configuration).where(eq(configuration.id, quoted!.id))).toHaveLength(1);
   });
 });
 
@@ -620,7 +618,7 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.create (integration)", () =>
       modelId: m!.id, name: "North hall",
       customer: { cardCode: "C0001", cardName: "Acme" },
     }, ctx);
-    const [row] = await db.select().from(configProject).where(eq(configProject.id, id));
+    const [row] = await db.select().from(configuration).where(eq(configuration.id, id));
     expect(row!.name).toBe("North hall");
     expect(row!.customer).toEqual({ cardCode: "C0001", cardName: "Acme" });
     expect(row!.modelId).toBe(m!.id);
@@ -636,7 +634,7 @@ describe.skipIf(!process.env.DATABASE_URL)("calculating with no agent at all", (
 
   afterAll(async () => {
     await forget(offlineTenant);
-    await db.delete(configProject).where(eq(configProject.tenantId, offlineTenant));
+    await db.delete(configuration).where(eq(configuration.tenantId, offlineTenant));
     await db.delete(configModel).where(eq(configModel.tenantId, offlineTenant));
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, offlineTenant));
   });
@@ -656,12 +654,11 @@ describe.skipIf(!process.env.DATABASE_URL)("calculating with no agent at all", (
     const [m] = await db.insert(configModel)
       .values({ tenantId: offlineTenant, name: model.name, definition: model })
       .returning({ id: configModel.id });
-    const [p] = await db.insert(configProject)
-      .values({ tenantId: offlineTenant, modelId: m!.id, name: "offline", batches: [10], entries: {}, customer: ACME, createdBy: "tester" })
-      .returning({ id: configProject.id });
+    const [p] = await db.insert(configuration).values(await onPipeline({ tenantId: offlineTenant, modelId: m!.id, name: "offline", batches: [10], entries: {}, customer: ACME, createdBy: "tester" }))
+      .returning({ id: configuration.id });
 
     expect((await calculateProject(offlineTenant, p!.id)).state).toBe("current");
-    const [stored] = await db.select().from(configProject).where(eq(configProject.id, p!.id));
+    const [stored] = await db.select().from(configuration).where(eq(configuration.id, p!.id));
     expect(stored!.candidates).toHaveLength(4); // 2 sizes × 2 grades — the grades came from the cache
 
     const outputs = stored!.candidates.find((c) => c.assignment.size === "S")!.perBatch[0]!.outputs;

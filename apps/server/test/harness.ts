@@ -1,10 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { account, db, EXTERNAL_ROLES, externalRole, member, organization, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
+import { account, configuration, db, EXTERNAL_ROLES, externalRole, member, organization, pipeline, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
 import type { ModelDef } from "@confire/config-engine";
 import { auth, OPERATOR } from "../src/auth.ts";
 import { authUrl, TENANT_HEADER } from "../src/tenant.ts";
 import { tenantCompany } from "../src/b1.ts";
 import { put } from "../src/sap-cache.ts";
+import { seedPipelines } from "../src/pipelines.ts";
 
 export { call } from "@orpc/server";
 
@@ -14,7 +15,32 @@ export async function makeTenant(): Promise<{ tenantId: string; slug: string }> 
   const slug = `t${uid()}`;
   const tenantId = crypto.randomUUID();
   await db.insert(organization).values({ id: tenantId, name: slug, slug, createdAt: new Date() });
+  // What afterCreateOrganization seeds besides the views: every workspace has its two pipelines.
+  await seedPipelines(tenantId);
   return { tenantId, slug };
+}
+
+type Placed = { tenantId: string; portalCardCode?: string | null; step?: string; clientPrivate?: boolean };
+
+/** Configuration rows as createConfiguration lays them: on the origin's default pipeline (a client's request
+ *  on the portal's, else the internal one), on `step` (its first step when absent), a client's request on
+ *  its first step private unless said otherwise. For tests that insert rows directly. */
+export async function onPipeline<T extends Placed>(v: T): Promise<T & { pipelineId: string; step: string; clientPrivate: boolean }>;
+export async function onPipeline<T extends Placed>(v: T[]): Promise<(T & { pipelineId: string; step: string; clientPrivate: boolean })[]>;
+export async function onPipeline<T extends Placed>(v: T | T[]) {
+  // A tenant id made up on the spot (no makeTenant) gets its pipelines here.
+  const tenants = new Set((Array.isArray(v) ? v : [v]).map((r) => r.tenantId));
+  for (const t of tenants)
+    if (!(await db.select({ id: pipeline.id }).from(pipeline).where(eq(pipeline.tenantId, t)).limit(1)).length) await seedPipelines(t);
+  const rows = await db.select().from(pipeline).where(inArray(pipeline.tenantId, [...tenants]));
+  const place = (r: T) => {
+    const portal = !!r.portalCardCode;
+    const p = rows.find((x) => x.tenantId === r.tenantId && x.defaultFor === (portal ? "portal" : "internal"));
+    if (!p) throw new Error(`no pipeline for ${r.tenantId}: makeTenant seeds them`);
+    const step = r.step ?? p.steps[0]!.key;
+    return { ...r, pipelineId: p.id, step, clientPrivate: r.clientPrivate ?? (portal && step === p.steps[0]!.key) };
+  };
+  return Array.isArray(v) ? v.map(place) : place(v);
 }
 
 export async function makeUser(
@@ -180,3 +206,13 @@ export const BILLING_PROFILE = {
   legalName: "Norvia & Söhne S.L.", nif: "B12345674", street: "Calle Mayor 1", postalCode: "20001",
   city: "Donostia", province: "Gipuzkoa", email: "facturas@norvia.example",
 };
+
+/** Turn a configuration into a client's request on `step` of the portal's pipeline (tests that start
+ *  from an internal one). */
+export async function asRequest(configId: string, step: string, cardCode = "C1") {
+  const [c] = await db.select({ tenantId: configuration.tenantId }).from(configuration).where(eq(configuration.id, configId));
+  const [p] = await db.select({ id: pipeline.id }).from(pipeline)
+    .where(and(eq(pipeline.tenantId, c!.tenantId), eq(pipeline.defaultFor, "portal")));
+  await db.update(configuration).set({ portalCardCode: cardCode, pipelineId: p!.id, step, clientPrivate: false })
+    .where(eq(configuration.id, configId));
+}

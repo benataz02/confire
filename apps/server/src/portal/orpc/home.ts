@@ -2,15 +2,16 @@ import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, inArray, notInArray, or } from "drizzle-orm";
-import { db, configProject } from "@confire/db";
+import { db, configuration, journeyOf, rankOf } from "@confire/db";
 import { escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
 import { ALWAYS, type DocEntity } from "../doc-fields.ts";
 import { DOCS, refused, storedQueryRows } from "../../open-counts.ts";
-import { advanceSapSteps } from "../../project-timeline.ts";
+import { advanceSapSteps } from "../../config-timeline.ts";
 import { getUserState, setUserState } from "../../ui-views.ts";
-import { figuresOf, FINISHED, isFinished, journeyOf, rankOf, type Next } from "../journey.ts";
+import { figuresOf, FINISHED, nextSql, type Next } from "../journey.ts";
+import { tenantPipelines } from "../../pipeline-sql.ts";
 
 // The portal home (spec 2026-11-06-portal-home): Postgres and live SAP in separate calls on purpose,
 // so an agent that is down costs the SAP parts — the journey's refresh and the documents — never the
@@ -65,36 +66,35 @@ async function pinsOf(tenantId: string, userId: string): Promise<string[]> {
 }
 
 const mine = (c: { tenantId: string; cardCode: string }) =>
-  and(eq(configProject.tenantId, c.tenantId), eq(configProject.portalCardCode, c.cardCode));
+  and(eq(configuration.tenantId, c.tenantId), eq(configuration.portalCardCode, c.cardCode));
 
-/** The date of the project's latest step, for the row's sub-line. */
-function atOf(r: { status: string; sapStepAt: string | null; createdAt: Date; updatedAt: Date; quotedAt: Date | null; quoteRespondedAt: Date | null }): string {
-  if (r.sapStepAt) return r.sapStepAt;
-  if (r.status === "draft") return r.createdAt.toISOString();
-  if (r.status === "quoted") return (r.quoteRespondedAt ?? r.quotedAt ?? r.updatedAt).toISOString();
-  return r.updatedAt.toISOString();
-}
+/** The date of the request's latest step, for the row's sub-line: its SAP document's, else when it moved. */
+const atOf = (r: { sapStepAt: string | null; stepAt: Date }): string => r.sapStepAt ?? r.stepAt.toISOString();
 
 export const homeRouter = {
   /** The company's open inquiries — not finished, plus the caller's pins, finished or not — each with
    *  its journey, in the page's order, and the banner's figures over the open ones. */
   overview: portalMemberProcedure.handler(async ({ context }) => {
     const pins = await pinsOf(context.tenantId, context.user.id);
-    const open = notInArray(configProject.status, FINISHED);
+    const pipelines = await tenantPipelines(context.tenantId);
+    const open = notInArray(nextSql(pipelines), FINISHED);
     const rows = await db.select({
-      id: configProject.id, name: configProject.name, status: configProject.status, quoteResponse: configProject.quoteResponse,
-      sapStepAt: configProject.sapStepAt, createdAt: configProject.createdAt,
-      updatedAt: configProject.updatedAt, quotedAt: configProject.quotedAt, quoteRespondedAt: configProject.quoteRespondedAt,
-      quotedValue: configProject.quotedValue,
-    }).from(configProject)
-      .where(and(mine(context), pins.length ? or(open, inArray(configProject.id, pins)) : open));
+      id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
+      clientPrivate: configuration.clientPrivate, stepAt: configuration.stepAt, sapStepAt: configuration.sapStepAt,
+      updatedAt: configuration.updatedAt, quotedValue: configuration.quotedValue,
+    }).from(configuration)
+      .where(and(mine(context), pins.length ? or(open, inArray(configuration.id, pins)) : open));
     // ponytail: no row cap — a company's open inquiries are few; cap (with the All projects link) if one makes the page long.
     const pinned = new Set(pins);
-    const all = rows.map((r) => ({ r, pinned: pinned.has(r.id), ...journeyOf(r) }));
+    const all = rows.map((r) => {
+      const steps = pipelines.find((p) => p.id === r.pipelineId)?.steps ?? [];
+      const { step, next } = journeyOf(steps, { step: r.step, portal: true, clientPrivate: r.clientPrivate, entered: null });
+      return { r, pinned: pinned.has(r.id), step, next };
+    });
     all.sort((a, b) => Number(b.pinned) - Number(a.pinned) || rankOf(a.next) - rankOf(b.next)
       || b.r.updatedAt.getTime() - a.r.updatedAt.getTime());
     return {
-      figures: figuresOf(all.filter((x) => !isFinished(x.r)).map((x) => x.next)),
+      figures: figuresOf(all.filter((x) => !FINISHED.includes(x.next)).map((x) => x.next)),
       inquiries: all.map(({ r, pinned, step, next }): HomeInquiry => ({
         id: r.id, name: r.name, pinned, step, next, at: atOf(r),
         quotedValue: r.quotedValue === null ? null : Number(r.quotedValue),
@@ -104,8 +104,8 @@ export const homeRouter = {
 
   /** Pin or unpin one of the company's projects for the caller alone. */
   pin: portalMemberProcedure.input(z.object({ id: z.uuid(), pinned: z.boolean() })).handler(async ({ input, context }) => {
-    const [own] = await db.select({ id: configProject.id }).from(configProject)
-      .where(and(eq(configProject.id, input.id), mine(context))).limit(1);
+    const [own] = await db.select({ id: configuration.id }).from(configuration)
+      .where(and(eq(configuration.id, input.id), mine(context))).limit(1);
     if (!own) throw new ORPCError("NOT_FOUND");
     const rest = (await pinsOf(context.tenantId, context.user.id)).filter((id) => id !== input.id);
     const pins = input.pinned ? [input.id, ...rest] : rest;
@@ -132,5 +132,5 @@ export const homeRouter = {
   /** How far SAP has taken the company's quoted projects (advanceSapSteps). The page refetches the
    *  overview when something changed. */
   progress: portalMemberProcedure.handler(async ({ context }) =>
-    ({ changed: await advanceSapSteps(context.tenantId, eq(configProject.portalCardCode, context.cardCode)) })),
+    ({ changed: await advanceSapSteps(context.tenantId, eq(configuration.portalCardCode, context.cardCode)) })),
 };

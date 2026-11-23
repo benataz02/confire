@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { fakeText, type FakeResponseStep } from "@tanstack/ai/testing";
-import { db, aiUsage, assistantSettings, configModel, configProject, projectFile } from "@confire/db";
+import { db, aiUsage, assistantSettings, configModel, configuration, configurationFile } from "@confire/db";
 import { itemsTable, type FormState, type ModelDef, type Val } from "@confire/config-engine";
 import {
   extractInto, extractionSchema, fromWire, modelBlock, planApply, type Extraction, type FileSource,
@@ -278,14 +278,14 @@ async function world(on = true) {
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: BOX }).returning({ id: configModel.id });
   const { id } = await call(router.configs.create, { modelId: m!.id, name: "Box", customer: null }, { context: { headers } });
   const file = async (name = "RFQ.pdf", data = PDF): Promise<FileRef> => {
-    const [f] = await db.insert(projectFile).values({ tenantId, projectId: id, name, mime: "application/pdf", size: data.length, data }).returning({ id: projectFile.id });
+    const [f] = await db.insert(configurationFile).values({ tenantId, configurationId: id, name, mime: "application/pdf", size: data.length, data }).returning({ id: configurationFile.id });
     return { kind: "project", id: f!.id, name, mime: "application/pdf" };
   };
   const fake = fakeText();
   useTestAdapter(fake);
   const ctx = { headers, tenantId, userId: admin.userId, threadId: null };
   const calc = (input: { set?: Record<string, Val> }) => call(router.configs.calculate, { id, ...input }, { context: { headers } });
-  const load = async () => (await db.select().from(configProject).where(eq(configProject.id, id)))[0]!;
+  const load = async () => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
   const usage = () => db.select().from(aiUsage).where(eq(aiUsage.tenantId, tenantId));
   return { tenantId, id, file, fake, ctx, calc, load, usage };
 }
@@ -308,7 +308,7 @@ describe.skipIf(!process.env.DATABASE_URL)("extractInto", () => {
     expect(r.questions.map((q) => [q.key, q.why])).toEqual([["width", "out_of_range"], ["note", "unsure"]]);
     const rows = await w.usage();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "extract", projectId: w.id });
+    expect(rows[0]).toMatchObject({ kind: "extract", configurationId: w.id });
   });
 
   test("a value typed while the model reads wins", async () => {
@@ -334,7 +334,7 @@ describe.skipIf(!process.env.DATABASE_URL)("extractInto", () => {
 
   test("locked: refused before the model is called", async () => {
     const w = await world();
-    await db.update(configProject).set({ status: "quoted" }).where(eq(configProject.id, w.id));
+    await db.update(configuration).set({ step: "quoted" }).where(eq(configuration.id, w.id));
     w.fake.setResponses([answer({ set: [s("size", "S")] })]);
     expect(await codeOf(extractInto(w.ctx, w.id, { refs: [await w.file()], text: "" }))).toBe("CONFLICT");
     expect(w.fake.state.callCount).toBe(0);

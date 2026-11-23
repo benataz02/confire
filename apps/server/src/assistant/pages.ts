@@ -8,7 +8,7 @@
 export type PageKind = "configure" | "general" | "model" | "report";
 export type Page = {
   kind: PageKind;
-  section: (p: { projectId?: string; name?: string; dirty: boolean; model?: { id: string | null; name: string; dirty: boolean } }) => string;
+  section: (p: { configId?: string; name?: string; dirty: boolean; model?: { id: string | null; name: string; dirty: boolean } }) => string;
 };
 
 /** Every chat run's tools, by name, sorted: one fixed list on every page (the skills middleware adds
@@ -29,8 +29,8 @@ export const CHAT_TOOLS: readonly string[] = [
   "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
 ].toSorted();
 
-const about = (p: { projectId?: string; name?: string }) =>
-  `This chat is about the configuration "${p.name ?? ""}" (id ${p.projectId}). Load the configure skill if it is not in this chat yet. Read the configuration with configs_get before answering about it: the user may have changed it since you last looked.`;
+const about = (p: { configId?: string; name?: string }) =>
+  `This chat is about the configuration "${p.name ?? ""}" (id ${p.configId}). Load the configure skill if it is not in this chat yet. Read the configuration with configs_get before answering about it: the user may have changed it since you last looked.`;
 const WRITE = "The user picks what to quote in the candidates card; use configs_select only when they tell you which.";
 
 const configure: Page = {

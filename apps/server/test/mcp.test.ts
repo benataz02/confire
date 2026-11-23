@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { assistantSettings, configModel, configProjectEvent, db, member } from "@confire/db";
+import { assistantSettings, configModel, configurationEvent, db, member } from "@confire/db";
 import { createMCPClient } from "@tanstack/ai-mcp";
 import type { AnyServerTool } from "@tanstack/ai";
 import { auth, TENANT_CLAIM } from "../src/auth.ts";
@@ -251,7 +251,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       const w = await world();
       const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "M", definition: TEST_MODEL }).returning({ id: configModel.id });
       const created = await tool("configs_create").execute({ modelId: m!.id, name: "Via MCP" }, run(w, "none")) as { id: string };
-      const [ev] = await db.select().from(configProjectEvent).where(eq(configProjectEvent.projectId, created.id));
+      const [ev] = await db.select().from(configurationEvent).where(eq(configurationEvent.configurationId, created.id));
       expect(ev!.payload).toEqual({ via: "mcp" });
     });
   });

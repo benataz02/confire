@@ -2,19 +2,19 @@ import { Hono, type Context } from "hono";
 import { ORPCError } from "@orpc/server";
 import * as Sentry from "@sentry/bun";
 import { and, eq, isNull } from "drizzle-orm";
-import { db, projectFile } from "@confire/db";
+import { db, configurationFile } from "@confire/db";
 import { auth } from "./auth.ts";
 import { membershipOf } from "./orpc/base.ts";
 import { isInternalMember, seatOf } from "./portal/members.ts";
 import { tenantOf } from "./portal/orpc/base.ts";
-import { addFile, projectFileFor, type Actor, type Side } from "./project-lifecycle.ts";
+import { addFile, configurationFileFor, type Actor, type Side } from "./lifecycle.ts";
 import { errorStatus } from "./serve.ts";
 import { tenantInvoicePdf } from "./billing/invoices.ts";
 import { localizeError, t } from "./i18n/index.ts";
 
 // Files (spec D14): plain Hono routes, not oRPC — the RPC body cap is 2 MB. Both processes mount
 // them, each with its own side: the same session and the same tenant → membership (staff) or seat
-// (portal) boundary as their procedures, and project-lifecycle.ts's project fence. The tenant is the
+// (portal) boundary as their procedures, and lifecycle.ts's project fence. The tenant is the
 // route's first segment (`/files/<slug>/…`), because a download is a plain link and a link carries no
 // `x-tenant` header. A download is always an attachment with nosniff and a sandbox CSP, so an upload
 // can never run as a page on either origin. The one file served without a session — and without a
@@ -128,25 +128,25 @@ export function fileRoutes(side: Side): Hono {
       if (!data) throw new ORPCError("PAYLOAD_TOO_LARGE", { message: t("FILE_LOGO_TOO_LARGE") });
       const mime = imageType(data);
       if (!mime) throw new ORPCError("UNSUPPORTED_MEDIA_TYPE", { message: t("FILE_LOGO_TYPE") });
-      const [row] = await db.insert(projectFile).values({
-        tenantId: who.tenantId, projectId: null, name: `logo.${mime === "image/png" ? "png" : "jpg"}`, mime,
+      const [row] = await db.insert(configurationFile).values({
+        tenantId: who.tenantId, configurationId: null, name: `logo.${mime === "image/png" ? "png" : "jpg"}`, mime,
         size: data.length, data, uploadedBy: who.actor.userId,
-      }).returning({ id: projectFile.id });
+      }).returning({ id: configurationFile.id });
       return c.json({ id: row!.id }, 201);
     }));
   }
 
   /** Upload to a project's timeline: the raw body, `?name=` the file name, `&internal=1` (staff) an
    *  internal-only file. ≤ 10 MB, any type. */
-  app.post("/files/:tenant/:projectId", handle(async (c) => {
-    const projectId = c.req.param("projectId")!;
-    if (!UUID.test(projectId)) throw new ORPCError("NOT_FOUND");
+  app.post("/files/:tenant/:configId", handle(async (c) => {
+    const configId = c.req.param("configId")!;
+    if (!UUID.test(configId)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
     if (!who.canUpload) throw new ORPCError("FORBIDDEN", { message: t("FILE_BUYERS_OWNERS") });
     const data = await readCapped(c.req.raw, FILE_MAX);
     if (!data) throw new ORPCError("PAYLOAD_TOO_LARGE", { message: t("FILE_TOO_LARGE") });
     if (!data.length) throw new ORPCError("BAD_REQUEST", { message: t("FILE_EMPTY") });
-    const r = await addFile(who.tenantId, projectId, who.actor, {
+    const r = await addFile(who.tenantId, configId, who.actor, {
       name: cleanName(c.req.query("name")), mime: cleanMime(c.req.header("content-type")), data,
     }, c.req.query("internal") === "1");
     return c.json(r, 201);
@@ -156,8 +156,8 @@ export function fileRoutes(side: Side): Hono {
   app.get("/files/:id", handle(async (c) => {
     const id = c.req.param("id")!;
     if (!UUID.test(id)) throw new ORPCError("NOT_FOUND");
-    const [logo] = await db.select({ name: projectFile.name, mime: projectFile.mime, data: projectFile.data })
-      .from(projectFile).where(and(eq(projectFile.id, id), isNull(projectFile.projectId))).limit(1);
+    const [logo] = await db.select({ name: configurationFile.name, mime: configurationFile.mime, data: configurationFile.data })
+      .from(configurationFile).where(and(eq(configurationFile.id, id), isNull(configurationFile.configurationId))).limit(1);
     if (!logo) throw new ORPCError("NOT_FOUND");
     return fileResponse(logo, "inline", "public, max-age=31536000, immutable");
   }));
@@ -166,7 +166,7 @@ export function fileRoutes(side: Side): Hono {
     const id = c.req.param("id")!;
     if (!UUID.test(id)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
-    return fileResponse(await projectFileFor(who.tenantId, id, who.actor), "attachment", "private, max-age=3600");
+    return fileResponse(await configurationFileFor(who.tenantId, id, who.actor), "attachment", "private, max-age=3600");
   }));
 
   return app;

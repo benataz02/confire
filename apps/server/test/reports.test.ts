@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, assistantReport, configModel, configProject, sapCache, sapConnection } from "@confire/db";
+import { db, assistantReport, configModel, configuration, sapCache, sapConnection } from "@confire/db";
 import { router } from "../src/orpc/router.ts";
 import { auth } from "../src/auth.ts";
 import { serve } from "../src/serve.ts";
@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { storeResult } from "../src/reports/store.ts";
 import { appendMessages, blankThread, listThreads, ownThread, releaseLease, takeLease, threadFor } from "../src/assistant/threads.ts";
 import type { ReportResult } from "../src/reports/types.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "./harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 // Reports' storage and router (reports spec §4, §6.1, §7): a report and its chat, the chat's own
@@ -146,17 +146,17 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     await call(router.reports.set, { definition: DEF }, w.chat);
     await appendMessages(w.r.threadId, [{ role: "user", content: "open quotations" }]);
     const row = (await listThreads(w.tenantId, w.u.userId)).find((t) => t.id === w.r.threadId)!;
-    expect(row).toMatchObject({ reportId: w.r.id, reportTitle: "Open quotations", projectId: null });
+    expect(row).toMatchObject({ reportId: w.r.id, reportTitle: "Open quotations", configId: null });
   });
 
   test("a Confire report reads this workspace's configurations, a client's draft never", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    const p = (o: Partial<typeof configProject.$inferInsert>) => ({ tenantId: w.tenantId, modelId: m!.id, name: "p", createdBy: w.u.userId, ...o });
-    await db.insert(configProject).values([
-      p({ status: "quoted", quotedValue: "100" }), p({ status: "quoted", quotedValue: "50" }),
-      p({ status: "draft", portalCardCode: "C1", quotedValue: "1000" }),
-    ]);
+    const p = (o: Partial<typeof configuration.$inferInsert>) => ({ tenantId: w.tenantId, modelId: m!.id, name: "p", createdBy: w.u.userId, ...o });
+    await db.insert(configuration).values(await onPipeline([
+      p({ step: "quoted", quotedValue: "100" }), p({ step: "quoted", quotedValue: "50" }),
+      p({ portalCardCode: "C1", quotedValue: "1000" }),
+    ]));
     const def = { ...DEF, datasets: { c: { from: [{ source: "confire", entity: "Configurations" }] } },
       widgets: [{ kind: "kpi", title: "Quoted", value: { dataset: "c", agg: "sum", field: "quotedValue", label: "q" } },
         { kind: "kpi", title: "All", value: { dataset: "c", agg: "count", label: "n" } }] };
@@ -188,7 +188,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     expect(await code(call(router.assistant.start, { threadId: w.r.threadId, modelId: m!.id, name: "x", customer: null }, w.staff))).not.toBe("ok");
-    expect((await ownThread(w.tenantId, w.u.userId, w.r.threadId)).projectId).toBeNull();
+    expect((await ownThread(w.tenantId, w.u.userId, w.r.threadId)).configId).toBeNull();
   });
 
   test("a rename stands when the chat changes the report", async () => {

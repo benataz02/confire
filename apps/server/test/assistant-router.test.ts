@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mcpUrl } from "../src/tenant.ts";
 import { and, eq } from "drizzle-orm";
 import { fakeText, type FakeTextAdapter } from "@tanstack/ai/testing";
-import { db, aiUsage, assistantSettings, assistantThread, configModel, configProject, configProjectEvent, projectFile } from "@confire/db";
+import { db, aiUsage, assistantSettings, assistantThread, configModel, configuration, configurationEvent, configurationFile } from "@confire/db";
 import { fileParts, type FileRef } from "../src/assistant/files.ts";
 import { readRequest } from "../src/assistant/intake.ts";
 import { appendMessages, dehydrate } from "../src/assistant/threads.ts";
@@ -59,7 +59,7 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     const w = await world();
     const { threadId, ref } = await drop(w);
     const parts = await dropTurn(w, threadId, [ref], "Please quote 50 cables");
-    const meter = { tenantId: w.tenantId, userId: w.member.userId, threadId, projectId: null, kind: "intake" as const };
+    const meter = { tenantId: w.tenantId, userId: w.member.userId, threadId, configId: null, kind: "intake" as const };
     proposalFor(w.fake, w.modelId);
     const p = await readRequest({ headers: w.staff.context.headers, tenantId: w.tenantId }, { parts, text: "Please quote 50 cables", meter });
     expect(p).toMatchObject({ model: { id: w.modelId, name: "Cable" }, name: "ACME – Cable 3 m", customers: [] });
@@ -77,12 +77,12 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     const { threadId, ref } = await drop(w);
     await dropTurn(w, threadId, [ref], "50 cables");
     const { id } = await call(router.assistant.start, { threadId, modelId: w.modelId, name: "ACME – Cable", customer: null }, w.staff);
-    const events = await db.select().from(configProjectEvent).where(eq(configProjectEvent.projectId, id));
+    const events = await db.select().from(configurationEvent).where(eq(configurationEvent.configurationId, id));
     expect(events.find((e) => e.kind === "created")!.payload).toEqual({ via: "assistant" });
     expect(events.filter((e) => e.kind === "file")).toHaveLength(1);
-    const files = await db.select().from(projectFile).where(eq(projectFile.projectId, id));
+    const files = await db.select().from(configurationFile).where(eq(configurationFile.configurationId, id));
     expect(files.map((f) => f.name)).toEqual(["RFQ_ACME.pdf"]);
-    expect((await db.select().from(assistantThread).where(eq(assistantThread.id, threadId)))[0]!.projectId).toBe(id);
+    expect((await db.select().from(assistantThread).where(eq(assistantThread.id, threadId)))[0]!.configurationId).toBe(id);
     // a configuration's thread starts nothing else
     expect(await codeOf(call(router.assistant.start, { threadId, modelId: w.modelId, name: "Again", customer: null }, w.staff))).toBe("BAD_REQUEST");
   });
@@ -97,17 +97,17 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
       sent = JSON.stringify(request.messages);
       return { text: JSON.stringify({ set: [{ key: "material", value: "steel", source: { file: "RFQ_ACME.pdf", page: 1, quote: "STEEL" } }], batches: null, tables: [], unsure: [], notes: [] }) };
     }]);
-    const r = await call(router.assistant.extract, { threadId, projectId: id }, w.staff);
+    const r = await call(router.assistant.extract, { threadId, configId: id }, w.staff);
     expect(sent).toContain("RFQ_ACME.pdf");
     expect(sent).toContain("50 cables");
     expect(r.result.applied.map((a) => a.key)).toEqual(["material"]);
-    expect((await db.select().from(configProject).where(eq(configProject.id, id)))[0]!.entries).toEqual({ material: "steel" });
+    expect((await db.select().from(configuration).where(eq(configuration.id, id)))[0]!.entries).toEqual({ material: "steel" });
     const [t] = await db.select().from(assistantThread).where(eq(assistantThread.id, threadId));
     expect(t!.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool"]);
     expect(JSON.stringify(t!.messages.at(-2))).toContain("extract_values");
     // a refusal appends nothing
-    await db.update(configProject).set({ status: "quoted" }).where(eq(configProject.id, id));
-    expect(await codeOf(call(router.assistant.extract, { threadId, projectId: id }, w.staff))).toBe("CONFLICT");
+    await db.update(configuration).set({ step: "quoted" }).where(eq(configuration.id, id));
+    expect(await codeOf(call(router.assistant.extract, { threadId, configId: id }, w.staff))).toBe("CONFLICT");
     expect((await db.select().from(assistantThread).where(eq(assistantThread.id, threadId)))[0]!.messages).toHaveLength(3);
   });
 
@@ -120,7 +120,7 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     expect(await call(router.assistant.status, undefined, w.staff)).toEqual({ enabled: false, reason: "switch", limitReached: false, isAdminHint: false, autoWrite: { allowed: false, on: false } });
     await call(router.assistant.saveSettings, { assistant: true }, w.adminCtx);
     await db.insert(aiUsage).values({
-      tenantId: w.tenantId, userId: "u", projectId: crypto.randomUUID(), model: "claude-sonnet-5-5", kind: "chat",
+      tenantId: w.tenantId, userId: "u", configurationId: crypto.randomUUID(), model: "claude-sonnet-5-5", kind: "chat",
       inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cost: String(MONTHLY_LIMIT_USD),
     });
     expect(await call(router.assistant.status, undefined, w.adminCtx)).toEqual({ enabled: true, reason: null, limitReached: true, isAdminHint: true, autoWrite: { allowed: false, on: false } });

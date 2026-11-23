@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/bun";
 import { z } from "zod";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
-  db, configProject, configProjectEvent, DOCUMENT_MAIL_TYPES, documentMail, organization, user, verification,
+  db, configuration, configurationEvent, DOCUMENT_MAIL_TYPES, documentMail, organization, user, verification,
   type DocumentMailSettings, type DocumentMailType,
 } from "@confire/db";
 import type { B1Transport } from "@confire/b1";
@@ -18,7 +18,7 @@ import { background, notifyMailFailed } from "./notify.ts";
 import { membershipOf } from "./orpc/base.ts";
 import { tenantBrand } from "./portal/settings.ts";
 import { printDocument } from "./print.ts";
-import { addDocumentSent } from "./project-lifecycle.ts";
+import { addDocumentSent, quotedEvent } from "./lifecycle.ts";
 import { appTenantUrl, authUrl, tenantSlug } from "./tenant.ts";
 import { t } from "./i18n/index.ts";
 
@@ -364,14 +364,14 @@ export async function projectsOfQuotations(
   tenantId: string, b1: B1Transport, companyDb: string | null, quotations: number[], doc: { entity: string; docEntry: number },
 ): Promise<string[]> {
   if (!quotations.length || !companyDb) return [];
-  const docEntry = sql<number>`(${configProjectEvent.payload}->>'docEntry')::int`;
-  const rows = await db.selectDistinct({ docEntry, id: configProject.id }).from(configProjectEvent)
-    .innerJoin(configProject, eq(configProject.id, configProjectEvent.projectId))
+  const docEntry = sql<number>`(${configurationEvent.payload}->>'docEntry')::int`;
+  const rows = await db.selectDistinct({ docEntry, id: configuration.id }).from(configurationEvent)
+    .innerJoin(configuration, eq(configuration.id, configurationEvent.configurationId))
     .where(and(
-      eq(configProjectEvent.tenantId, tenantId), eq(configProjectEvent.kind, "quoted"),
+      eq(configurationEvent.tenantId, tenantId), quotedEvent,
       inArray(docEntry, quotations),
-      eq(configProject.tenantId, tenantId),
-      sql`coalesce(${configProjectEvent.payload}->>'company', ${configProject.b1Company}) = ${companyDb}`,
+      eq(configuration.tenantId, tenantId),
+      sql`coalesce(${configurationEvent.payload}->>'company', ${configuration.b1Company}) = ${companyDb}`,
     ));
   const byQuotation = new Map<number, string[]>();
   for (const r of rows) byQuotation.set(r.docEntry, [...(byQuotation.get(r.docEntry) ?? []), r.id]);
@@ -386,15 +386,15 @@ export async function projectsOfQuotations(
 export async function configsOfQuotations(tenantId: string, companyDb: string | null, quotations: number[], portalCardCode?: string) {
   const out = new Map<number, { id: string; name: string }>();
   if (!quotations.length || !companyDb) return out;
-  const docEntry = sql<number>`(${configProjectEvent.payload}->>'docEntry')::int`;
-  const rows = await db.selectDistinct({ docEntry, id: configProject.id, name: configProject.name }).from(configProjectEvent)
-    .innerJoin(configProject, eq(configProject.id, configProjectEvent.projectId))
+  const docEntry = sql<number>`(${configurationEvent.payload}->>'docEntry')::int`;
+  const rows = await db.selectDistinct({ docEntry, id: configuration.id, name: configuration.name }).from(configurationEvent)
+    .innerJoin(configuration, eq(configuration.id, configurationEvent.configurationId))
     .where(and(
-      eq(configProjectEvent.tenantId, tenantId), eq(configProjectEvent.kind, "quoted"),
+      eq(configurationEvent.tenantId, tenantId), quotedEvent,
       inArray(docEntry, quotations),
-      eq(configProject.tenantId, tenantId),
-      portalCardCode === undefined ? undefined : eq(configProject.portalCardCode, portalCardCode),
-      sql`coalesce(${configProjectEvent.payload}->>'company', ${configProject.b1Company}) = ${companyDb}`,
+      eq(configuration.tenantId, tenantId),
+      portalCardCode === undefined ? undefined : eq(configuration.portalCardCode, portalCardCode),
+      sql`coalesce(${configurationEvent.payload}->>'company', ${configuration.b1Company}) = ${companyDb}`,
     ));
   for (const r of rows) out.set(Number(r.docEntry), { id: r.id, name: r.name });
   return out;
@@ -463,9 +463,9 @@ async function run(p: Post, pl: Plan): Promise<void> {
   }
   // After the send, so an entry never claims a mail that did not leave. One entry per project: an
   // order merging two projects' quotations is on both timelines.
-  for (const projectId of projects) {
-    await addDocumentSent(p.tenantId, projectId, { userId: p.userId, side: "internal" }, { name, data }, {
+  for (const configId of projects) {
+    await addDocumentSent(p.tenantId, configId, { userId: p.userId, side: "internal" }, { name, data }, {
       entity: p.entity, docEntry, docNum, company: p.companyDb, to, ...(error ? { error } : {}),
-    }).catch((e) => console.error(`[document mail] timeline ${projectId}`, e));
+    }).catch((e) => console.error(`[document mail] timeline ${configId}`, e));
   }
 }
