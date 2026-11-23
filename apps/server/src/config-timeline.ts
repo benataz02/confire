@@ -1,7 +1,8 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
-import { db, configModel, configuration, configurationEvent, user, type ProjectEventPayload } from "@confire/db";
+import { and, asc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { db, configModel, configuration, configurationEvent, pipeline, sapConnection, user, type ProjectEventPayload } from "@confire/db";
 import { tenantConnector, viaB1 } from "./b1.ts";
+import type { Connector } from "@confire/b1";
 import { furthestOf, lineChain, type ChainDoc } from "./doc-chain.ts";
 import { modelLabels } from "./config-project.ts";
 import { enterFixed, quotedEvent, staffVisible, type Actor } from "./lifecycle.ts";
@@ -17,6 +18,7 @@ async function projectFor(tenantId: string, configId: string, actor: Actor) {
   const [p] = await db
     .select({
       modelId: configuration.modelId, b1DocEntry: configuration.b1DocEntry, b1Company: configuration.b1Company,
+      pipelineId: configuration.pipelineId,
       portalCardCode: configuration.portalCardCode, customer: configuration.customer,
     })
     .from(configuration)
@@ -80,6 +82,17 @@ export async function timelineEvents(tenantId: string, configId: string, actor: 
   };
 }
 
+/** The Beas transport when the walk should read Beas (spec §5.2): the agent serves it and one of the
+ *  walked configurations' pipelines holds a Beas step. */
+async function beasFor(tenantId: string, conn: Connector, pipelineIds: string[]) {
+  if (!pipelineIds.length) return undefined;
+  const [c] = await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
+  if (!c?.beas) return undefined;
+  const rows = await db.select({ steps: pipeline.steps }).from(pipeline)
+    .where(and(eq(pipeline.tenantId, tenantId), inArray(pipeline.id, [...new Set(pipelineIds)])));
+  return rows.some((r) => r.steps.some((s) => s.fixed === "in_production" || s.fixed === "reclamation")) ? conn.beas : undefined;
+}
+
 export type ProjectDocuments = {
   /** one per quotation the project has had, newest first; `current` is the one b1DocEntry names */
   quotations: { quotation: ChainDoc; chain: ChainDoc[]; current: boolean }[];
@@ -93,7 +106,8 @@ export async function projectDocuments(tenantId: string, configId: string, actor
   const quoted = await db.select({ payload: configurationEvent.payload }).from(configurationEvent)
     .where(and(eq(configurationEvent.configurationId, configId), quotedEvent))
     .orderBy(asc(configurationEvent.at));
-  const { b1, companyDb } = await tenantConnector(tenantId);
+  const conn = await tenantConnector(tenantId);
+  const { b1, companyDb } = conn;
   const entries = [...new Set(quoted
     .map((q) => q.payload as { docEntry?: number; company?: string | null } | null)
     .filter((q) => (q?.company ?? p.b1Company) === companyDb)
@@ -105,7 +119,8 @@ export async function projectDocuments(tenantId: string, configId: string, actor
   const mine = (d: ChainDoc) => actor.side === "internal" || d.cardCode === cardCode;
   return viaB1(async () => {
     // This project's `quoted` events name these quotations, so their untagged lines are its own.
-    const chains = (await lineChain(b1, entries.map((docEntry) => ({ docEntry, projects: [configId] })))).get(configId);
+    const beas = await beasFor(tenantId, conn, [p.pipelineId]);
+    const chains = (await lineChain(b1, entries.map((docEntry) => ({ docEntry, projects: [configId] })), { beas })).get(configId);
     const quotations: ProjectDocuments["quotations"] = [];
     for (const docEntry of entries) {
       // ponytail: one header read per quotation plus one walk, on every timeline open.
@@ -137,9 +152,12 @@ export async function projectDocuments(tenantId: string, configId: string, actor
  *  over the configurations behind its sources.
  *  ponytail: a 12-month window after the last fixed step; a workspace setting if a tenant's warranty runs longer. */
 export async function advanceSapSteps(tenantId: string, fence: SQL | undefined, userId: string | null = null): Promise<number> {
-  const { b1, companyDb } = await tenantConnector(tenantId);
+  const conn = await tenantConnector(tenantId);
+  const { b1, companyDb } = conn;
   if (!companyDb) return 0;
-  const open = await db.select({ id: configuration.id, docEntry: configuration.b1DocEntry, step: configuration.step })
+  const open = await db.select({
+    id: configuration.id, docEntry: configuration.b1DocEntry, step: configuration.step, pipelineId: configuration.pipelineId,
+  })
     .from(configuration)
     .where(and(
       eq(configuration.tenantId, tenantId), fence,
@@ -153,13 +171,23 @@ export async function advanceSapSteps(tenantId: string, fence: SQL | undefined, 
   // The configurations naming each quotation; the walk credits each only with its own lines.
   const byQuotation = new Map<number, string[]>();
   for (const p of open) byQuotation.set(p.docEntry!, [...(byQuotation.get(p.docEntry!) ?? []), p.id]);
-  const found = await viaB1(() => lineChain(b1, [...byQuotation].map(([docEntry, configs]) => ({ docEntry, projects: configs }))));
+  const beas = await beasFor(tenantId, conn, open.map((p) => p.pipelineId));
+  const found = await viaB1(() => lineChain(b1, [...byQuotation].map(([docEntry, configs]) => ({ docEntry, projects: configs })), { beas }));
   let changed = 0;
   for (const p of open) {
-    const { furthest } = furthestOf(found.get(p.id)?.get(p.docEntry!) ?? []);
-    if (!furthest) continue;
-    const doc = { entity: furthest.entity, docEntry: furthest.docEntry, docNum: furthest.docNum, docDate: furthest.at, company: companyDb };
-    if (await enterFixed(tenantId, p.id, furthest.step, doc, userId)) changed++;
+    const { furthest, reclamation } = furthestOf(found.get(p.id)?.get(p.docEntry!) ?? []);
+    const doc = furthest && { entity: furthest.entity, docEntry: furthest.docEntry, docNum: furthest.docNum, docDate: furthest.at, company: companyDb };
+    // The furthest document first (forward only; on a reclamation it waits), then the overlay: an open
+    // reclamation puts it on `reclamation`; none open any more drops it back to the furthest step.
+    let moved = !!doc && await enterFixed(tenantId, p.id, furthest!.step, doc, userId);
+    if (reclamation) {
+      moved = await enterFixed(tenantId, p.id, "reclamation", {
+        entity: "Reclamation", docEntry: reclamation.docEntry, docNum: reclamation.docNum, docDate: reclamation.docDate.slice(0, 10), company: companyDb,
+      }, userId) || moved;
+    } else if (p.step === "reclamation" && doc) {
+      moved = await enterFixed(tenantId, p.id, { dropTo: furthest!.step }, doc, userId) || moved;
+    }
+    if (moved) changed++;
   }
   return changed;
 }

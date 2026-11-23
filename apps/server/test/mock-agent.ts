@@ -29,8 +29,10 @@ export type MockAgent = {
   defaultLayouts: Record<string, string>;
   /** layout codes GetReportLayout calls PLD forms rather than Crystal */
   pldLayouts: Set<string>;
-  /** what /health reports as `services.print`: an old agent's entity list, or `{ gateway, crystal }` */
-  health: { print: unknown };
+  /** what /health reports as `services.print`: an old agent's entity list, or `{ gateway, crystal }`;
+   *  `beas`: whether it serves Beas (its entity sets are `store["beas:<set>"]`, served whole, the filter
+   *  ignored — attribution, not the filter, keeps strangers out) */
+  health: { print: unknown; beas: boolean };
   stop: () => void;
 };
 
@@ -103,7 +105,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
   const metadata = { xml: "" };
   const defaultLayouts: Record<string, string> = {};
   const pldLayouts = new Set<string>();
-  const health: { print: unknown } = { print: ["Quotations"] };
+  const health: { print: unknown; beas: boolean } = { print: ["Quotations"], beas: false };
   let nextDocEntry = 1;
   let nextEtag = 1000; // clear of any etag a fixture hand-writes
 
@@ -115,7 +117,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
     async fetch(req) {
       const { pathname } = new URL(req.url);
       if (pathname === "/health")
-        return Response.json({ ok: true, version: "test", companyDb: company.db, services: { b1: true, beas: false, print: health.print } });
+        return Response.json({ ok: true, version: "test", companyDb: company.db, services: { b1: true, beas: health.beas, print: health.print } });
       if (req.headers.get("authorization") !== `Bearer ${SECRET}`) return fail(401, null, "Bad agent secret");
       // Before anything touches the store, as the real agent checks before it touches SAP.
       if (req.headers.get("x-confire-company") !== company.db)
@@ -124,6 +126,12 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
       const wire = (await req.json()) as Record<string, any>;
       const { route, body } = pathname === "/print" ? { route: "/print", body: wire }
         : operationOf(wire.method, wire.path, wire.headers ?? {}, wire.body);
+      if (pathname === "/beas/request") {
+        calls.push({ route: `/beas${route}`, body });
+        if (!health.beas) return fail(503, null, "Beas is not set up on this agent");
+        if (route !== "/entity-set") return fail(404, null, `Unknown Beas operation '${route}'`);
+        return Response.json({ status: 200, data: page(store[`beas:${body.entitySet}`] ?? [], body) });
+      }
       calls.push({ route, body });
       const rows = (store[body.entitySet] ??= []);
 

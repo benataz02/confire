@@ -233,7 +233,8 @@ export function pipelineProblems(
   }
   if (!steps.length || steps[0]!.fixed) out.push({ field: "other", code: "PIPELINE_FIRST_CUSTOM" });
   if (kind === "config" && o.sap && !fixedSeen.has("quoted")) out.push({ field: "other", code: "PIPELINE_NEEDS_QUOTED" });
-  if (fixedSeen.has("reclamation") && !fixedSeen.has("delivered") && !fixedSeen.has("invoiced"))
+  // Beas hangs a reclamation off the sales order's line (verified on hera, doc-chain.ts): no order, no overlay.
+  if (fixedSeen.has("reclamation") && !fixedSeen.has("ordered"))
     out.push({ field: "reclamation:fixed", code: "PIPELINE_RECLAMATION_ALONE" });
   if (!steps.some((s) => !s.fixed && (s.outcome ?? "open") === "open")) out.push({ field: "other", code: "PIPELINE_NO_OPEN_STEP" });
   // Else clients create requests they can never edit.

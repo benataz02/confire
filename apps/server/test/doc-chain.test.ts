@@ -122,3 +122,69 @@ test("lineChain: a company without the line UDF yet (B1 refuses the field) reads
   };
   expect(names((await lineChain(strict, [{ docEntry: 1, projects: ["A"] }])).get("A")?.get(1))).toEqual(["Orders:10"]);
 });
+
+// Beas (pipelines spec §5.3, its base fields as hera has them): a work order position names its sales
+// order by DocNum (BaseType 'K') and the order's LineNum; a reclamation names the order by DocEntry
+// (baseObjType 'O') and its LineNum. Read on the Beas transport, credited per line like SAP's.
+const BEAS = {
+  WorkorderPos: [
+    { DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 0 }, // order 10 (DocNum 9010), A's line
+    { DocEntry: 502, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 1 }, // order 10's line 1: nobody's here
+    { DocEntry: 503, LineNumber: 10, BaseType: " ", BaseDocEntry: 0, BaseLineNumber: 0 },
+  ],
+  Workorder: [
+    { DocEntry: 501, DocNum: "001501", DocDate: "2026-10-04T00:00Z", CardCode: "C1", Closed: 0 },
+    { DocEntry: 502, DocNum: "001502", DocDate: "2026-10-04T00:00Z", CardCode: "C1", Closed: 0 },
+  ],
+  Reclamation: [
+    { id: 7, documentNo: "7", status: 1, baseObjType: "O", baseDocEntry: 10, baseLineNum: 0, cardCode: "C1", reclamationDate: "2026-10-20T00:00Z", finishDate: "" },
+    { id: 8, documentNo: "8", status: 10, baseObjType: "O", baseDocEntry: 10, baseLineNum: 0, cardCode: "C1", reclamationDate: "2026-10-10T00:00Z", finishDate: "2026-10-12T00:00Z" },
+    { id: 9, documentNo: "9", status: 1, baseObjType: "O", baseDocEntry: 10, baseLineNum: 1, cardCode: "C1", reclamationDate: "2026-10-21T00:00Z", finishDate: "" },
+  ],
+} as Record<string, Record<string, unknown>[]>;
+/** Beas's Service Layer as the test agent answers it: every row, the filter ignored. */
+const fakeBeas = (store = BEAS) => {
+  const reads: string[] = [];
+  return {
+    reads,
+    readEntitySet: async (set: string, q?: { filter?: string; orderby?: string; top?: number; skip?: number }) => {
+      reads.push(`${set}?${q?.filter ?? ""}|${q?.orderby ?? ""}|${q?.top ?? ""}|${q?.skip ?? ""}`);
+      return { status: 200, data: { value: store[set] ?? [] }, etag: null };
+    },
+  };
+};
+const SAP_FOR_BEAS = {
+  Quotations: [doc(1, "2026-09-01", [{ LineNum: 0, U_CF_Config: "A" }, { LineNum: 1, U_CF_Config: "B" }])],
+  Orders: [{ ...doc(10, "2026-10-01", [from(0, 23, 1, 0), from(1, 23, 1, 1)]), DocNum: 9010 }],
+};
+
+test("lineChain with Beas: work orders and reclamations follow the order's lines — A's never move B", async () => {
+  const beas = fakeBeas();
+  const r = await lineChain(fake(SAP_FOR_BEAS as never), [{ docEntry: 1, projects: ["A", "B"] }], { beas: beas as never });
+  expect(names(r.get("A")?.get(1))).toEqual(["Orders:10", "Workorder:501", "Reclamation:7", "Reclamation:8"]);
+  expect(names(r.get("B")?.get(1))).toEqual(["Orders:10", "Workorder:502", "Reclamation:9"]);
+  const recl = r.get("A")!.get(1)!.filter((d) => d.entity === "Reclamation");
+  expect(recl.map((d) => [d.docNum, d.docStatus, d.docDate.slice(0, 10)])).toEqual([[7, "open", "2026-10-20"], [8, "closed", "2026-10-10"]]);
+  // The order by its DocNum, the reclamation's base by DocEntry; an order and a page size every time (Beas wants both).
+  expect(beas.reads[0]).toStartWith("WorkorderPos?BaseType eq 'K' and (BaseDocEntry eq 9010)|DocEntry|");
+  expect(beas.reads.find((x) => x.startsWith("Reclamation"))).toStartWith("Reclamation?baseObjType eq 'O' and (baseDocEntry eq 10)|id|");
+  expect(beas.reads.every((x) => x.endsWith("|0"))).toBe(true);
+});
+
+test("lineChain without Beas: no Beas read; with Beas but no order: none either", async () => {
+  const beas = fakeBeas();
+  await lineChain(fake(SAP_FOR_BEAS as never), [{ docEntry: 1, projects: ["A"] }]);
+  expect(beas.reads).toEqual([]);
+  await lineChain(fake({ Quotations: SAP_FOR_BEAS.Quotations } as never), [{ docEntry: 1, projects: ["A"] }], { beas: beas as never });
+  expect(beas.reads).toEqual([]);
+});
+
+test("furthestOf: a work order ranks between the order and the delivery; the latest open reclamation apart", () => {
+  const d = (entity: ChainDoc["entity"], docEntry: number, docDate: string, docStatus = "bost_Open"): ChainDoc =>
+    ({ entity, docEntry, docNum: docEntry, docDate, docTotal: 0, docStatus, cardCode: "C1" });
+  expect(furthestOf([d("Orders", 1, "2026-10-01"), d("Workorder", 5, "2026-10-02")]).furthest?.step).toBe("in_production");
+  expect(furthestOf([d("Workorder", 5, "2026-10-02"), d("DeliveryNotes", 2, "2026-10-01")]).furthest?.step).toBe("delivered");
+  const r = furthestOf([d("Orders", 1, "2026-10-01"), d("Reclamation", 7, "2026-10-20", "open"), d("Reclamation", 8, "2026-10-25", "closed"), d("Reclamation", 6, "2026-10-05", "open")]);
+  expect(r.furthest?.step).toBe("ordered");
+  expect(r.reclamation?.docEntry).toBe(7);
+});

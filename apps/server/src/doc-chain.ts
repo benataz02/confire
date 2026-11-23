@@ -1,4 +1,4 @@
-import { B1Error, type B1Transport, type CrossJoinSpec } from "@confire/b1";
+import { B1Error, readPages, type B1Transport, type CrossJoinSpec } from "@confire/b1";
 import { FIXED_STEPS, type FixedStepKey } from "@confire/db";
 
 // The forward document walk, per line. `config_project.b1DocEntry` is a configuration's way back to its
@@ -132,17 +132,33 @@ const docOf = (entity: SapEntity, d: Record<string, unknown>): ChainDoc => ({
   cardCode: String(d.CardCode ?? ""),
 });
 
+// Beas's documents carry their base on the row, so no crossjoin is needed — but not as SAP does. Read
+// live on hera's Beas (2026-11-23, spec §7), and different from what its metadata suggests:
+//   WorkorderPos: BaseType 'K' (Kundenauftrag, a sales order), BaseDocEntry = the order's DocNum (not
+//                 its DocEntry: Orders(BaseDocEntry) is 404, Orders?$filter=DocNum eq … finds it),
+//                 BaseLineNumber = the order line's LineNum (equal to VisualOrder in every sample).
+//   Reclamation:  baseObjType 'O' (the sales order — not a delivery or an invoice), baseDocEntry = the
+//                 order's DocEntry, baseLineNum = its LineNum (an order whose LineNum 1 is VisualOrder 0
+//                 was named 1); open while `finishDate` is empty (status 1 rows can be finished).
+// Beas's Service Layer wants $top and $skip together, and an $orderby with them (query.ts sends $skip=0).
+const BEAS_ORDER = "K";
+const BEAS_RECLAMATION_ORDER = "O";
+// ponytail: 10 pages of 1000 Beas rows per hop; raise it if a chunk's orders carry more work orders.
+const BEAS_PAGES = { maxPages: 10 };
+const ors = (field: string, values: (number | string)[]) => values.map((v) => `${field} eq ${v}`).join(" or ");
+const trimmed = (v: unknown) => String(v ?? "").trim();
+
 /**
  * What SAP made of each configuration's lines: configuration → quotation → the orders, deliveries
- * and invoices descending from that configuration's lines of that quotation (a hop's documents in
- * the reply's order, `DocDate desc`; hops oldest first). Per 25 quotations: one read of their lines,
- * then one crossjoin per hop — never per quotation. A line is credited only through a
- * (BaseType, BaseEntry, BaseLine) already credited, so a reply wider than the filter (the test agent
- * ignores filters) credits nothing to anyone, and DocEntry, numbered per document type, never
- * confuses order 10 with delivery 10.
+ * and invoices descending from that configuration's lines of that quotation, and with `beas` the work
+ * orders and reclamations on those orders' lines (a hop's documents in the reply's order; hops oldest
+ * first). Per 25 quotations: one read of their lines, then one read per hop — never per quotation. A
+ * line is credited only through a (BaseType, BaseEntry, BaseLine) already credited, so a reply wider
+ * than the filter (the test agent ignores filters) credits nothing to anyone, and DocEntry, numbered
+ * per document type, never confuses order 10 with delivery 10.
  */
 export async function lineChain(
-  b1: Pick<B1Transport, "crossJoin">, quotations: QuotationOwners[],
+  b1: Pick<B1Transport, "crossJoin">, quotations: QuotationOwners[], o: { beas?: B1Transport } = {},
 ): Promise<Map<string, Map<number, ChainDoc[]>>> {
   const out = new Map<string, Map<number, ChainDoc[]>>();
   const add = (owner: string, doc: ChainDoc) => {
@@ -184,12 +200,13 @@ export async function lineChain(
       if (owners.length) credit.set(`23:${q}:${Number(l.LineNum)}`, new Set(owners));
     }
 
-    /** One hop: its documents credited through `bases` (the previous hops' types); answers the docEntries it credited. */
-    const hop = async (entity: SapEntity, from: { type: number; entries: number[] }[]): Promise<number[]> => {
+    /** One hop: its documents credited through `bases` (the previous hops' types); answers the documents
+     *  it credited, DocEntry → DocNum. */
+    const hop = async (entity: SapEntity, from: { type: number; entries: number[] }[]): Promise<Map<number, number>> => {
       const clauses = from.filter((f) => f.entries.length).map((f) => baseClause(entity, f.type, f.entries));
-      if (!clauses.length) return [];
+      if (!clauses.length) return new Map();
       const res = await b1.crossJoin(chainQuery(entity, clauses, PAIRS));
-      const credited = new Set<number>();
+      const credited = new Map<number, number>();
       for (const p of pairsOf(res.data)) {
         const d = (p[entity] ?? {}) as Record<string, unknown>;
         const l = (p[`${entity}/DocumentLines`] ?? {}) as Record<string, unknown>;
@@ -197,19 +214,68 @@ export async function lineChain(
         const docEntry = Number(d.DocEntry ?? 0);
         if (!owners || !docEntry) continue;
         credit.set(`${TYPE[entity]}:${docEntry}:${Number(l.LineNum)}`, owners);
-        credited.add(docEntry);
         const doc = docOf(entity, d);
-        for (const o of owners) add(o, doc);
+        credited.set(docEntry, doc.docNum);
+        for (const ow of owners) add(ow, doc);
       }
-      return [...credited];
+      return credited;
     };
 
     const orders = await hop("Orders", [{ type: 23, entries: chunk.map((q) => q.docEntry) }]);
-    const deliveries = await hop("DeliveryNotes", [{ type: 17, entries: orders }]);
+    const deliveries = await hop("DeliveryNotes", [{ type: 17, entries: [...orders.keys()] }]);
     // An invoice can be raised straight from the order OR from the delivery — both, in one read.
-    await hop("Invoices", [{ type: 17, entries: orders }, { type: 15, entries: deliveries }]);
+    await hop("Invoices", [{ type: 17, entries: [...orders.keys()] }, { type: 15, entries: [...deliveries.keys()] }]);
+    if (o.beas && orders.size) await beasHops(o.beas, orders, credit, add);
   }
   return out;
+}
+
+/** The order lines' Beas documents: work orders (their positions name the order by DocNum, then one read
+ *  of their headers) and reclamations, each credited through an order line already credited. */
+async function beasHops(
+  beas: B1Transport, orders: Map<number, number>, credit: Map<string, Set<string>>, add: (owner: string, doc: ChainDoc) => void,
+) {
+  const byNum = new Map([...orders].map(([entry, num]) => [num, entry]));
+  const pos = await readPages(beas, "WorkorderPos", {
+    filter: `BaseType eq '${BEAS_ORDER}' and (${ors("BaseDocEntry", [...byNum.keys()])})`,
+    select: ["DocEntry", "LineNumber", "BaseType", "BaseDocEntry", "BaseLineNumber"], orderby: "DocEntry", top: PAIRS, skip: 0,
+  }, BEAS_PAGES);
+  /** work order → its owners */
+  const wo = new Map<number, Set<string>>();
+  for (const r of pos.rows) {
+    const order = byNum.get(Number(r.BaseDocEntry));
+    const owners = trimmed(r.BaseType) === BEAS_ORDER && order ? credit.get(`17:${order}:${Number(r.BaseLineNumber)}`) : undefined;
+    if (owners) wo.set(Number(r.DocEntry), new Set([...(wo.get(Number(r.DocEntry)) ?? []), ...owners]));
+  }
+  if (wo.size) {
+    const heads = await readPages(beas, "Workorder", {
+      filter: ors("DocEntry", [...wo.keys()]), select: ["DocEntry", "DocNum", "DocDate", "CardCode", "Closed"],
+      orderby: "DocEntry", top: PAIRS, skip: 0,
+    }, BEAS_PAGES);
+    for (const h of heads.rows) {
+      const owners = wo.get(Number(h.DocEntry));
+      if (!owners) continue;
+      const doc: ChainDoc = {
+        entity: "Workorder", docEntry: Number(h.DocEntry), docNum: Number(h.DocNum ?? 0), docDate: String(h.DocDate ?? ""),
+        docTotal: 0, docStatus: Number(h.Closed) ? "closed" : "open", cardCode: trimmed(h.CardCode),
+      };
+      for (const ow of owners) add(ow, doc);
+    }
+  }
+  const recl = await readPages(beas, "Reclamation", {
+    filter: `baseObjType eq '${BEAS_RECLAMATION_ORDER}' and (${ors("baseDocEntry", [...orders.keys()])})`,
+    select: ["id", "documentNo", "status", "baseObjType", "baseDocEntry", "baseLineNum", "cardCode", "reclamationDate", "finishDate"],
+    orderby: "id", top: PAIRS, skip: 0,
+  }, BEAS_PAGES);
+  for (const r of recl.rows) {
+    const owners = trimmed(r.baseObjType) === BEAS_RECLAMATION_ORDER ? credit.get(`17:${Number(r.baseDocEntry)}:${Number(r.baseLineNum)}`) : undefined;
+    if (!owners) continue;
+    const doc: ChainDoc = {
+      entity: "Reclamation", docEntry: Number(r.id), docNum: Number(r.documentNo ?? r.id), docDate: String(r.reclamationDate ?? ""),
+      docTotal: 0, docStatus: trimmed(r.finishDate) ? "closed" : "open", cardCode: trimmed(r.cardCode),
+    };
+    for (const ow of owners) add(ow, doc);
+  }
 }
 
 /** The fixed step a configuration's documents reached, and the document that took it there: the latest of

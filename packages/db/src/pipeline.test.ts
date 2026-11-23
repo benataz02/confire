@@ -125,9 +125,12 @@ describe("pipelineProblems", () => {
   });
   test("a SAP workspace's configuration pipeline holds quoted", () =>
     expect(codes([{ key: "a", turn: "staff" }])).toContain("other|PIPELINE_NEEDS_QUOTED"));
-  test("reclamation needs delivered or invoiced", () =>
-    expect(codes([{ key: "a", turn: "staff" }, { key: "quoted", fixed: "quoted" }, { key: "reclamation", fixed: "reclamation" }]))
-      .toContain("reclamation:fixed|PIPELINE_RECLAMATION_ALONE"));
+  test("reclamation needs ordered: Beas hangs a reclamation off the sales order's line", () => {
+    expect(codes([{ key: "a", turn: "staff" }, { key: "quoted", fixed: "quoted" }, { key: "invoiced", fixed: "invoiced" }, { key: "reclamation", fixed: "reclamation" }]))
+      .toContain("reclamation:fixed|PIPELINE_RECLAMATION_ALONE");
+    expect(codes([{ key: "a", turn: "staff" }, { key: "quoted", fixed: "quoted" }, { key: "ordered", fixed: "ordered" }, { key: "reclamation", fixed: "reclamation" }]))
+      .not.toContain("reclamation:fixed|PIPELINE_RECLAMATION_ALONE");
+  });
   test("at least one open custom step", () =>
     expect(codes([{ key: "a", turn: "staff", outcome: "lost" }, { key: "quoted", fixed: "quoted" }]))
       .toContain("other|PIPELINE_NO_OPEN_STEP"));

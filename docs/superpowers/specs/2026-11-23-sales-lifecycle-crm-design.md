@@ -211,18 +211,19 @@ type PipelineStep = {
 |---|---|---|---|
 | `quoted` | its quotation is posted (createQuote); the lines carry `U_CF_Config` | SAP | open — the client's turn on a client's request |
 | `ordered` | an order line's base is one of its quotation lines (BaseType 23) | SAP | won |
-| `in_production` | a Beas work order position's base (`WorkorderPos.BaseType`/`BaseDocEntry`/`BaseLineNumber`) is one of its order lines | Beas | won |
+| `in_production` | a Beas work order position's base (`WorkorderPos.BaseType` `'K'`, `BaseDocEntry` = the order's **DocNum**, `BaseLineNumber` = its LineNum) is one of its order lines | Beas | won |
 | `delivered` | a delivery line's base is one of its order lines (17) | SAP | won |
 | `invoiced` | an invoice line's base is one of its order (17) or delivery (15) lines | SAP | won |
-| `reclamation` | an **open** Beas reclamation's base (`baseObjType` 15 or 13, `baseDocEntry`, `baseLineNum`) is one of its delivery or invoice lines | Beas | won, drawn Critical |
+| `reclamation` | an **open** Beas reclamation's base (`baseObjType` `'O'`, `baseDocEntry` = the order's DocEntry, `baseLineNum` = its LineNum) is one of its **order** lines | Beas | won, drawn Critical |
 
-`unverified (hera)`, for the builder to read live before relying on it: the `WorkorderPos.BaseType` value
-of a sales-order line; whether `BaseLineNumber` is the order's `LineNum`; whether `baseObjType` holds
-"15"/"13"; which `Reclamation.status` values are open (until checked: open = `finishDate` empty).
+Read live on hera (2026-11-23): a work order names its sales order by `BaseType 'K'` and the order's
+**DocNum**, and the line by its LineNum; a reclamation names the **sales order** (`baseObjType 'O'`, by
+DocEntry and LineNum) — not a delivery or an invoice; open = `finishDate` empty (status 1 rows can be
+finished). So `reclamation` needs `ordered` in its pipeline.
 
 **Reclamation is an overlay, not a further step.** The other fixed steps move forward only, to the
 furthest document (today's rule). Reclamation sits above them: while an open reclamation hangs off one
-of the configuration's delivery or invoice lines, its step is `reclamation`; when none is open any more,
+of the configuration's order lines, its step is `reclamation`; when none is open any more,
 it drops back to its furthest other fixed step (a `moved` event, by `sap`). An invoice raised during a
 reclamation leaves it on `reclamation` and is what it drops back to. So the Reclamation column holds
 open reclamations only. The canvas draws it as a branch under Delivered and Invoiced.
@@ -244,7 +245,7 @@ per custom step; per-language labels when a tenant asks.
 the gate on save — `checkModel`'s pattern): keys unique; the first step is custom; fixed steps appear at
 most once each and in catalog order (custom steps may sit before, between and after them); a
 configuration pipeline in a workspace with SAP holds `quoted` (quoting is what locks a configuration,
-rule 4); `reclamation` only with `delivered` or `invoiced`; at least one open custom step; labels 1–60
+rule 4); `reclamation` only with `ordered` (its base); at least one open custom step; labels 1–60
 chars; `stallDays` a positive integer; a pipeline that is the portal default starts with a client step
 (else clients create requests they can never edit); a deal pipeline (phase 2), and every pipeline of a
 workspace without SAP, has custom steps only.
@@ -289,17 +290,16 @@ on their base fields and credits them **per line**. No id travels the whole way.
 deal (phase 2)          ← configuration.base_type = 'deal', base_entry
 configuration           ← Quotations/DocumentLines.U_CF_Config
 quotation line          ← Orders/DocumentLines         BaseType 23, BaseEntry, BaseLine
-order line              ← WorkorderPos (Beas)          BaseType <sales order>, BaseDocEntry, BaseLineNumber
+order line              ← WorkorderPos (Beas)          BaseType 'K', BaseDocEntry = DocNum, BaseLineNumber
 order line              ← DeliveryNotes/DocumentLines  BaseType 17, BaseEntry, BaseLine
 order or delivery line  ← Invoices/DocumentLines       BaseType 17 or 15, BaseEntry, BaseLine
-delivery or invoice line← Reclamation (Beas)           baseObjType 15 or 13, baseDocEntry, baseLineNum
+order line              ← Reclamation (Beas)           baseObjType 'O', baseDocEntry, baseLineNum
 ```
 
 `lineChain` gains the two Beas hops, on the Beas transport, when §5.2 allows them: after the Orders hop,
-one read of `WorkorderPos` filtered on `BaseType` and an OR group of the credited orders' DocEntries,
+one read of `WorkorderPos` filtered on `BaseType` and an OR group of the credited orders' DocNums,
 then their `Workorder` headers (DocNum, DocDate, CardCode, status); after the Invoices hop, one read of
-`Reclamation` filtered on `baseObjType` and an OR group of the credited deliveries' and invoices'
-DocEntries. Credit by line, exactly as the SAP hops do, so a reclamation on A's delivery line never moves
+`Reclamation` filtered on `baseObjType` and an OR group of the credited orders' DocEntries. Credit by line, exactly as the SAP hops do, so a reclamation on A's order line never moves
 B quoted beside it. No `$crossjoin` is needed: both Beas entities carry their base on the row.
 `ChainEntity` grows `Workorder` and `Reclamation`; `furthestOf` ranks the other fixed steps and reports
 an open reclamation apart. Everything that reads the chain gets them: `advanceSapSteps`, the timeline's
