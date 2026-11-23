@@ -1,7 +1,15 @@
-import { db, pipeline, SEEDED_PIPELINES } from "@confire/db";
+import { ORPCError } from "@orpc/server";
+import { and, count, eq, ne } from "drizzle-orm";
+import {
+  configuration, db, pipeline, pipelineProblems, sapConnection, SEEDED_PIPELINES, stepInfo,
+  type DefaultFor, type PipelineProblem, type PipelineStep,
+} from "@confire/db";
+import { t } from "./i18n/index.ts";
 
 // A workspace's pipelines (spec 2026-11-23 §5.2): the ONLY writer of `pipeline`. Admins save them through
 // Settings → Pipelines; every workspace starts with Requests (the portal's default) and Quotes (staff's).
+// A save is refused with every problem at once (pipelineProblems, the pure gate, then the in-use rules
+// below), checkModel's pattern: BAD_REQUEST with `data.problems`.
 
 /** A new workspace's pipelines (auth.ts' hook; migration 0030 seeded the older ones). */
 export async function seedPipelines(tenantId: string): Promise<void> {
@@ -9,3 +17,98 @@ export async function seedPipelines(tenantId: string): Promise<void> {
     tenantId, kind: "config" as const, name: p.name, steps: p.steps, defaultFor: p.defaultFor,
   })));
 }
+
+type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** How many configurations sit on each step of each of the tenant's pipelines. */
+async function countsOf(q: DbOrTx, tenantId: string, pipelineId?: string) {
+  const rows = await q.select({ pipelineId: configuration.pipelineId, step: configuration.step, n: count() }).from(configuration)
+    .where(and(eq(configuration.tenantId, tenantId), pipelineId ? eq(configuration.pipelineId, pipelineId) : undefined))
+    .groupBy(configuration.pipelineId, configuration.step);
+  const out = new Map<string, Record<string, number>>();
+  for (const r of rows) out.set(r.pipelineId, { ...out.get(r.pipelineId), [r.step]: r.n });
+  return out;
+}
+
+/** The tenant's pipelines with the configurations on each step, for the list and the canvas. */
+export async function listPipelines(tenantId: string) {
+  const rows = await db.select().from(pipeline).where(eq(pipeline.tenantId, tenantId)).orderBy(pipeline.name);
+  const counts = await countsOf(db, tenantId);
+  return rows.map((p) => ({ id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps, counts: counts.get(p.id) ?? {} }));
+}
+
+export async function getPipeline(tenantId: string, id: string) {
+  const [p] = await db.select().from(pipeline).where(and(eq(pipeline.id, id), eq(pipeline.tenantId, tenantId))).limit(1);
+  if (!p) throw new ORPCError("NOT_FOUND");
+  const [c] = await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
+  return {
+    id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps,
+    counts: (await countsOf(db, tenantId, id)).get(id) ?? {}, beas: c?.beas ?? false, sap: !!c,
+  };
+}
+
+/** What a pipeline configurations sit on keeps (spec §5.2): a step in use is not removed, does not change
+ *  its turn, does not move across a fixed step; the first step does not change while some sit on it. */
+export function inUseProblems(before: PipelineStep[], after: PipelineStep[], counts: Record<string, number>): PipelineProblem[] {
+  const out: PipelineProblem[] = [];
+  const at = (steps: PipelineStep[], key: string) => steps.findIndex((s) => s.key === key);
+  const fixedBoth = before.filter((s) => s.fixed && at(after, s.key) >= 0).map((s) => s.key);
+  for (const s of before) {
+    const n = counts[s.key] ?? 0;
+    if (!n) continue;
+    const args = [s.label ?? s.key, String(n)];
+    const i = at(after, s.key);
+    if (i < 0) { out.push({ field: `${s.key}:key`, code: "PIPELINE_IN_USE_REMOVED", args }); continue; }
+    if (!s.fixed && stepInfo(before, s.key, true)!.turn !== stepInfo(after, s.key, true)!.turn)
+      out.push({ field: `${s.key}:turn`, code: "PIPELINE_IN_USE_TURN", args });
+    const was = at(before, s.key);
+    if (fixedBoth.some((f) => f !== s.key && (at(before, f) < was) !== (at(after, f) < i)))
+      out.push({ field: `${s.key}:key`, code: "PIPELINE_IN_USE_ACROSS", args });
+  }
+  const first = before[0];
+  if (first && (counts[first.key] ?? 0) > 0 && after[0]?.key !== first.key)
+    out.push({ field: `${first.key}:key`, code: "PIPELINE_IN_USE_FIRST", args: [first.label ?? first.key, String(counts[first.key])] });
+  return out;
+}
+
+const refuse = (problems: PipelineProblem[]) =>
+  new ORPCError("BAD_REQUEST", { message: t("PIPELINE_HAS_ERRORS", problems.map((p) => p.code).join(", ")), data: { problems } });
+
+/** Create or save a configuration pipeline, whole. Taking a default takes it from the pipeline holding
+ *  it, in the same transaction, under a lock on the tenant's pipelines. */
+export async function savePipeline(tenantId: string, input: { id?: string; name: string; defaultFor: DefaultFor | null; steps: PipelineStep[] }) {
+  return db.transaction(async (tx) => {
+    const all = await tx.select().from(pipeline).where(eq(pipeline.tenantId, tenantId)).for("update");
+    const cur = input.id ? all.find((p) => p.id === input.id) : undefined;
+    if (input.id && !cur) throw new ORPCError("NOT_FOUND");
+    const [sap] = await tx.select({ tenantId: sapConnection.tenantId }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
+    const problems = [
+      ...pipelineProblems(input.steps, "config", { sap: !!sap, portalDefault: input.defaultFor === "portal" }),
+      ...(cur ? inUseProblems(cur.steps, input.steps, (await countsOf(tx, tenantId, cur.id)).get(cur.id) ?? {}) : []),
+    ];
+    if (input.defaultFor === "deal") problems.push({ field: "other", code: "PIPELINE_DEFAULT_KIND" });
+    if (problems.length) throw refuse(problems);
+    if (input.defaultFor) {
+      await tx.update(pipeline).set({ defaultFor: null })
+        .where(and(eq(pipeline.tenantId, tenantId), eq(pipeline.defaultFor, input.defaultFor), cur ? ne(pipeline.id, cur.id) : undefined));
+    }
+    const values = { name: input.name, steps: input.steps, defaultFor: input.defaultFor, updatedAt: new Date() };
+    const [row] = cur
+      ? await tx.update(pipeline).set(values).where(eq(pipeline.id, cur.id)).returning()
+      : await tx.insert(pipeline).values({ tenantId, kind: "config", ...values }).returning();
+    return { id: row!.id, name: row!.name, defaultFor: row!.defaultFor, steps: row!.steps };
+  });
+}
+
+/** Delete a pipeline nobody uses that is no origin's default. */
+export async function removePipeline(tenantId: string, id: string) {
+  await db.transaction(async (tx) => {
+    const [p] = await tx.select().from(pipeline).where(and(eq(pipeline.id, id), eq(pipeline.tenantId, tenantId))).for("update");
+    if (!p) throw new ORPCError("NOT_FOUND");
+    if (p.defaultFor) throw new ORPCError("CONFLICT", { message: t("PIPELINE_DELETE_DEFAULT") });
+    const [used] = await tx.select({ id: configuration.id }).from(configuration).where(eq(configuration.pipelineId, id)).limit(1);
+    if (used) throw new ORPCError("CONFLICT", { message: t("PIPELINE_DELETE_IN_USE") });
+    await tx.delete(pipeline).where(eq(pipeline.id, id));
+  });
+}
+
