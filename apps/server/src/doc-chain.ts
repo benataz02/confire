@@ -1,7 +1,7 @@
 import { B1Error, readPages, type B1Transport, type CrossJoinSpec } from "@confire/b1";
 import { FIXED_STEPS, type FixedStepKey } from "@confire/db";
 
-// The forward document walk, per line. `config_project.b1DocEntry` is a configuration's way back to its
+// The forward document walk, per line. `configuration.b1DocEntry` is a configuration's way back to its
 // quotation; the quotation's lines say whose each one is (U_CF_Config, config-quote.ts' CONFIG_UDF —
 // several configurations can share one quotation). From there SAP's own line links are followed:
 // every copied line carries BaseType/BaseEntry/BaseLine, whether Confire or the B1 client made the

@@ -318,7 +318,7 @@ export const ModelDefZ = z.object({
   // tenant rather than to each model — its `currency` entry in sap_cache, served on `me`.
   pricing: z.object({
     // Share of the price, in percent: price = unit cost / (1 - margin / 100). checkModel keeps it
-    // in [0, 100). A configuration may override it (config_project.margin).
+    // in [0, 100). A configuration may override it (configuration.margin).
     margin: z.number(),
     quoteItemCode: z.string().min(1),
     // The B1 price list the BOM materials are costed from: cached whole by its own stored SQL query

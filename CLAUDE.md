@@ -136,7 +136,7 @@ the root `.env` needs only `DATABASE_URL` and `BETTER_AUTH_SECRET` in dev.
 carries `X-Confire-Company` (`agentPost`); an agent on another company answers 409 `COMPANY_CHANGED`
 before it touches SAP, and `adoptCompany` (`b1.ts`) takes the agent's company once and clears the old
 one's caches (the tenant's whole `sap_cache`, one statement — see The SAP cache). A posted quotation remembers its company
-(`config_project.b1_company`): only there is it patched, linked or shown on the timeline. Decide a
+(`configuration.b1_company`): only there is it patched, linked or shown on the timeline. Decide a
 company-bound step off `Connector.companyDb` — the company the call itself carries — never a second
 read. Portal clients are deliberately not fenced by company (spec §6.2).
 
@@ -236,30 +236,47 @@ it as `EntityConstraints` plus a **seed**, and `submit` validates the form laid 
 the invitee its owner. Settings → Portal holds the extras and the lead series (`SeriesService`, empty =
 B1's default lead series).
 
+**Pipelines** (`docs/superpowers/specs/2026-11-23-sales-lifecycle-crm-design.md`, phase 1): every
+configuration — staff's own or a client's request — has a `pipeline` (per workspace; Requests and Quotes
+seeded, Settings → Pipelines edits them on a canvas) and one current `step`. A pipeline's steps are
+custom ones (a label, whose turn, open/won/lost, editable, stall days, "passed when") and the **fixed
+steps**, which only their documents move: `quoted` (createQuote), `ordered`, `delivered`, `invoiced`
+(SAP lines) and, with Beas (`sap_connection.beas`, from the agent's `/health`), `in_production` (a work
+order position on an order line) and `reclamation` (an overlay while an open Beas reclamation hangs off
+an order line, then back to the furthest document). The rules are pure in **`@confire/db/pipeline`**
+(`movesFor`/`allowedMove`, `canEdit`, `stepState`, `journeyOf`, `pipelineProblems`, `canDrop`), and
+`pipeline-sql.ts`' `perStepSql` writes the same rule as one SQL CASE per (pipeline, step), so a list's
+`outcome`/`turn`/`stalled`/`first`/`ours` filters and the portal's `next` never disagree with the page.
+**`lifecycle.ts` is the only writer of `configuration.step` and `configuration_event`**, imported by
+both processes: `move()` (staff and clients, custom steps, the note a client reads) and `enterFixed()`
+(documents) lock the row and write the step and its `moved` event (`{ to, from, by }`) in one
+transaction, then notify after commit; `assertWritable(…, actor)` is `canEdit` (a custom, editable step
+before the first fixed one, the actor's turn); a client's own draft is `client_private`, which staff
+never see (`staffVisible`). Reopening is staff's move out of `quoted` back to a custom step: its next
+quote PATCHes the open quotation in place, and it keeps `b1DocEntry`, so `configs.remove` refuses it.
+`pipelines.ts` is the only writer of `pipeline` (every problem in one refusal; a step configurations sit
+on keeps what they stand on); `projects.ts` of `project`, a folder of configurations with an optional
+customer (a project with one takes only that customer's configurations). The fixed steps follow SAP on
+a copy (`postWrite`'s `stepAfterCopy`, any path: page, chat, MCP) and on a page's SAP read
+(`advanceSapSteps` behind `configs.progress`/`progressMany`, `projects.progress`, `home.progress`) —
+each configuration following **its own quotation lines** (`lineChain`, with the Beas hops on the Beas
+transport), so one quoted beside it moves only when its lines do.
+
 **Portal projects** (spec §7): a published model (`config_model.portal`, saved by `models.save` beside
-the definition; only a definition change bumps `updatedAt`) becomes a client's project, `config_project` with
-`portalCardCode` set. **The engine runs on the server**: `portal/orpc/projects.ts` returns the
-projection in `portal/projection.ts` (pure, tested) and never a `ModelDef`, lookups or a candidate —
-that module is the fence outward (`toPortalForm` over the shared form state), and `config-patch.ts`'
-external rules are what a client may write.
-**`project-lifecycle.ts` is the only writer of `status` and `config_project_event`**, imported by
-both processes: `transition()` locks the row and writes the status and its events in one
-transaction (it opens its own, then notifies after commit); `assertWritable(…, actor)` +
-`writableBy(side)` say who may edit in which status (an internal configuration only as a draft); an
-internal read never sees a client's draft (`internalVisible`). Staff's `reopen` (`configs.reopen`, only from `quoted`) takes a
-quoted project back — an internal one to draft, a request to in review — so its next quote PATCHes the
-open quotation in place; a reopened draft keeps `b1DocEntry`, so `configs.remove` refuses it. **One status, one lifecycle**: a request
-has the portal's steps before `quoted`, and from `quoted` on internal configurations and requests alike
-follow SAP — `advanceStep` moves the status to `ordered`/`delivered`/`invoiced` (forward only) with
-that step's event, on a copy (`postWrite`'s `stepAfterCopy` walks the projects behind its sources
-again, any path: page, chat, MCP) and on a page's SAP read (`advanceSapSteps` behind `configs.progress`,
-`projects.progress`, `home.progress`) — each project following **its own quotation lines** (`lineChain`),
-so a configuration quoted beside it moves only when its lines do. **Files** (D14) are `project_file` bytea rows behind plain Hono routes,
+the definition; only a definition change bumps `updatedAt`) becomes a client's request — a
+`configuration` with `portalCardCode` set, on the portal default pipeline; the portal keeps calling it a
+project, the staff app says request ("project" there means the folder). **The engine runs on the server**:
+`portal/orpc/projects.ts` returns the projection in `portal/projection.ts` (pure, tested) and never a
+`ModelDef`, lookups or a candidate — that module is the fence outward (`toPortalForm` over the shared
+form state), and `config-patch.ts`' external rules are what a client may write. Its moves (submit,
+withdraw, accept or decline the quote) are the payload's `moves` through `projects.move`, which gates a
+hand-over (§7). **Files** (D14) are `configuration_file` bytea rows behind plain Hono routes,
 `files.ts`, mounted by both processes past the 2 MB RPC cap: `addFile` writes the row and its `file`
 event together, a download is always an attachment, and the one row served without a session is the
-tenant's branding logo (`projectId` null), which mail links to absolutely. Staff work requests in Portal →
-Requests (`orpc/routers/requests.ts`) and on the existing process page. The timeline is
-`project-timeline.ts`: events from Postgres, SAP document chains as a separate live read. A client
+tenant's branding logo (`configurationId` null), which mail links to absolutely. Staff work requests in
+Portal → Requests (`orpc/routers/requests.ts`; both lists have a List | Board switch, the board's cards
+moved by `Move to`) and on the existing process page. The timeline is `config-timeline.ts`: events from
+Postgres, SAP document chains as a separate live read. A client
 project opens, in both apps, on its progress and chaptered timeline (`@confire/ui/project/ProjectOverview.tsx`, a
 DynamicPage, `docs/superpowers/specs/2026-11-06-client-project-page-design.md`), its form at `…/configuration` (portal
 `/projects/<id>/configuration`, staff `/configs/<id>/configuration`, the title's first action); internal configurations
@@ -384,7 +401,7 @@ After the response (`afterPost`, tracked by `notify.ts`' `background`): `printDo
 `sendMail` (the PDF attached, under 3 MB, as the type's *Send from* or the account; `letterHtml`, never
 `sendMails`) → per project the document belongs to (createQuote's own; a copy's by walking its sources
 back to quotations, `quotationsBehind` in `doc-chain.ts`) a `document_sent` event plus the PDF as a
-`project_file` (`addDocumentSent`) — written after the send, and whether or not it went (`to` empty,
+`configuration_file` (`addDocumentSent`) — written after the send, and whether or not it went (`to` empty,
 `error` staff-only). A failure is the poster's `document.mail_failed`; nothing retries (sendMail has
 no idempotency key). Without `MICROSOFT_CLIENT_SECRET` the send goes to the console and `documentOutbox`.
 
@@ -395,9 +412,9 @@ is the only writer of `notification` (bell rows carrying their own `params` and 
 `path`, never a key to the event) and `notification_optout` (everything is on: a row is one
 switch-off, so a new type needs no backfill). `deliver()` drops each person's switched-off channels,
 then inserts the bell rows and sends the mails, each independent of the other. **Who is eligible is
-`notify.ts`**, the project-event producer, fired after commit by `project-lifecycle.ts` (a
-transition, comment, file, `assign` — staff's Reassign — or a SAP step, `ordered`/`delivered`/`invoiced` being
-`project.order`/`.delivery`/`.invoice`; a sent document tells nobody, its step already did) and by onboarding submit
+`notify.ts`**, the project-event producer, fired after commit by `lifecycle.ts` (a
+move, comment, file, `assign` — staff's Reassign — or a document's step, `ordered`/`in_production`/`delivered`/`invoiced` being
+`project.order`/`.production`/`.delivery`/`.invoice`, an opened reclamation staff's `reclamation.opened`; a sent document tells nobody, its step already did) and by onboarding submit
 and a document mail's failure (`notifyMailFailed`, to the poster): the client side
 is the project's creator while still seated at its company; the staff side is the assignee while
 still on staff, else every staff member (each kept or not by their own switch), so a request is never
@@ -443,7 +460,7 @@ only: the portal has no assistant.
   classifier runs before it. On a configuration's chat a drop is still `assistant.extract`. The
   configure skill starts from `read_request` (`intake.ts`, Haiku: model, customer, name over the
   models' descriptions — nothing is created), whose card's Create is `assistant.start` (no model call:
-  `createProject(…, "assistant")`, the thread linked, the drop copied to `project_file`), then
+  `createProject(…, "assistant")`, the thread linked, the drop copied to `configuration_file`), then
   `assistant.extract` (`extract.ts`); a run ends on `read_request` as on `ask_user`. Extract writes its
   result into the thread as a tool-call/result pair, so the chat reads one history.
 - **The prompt prefix stays the same from turn to turn** (`route.ts`): one sorted tool set on every
@@ -461,7 +478,7 @@ only: the portal has no assistant.
   anything unsure. The view is read again after the model answers, so what the user typed meanwhile
   stands. A locked configuration, a switched-off workspace and an over-cap drop are refused before
   any model call (unbilled).
-- **Provenance is on the configuration**: `config_project.sources` (key → `{ value, source }`), written
+- **Provenance is on the configuration**: `configuration.sources` (key → `{ value, source }`), written
   only by `configs.calculate`'s optional `sources` in the same UPDATE as the patch; a write of a key
   without a source drops it (a human edit, the portal's included). The page marks a field ✦ while its
   entry still equals `value`, 💬 while a question is open (`marks.ts`). The chat's `configs_calculate`
@@ -627,7 +644,7 @@ point, eliminate impossible options) → `enumerate` (DFS over open parameters, 
 candidates) → `computeOutputs` (BOM, routing, cost, price: material + operations + the visible
 parameters' `priceExpr` — "other" — are the unit cost, and the price is that cost ÷ (1 − margin);
 the margin is a share of the price, `pricing.margin` unless the configuration's own
-`config_project.margin` is set, laid over the model by `liveEngine`/`liveProject`). `dsl.ts` is a small hand-written
+`configuration.margin` is set, laid over the model by `liveEngine`/`liveProject`). `dsl.ts` is a small hand-written
 expression language; `check.ts` validates a whole model and is the gate on save, so a model that
 saves cannot produce a parse/unknown-ref error at runtime.
 
@@ -666,7 +683,7 @@ shape. It is also what keeps the price read small. An item with no row in
 the price list costs 0 and its BOM line is flagged `unpriced`; the process page names each one as a
 warning, so one missing price never stops a calculation (or offline work).
 
-**Nothing is snapshotted.** One configuration is one row: `config_project` carries its own
+**Nothing is snapshotted.** One configuration is one row: `configuration` carries its own
 `entries` + `candidates` + `selection`, and a recalculate overwrites them in place. Model and
 lookups are resolved on every read (`liveEngine` in `config-project.ts` — the engine's server half,
 out of the router so the portal process can import it without the internal auth), so a quoted
@@ -682,8 +699,8 @@ shows its stored calculation as it is.
 writes `entries`/`batches`/`tables`, so a reader sees either the old inputs with their candidates or
 the new inputs with none — never a mismatched pair. That is why there is no `calculated` status:
 `calculatedAt !== null` is the whole freshness signal. Who may write a project's inputs is
-`assertWritable` (`project-lifecycle.ts`): an internal configuration until it is quoted, a client's
-request only in the status that is that side's (§7). An edit is a **patch** (`config-patch.ts`:
+`assertWritable` (`lifecycle.ts`): `canEdit`, a custom editable step before the pipeline's first fixed
+one whose turn is the writer's. An edit is a **patch** (`config-patch.ts`:
 `set`/`unset`/`batches`/whole `tables`), validated against the model with one refusal naming every
 problem, then **merged in SQL** (`entries || set - unset`), so two writers of different fields never
 overwrite each other. The calculation's own write touches only candidates/selection/`calculatedAt`,
@@ -826,7 +843,7 @@ request.
   `tenant|canonicalJson(each configuration's selected assignments and rows)`, keys sorted because Postgres reorders
   jsonb) is written to `U_CF_Key` and checked before create. It hashes the selected
   *assignments*, not their indices — an index only means something against the candidate list that
-  produced it, and a recalculate replaces that list. `config_project.b1DocEntry` covers a double
+  produced it, and a recalculate replaces that list. `configuration.b1DocEntry` covers a double
   click; the UDF covers the case where B1 created the document and the response never arrived.
   A missing UDF **refuses to run** rather than risk a double-post — see `docs/sap-b1-durable-writes.md`.
   Nobody installs the UDFs by hand: `agentStatus` (the onboarding and Settings poll) runs
@@ -837,7 +854,7 @@ request.
   **Several picks are one offer**: `buildQuoteLines` orders them (candidate, batch) and sends every pair
 after the first as `LineType: dlt_Alternative`, which B1 leaves out of DocTotal — and so does
 `quotedValue`.
-  **Several configurations are one quotation**: `quoteDraft`/`createQuote` take `projectIds` — one
+  **Several configurations are one quotation**: `quoteDraft`/`createQuote` take `configIds` — one
   customer's internal drafts without a quotation (the Configurations list's *Copy to → Quotation*,
   `docs/superpowers/specs/2026-11-16-configs-to-quotation-design.md`). Every line carries its
   configuration's id in `U_CF_Config` (`CONFIG_UDF`), each configuration's picks are an offer of their
@@ -880,9 +897,10 @@ generates a page.
   `ObjectPageSection`s for the caller's one scrolling `ObjectPage` — and `ConfigTable`: both draw a server
   form state — the preview's is built locally — and report each change; `patch.ts`, the patch merge and
   the one-in-flight queue both SPAs send through), `money.ts`,
-  `timeline/` (`ProjectTimeline`; `PROJECT_STATUS`, a project's one status map — internal
-  configurations and client requests alike — drawn by `ProjectStatus.tsx` in every list and page of
-  both apps, its words in the `@confire/ui` bundle) and `confirm.ts`'s `promptNote`.
+  `timeline/` (`ProjectTimeline`; `stepView.ts`, a configuration's step as every list and page of both
+  apps draws it — the admin's label, else `UI_STEP_<KEY>` in the `@confire/ui` bundle — drawn by
+  `StepTag.tsx`), `journey/JourneyBar.tsx` (the pipeline's steps as the progress bar) and `confirm.ts`'s
+  `promptNote`.
 - **Features are declared.** `apps/app/src/features/b1/` (documents, business partners, items; `B1_FEATURES`
   is the registry — the `/b1/$entity` routes accept nothing else, and the side nav and search list
   it). A feature is plain object literals: list columns, filter fields, system views, header, section

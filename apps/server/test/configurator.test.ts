@@ -159,7 +159,7 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, tenantId));
   });
 
-  test("candidates land on config_project and leave its step; applySelection recomputes them", async () => {
+  test("candidates land on the configuration and leave its step; applySelection recomputes them", async () => {
     await seedQueryTable("items", ["ItemCode"]);
     const id = await seed("proj", model, {}, [10]);
 

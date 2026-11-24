@@ -9,7 +9,7 @@ import { addFile, type Actor } from "../lifecycle.ts";
 import { cachedSheetText, isSheet } from "./sheet.ts";
 import { t as text } from "../i18n/index.ts";
 
-// The files the assistant reads (assistant spec §4.2, §4.9): a configuration's own (`project_file`)
+// The files the assistant reads (assistant spec §4.2, §4.9): a configuration's own (`configuration_file`)
 // and, before a configuration exists, a thread's drop (`assistant_file`). PDF, PNG and JPEG, which
 // Claude reads as they are, and spreadsheets, which it reads as text (sheet.ts) — told by their bytes,
 // never by a claimed type (a CSV, which has no magic bytes, by its name and its being text).

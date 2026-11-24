@@ -225,7 +225,7 @@ export const onboardingRouter = {
    *  domain registered to a company here joins it as `viewer` — a verified email alone does not, nor a
    *  personal Google/Microsoft account on that domain. null when nothing matches — the page then says
    *  to ask for an invitation.
-   *  ponytail: no `joined` audit event until config_project_event lands (P4); the member row's createdAt
+   *  ponytail: no `joined` audit event (configuration_event is per configuration); the member row's createdAt
    *  is the record meanwhile. */
   join: portalSessionProcedure.handler(async ({ context }) => {
     if (!context.user.emailVerified) return null;

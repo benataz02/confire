@@ -53,7 +53,7 @@ export const staffOf = (tenantId: string, where?: SQL) => db
 
 /** Tell `to` about one event: a bell row each, and a mail each, minus whoever switched that channel
  *  off for this type. The two are independent — a failed insert is logged and the mail still goes.
- *  Mail failures come back for the producer to record (`config_project_event.mailError`). */
+ *  Mail failures come back for the producer to record (`configuration_event.mailError`). */
 export async function deliver(n: {
   tenantId: string; type: NotificationType; to: Person[];
   params: NotificationParams; path: string;

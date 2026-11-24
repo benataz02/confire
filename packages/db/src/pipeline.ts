@@ -139,7 +139,7 @@ export const allowedMove = (steps: PipelineStep[], c: ConfigState, actor: Turn, 
   movesFor(steps, c, actor).some((m) => m.to === to);
 
 /** Rule 4: editing a configuration — its step is custom, editable, sits before the pipeline's first fixed
- *  step, and is the actor's turn. Replaces canWrite/writableBy/staffWritable. */
+ *  step, and is the actor's turn. */
 export function canEdit(steps: PipelineStep[], c: ConfigState, actor: Turn): boolean {
   const cur = stepInfo(steps, c.step, c.portal);
   return !!cur && !cur.fixed && cur.editable && cur.index < firstFixed(steps) && cur.turn === actor;
