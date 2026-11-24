@@ -44,6 +44,9 @@ const ROWS: Record<string, [string, boolean, string | null, string[]]> = {
   [id(16)]: ["quoted", true, "accepted", ["submitted", "accepted", "quoted", "quote_accepted"]],
   [id(17)]: ["ordered", true, "accepted", ["submitted", "accepted", "quoted", "quote_accepted", "ordered"]],
   [id(18)]: ["in_review", true, "declined", ["submitted", "accepted", "quoted", "quote_declined"]],
+  [id(19)]: ["claim", true, null, ["submitted"]],
+  [id(24)]: ["submitted", true, null, ["submitted", "withdrawn", "resubmitted"]],
+  [id(25)]: ["submitted", false, null, []], // an internal row on a request status (a hand edit): a draft
   [id(20)]: ["draft", false, null, ["quoted", "reopened"]],
   [id(21)]: ["quoted", false, null, ["quoted"]],
   [id(22)]: ["delivered", false, null, ["quoted", "ordered", "delivered"]],
@@ -90,12 +93,14 @@ beforeAll(async () => {
     await sql`insert into notification_optout (user_id, tenant_id, type, channel) values (${U1}, ${T}, ${type}, 'mail')`;
   for (const type of ["request.submitted", "request.resubmitted"])
     await sql`insert into notification_optout (user_id, tenant_id, type, channel) values (${U2}, ${T}, ${type}, 'mail')`;
-  await sql`insert into notification (tenant_id, user_id, type, params, path) values (${T}, ${U1}, 'project.returned', '{}', '/projects/x')`;
+  await sql`insert into notification (tenant_id, user_id, type, params, path) values (${T}, ${U1}, 'project.returned', '{"name":"X"}', '/projects/x')`;
   const view = { columns: [], knownColumns: [], sortBy: [], groupBy: [], adaptFilterKeys: [], searchTerm: "",
     filterValues: { status: ["quoted", "returned"], mine: ["yes"] } };
   await sql`insert into ui_view (tenant_id, user_id, table_id, name, visibility, state) values (${T}, ${U1}, 'configs', 'Mine quoted', 'personal', ${view})`;
   await sql`insert into ui_view (tenant_id, user_id, table_id, name, visibility, is_default, state) values (${T}, ${U1}, 'configs', 'Open', 'shared', false,
-    ${{ ...view, filterValues: { status: ["draft"] } }})`;
+    ${{ ...view, filterValues: { status: ["draft"], cardCode: ["C1"] } }})`;
+  await sql`insert into ui_view (tenant_id, user_id, table_id, name, visibility, state) values (${T}, ${U1}, 'portal:projects', 'Mine', 'personal',
+    ${{ ...view, sortBy: [{ id: "status", desc: false }], filterValues: { status: ["submitted"] } }})`;
   await sql`insert into ui_view (tenant_id, user_id, table_id, name, visibility, state) values (${T}, ${U1}, 'requests', 'All', 'shared',
     ${{ ...view, filterValues: {} }})`;
   const report = { title: "R", datasets: { d: { from: [{ entity: "Configurations", filter: [{ field: "status", op: "eq", value: "returned" }] }] } },
@@ -133,7 +138,8 @@ describe("migration 0030: pipelines", () => {
       [id(13)]: ["Requests", "draft", false], [id(14)]: ["Requests", "declined", false], [id(15)]: ["Requests", "quoted", false],
       [id(16)]: ["Requests", "accepted", false], [id(17)]: ["Requests", "ordered", false], [id(18)]: ["Requests", "in_review", false],
       [id(20)]: ["Quotes", "draft", false], [id(21)]: ["Quotes", "quoted", false], [id(22)]: ["Quotes", "delivered", false],
-      [id(23)]: ["Quotes", "invoiced", false],
+      [id(23)]: ["Quotes", "invoiced", false], [id(19)]: ["Requests", "in_review", false], [id(24)]: ["Requests", "submitted", false],
+      [id(25)]: ["Quotes", "draft", false],
     };
     for (const [pid, [pipeline, step, priv]] of Object.entries(expectStep)) {
       expect(got[pid]).toMatchObject({ pipeline, step, client_private: priv });
@@ -149,6 +155,13 @@ describe("migration 0030: pipelines", () => {
     expect(new Date(a.step_at).getTime()).toBe(new Date(e.at).getTime());
     const [b] = await sql`select step_at from configuration where id = ${id(10)}`;
     expect(new Date(b.step_at).toISOString()).toBe("2026-01-01T00:00:00.000Z");
+  });
+
+  test("withdraw and resubmit are client moves", async () => {
+    const rows = await sql`select payload from configuration_event where configuration_id = ${id(24)} and kind = 'moved' order by at`;
+    expect(rows.map((r: { payload: Record<string, unknown> }) => [r.payload.from, r.payload.to, r.payload.by])).toEqual([
+      ["draft", "submitted", "client"], ["submitted", "draft", "client"], ["draft", "submitted", "client"],
+    ]);
   });
 
   test("status events are `moved`, with to, from and by", async () => {
@@ -168,15 +181,21 @@ describe("migration 0030: pipelines", () => {
   test("an opt-out carries over only when every replaced type was off", async () => {
     const rows = await sql`select user_id, type from notification_optout where tenant_id = ${T} order by user_id, type`;
     expect(rows.map((r: { user_id: string; type: string }) => `${r.user_id}:${r.type}`)).toEqual([`${U1}:request.moved`]);
-    const [n] = await sql`select type from notification where tenant_id = ${T}`;
+    const [n] = await sql`select type, params from notification where tenant_id = ${T}`;
     expect(n.type).toBe("project.moved");
+    // the replacement's title names the step: an old bell row carries it too
+    expect(n.params).toEqual({ name: "X", step: "draft" });
   });
 
   test("views and reports on status read step", async () => {
     const [mine] = await sql`select state from ui_view where tenant_id = ${T} and name = 'Mine quoted'`;
-    expect(mine.state.filterValues).toEqual({ step: ["quoted", "draft"], mine: ["yes"] });
+    // a quoted request whose quote was accepted is Accepted now: a Quoted filter keeps finding it
+    expect(mine.state.filterValues).toEqual({ step: ["quoted", "accepted", "draft"], mine: ["yes"] });
     const [open] = await sql`select state from ui_view where tenant_id = ${T} and name = 'Open'`;
-    expect(open.state.filterValues).toEqual({ outcome: ["open"] });
+    expect(open.state.filterValues).toEqual({ cardCode: ["C1"], outcome: ["open"] });
+    const [portal] = await sql`select state from ui_view where tenant_id = ${T} and table_id = 'portal:projects'`;
+    expect(portal.state.filterValues).toEqual({ step: ["submitted"] });
+    expect(portal.state.sortBy).toEqual([{ id: "step", desc: false }]);
     const stalled = await sql`select table_id from ui_view where tenant_id = ${T} and name = 'Stalled' and visibility = 'shared'`;
     expect(stalled.map((r: { table_id: string }) => r.table_id).sort()).toEqual(["configs", "requests"]);
     const [rep] = await sql`select definition from assistant_report where tenant_id = ${T}`;

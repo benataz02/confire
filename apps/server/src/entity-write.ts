@@ -269,7 +269,9 @@ async function stepAfterCopy(ctx: WriteCtx, input: CopyInput, entity: string) {
   if (!STEP_OF.has(entity) || !ctx.companyDb) return;
   const quotations = await viaB1(() => quotationsBehind(ctx.b1,
     input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as ChainEntity, docEntry }))));
-  if (quotations.length) await advanceSapSteps(ctx.tenantId, inArray(configuration.b1DocEntry, quotations), ctx.userId);
+  // The copier made the copy's document; anything else the walk finds is SAP's own.
+  if (quotations.length) await advanceSapSteps(ctx.tenantId, inArray(configuration.b1DocEntry, quotations),
+    ctx.userId ? { userId: ctx.userId, entity: entity as ChainEntity } : null);
 }
 
 /** A collection's fields, for b1.schema. */

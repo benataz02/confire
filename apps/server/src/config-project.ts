@@ -352,7 +352,7 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
   const gateOpen = !d.missing.length && !d.prop.conflicts.length;
   const p = await pipelineOf(db, tenantId, row.pipelineId);
-  const writable = canEdit(p.steps, { step: row.step, portal: row.portalCardCode !== null, clientPrivate: row.clientPrivate, entered: null },
+  const writable = canEdit(p.at(row.step), { step: row.step, portal: row.portalCardCode !== null, clientPrivate: row.clientPrivate, entered: null },
     side === "external" ? "client" : "staff");
   if (writable && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
     const r = await recalculate(tenantId, row, model, d.lookups, { missing: d.missing, conflicts: d.prop.conflicts });

@@ -106,7 +106,7 @@ describe("advanceSapSteps with Beas: the reclamation overlay", () => {
 
   test("a work order on A's order line puts A in production", async () => {
     const w = await world();
-    agent.store["beas:WorkorderPos"] = [{ DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 7070, BaseLineNumber: 0 }];
+    agent.store["beas:WorkorderPos"] = [{ DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 70, BaseLineNumber2: 0 }];
     agent.store["beas:Workorder"] = [{ DocEntry: 501, DocNum: "001501", DocDate: "2026-11-05T00:00Z", CardCode: "C1", Closed: 0 }];
     await w.walk();
     expect([await w.step(w.a.id), await w.step(w.b.id)]).toEqual(["in_production", "ordered"]);

@@ -11,14 +11,18 @@ import { t } from "./i18n/index.ts";
 // A save is refused with every problem at once (pipelineProblems, the pure gate, then the in-use rules
 // below), checkModel's pattern: BAD_REQUEST with `data.problems`.
 
-/** A new workspace's pipelines (auth.ts' hook; migration 0030 seeded the older ones). */
-export async function seedPipelines(tenantId: string): Promise<void> {
-  await db.insert(pipeline).values(Object.values(SEEDED_PIPELINES).map((p) => ({
-    tenantId, kind: "config" as const, name: p.name, steps: p.steps, defaultFor: p.defaultFor,
-  })));
-}
-
 type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** A new workspace's pipelines (auth.ts' hook; migration 0030 seeded the older ones) — and, once, any
+ *  workspace that has none (created while 0030 deployed, or a hook that failed): lifecycle.ts' pipelineFor
+ *  calls it when a default is missing. A tenant with any pipeline is left alone. */
+export async function seedPipelines(tenantId: string, q: DbOrTx = db): Promise<void> {
+  const [any] = await q.select({ id: pipeline.id }).from(pipeline).where(eq(pipeline.tenantId, tenantId)).limit(1);
+  if (any) return;
+  await q.insert(pipeline).values(Object.values(SEEDED_PIPELINES).map((p) => ({
+    tenantId, kind: "config" as const, name: p.name, steps: p.steps, defaultFor: p.defaultFor,
+  }))).onConflictDoNothing();
+}
 
 /** How many configurations sit on each step of each of the tenant's pipelines. */
 async function countsOf(q: DbOrTx, tenantId: string, pipelineId?: string) {
@@ -62,7 +66,9 @@ export async function getPipeline(tenantId: string, id: string) {
 export function inUseProblems(before: PipelineStep[], after: PipelineStep[], counts: Record<string, number>): PipelineProblem[] {
   const out: PipelineProblem[] = [];
   const at = (steps: PipelineStep[], key: string) => steps.findIndex((s) => s.key === key);
-  const fixedBoth = before.filter((s) => s.fixed && at(after, s.key) >= 0).map((s) => s.key);
+  // The fixed steps before a step: an occupied custom step keeps the same ones (moving it, or adding or
+  // removing a fixed step around it, would change what its configurations may do — rule 4).
+  const fixedBefore = (steps: PipelineStep[], i: number) => steps.slice(0, i).filter((x) => x.fixed).map((x) => x.key).join();
   for (const s of before) {
     const n = counts[s.key] ?? 0;
     if (!n) continue;
@@ -71,8 +77,7 @@ export function inUseProblems(before: PipelineStep[], after: PipelineStep[], cou
     if (i < 0) { out.push({ field: `${s.key}:key`, code: "PIPELINE_IN_USE_REMOVED", args }); continue; }
     if (!s.fixed && stepInfo(before, s.key, true)!.turn !== stepInfo(after, s.key, true)!.turn)
       out.push({ field: `${s.key}:turn`, code: "PIPELINE_IN_USE_TURN", args });
-    const was = at(before, s.key);
-    if (fixedBoth.some((f) => f !== s.key && (at(before, f) < was) !== (at(after, f) < i)))
+    if (!s.fixed && fixedBefore(before, at(before, s.key)) !== fixedBefore(after, i))
       out.push({ field: `${s.key}:key`, code: "PIPELINE_IN_USE_ACROSS", args });
   }
   const first = before[0];
@@ -96,6 +101,8 @@ export async function savePipeline(tenantId: string, input: { id?: string; name:
       ...(cur ? inUseProblems(cur.steps, input.steps, (await countsOf(tx, tenantId, cur.id)).get(cur.id) ?? {}) : []),
     ];
     if (input.defaultFor === "deal") problems.push({ field: "other", code: "PIPELINE_DEFAULT_KIND" });
+    // Each origin always has a default: it moves only by another pipeline taking it.
+    if (cur?.defaultFor && input.defaultFor !== cur.defaultFor) problems.push({ field: "other", code: "PIPELINE_DEFAULT_KEEP" });
     if (problems.length) throw refuse(problems);
     if (input.defaultFor) {
       await tx.update(pipeline).set({ defaultFor: null })

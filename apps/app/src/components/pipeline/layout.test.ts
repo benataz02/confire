@@ -36,6 +36,6 @@ test("the + menu offers the fixed steps catalog order allows there, the Beas one
   expect(fixedAt(quotes, 3, true)).toEqual(["invoiced", "reclamation"]);
   const { steps, key } = insertAt(quotes, 1, { kind: "lost" }, "Lost");
   expect(steps[1]).toEqual({ key, label: "Lost", turn: "staff", outcome: "lost" });
-  expect(nudge(steps, key, -1)?.[0]!.key).toBe(key); // a custom step may go first: only a fixed one may not
+  expect(nudge(steps, key, -1)).toBeNull(); // a lost step may not go first: configurations would be born finished
   expect(nudge(quotes, "quoted", 1)).toBeNull(); // fixed steps never move
 });

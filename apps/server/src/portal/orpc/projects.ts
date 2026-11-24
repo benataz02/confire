@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   db, configModel, configuration, configurationEvent, pipeline, user, canEdit, journeyOf, movesFor, stepInfo,
   type ConfigState, type Configuration, type PipelineStep, type PortalPrice,
@@ -51,13 +51,18 @@ async function ownProject(c: Seat, id: string): Promise<Configuration> {
 
 /** What the Prices section shows (§7.2) — the first matching row wins. `declined`: the client's own last
  *  move was its decline of the quotation, and it is back with the supplier. */
-async function pricesOf(p: Configuration, indicative: boolean, editable: boolean, state: ConfigState): Promise<
+async function pricesOf(p: Configuration, indicative: boolean, editable: boolean, state: ConfigState, steps: PipelineStep[]): Promise<
   | { kind: "quotation"; declined: boolean }
   | { kind: "request" }
   | { kind: "live"; rows: PortalPrice[] }
   | { kind: "submitted"; rows: PortalPrice[]; at: Date }
 > {
-  if (p.b1DocEntry !== null) return { kind: "quotation", declined: state.entered?.by === "client" && state.entered.from === "quoted" };
+  if (p.b1DocEntry !== null) {
+    // The client's own move out of `quoted` back before it — an accept goes forward and is no decline.
+    const q = steps.findIndex((s) => s.fixed === "quoted");
+    const back = (stepInfo(steps, p.step, true)?.index ?? Infinity) < q;
+    return { kind: "quotation", declined: state.entered?.by === "client" && state.entered.from === "quoted" && back };
+  }
   if (!indicative) return { kind: "request" };
   if (editable) return { kind: "live", rows: toPortalPrices(p.candidates, p.batches) };
   // Frozen at the client's hand-over, on the append-only event row: the configuration itself stays live.
@@ -67,6 +72,11 @@ async function pricesOf(p: Configuration, indicative: boolean, editable: boolean
     .orderBy(desc(configurationEvent.at)).limit(1);
   return { kind: "submitted", rows: (e?.payload as { prices?: PortalPrice[] } | null)?.prices ?? [], at: e?.at ?? p.updatedAt };
 }
+
+/** A step as a client may read it: what draws the bar and the page, nothing of the supplier's process. */
+const forClient = ({ key, label, fixed, turn, outcome, editable }: PipelineStep): PipelineStep =>
+  ({ key, ...(label ? { label } : {}), ...(fixed ? { fixed } : {}), ...(turn ? { turn } : {}),
+    ...(outcome ? { outcome } : {}), ...(editable !== undefined ? { editable } : {}) });
 
 /** A client step staff sent it back to: "Changes requested". */
 const changesRequested = (steps: PipelineStep[], s: ConfigState) => {
@@ -85,9 +95,10 @@ async function payload(c: Seat, id: string) {
   const form = toPortalForm(formState(def, lookups, prop, p.tables), indicative);
   const [assignee] = p.assigneeId ? await db.select({ name: user.name }).from(user).where(eq(user.id, p.assigneeId)).limit(1) : [];
   const pl = await pipelineOf(db, c.tenantId, p.pipelineId);
+  const steps = pl.at(p.step);
   const state = await stateOf(db, p);
-  const editable = canEdit(pl.steps, state, "client");
-  const journey = journeyOf(pl.steps, state);
+  const editable = canEdit(steps, state, "client");
+  const journey = journeyOf(steps, state);
   return {
     project: {
       id: p.id, name: p.name, step: p.step, stepAt: p.stepAt, modelId: p.modelId,
@@ -96,18 +107,18 @@ async function payload(c: Seat, id: string) {
     },
     model: { id: model.id, name: model.name, portalPricing: model.portalPricing, definition: toPortalModelDef(def) },
     // The pipeline's active steps, the client's moves and rights: the pure rules, so the page offers only
-    // what the server takes.
-    pipeline: { steps: pl.steps },
+    // what the server takes. A step's criteria and stall days are the supplier's own: never answered.
+    pipeline: { steps: steps.map(forClient) },
     stepView: stepViewOf([pl], { ...p, portal: true }),
-    journey,
-    moves: movesFor(pl.steps, state, "client"),
+    journey: { ...journey, labels: journey.labels.map(forClient) },
+    moves: movesFor(steps, state, "client"),
     canEdit: editable,
-    changesRequested: changesRequested(pl.steps, state),
+    changesRequested: changesRequested(steps, state),
     form,
     lookups: toPortalLookups(def, form, lookups),
     // The submit gate, in form order — the same rule the internal Create quote follows.
     missing: live.missing,
-    prices: await pricesOf(p, indicative, editable, state),
+    prices: await pricesOf(p, indicative, editable, state, steps),
     calcError: live.calculation.state === "failed" ? live.calculation.message ?? null : null,
   };
 }
@@ -184,8 +195,10 @@ export const projectsRouter = {
     .input(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(200) }))
     .handler(async ({ input, context }) => {
       const w = await assertWritable(context.tenantId, input.id, actorOf(context));
-      await db.update(configuration).set({ name: input.name, updatedAt: new Date() })
-        .where(and(eq(configuration.id, input.id), seatFence(context), stepIs(w.step)));
+      const written = await db.update(configuration).set({ name: input.name, updatedAt: new Date() })
+        .where(and(eq(configuration.id, input.id), seatFence(context), stepIs(w.step)))
+        .returning({ id: configuration.id });
+      if (!written.length) throw new ORPCError("CONFLICT", { message: t("PROJECT_MOVED_RELOAD") });
       return payload(context, input.id);
     }),
 
@@ -194,6 +207,8 @@ export const projectsRouter = {
     const gone = await db.delete(configuration)
       .where(and(
         eq(configuration.id, input.id), seatFence(context), eq(configuration.clientPrivate, true),
+        // never from under a SAP quotation (lifecycle.ts keeps such a request off the private draft too)
+        isNull(configuration.b1DocEntry),
       ))
       .returning({ id: configuration.id });
     if (!gone.length) throw new ORPCError("CONFLICT", { message: t("PROJECT_DELETE_DRAFT_ONLY") });

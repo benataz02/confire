@@ -17,9 +17,11 @@ export function layoutOf(steps: PipelineStep[], beas: boolean): Layout {
   const lost = steps.filter((s) => !s.fixed && s.outcome === "lost").map((s, col) => ({ key: s.key, col, dimmed: false }));
   const r = steps.find((s) => s.fixed === "reclamation");
   // It opens on an order line and drops back to the furthest document after it: drawn under Delivered and
-  // Invoiced when the pipeline has them, else under its order.
+  // Invoiced when the pipeline has them, else under its order — else (an invalid pipeline mid-edit) under
+  // the last node, so its problem still has a node to point at.
   const after = main.filter((n) => n.key === "delivered" || n.key === "invoiced");
-  const joins = after.length ? after : main.filter((n) => n.key === "ordered");
+  const ordered = main.filter((n) => n.key === "ordered");
+  const joins = after.length ? after : ordered.length ? ordered : main.slice(-1);
   const reclamation = r && joins.length
     ? { key: r.key, col: joins.reduce((a, n) => a + n.col, 0) / joins.length, joins: joins.map((n) => n.key), dimmed: dimmed(r) }
     : null;

@@ -61,6 +61,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   PROJECT_LOCKED: "Proiektu hau «{0}» egoeran dago eta ezin da aldatu",
   REQUEST_ACCEPT_FIRST: "Onartu eskaera editatu aurretik",
   REQUEST_LOCKED: "Eskaera «{0}» egoeran dago eta ezin da aldatu",
+  QUOTE_ALREADY_ANSWERED: "Eskaintza honi erantzun zaio dagoeneko",
   PROJECT_MOVED_ON: "Proiektu hau «{0}» egoeran dago orain — kargatu berriro zer aldatu den ikusteko",
   CONFIG_CHANGED_WHILE_CHECKING: "Konfigurazioa aldatu egin da egiaztatzen ari zen bitartean — saiatu berriro",
 

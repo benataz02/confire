@@ -34,6 +34,7 @@ const SEEDED_NAME: Record<string, string> = {
   "Active": "UI_VIEW_ACTIVE",
   "Assigned to me": "UI_VIEW_ASSIGNED_TO_ME",
   "Created by me": "UI_VIEW_CREATED_BY_ME",
+  "Stalled": "UI_VIEW_STALLED",
 };
 
 /** What a person reads as a view's name: Standard and the seeded names in their language. */

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, eq, inArray, notInArray, or } from "drizzle-orm";
-import { db, configuration, journeyOf, rankOf } from "@confire/db";
+import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { db, configuration, configurationEvent, journeyOf, rankOf } from "@confire/db";
 import { escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
@@ -11,7 +11,7 @@ import { DOCS, refused, storedQueryRows } from "../../open-counts.ts";
 import { advanceSapSteps } from "../../config-timeline.ts";
 import { getUserState, setUserState } from "../../ui-views.ts";
 import { figuresOf, FINISHED, nextSql, type Next } from "../journey.ts";
-import { tenantPipelines } from "../../pipeline-sql.ts";
+import { stepsAt, tenantPipelines } from "../../pipeline-sql.ts";
 
 // The portal home (spec 2026-11-06-portal-home): Postgres and live SAP in separate calls on purpose,
 // so an agent that is down costs the SAP parts — the journey's refresh and the documents — never the
@@ -86,13 +86,17 @@ export const homeRouter = {
       id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
       clientPrivate: configuration.clientPrivate, stepAt: configuration.stepAt, sapStepAt: configuration.sapStepAt,
       updatedAt: configuration.updatedAt, quotedValue: configuration.quotedValue,
+      // where a reclamation drops back to, which is where its bar stands (journeyOf)
+      enteredFrom: sql<string | null>`case when ${configuration.step} = 'reclamation' then (select ${configurationEvent.payload}->>'from'
+        from ${configurationEvent} where ${configurationEvent.configurationId} = ${configuration.id} and ${configurationEvent.kind} = 'moved'
+        order by ${configurationEvent.at} desc limit 1) end`,
     }).from(configuration)
       .where(and(mine(context), pins.length ? or(open, inArray(configuration.id, pins)) : open));
     // ponytail: no row cap — a company's open inquiries are few; cap (with the All projects link) if one makes the page long.
     const pinned = new Set(pins);
     const all = rows.map((r) => {
-      const steps = pipelines.find((p) => p.id === r.pipelineId)?.steps ?? [];
-      const { step, next, labels } = journeyOf(steps, { step: r.step, portal: true, clientPrivate: r.clientPrivate, entered: null });
+      const { step, next, labels } = journeyOf(stepsAt(pipelines, r.pipelineId, r.step), {
+        step: r.step, portal: true, clientPrivate: r.clientPrivate, entered: r.enteredFrom ? { by: "sap", from: r.enteredFrom } : null });
       return { r, pinned: pinned.has(r.id), step, next, labels: labels.map((s) => ({ key: s.key, ...(s.label ? { label: s.label } : {}) })) };
     });
     all.sort((a, b) => Number(b.pinned) - Number(a.pinned) || rankOf(a.next) - rankOf(b.next)

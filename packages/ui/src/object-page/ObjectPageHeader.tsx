@@ -25,6 +25,12 @@ const formatField = (formData: Row, fields: Record<string, FieldConstraint> | un
   return formatValue(formData[key], m?.Type, m?.Options, isIntegerType(m?.EdmType));
 };
 
+/** The trail beside the record arrows takes the rest of the row: sized by its content it never
+ *  unfolds (Breadcrumbs folds to fit its own width, and folded its content is only the dropdown).
+ *  Horizon gives it a 0.5rem bottom margin, which puts its text above the buttons' centre line;
+ *  the parameter is declared on its :host, so only the host's own style overrides it. */
+const TRAIL_BESIDE_NAV = { flex: 1, minWidth: 0, "--_ui5_breadcrumbs_margin": "0" };
+
 /** The create title, or the record's title field — and while that is empty, the create title or the
  *  entity's label. */
 export function recordTitle(header: HeaderConfig, ctx: HeaderActionContext, label: string, t: (key: string, ...params: Array<string | number>) => string): string {
@@ -64,9 +70,29 @@ export function objectPageTitle(o: {
   // internal), else the key itself (CardCode, ItemCode). A new record by the create title.
   const code = ctx.isNew ? null : formData.DocNum ?? formData[ctx.constraints?.keys[0] ?? ""];
   const crumb = code == null || code === "" ? title : String(code);
+  const trail = o.breadcrumbs
+    ? <PageBreadcrumbs items={o.breadcrumbs} current={crumb} style={recordNav ? TRAIL_BESIDE_NAV : undefined} />
+    : null;
+  // The record arrows before the trail, then a separator, as in the B1 Web Client. The title's
+  // breadcrumbs area already stops a click there from toggling the header.
+  const breadcrumbs = recordNav ? (
+    <FlexBox alignItems="Center">
+      <Button design="Transparent" icon="close-command-field" tooltip={o.t("UI_FIRST")} accessibleName={o.t("UI_FIRST")}
+        disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.first} />
+      <Button design="Transparent" icon="navigation-left-arrow" tooltip={o.t("UI_PREVIOUS")} accessibleName={o.t("UI_PREVIOUS")}
+        disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.prev} />
+      <Button design="Transparent" icon="navigation-right-arrow" tooltip={o.t("UI_NEXT")} accessibleName={o.t("UI_NEXT")}
+        disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.next} />
+      <Button design="Transparent" icon="open-command-field" tooltip={o.t("UI_LAST")} accessibleName={o.t("UI_LAST")}
+        disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.last} />
+      {trail ? <span role="separator" aria-orientation="vertical"
+        style={{ flex: "none", width: "0.0625rem", height: "1rem", margin: "0 0.5rem", background: "var(--sapToolbar_SeparatorColor)" }} /> : null}
+      {trail}
+    </FlexBox>
+  ) : trail ?? undefined;
   return (
     <ObjectPageTitle
-      breadcrumbs={o.breadcrumbs ? <PageBreadcrumbs items={o.breadcrumbs} current={crumb} /> : undefined}
+      breadcrumbs={breadcrumbs}
       header={<Title>{title}</Title>}
       subHeader={subtitle ? <Text>{subtitle}</Text> : undefined}
       navigationBar={navActions ? <Toolbar design="Transparent"><ToolbarItem>{navActions}</ToolbarItem></Toolbar> : undefined}
@@ -81,23 +107,7 @@ export function objectPageTitle(o: {
           {o.layout}
         </Toolbar>
       }
-    >
-      {/* The record arrows beside the title, as in the B1 Web Client: the title's own content slot,
-          so the Title stays header's direct child and keeps the object-header font size. A click
-          stops here — the title area toggles the header otherwise. */}
-      {recordNav ? (
-        <FlexBox alignItems="Center" onClick={(e) => e.stopPropagation()}>
-          <Button design="Transparent" icon="open-command-field" tooltip={o.t("UI_FIRST")} accessibleName={o.t("UI_FIRST")}
-            disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.first} />
-          <Button design="Transparent" icon="navigation-left-arrow" tooltip={o.t("UI_PREVIOUS")} accessibleName={o.t("UI_PREVIOUS")}
-            disabled={recordNav.busy || recordNav.atFirst} onClick={recordNav.prev} />
-          <Button design="Transparent" icon="navigation-right-arrow" tooltip={o.t("UI_NEXT")} accessibleName={o.t("UI_NEXT")}
-            disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.next} />
-          <Button design="Transparent" icon="close-command-field" tooltip={o.t("UI_LAST")} accessibleName={o.t("UI_LAST")}
-            disabled={recordNav.busy || recordNav.atLast} onClick={recordNav.last} />
-        </FlexBox>
-      ) : null}
-    </ObjectPageTitle>
+    />
   );
 }
 

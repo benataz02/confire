@@ -20,6 +20,9 @@ import { stepIcon, stepLabel } from "./stepView.ts";
 // comment box (TimelineComposer). Props-driven — each app passes its own data and its own comment and
 // upload calls; the fence is the server's (the portal is sent external events only), nothing here hides a secret.
 
+/** The SAP documents a timeline entry may open or print. */
+const SAP_DOC = new Set(["Quotations", "Orders", "DeliveryNotes", "Invoices"]);
+
 export type TimelineEvent = {
   id: string;
   at: Date;
@@ -232,7 +235,8 @@ export function ProjectTimeline({
           ) : null}
           {e?.note ? <Text style={{ whiteSpace: "pre-wrap" }}>{e.note}</Text> : null}
           {sent ? null : envelope}
-          {doc && (onOpenDocument || canPreview) ? (
+          {/* Beas documents have no page and no print layout in Confire: drawn, not linked (spec §5.3). */}
+          {doc && SAP_DOC.has(doc.entity) && (onOpenDocument || canPreview) ? (
             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
               {onOpenDocument ? (
                 <Button design="Transparent" icon="document-text" onClick={() => onOpenDocument(doc.entity, doc.docEntry)}>{i18n.getText("UI_OPEN")}</Button>

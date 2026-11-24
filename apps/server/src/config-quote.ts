@@ -23,7 +23,7 @@ import { quotationIn, tenantConnector, tenantCurrency, viaB1 } from "./b1.ts";
 import { lineOwners } from "./doc-chain.ts";
 import { liveEngine } from "./config-project.ts";
 import { assertWritable, enterFixed, inputsOf, staffVisible } from "./lifecycle.ts";
-import { tenantPipelines, type TenantPipelines } from "./pipeline-sql.ts";
+import { stepsAt, tenantPipelines, type TenantPipelines } from "./pipeline-sql.ts";
 import { afterPost, type MailAnswer } from "./document-mail.ts";
 import { t } from "./i18n/index.ts";
 
@@ -299,7 +299,7 @@ const named = (p: ConfigurationRow, n: number, message: string) => (n > 1 ? `${p
 /** Where a configuration's step sits against `quoted` in its pipeline: at it or past it, the quotation
  *  is posted and posting it again is a no-op. */
 function quotedOrLater(pipelines: TenantPipelines, p: ConfigurationRow): boolean {
-  const steps = pipelines.find((x) => x.id === p.pipelineId)?.steps ?? [];
+  const steps = stepsAt(pipelines, p.pipelineId, p.step);
   const q = steps.findIndex((s) => s.fixed === "quoted");
   return q >= 0 && steps.findIndex((s) => s.key === p.step) >= q;
 }
@@ -318,7 +318,7 @@ function groupOf(projects: ConfigurationRow[], companyDb: string | null, pipelin
       if (p.portalCardCode !== null) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_NO_REQUESTS", p.name) });
       if (p.customer?.cardCode !== first.customer?.cardCode)
         throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_ONE_CUSTOMER", p.name) });
-      const steps = pipelines.find((x) => x.id === p.pipelineId)?.steps ?? [];
+      const steps = stepsAt(pipelines, p.pipelineId, p.step);
       const fresh = canQuote(steps, { step: p.step, portal: false, clientPrivate: false, entered: null }) && !quotationIn(p, companyDb);
       if (!fresh && !quotedHere(p)) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_DRAFT_ONLY", p.name) });
     }

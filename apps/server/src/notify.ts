@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   db, configModel, configuration, configurationEvent, EXTERNAL_ROLES, member, pipeline, portalCompany, stepInfo, user,
   type MovedPayload, type PipelineStep, type NotificationParams, type RevisionDiff, type SapStepPayload,
@@ -224,19 +224,19 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
   }
 }
 
-/** What a client's move to staff's turn says in staff's mail: an answer to the quote, a first submit, a
- *  resubmit (the client has handed it over before), else a plain move. */
+/** What a client's move to staff's turn says in staff's mail: an answer to the quote, a resubmit (staff
+ *  had sent it back: the move before this one was theirs), a submit (a first one, or after the client's
+ *  own withdraw), else a plain move. */
 async function staffMoveKind(configId: string, m: MovedPayload, at: Date, steps: PipelineStep[]): Promise<StaffEventKind> {
   if (m.from === "quoted") {
     const fromIdx = steps.findIndex((s) => s.key === "quoted");
     return steps.findIndex((s) => s.key === m.to) > fromIdx ? "quote_accepted" : "quote_declined";
   }
   if (stepInfo(steps, m.from, true)?.turn !== "client") return "moved";
-  const [earlier] = await db.select({ id: configurationEvent.id }).from(configurationEvent).where(and(
-    eq(configurationEvent.configurationId, configId), eq(configurationEvent.kind, "moved"),
-    sql`${configurationEvent.payload}->>'by' = 'client'`, sql`${configurationEvent.at} < ${at}`,
-  )).limit(1);
-  return earlier ? "resubmitted" : "submitted";
+  const [before] = await db.select({ by: sql<string>`${configurationEvent.payload}->>'by'` }).from(configurationEvent).where(and(
+    eq(configurationEvent.configurationId, configId), eq(configurationEvent.kind, "moved"), sql`${configurationEvent.at} < ${at}`,
+  )).orderBy(desc(configurationEvent.at)).limit(1);
+  return before?.by === "staff" ? "resubmitted" : "submitted";
 }
 
 /** §5.4 step 6: the inviter hears that their new client's lead now exists in B1 — if they still

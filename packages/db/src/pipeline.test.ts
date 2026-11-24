@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  activeSteps, allowedMove, applyMove, canDrop, canEdit, journeyOf, movesFor, newStepKey, pipelineProblems,
+  activeSteps, allowedMove, applyMove, canDrop, canEdit, fixedTarget, journeyOf, movesFor, newStepKey, pipelineProblems,
   rankOf, SEEDED_PIPELINES, stepInfo, stepState, type ConfigState, type PipelineStep,
 } from "./pipeline.ts";
 
@@ -200,11 +200,60 @@ describe("canvas: canDrop / applyMove / newStepKey", () => {
   });
   test("a fixed node never drags", () => expect(canDrop(QUO, ix("ordered"), ix("quoted"))).toBe(false));
   test("nothing may leave a fixed step first", () => expect(canDrop(QUO, ix("draft"), ix("ordered"))).toBe(false));
-  test("a custom lost step may go first: the order rules hold", () =>
-    expect(canDrop(QUO, ix("lost"), 0)).toBe(true));
+  test("a lost step may not go first: configurations would be born finished", () =>
+    expect(canDrop(QUO, ix("lost"), 0)).toBe(false));
   test("a new key is unique", () => {
     const k = newStepKey(QUO);
     expect(k).toMatch(/^s_[0-9a-z]{6}$/);
     expect(QUO.some((s) => s.key === k)).toBe(false);
+  });
+});
+
+describe("review 2026-11-24", () => {
+  const codes = (steps: PipelineStep[], o = { sap: true, portalDefault: false }) =>
+    pipelineProblems(steps, "config", o).map((p) => `${p.field}|${p.code}`);
+  test("Beas going away keeps the step a configuration stands on", () => {
+    const steps = activeSteps(REQ, { beas: false, at: "in_production" });
+    expect(steps.map((s) => s.key)).toContain("in_production");
+    expect(steps.map((s) => s.key)).not.toContain("reclamation");
+    // so a SAP read finding only the order cannot move it back
+    expect(fixedTarget(steps, "in_production", "ordered")).toBeNull();
+    expect(fixedTarget(steps, "in_production", "delivered")).toBe("delivered");
+  });
+  test("fixedTarget: rule 1", () => {
+    expect(fixedTarget(REQ, "declined", "ordered")).toBe("ordered"); // Lost/declined: the document wins
+    expect(fixedTarget(REQ, "quoted", "invoiced")).toBe("invoiced"); // a jump is one move
+    expect(fixedTarget(REQ, "invoiced", "delivered")).toBeNull(); // forward only
+    expect(fixedTarget(REQ, "invoiced", "reclamation")).toBe("reclamation");
+    expect(fixedTarget(REQ, "reclamation", "invoiced")).toBeNull(); // the overlay holds
+    expect(fixedTarget(REQ, "reclamation", { dropTo: "delivered" })).toBe("delivered");
+    expect(fixedTarget(REQ, "invoiced", { dropTo: "delivered" })).toBeNull();
+    expect(fixedTarget(activeSteps(REQ, { beas: false }), "ordered", "in_production")).toBeNull(); // unreachable
+  });
+  test("undo only while nothing happened since", () => {
+    expect(allowedMove(REQ, at("submitted", { entered: { by: "client", from: "draft", since: true } }), "client", "draft")).toBe(false);
+  });
+  test("a reclamation sits on the step it entered from", () => {
+    const steps = activeSteps(REQ, { beas: true });
+    const r = journeyOf(steps, at("reclamation", { entered: { by: "sap", from: "ordered" } }));
+    expect(r.labels[r.step]!.key).toBe("ordered");
+  });
+  test("the portal default's second step is custom: a client can submit", () =>
+    expect(codes([{ key: "draft", turn: "client" }, { key: "quoted", fixed: "quoted" }, { key: "x", label: "X" }], { sap: true, portalDefault: true }))
+      .toContain("other|PIPELINE_PORTAL_CLIENT_FIRST"));
+  test("the first step is open and editable", () => {
+    expect(codes([{ key: "lost", outcome: "lost" }, { key: "draft" }, { key: "quoted", fixed: "quoted" }])).toContain("other|PIPELINE_FIRST_CUSTOM");
+    expect(codes([{ key: "draft", editable: false }, { key: "quoted", fixed: "quoted" }])).toContain("other|PIPELINE_FIRST_CUSTOM");
+  });
+  test("a fixed step keeps the catalog's fields; its stall days are checked", () => {
+    const c = codes([{ key: "draft" }, { key: "quoted", fixed: "quoted", label: "Q", stallDays: 0 }]);
+    expect(c).toContain("quoted:fixed|PIPELINE_FIXED_CUSTOM_FIELD");
+    expect(c).toContain("quoted:stallDays|PIPELINE_STALL_DAYS");
+  });
+  test("a custom step needs a label unless seeded, and a key of its own", () => {
+    const c = codes([{ key: "draft" }, { key: "s_abc123" }, { key: "reclamation", label: "R" }, { key: "quoted", fixed: "quoted" }]);
+    expect(c).toContain("s_abc123:label|PIPELINE_LABEL_LENGTH");
+    expect(c).toContain("reclamation:key|PIPELINE_KEY_INVALID");
+    expect(c).not.toContain("draft:label|PIPELINE_LABEL_LENGTH");
   });
 });

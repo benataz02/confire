@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { canQuote, db, configuration, project, type ProjectCustomer } from "@confire/db";
 import { pickedSql, staffVisible } from "./lifecycle.ts";
-import { stepViewOf, tenantPipelines } from "./pipeline-sql.ts";
+import { stepsAt, stepViewOf, tenantPipelines } from "./pipeline-sql.ts";
 import { t } from "./i18n/index.ts";
 
 // Project folders (spec 2026-11-23 §5.1, §5.6): the ONLY writer of `project` and of
@@ -15,7 +15,9 @@ type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
  *  another's (a configuration without a customer is nobody else's). */
 export async function assertFilable(q: DbOrTx, tenantId: string, projectId: string, cardCodes: (string | null)[]) {
   const [p] = await q.select({ cardCode: project.cardCode }).from(project)
-    .where(and(eq(project.id, projectId), eq(project.tenantId, tenantId))).limit(1);
+    .where(and(eq(project.id, projectId), eq(project.tenantId, tenantId))).limit(1)
+    // the lock updateProject takes too: a customer set on the folder meanwhile is seen, not raced
+    .for("update");
   if (!p) throw new ORPCError("NOT_FOUND");
   if (p.cardCode && cardCodes.some((c) => c !== null && c !== p.cardCode))
     throw new ORPCError("BAD_REQUEST", { message: t("PROJECT_OTHER_CUSTOMER") });
@@ -98,7 +100,7 @@ export async function projectPage(tenantId: string, id: string) {
       ...r, portal: portalCardCode !== null, stepView: stepViewOf(pipelines, { ...r, portal: portalCardCode !== null }),
       cardCode: r.customer?.cardCode ?? null, docEntry: r.b1DocEntry,
       quotable: portalCardCode === null
-        && canQuote(pipelines.find((p) => p.id === r.pipelineId)?.steps ?? [], { step: r.step, portal: false, clientPrivate: false, entered: null }),
+        && canQuote(stepsAt(pipelines, r.pipelineId, r.step), { step: r.step, portal: false, clientPrivate: false, entered: null }),
     })),
   };
 }

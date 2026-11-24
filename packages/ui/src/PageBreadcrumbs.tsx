@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Breadcrumbs, BreadcrumbsItem } from "@ui5/webcomponents-react";
 
@@ -12,9 +13,11 @@ export type Crumb = { text: string; to: string; search?: Record<string, unknown>
  * still sees it. The last item is the current page: Breadcrumbs' Standard design draws it bold
  * and without a separator.
  */
-export function PageBreadcrumbs({ slot, items, current }: {
+export function PageBreadcrumbs({ slot, style, items, current }: {
   /** filled in by the title's slot handling — forward it or the trail is never slotted */
   slot?: string;
+  /** on the Breadcrumbs host: the only place its theme parameters can be overridden */
+  style?: CSSProperties;
   items: Crumb[];
   current: string;
 }) {
@@ -23,6 +26,7 @@ export function PageBreadcrumbs({ slot, items, current }: {
   return (
     <Breadcrumbs
       slot={slot}
+      style={style}
       onItemClick={(e) => {
         const { altKey, ctrlKey, metaKey, shiftKey, item } = e.detail;
         const index = item.dataset.index; // none on the current page, which fires too

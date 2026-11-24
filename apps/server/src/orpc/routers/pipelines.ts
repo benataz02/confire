@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { openapi } from "@orpc/openapi";
+import { FIXED_STEPS, type FixedStepKey } from "@confire/db";
 import { adminProcedure, userProcedure } from "../base.ts";
 import { getPipeline, listPipelines, removePipeline, savePipeline } from "../../pipelines.ts";
 
 // Settings → Pipelines (pipelines spec §5.2, §5.7): any member reads them (the lists, the board, New
 // configuration); only admins save or delete one.
 
-const FIXED = ["quoted", "ordered", "in_production", "delivered", "invoiced", "reclamation"] as const;
+const FIXED = FIXED_STEPS.map((f) => f.key) as [FixedStepKey, ...FixedStepKey[]];
 // The shape only; pipelineProblems is the gate.
 const StepZ = z.object({
   key: z.string().min(1).max(40),

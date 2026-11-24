@@ -61,6 +61,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   PROJECT_LOCKED: "Este proyecto está en estado «{0}» y no se puede modificar",
   REQUEST_ACCEPT_FIRST: "Acepte la solicitud antes de editarla",
   REQUEST_LOCKED: "La solicitud está en estado «{0}» y no se puede modificar",
+  QUOTE_ALREADY_ANSWERED: "Ya se ha respondido a esta oferta",
   PROJECT_MOVED_ON: "Este proyecto ahora está en estado «{0}» — vuelva a cargarlo para ver qué ha cambiado",
   CONFIG_CHANGED_WHILE_CHECKING: "La configuración ha cambiado mientras se comprobaba — inténtelo de nuevo",
 

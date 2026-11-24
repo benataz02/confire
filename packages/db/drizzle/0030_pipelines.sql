@@ -67,11 +67,23 @@ UPDATE "configuration" c SET
     WHEN c."status" = 'returned' THEN 'draft'
     WHEN c."status" = 'claim' THEN CASE WHEN c."portal_card_code" IS NULL THEN 'draft' ELSE 'in_review' END
     WHEN c."status" = 'quoted' AND c."quote_response" = 'accepted' AND c."portal_card_code" IS NOT NULL THEN 'accepted'
+    -- Quotes has no request steps: an internal row that somehow holds one (a script, a hand edit) is a draft.
+    WHEN c."portal_card_code" IS NULL AND c."status" NOT IN ('draft','quoted','ordered','delivered','invoiced') THEN 'draft'
     ELSE c."status" END,
   "client_private" = c."portal_card_code" IS NOT NULL AND c."status" = 'draft',
   "step_at" = coalesce((SELECT max(e."at") FROM "configuration_event" e WHERE e."configuration_id" = c."id"
     AND e."kind" IN ('submitted','resubmitted','withdrawn','accepted','returned','declined','quoted','reopened',
       'quote_accepted','quote_declined','ordered','delivered','invoiced')), c."updated_at");--> statement-breakpoint
+-- A configuration left without a pipeline or step fails the deploy here, naming it, rather than as a bare
+-- "column contains null values" below.
+DO $$
+DECLARE bad text;
+BEGIN
+  SELECT string_agg(c."id"::text || ' (' || coalesce(c."status", '?') || ')', ', ') INTO bad FROM "configuration" c
+  WHERE c."pipeline_id" IS NULL OR c."step" IS NULL
+    OR NOT EXISTS (SELECT 1 FROM "pipeline" p, jsonb_array_elements(p."steps") s WHERE p."id" = c."pipeline_id" AND s->>'key' = c."step");
+  IF bad IS NOT NULL THEN RAISE EXCEPTION 'configurations without a pipeline step: %', bad; END IF;
+END $$;--> statement-breakpoint
 ALTER TABLE "configuration" ALTER COLUMN "pipeline_id" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "configuration" ALTER COLUMN "step" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "configuration" ADD CONSTRAINT "configuration_pipeline_id_pipeline_id_fk" FOREIGN KEY ("pipeline_id") REFERENCES "public"."pipeline"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -116,29 +128,39 @@ GROUP BY "user_id", "tenant_id", "channel" HAVING count(DISTINCT "type") = 3
 ON CONFLICT DO NOTHING;--> statement-breakpoint
 DELETE FROM "notification_optout" WHERE "type" IN ('request.submitted','request.resubmitted','request.quote_accepted',
   'request.quote_declined','project.accepted','project.returned','project.declined');--> statement-breakpoint
-UPDATE "notification" SET "type" = 'request.moved'
+-- A bell row carries its own params: the replacement's title names the step it moved to (`params.step`).
+UPDATE "notification" SET "type" = 'request.moved', "params" = "params" || jsonb_build_object('step', CASE "type"
+    WHEN 'request.quote_accepted' THEN 'accepted' WHEN 'request.quote_declined' THEN 'in_review' ELSE 'submitted' END)
 WHERE "type" IN ('request.submitted','request.resubmitted','request.quote_accepted','request.quote_declined');--> statement-breakpoint
-UPDATE "notification" SET "type" = 'project.moved' WHERE "type" IN ('project.accepted','project.returned','project.declined');--> statement-breakpoint
+UPDATE "notification" SET "type" = 'project.moved', "params" = "params" || jsonb_build_object('step', CASE "type"
+    WHEN 'project.accepted' THEN 'in_review' WHEN 'project.returned' THEN 'draft' ELSE 'declined' END)
+WHERE "type" IN ('project.accepted','project.returned','project.declined');--> statement-breakpoint
 
 -- 6. Stored references to `status` read `step`. The seeded shared views (migration 0016, unchanged since)
 --    become today's seeded ones (ui-views.ts SEEDED_VIEWS: Open = the step's outcome is open); every other
 --    view keeps its filter, its values mapped like the steps. Reports over Configurations likewise: a
 --    lowercase "status" is only ever a Confire field there (SAP's are PascalCase).
+-- The seeded Open views keep any other filter an admin added; only their status condition is replaced.
 UPDATE "ui_view" SET "state" = jsonb_set("state", '{filterValues}',
-  CASE WHEN "state"->'filterValues' ? 'mine' THEN '{"outcome":["open"],"mine":["yes"]}'::jsonb ELSE '{"outcome":["open"]}'::jsonb END)
+  (("state"->'filterValues') - 'status') || '{"outcome":["open"]}'::jsonb)
 WHERE "visibility" = 'shared' AND (
   ("table_id" = 'configs' AND "name" IN ('Open', 'Created by me') AND "state"->'filterValues'->'status' = '["draft"]'::jsonb)
   OR ("table_id" = 'requests' AND "name" IN ('Open', 'Assigned to me')
     AND "state"->'filterValues'->'status' = '["submitted","in_review","returned"]'::jsonb));--> statement-breakpoint
-UPDATE "ui_view" SET "state" = jsonb_set("state", '{filterValues}', (("state"->'filterValues') - 'status') || jsonb_build_object('step',
-  CASE WHEN jsonb_typeof("state"->'filterValues'->'status') = 'array' THEN (
+-- Every other view, shared or personal, staff's lists and the portal's: the field is `step` wherever the
+-- state names it (filters, sort, grouping, columns, Adapt Filters), its values mapped like the steps —
+-- `quoted` widened by `accepted`, as a quoted request whose quote was accepted is Accepted now.
+UPDATE "ui_view" SET "state" = jsonb_set(replace("state"::text, '"status"', '"step"')::jsonb, '{filterValues,step}', (
     SELECT coalesce(jsonb_agg(z.v ORDER BY z.o), '[]'::jsonb) FROM (
       SELECT y.v, min(y.o) AS o FROM (
-        SELECT CASE x.v WHEN 'returned' THEN 'draft' WHEN 'claim' THEN 'in_review' ELSE x.v END AS v, x.o
-        FROM jsonb_array_elements_text("state"->'filterValues'->'status') WITH ORDINALITY AS x(v, o)) y
-      GROUP BY y.v) z)
-  ELSE "state"->'filterValues'->'status' END))
-WHERE "table_id" IN ('configs', 'requests') AND "state"->'filterValues' ? 'status';--> statement-breakpoint
+        SELECT CASE x.v WHEN 'returned' THEN 'draft' WHEN 'claim' THEN 'in_review' ELSE x.v END AS v, x.o::numeric AS o
+        FROM jsonb_array_elements_text("state"->'filterValues'->'status') WITH ORDINALITY AS x(v, o)
+        UNION ALL SELECT 'accepted', x.o + 0.5 FROM jsonb_array_elements_text("state"->'filterValues'->'status') WITH ORDINALITY AS x(v, o)
+          WHERE x.v = 'quoted') y
+      GROUP BY y.v) z))
+WHERE "table_id" IN ('configs', 'requests', 'portal:projects') AND jsonb_typeof("state"->'filterValues'->'status') = 'array';--> statement-breakpoint
+UPDATE "ui_view" SET "state" = replace("state"::text, '"status"', '"step"')::jsonb
+WHERE "table_id" IN ('configs', 'requests', 'portal:projects') AND "state"::text LIKE '%"status"%';--> statement-breakpoint
 INSERT INTO "ui_view" ("tenant_id", "user_id", "table_id", "name", "visibility", "is_default", "state")
 SELECT DISTINCT ON (v."tenant_id", v."table_id") v."tenant_id", v."user_id", v."table_id", 'Stalled', 'shared', false,
   '{"columns":[],"knownColumns":[],"sortBy":[],"groupBy":[],"adaptFilterKeys":[],"filterValues":{"stalled":["yes"]},"searchTerm":""}'::jsonb
@@ -147,6 +169,9 @@ WHERE v."table_id" IN ('configs', 'requests') AND v."visibility" = 'shared'
   AND NOT EXISTS (SELECT 1 FROM "ui_view" s WHERE s."tenant_id" = v."tenant_id" AND s."table_id" = v."table_id"
     AND s."visibility" = 'shared' AND lower(s."name") = 'stalled')
 ORDER BY v."tenant_id", v."table_id", v."created_at";--> statement-breakpoint
+-- ponytail: a text replace over the whole definition — a title or a derive named exactly "status" or
+--           "returned" would be renamed too; scoped to the field keys if a report is ever seen to need it.
+--           A filter value "quoted" is not widened here (a report's conditions are not lists of steps).
 UPDATE "assistant_report" SET "definition" = replace(replace(replace("definition"::text,
   '"status"', '"step"'), '"returned"', '"draft"'), '"claim"', '"in_review"')::jsonb
 WHERE "definition"::text LIKE '%"Configurations"%';--> statement-breakpoint

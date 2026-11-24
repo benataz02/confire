@@ -20,7 +20,7 @@ import { PatchZ, SourcesZ, defaultQuantities, patchColumns, patchProblems, touch
 import { configView } from "../../config-view.ts";
 import { applySelection, createQuote, quoteDraft, validateSelectionPairs } from "../../config-quote.ts";
 import { assertWritable, createConfiguration, move, pickedSql, pipelineOf, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
-import { stepFields, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
+import { stepFields, stepsAt, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
 import { t } from "../../i18n/index.ts";
 import { advanceSapSteps, projectProgress } from "../../config-timeline.ts";
 // The configuration process API: any member drives a configuration along its pipeline, and staff work a
@@ -160,16 +160,17 @@ async function fullView(tenantId: string, id: string) {
   const tables = Object.fromEntries(Object.entries(live.lookups.tables).filter(([k]) => named.has(k)));
   const row = live.row;
   const p = await pipelineOf(db, tenantId, row.pipelineId);
+  const steps = p.at(row.step);
   const state = await stateOf(db, row);
   const [folder] = row.projectId
     ? await db.select({ id: project.id, name: project.name }).from(project).where(eq(project.id, row.projectId)).limit(1) : [];
   return {
     ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables,
-    pipeline: { id: p.id, name: p.name, steps: p.steps },
+    pipeline: { id: p.id, name: p.name, steps: steps },
     stepView: stepViewOf([p], { ...row, portal: state.portal }),
-    moves: movesFor(p.steps, state, "staff"),
-    canEdit: canEdit(p.steps, state, "staff"), canQuote: canQuote(p.steps, state),
-    journey: journeyOf(p.steps, state),
+    moves: movesFor(steps, state, "staff"),
+    canEdit: canEdit(steps, state, "staff"), canQuote: canQuote(steps, state),
+    journey: journeyOf(steps, state),
     folder: folder ?? null,
     request: await requestOf(tenantId, row),
   };
@@ -199,7 +200,7 @@ export const Customer = z.object({ cardCode: z.string().min(1), cardName: z.stri
  *  start passes `via` so the timeline says who made it. */
 export async function createProject(
   tenantId: string, userId: string,
-  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null; pipelineId?: string; configId?: string | null },
+  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null; pipelineId?: string; projectId?: string | null },
   via?: "assistant" | "mcp",
 ) {
   const model = await loadModel(tenantId, input.modelId);
@@ -252,11 +253,10 @@ export const configsRouter = {
       .limit(input.top)
       .offset(input.skip ?? 0);
     const page = listPage(raw, input.top, input.skip);
-    const stepsOf = (id: string) => pipelines.find((p) => p.id === id)?.steps ?? [];
     return { ...page, rows: page.rows.map((r) => ({
       ...r, portal: false, stepView: stepViewOf(pipelines, { ...r, portal: false }),
       // Copy to → Quotation's rule, before the click (the server checks again).
-      quotable: canQuote(stepsOf(r.pipelineId), { step: r.step, portal: false, clientPrivate: false, entered: null }),
+      quotable: canQuote(stepsAt(pipelines, r.pipelineId, r.step), { step: r.step, portal: false, clientPrivate: false, entered: null }),
     })) };
   }),
 
@@ -374,7 +374,8 @@ export const configsRouter = {
   /** The same for the board's cards, in one walk: any configuration staff see, internal or a request.
    *  ponytail: 500, the board's cap. */
   progressMany: userProcedure.input(z.object({ ids: z.array(z.uuid()).min(1).max(500) })).handler(async ({ input, context }) =>
-    ({ changed: await advanceSapSteps(context.tenantId, and(inArray(configuration.id, input.ids), staffVisible), context.userId) > 0 })),
+    // A read only finds SAP's documents: the viewer is never their actor (nor so left out of their notices).
+    ({ changed: await advanceSapSteps(context.tenantId, and(inArray(configuration.id, input.ids), staffVisible)) > 0 })),
 
   // One delete path: the object page passes its single id in the same array the list report's
   // bulk action passes. One statement either way, so a partial delete is not a state that exists.
@@ -395,7 +396,7 @@ export const configsRouter = {
     const pipelines = await tenantPipelines(context.tenantId);
     // A reopened configuration still has its quotation in SAP: deleting it would orphan that document.
     const locked = rows.find((r) => r.portal !== null || r.b1DocEntry !== null
-      || !canEdit(pipelines.find((p) => p.id === r.pipelineId)?.steps ?? [], { step: r.step, portal: false, clientPrivate: false, entered: null }, "staff"));
+      || !canEdit(stepsAt(pipelines, r.pipelineId, r.step), { step: r.step, portal: false, clientPrivate: false, entered: null }, "staff"));
     if (locked)
       throw new ORPCError("CONFLICT", { message: t(locked.portal ? "REQUEST_DELETE_DECLINE" : "CONFIG_QUOTED_LOCKED") });
     await db.delete(configuration).where(and(inArray(configuration.id, input.ids), eq(configuration.tenantId, context.tenantId), isNull(configuration.portalCardCode)));
@@ -483,6 +484,15 @@ export const configsRouter = {
       // The customer is the company (spec §7).
       if (p.portal && customer !== undefined)
         throw new ORPCError("BAD_REQUEST", { message: t("REQUEST_CUSTOMER_IS_CLIENTS") });
+      // A folder with a customer holds only that customer's configurations (projects.ts' rule).
+      // ponytail: checked before the write, not under the folder's lock — a customer set on the folder in
+      //           the same instant can slip by; a lock if that is ever seen.
+      if (customer?.cardCode) {
+        const [f] = await db.select({ cardCode: project.cardCode }).from(configuration)
+          .innerJoin(project, eq(project.id, configuration.projectId))
+          .where(and(eq(configuration.id, id), eq(configuration.tenantId, context.tenantId))).limit(1);
+        if (f?.cardCode && f.cardCode !== customer.cardCode) throw new ORPCError("BAD_REQUEST", { message: t("PROJECT_OTHER_CUSTOMER") });
+      }
       const engine = touchesEngine(patch) || margin !== undefined;
       // A broken rule, with nothing else missing, keeps the last calculation. The prices stay; the
       // rule is the message. Every other engine edit drops the candidates in this same write.

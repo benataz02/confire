@@ -48,7 +48,11 @@ export function Canvas({ steps, beas, selected, problems, onSelect, onChange }: 
 
   // Keyboard (spec §5.7): the nodes in pipeline order; ←/→ focus, Alt+←/→ move, Enter opens, Delete removes.
   const keyDown = (e: KeyboardEvent<HTMLDivElement>, s: PipelineStep) => {
-    const nodes = [...(root.current?.querySelectorAll<HTMLElement>("[data-step]") ?? [])];
+    // Keys typed in the node's "…" button or its menu are theirs: Delete there must not remove the node.
+    if (e.target !== e.currentTarget) return;
+    // DOM order is the drawing's (chain, exits); focus follows the pipeline's.
+    const nodes = [...(root.current?.querySelectorAll<HTMLElement>("[data-step]") ?? [])]
+      .sort((a, b) => index(a.dataset.step!) - index(b.dataset.step!));
     const here = nodes.findIndex((n) => n.dataset.step === s.key);
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && e.altKey) {
       const next = nudge(steps, s.key, e.key === "ArrowLeft" ? -1 : 1);
@@ -69,14 +73,14 @@ export function Canvas({ steps, beas, selected, problems, onSelect, onChange }: 
     const i = index(s.key);
     const sub = s.fixed ? t("PIPELINE_FIXED") : [t(`PIPELINE_TURN_${info.turn.toUpperCase()}`), info.outcome !== "open" ? t(`LIST_OUTCOME_${info.outcome.toUpperCase()}`) : null].filter(Boolean).join(" · ");
     return (
-      <div key={s.key} role="listitem" tabIndex={0} data-step={s.key} aria-label={word(s)} aria-selected={selected === s.key}
+      <div key={s.key} role="listitem" tabIndex={0} data-step={s.key} aria-label={word(s)} aria-current={selected === s.key ? "true" : undefined}
         draggable={!s.fixed} onKeyDown={(e) => keyDown(e, s)} onClick={() => onSelect(s.key)}
         onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = "move"; }}
         onDragEnd={() => setDrag(null)}
         onDragOver={(e) => { if (drag !== null && canDrop(steps, drag, i)) e.preventDefault(); }}
         onDrop={(e) => { e.preventDefault(); if (drag !== null && canDrop(steps, drag, i)) onChange(applyMove(steps, drag, i), steps[drag]!.key); setDrag(null); }}
         style={{
-          position: "absolute", left: x, top: y, width: NODE_W, height: NODE_H, opacity: p.dimmed ? 0.55 : 1, cursor: s.fixed ? "pointer" : "grab",
+          position: "absolute", left: x, top: y, width: NODE_W, height: NODE_H, pointerEvents: "auto", opacity: p.dimmed ? 0.55 : 1, cursor: s.fixed ? "pointer" : "grab",
           borderRadius: "var(--sapTile_BorderCornerRadius, .75rem)", outline: outline ? `2px solid ${outline}` : undefined, outlineOffset: 2,
         }}>
         <Card style={{ height: "100%" }} header={
@@ -116,7 +120,7 @@ export function Canvas({ steps, beas, selected, problems, onSelect, onChange }: 
 
   return (
     <div style={ground} onClick={(e) => { if (e.target === e.currentTarget) onSelect(null); }}>
-      <div ref={root} role="list" aria-label={t("PIPELINE_STEPS")} style={{ position: "relative", width: PAD * 2 + cols * W, height: PAD + rows * H }}>
+      <div ref={root} style={{ position: "relative", width: PAD * 2 + cols * W, height: PAD + rows * H }}>
         <svg width={PAD * 2 + cols * W} height={PAD + rows * H} style={{ position: "absolute", inset: 0, pointerEvents: "none" }} aria-hidden>
           <defs>
             <marker id="cf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
@@ -143,9 +147,12 @@ export function Canvas({ steps, beas, selected, problems, onSelect, onChange }: 
               onClick={(e) => setPlus({ at: insertIndex(i), opener: e.currentTarget as HTMLElement })} />
           );
         })}
-        {l.main.map((n) => node(n, 0))}
-        {l.lost.map((n) => node(n, 1))}
-        {l.reclamation ? node(l.reclamation, 1) : null}
+        {/* The list holds the nodes only (the "+" buttons are not its items); it lets clicks through to them. */}
+        <div role="list" aria-label={t("PIPELINE_STEPS")} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+          {l.main.map((n) => node(n, 0))}
+          {l.lost.map((n) => node(n, 1))}
+          {l.reclamation ? node(l.reclamation, 1) : null}
+        </div>
       </div>
       {plus ? (
         <Menu open opener={plus.opener} onClose={() => setPlus(null)}

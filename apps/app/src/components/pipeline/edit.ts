@@ -1,4 +1,4 @@
-import { canDrop, FIXED_STEPS, newStepKey, type FixedStepKey, type PipelineStep } from "@confire/db/pipeline";
+import { applyMove, canDrop, FIXED_STEPS, newStepKey, type FixedStepKey, type PipelineStep } from "@confire/db/pipeline";
 
 // The canvas's edits, pure: what the "+" on a line may insert there, and the inserts themselves.
 
@@ -28,12 +28,5 @@ export function insertAt(steps: PipelineStep[], at: number, what: Insert, label:
 /** One step left or right in the list, when canDrop lets it. */
 export function nudge(steps: PipelineStep[], key: string, by: -1 | 1): PipelineStep[] | null {
   const i = steps.findIndex((s) => s.key === key);
-  return canDrop(steps, i, i + by) ? moveTo(steps, i, i + by) : null;
+  return canDrop(steps, i, i + by) ? applyMove(steps, i, i + by) : null;
 }
-
-const moveTo = (steps: PipelineStep[], from: number, to: number) => {
-  const next = [...steps];
-  const [s] = next.splice(from, 1);
-  next.splice(to, 0, s!);
-  return next;
-};

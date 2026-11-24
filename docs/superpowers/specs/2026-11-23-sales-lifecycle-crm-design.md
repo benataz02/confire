@@ -122,7 +122,7 @@ and simplicity**.
   reads but does not store. Beas's Service Layer wants an `$orderby` whenever `$top`/`$skip` is sent
   (`query.ts`).
 - Beas's metadata (hera's company, the cached `beas_schemas`): `WorkorderPos` has `DocEntry`,
-  `LineNumber`, `BaseType` (1 char), `BaseDocEntry`, `BaseLineNumber`, `Closed`; `Workorder` has
+  `LineNumber`, `BaseType` (1 char), `BaseDocEntry`, `BaseLineNumber`, `BaseLineNumber2`, `Closed`; `Workorder` has
   `DocEntry`, `DocNum`, `DocDate`, `CardCode`, `WorkorderStatus`, `Closed`; `Reclamation` has `id`,
   `documentNo`, `status` (an integer), `baseObjType`, `baseDocEntry`, `baseLineNum`, `cardCode`,
   `reclamationDate`, `finishDate`.
@@ -211,13 +211,14 @@ type PipelineStep = {
 |---|---|---|---|
 | `quoted` | its quotation is posted (createQuote); the lines carry `U_CF_Config` | SAP | open — the client's turn on a client's request |
 | `ordered` | an order line's base is one of its quotation lines (BaseType 23) | SAP | won |
-| `in_production` | a Beas work order position's base (`WorkorderPos.BaseType` `'K'`, `BaseDocEntry` = the order's **DocNum**, `BaseLineNumber` = its LineNum) is one of its order lines | Beas | won |
+| `in_production` | a Beas work order position's base (`WorkorderPos.BaseType` `'K'`, `BaseDocEntry` = the order's **DocEntry**, `BaseLineNumber2` = its LineNum) is one of its order lines | Beas | won |
 | `delivered` | a delivery line's base is one of its order lines (17) | SAP | won |
 | `invoiced` | an invoice line's base is one of its order (17) or delivery (15) lines | SAP | won |
 | `reclamation` | an **open** Beas reclamation's base (`baseObjType` `'O'`, `baseDocEntry` = the order's DocEntry, `baseLineNum` = its LineNum) is one of its **order** lines | Beas | won, drawn Critical |
 
-Read live on hera (2026-11-23): a work order names its sales order by `BaseType 'K'` and the order's
-**DocNum**, and the line by its LineNum; a reclamation names the **sales order** (`baseObjType 'O'`, by
+A work order names its sales order by `BaseType 'K'` and the order's **DocEntry**, and the line by its
+LineNum in `BaseLineNumber2` (the founder's mapping, review 2026-11-24 — a first reading of hera's samples
+as DocNum + `BaseLineNumber` only coincided there). Read live on hera (2026-11-23): a reclamation names the **sales order** (`baseObjType 'O'`, by
 DocEntry and LineNum) — not a delivery or an invoice; open = `finishDate` empty (status 1 rows can be
 finished). So `reclamation` needs `ordered` in its pipeline.
 
@@ -290,14 +291,14 @@ on their base fields and credits them **per line**. No id travels the whole way.
 deal (phase 2)          ← configuration.base_type = 'deal', base_entry
 configuration           ← Quotations/DocumentLines.U_CF_Config
 quotation line          ← Orders/DocumentLines         BaseType 23, BaseEntry, BaseLine
-order line              ← WorkorderPos (Beas)          BaseType 'K', BaseDocEntry = DocNum, BaseLineNumber
+order line              ← WorkorderPos (Beas)          BaseType 'K', BaseDocEntry, BaseLineNumber2
 order line              ← DeliveryNotes/DocumentLines  BaseType 17, BaseEntry, BaseLine
 order or delivery line  ← Invoices/DocumentLines       BaseType 17 or 15, BaseEntry, BaseLine
 order line              ← Reclamation (Beas)           baseObjType 'O', baseDocEntry, baseLineNum
 ```
 
 `lineChain` gains the two Beas hops, on the Beas transport, when §5.2 allows them: after the Orders hop,
-one read of `WorkorderPos` filtered on `BaseType` and an OR group of the credited orders' DocNums,
+one read of `WorkorderPos` filtered on `BaseType` and an OR group of the credited orders' DocEntries,
 then their `Workorder` headers (DocNum, DocDate, CardCode, status); after the Invoices hop, one read of
 `Reclamation` filtered on `baseObjType` and an OR group of the credited orders' DocEntries. Credit by line, exactly as the SAP hops do, so a reclamation on A's order line never moves
 B quoted beside it. No `$crossjoin` is needed: both Beas entities carry their base on the row.

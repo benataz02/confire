@@ -123,18 +123,20 @@ test("lineChain: a company without the line UDF yet (B1 refuses the field) reads
   expect(names((await lineChain(strict, [{ docEntry: 1, projects: ["A"] }])).get("A")?.get(1))).toEqual(["Orders:10"]);
 });
 
-// Beas (pipelines spec §5.3, its base fields as hera has them): a work order position names its sales
-// order by DocNum (BaseType 'K') and the order's LineNum; a reclamation names the order by DocEntry
-// (baseObjType 'O') and its LineNum. Read on the Beas transport, credited per line like SAP's.
+// Beas (pipelines spec §5.3): a work order position names its sales order by DocEntry (BaseType 'K') and
+// the order's LineNum in BaseLineNumber2; a reclamation names the order by DocEntry (baseObjType 'O') and
+// its LineNum. Read on the Beas transport, credited per line like SAP's.
 const BEAS = {
   WorkorderPos: [
-    { DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 0 }, // order 10 (DocNum 9010), A's line
-    { DocEntry: 502, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 1 }, // order 10's line 1: nobody's here
-    { DocEntry: 503, LineNumber: 10, BaseType: " ", BaseDocEntry: 0, BaseLineNumber: 0 },
+    { DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 10, BaseLineNumber: 3, BaseLineNumber2: 0 }, // order 10's line 0: A's
+    { DocEntry: 502, LineNumber: 10, BaseType: "K", BaseDocEntry: 10, BaseLineNumber: 0, BaseLineNumber2: 1 }, // order 10's line 1: B's
+    // another order whose DocNum is 10 (another series): never order 10's work order
+    { DocEntry: 504, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 0, BaseLineNumber2: 0 },
+    { DocEntry: 503, LineNumber: 10, BaseType: " ", BaseDocEntry: 0, BaseLineNumber: 0, BaseLineNumber2: 0 },
   ],
   Workorder: [
     { DocEntry: 501, DocNum: "001501", DocDate: "2026-10-04T00:00Z", CardCode: "C1", Closed: 0 },
-    { DocEntry: 502, DocNum: "001502", DocDate: "2026-10-04T00:00Z", CardCode: "C1", Closed: 0 },
+    { DocEntry: 502, DocNum: "001502", DocDate: "2026-10-04T00:00Z", CardCode: "C1", Closed: "J" },
   ],
   Reclamation: [
     { id: 7, documentNo: "7", status: 1, baseObjType: "O", baseDocEntry: 10, baseLineNum: 0, cardCode: "C1", reclamationDate: "2026-10-20T00:00Z", finishDate: "" },
@@ -165,10 +167,20 @@ test("lineChain with Beas: work orders and reclamations follow the order's lines
   expect(names(r.get("B")?.get(1))).toEqual(["Orders:10", "Workorder:502", "Reclamation:9"]);
   const recl = r.get("A")!.get(1)!.filter((d) => d.entity === "Reclamation");
   expect(recl.map((d) => [d.docNum, d.docStatus, d.docDate.slice(0, 10)])).toEqual([[7, "open", "2026-10-20"], [8, "closed", "2026-10-10"]]);
-  // The order by its DocNum, the reclamation's base by DocEntry; an order and a page size every time (Beas wants both).
-  expect(beas.reads[0]).toStartWith("WorkorderPos?BaseType eq 'K' and (BaseDocEntry eq 9010)|DocEntry|");
+  expect(r.get("B")!.get(1)!.find((d) => d.entity === "Workorder")?.docStatus).toBe("closed"); // a char flag
+  // Both name the order by its DocEntry; an order and a page size every time (Beas wants both).
+  expect(beas.reads[0]).toStartWith("WorkorderPos?BaseType eq 'K' and (BaseDocEntry eq 10)|DocEntry|");
   expect(beas.reads.find((x) => x.startsWith("Reclamation"))).toStartWith("Reclamation?baseObjType eq 'O' and (baseDocEntry eq 10)|id|");
   expect(beas.reads.every((x) => x.endsWith("|0"))).toBe(true);
+});
+
+test("lineChain: a Beas failure leaves SAP's documents and says so", async () => {
+  let failed = false;
+  const beas = { readEntitySet: async () => { throw new Error("503"); } };
+  const r = await lineChain(fake(SAP_FOR_BEAS as never), [{ docEntry: 1, projects: ["A"] }],
+    { beas: beas as never, onBeasFailure: () => { failed = true; } });
+  expect(names(r.get("A")?.get(1))).toEqual(["Orders:10"]);
+  expect(failed).toBe(true);
 });
 
 test("lineChain without Beas: no Beas read; with Beas but no order: none either", async () => {

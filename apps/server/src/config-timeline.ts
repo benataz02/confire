@@ -1,9 +1,10 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
-import { db, configModel, configuration, configurationEvent, pipeline, sapConnection, user, type ProjectEventPayload } from "@confire/db";
+import { and, asc, eq, inArray, isNotNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { db, configModel, configuration, configurationEvent, fixedTarget, pipeline, sapConnection, user, type ProjectEventPayload } from "@confire/db";
 import { tenantConnector, viaB1 } from "./b1.ts";
 import type { Connector } from "@confire/b1";
-import { furthestOf, lineChain, type ChainDoc } from "./doc-chain.ts";
+import { furthestOf, lineChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
+import { stepsAt, tenantPipelines } from "./pipeline-sql.ts";
 import { modelLabels } from "./config-project.ts";
 import { enterFixed, quotedEvent, staffVisible, type Actor } from "./lifecycle.ts";
 
@@ -120,6 +121,7 @@ export async function projectDocuments(tenantId: string, configId: string, actor
   return viaB1(async () => {
     // This project's `quoted` events name these quotations, so their untagged lines are its own.
     const beas = await beasFor(tenantId, conn, [p.pipelineId]);
+    // A Beas failure leaves its documents out of the timeline; SAP's still show.
     const chains = (await lineChain(b1, entries.map((docEntry) => ({ docEntry, projects: [configId] })), { beas })).get(configId);
     const quotations: ProjectDocuments["quotations"] = [];
     for (const docEntry of entries) {
@@ -146,15 +148,25 @@ export async function projectDocuments(tenantId: string, configId: string, actor
  *  nothing in another) and enters the furthest fixed step its documents reached (enterFixed: forward only,
  *  from any custom step — rule 1 — with its event). Walked: every configuration with a quotation whose
  *  last fixed step is within 12 months, whatever its step (a reopened or Lost one still follows its
- *  documents; an invoiced one may still get a reclamation), and every one on `reclamation` until it drops
- *  back. `userId`: whoever made the document through Confire, null for a read that only found it.
+ *  documents; with Beas an invoiced one may still get a reclamation — without, nothing moves an invoiced
+ *  one), and every one on `reclamation` until it drops back. The move is decided in memory first
+ *  (fixedTarget over the loaded pipelines): only a real move opens a transaction.
+ *  `credit`: the copy that made a document through Confire — its maker is the actor of the move that
+ *  document causes; every other move a walk finds is SAP's own (null).
  *  Answers how many moved. The portal home runs it over the company, each page over itself, and a copy
  *  over the configurations behind its sources.
- *  ponytail: a 12-month window after the last fixed step; a workspace setting if a tenant's warranty runs longer. */
-export async function advanceSapSteps(tenantId: string, fence: SQL | undefined, userId: string | null = null): Promise<number> {
+ *  ponytail: a 12-month window after the last fixed step, and on `reclamation` 12 months after it opened
+ *  (a reclamation Beas never finishes is not walked forever); a workspace setting if a tenant's warranty
+ *  runs longer. */
+export async function advanceSapSteps(
+  tenantId: string, fence: SQL | undefined, credit: { userId: string; entity: ChainEntity } | null = null,
+): Promise<number> {
   const conn = await tenantConnector(tenantId);
   const { b1, companyDb } = conn;
   if (!companyDb) return 0;
+  const pipelines = await tenantPipelines(tenantId);
+  // Read Beas when the agent serves it and a pipeline holds a Beas step (spec §5.2).
+  const withBeas = pipelines.some((p) => p.beas && p.all.some((s) => s.fixed === "in_production" || s.fixed === "reclamation"));
   const open = await db.select({
     id: configuration.id, docEntry: configuration.b1DocEntry, step: configuration.step, pipelineId: configuration.pipelineId,
   })
@@ -162,8 +174,9 @@ export async function advanceSapSteps(tenantId: string, fence: SQL | undefined, 
     .where(and(
       eq(configuration.tenantId, tenantId), fence,
       isNotNull(configuration.b1DocEntry), eq(configuration.b1Company, companyDb),
+      withBeas ? undefined : notInArray(configuration.step, ["invoiced", "reclamation"]),
       or(
-        eq(configuration.step, "reclamation"),
+        and(eq(configuration.step, "reclamation"), sql`${configuration.stepAt} > now() - interval '12 months'`),
         sql`coalesce(${configuration.sapStepAt}::timestamptz, ${configuration.quotedAt}) > now() - interval '12 months'`,
       ),
     ));
@@ -171,21 +184,30 @@ export async function advanceSapSteps(tenantId: string, fence: SQL | undefined, 
   // The configurations naming each quotation; the walk credits each only with its own lines.
   const byQuotation = new Map<number, string[]>();
   for (const p of open) byQuotation.set(p.docEntry!, [...(byQuotation.get(p.docEntry!) ?? []), p.id]);
-  const beas = await beasFor(tenantId, conn, open.map((p) => p.pipelineId));
-  const found = await viaB1(() => lineChain(b1, [...byQuotation].map(([docEntry, configs]) => ({ docEntry, projects: configs })), { beas }));
+  let beasRead = withBeas;
+  const found = await viaB1(() => lineChain(b1, [...byQuotation].map(([docEntry, configs]) => ({ docEntry, projects: configs })),
+    { beas: withBeas ? conn.beas : undefined, onBeasFailure: () => { beasRead = false; } }));
   let changed = 0;
   for (const p of open) {
+    const steps = stepsAt(pipelines, p.pipelineId, p.step);
     const { furthest, reclamation } = furthestOf(found.get(p.id)?.get(p.docEntry!) ?? []);
     const doc = furthest && { entity: furthest.entity, docEntry: furthest.docEntry, docNum: furthest.docNum, docDate: furthest.at, company: companyDb };
-    // The furthest document first (forward only; on a reclamation it waits), then the overlay: an open
-    // reclamation puts it on `reclamation`; none open any more drops it back to the furthest step.
-    let moved = !!doc && await enterFixed(tenantId, p.id, furthest!.step, doc, userId);
-    if (reclamation) {
+    const by = (entity: ChainEntity) => (credit && credit.entity === entity ? credit.userId : null);
+    // The furthest document first (forward only; on a reclamation it waits), then the overlay — only on
+    // a walk that read Beas: an open reclamation puts it on `reclamation`; none open any more drops it
+    // back to the furthest step.
+    let step = p.step;
+    let moved = false;
+    if (doc && fixedTarget(steps, step, furthest!.step) && await enterFixed(tenantId, p.id, furthest!.step, doc, by(furthest!.entity))) {
+      moved = true;
+      step = furthest!.step;
+    }
+    if (beasRead && reclamation && fixedTarget(steps, step, "reclamation")) {
       moved = await enterFixed(tenantId, p.id, "reclamation", {
         entity: "Reclamation", docEntry: reclamation.docEntry, docNum: reclamation.docNum, docDate: reclamation.docDate.slice(0, 10), company: companyDb,
-      }, userId) || moved;
-    } else if (p.step === "reclamation" && doc) {
-      moved = await enterFixed(tenantId, p.id, { dropTo: furthest!.step }, doc, userId) || moved;
+      }, null) || moved;
+    } else if (beasRead && !reclamation && doc && fixedTarget(steps, step, { dropTo: furthest!.step })) {
+      moved = await enterFixed(tenantId, p.id, { dropTo: furthest!.step }, doc, null) || moved;
     }
     if (moved) changed++;
   }

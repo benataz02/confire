@@ -18,7 +18,7 @@ import { MoveMenu, useMoveTo } from "./MoveMenu.tsx";
 // move only with their documents, so they have no menu (quoted aside: staff may reopen or lose it, as
 // movesFor says). The configurations list and Portal → Requests each draw one behind `?view=board`.
 
-type Card = {
+type BoardCard = {
   id: string; name: string; step: string; portal: boolean; customer: string | null;
   value: number | null; inStep: number | null; stepView: StepView;
 };
@@ -49,20 +49,23 @@ export function Board({ source, title, toggle }: {
   const configs = useQuery({ ...orpc.configs.rows.queryOptions({ input }), enabled: source === "configs" && !!pipeline });
   const requests = useQuery({ ...orpc.requests.rows.queryOptions({ input }), enabled: source === "requests" && !!pipeline });
   const rows = source === "configs" ? configs : requests;
-  const cards: Card[] = useMemo(() => (rows.data?.rows ?? []).map((r) => ({
+  const cards: BoardCard[] = useMemo(() => (rows.data?.rows ?? []).map((r) => ({
     id: r.id, name: r.name, step: r.step, portal: r.portal, value: r.value, inStep: r.inStep, stepView: r.stepView,
     customer: "customerName" in r ? r.customerName : r.cardName,
   })), [rows.data]);
 
   // SAP, off the board's path: one walk over the cards shown, then the rows again if a step moved.
   const ids = useMemo(() => cards.map((c) => c.id).sort(), [cards]);
-  const progress = useQuery({ ...orpc.configs.progressMany.queryOptions({ input: { ids } }), enabled: ids.length > 0, retry: false });
+  // A minute between walks: refocusing the window does not send every card through the agent again.
+  const progress = useQuery({ ...orpc.configs.progressMany.queryOptions({ input: { ids } }), enabled: ids.length > 0, retry: false, staleTime: 60_000 });
   useEffect(() => {
     if (progress.data?.changed) void qc.invalidateQueries({ queryKey: (source === "configs" ? orpc.configs.rows : orpc.requests.rows).key() });
   }, [progress.data]);
 
   const mover = useMoveTo();
-  const steps: PipelineStep[] = pipeline?.active ?? [];
+  // The reachable steps, plus any step cards still stand on (a Beas step once Beas is gone).
+  const steps: PipelineStep[] = (pipeline?.steps ?? []).filter((s) =>
+    pipeline!.active.some((a) => a.key === s.key) || cards.some((c) => c.step === s.key));
   const columns = [...steps.filter((s) => s.outcome !== "lost"), ...steps.filter((s) => s.outcome === "lost")];
   const label = (s: PipelineStep) => stepLabel(s, (k) => ui.getText(k));
 

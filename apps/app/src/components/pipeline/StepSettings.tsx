@@ -74,10 +74,12 @@ export function StepSettings({ step, errors, canLeft, canRight, onChange, onLeft
                 onChange={(e) => set({ stallDays: e.target.value === "" ? undefined : Number(e.target.value) })} />
             </FormItem>
             <FormItem labelContent={<Label showColon for="ps-criteria">{t("PIPELINE_CRITERIA")}</Label>}>
-              <MultiInput id="ps-criteria" value={criterion} placeholder={t("PIPELINE_CRITERIA_HINT")}
+              {/* The server's caps (pipelines router): 10 criteria of 200 characters. */}
+              <MultiInput id="ps-criteria" value={criterion} placeholder={t("PIPELINE_CRITERIA_HINT")} maxlength={200}
+                disabled={(step.criteria?.length ?? 0) >= 10 && !criterion}
                 onInput={(e) => setCriterion(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key !== "Enter" || !criterion.trim()) return;
+                  if (e.key !== "Enter" || !criterion.trim() || (step.criteria?.length ?? 0) >= 10) return;
                   set({ criteria: [...(step.criteria ?? []), criterion.trim()] });
                   setCriterion("");
                 }}

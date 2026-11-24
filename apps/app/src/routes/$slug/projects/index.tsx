@@ -46,7 +46,8 @@ function Projects() {
     ],
     filterFields: [{ key: "name" }, { key: "cardName" }],
     systemViews: [
-      { key: "all", name: tx("PROJECT_VIEW_ALL"), state: null, isDefault: true },
+      // `default` takes Standard's place: All is the Standard view here.
+      { key: "default", name: tx("PROJECT_VIEW_ALL"), state: null, isDefault: true },
       { key: "mine", name: tx("PROJECT_VIEW_MINE"), state: { filterValues: { mine: ["yes"] } } },
     ],
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the bundle's strings change with the language

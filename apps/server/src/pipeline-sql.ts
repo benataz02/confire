@@ -1,23 +1,31 @@
 import { eq, sql, type SQL } from "drizzle-orm";
-import { activeSteps, configuration, db, pipeline, sapConnection, stepInfo, stepState, type PipelineStep, type StepState } from "@confire/db";
+import { configuration, db, pipeline, sapConnection, stepInfo, stepState, type PipelineStep, type StepState } from "@confire/db";
+import { withSteps } from "./lifecycle.ts";
 
 // The SQL twin of a pure pipeline rule (@confire/db/pipeline): one CASE over (pipeline_id, step[, portal])
 // whose every branch's value the rule itself decided — today's nextSql pattern, per tenant. A list's
 // pseudo-fields (outcome, turn, stalled, the portal's next) filter and sort in SQL, and can never
 // disagree with what the page shows from the same rule.
-// ponytail: one branch per active step of each of the tenant's pipelines (two-ish pipelines, ~10 steps);
+// Every step of a pipeline gets a branch — a Beas step too without Beas, judged as `at(step)` keeps it — so a
+// configuration standing on one never falls out of a filter.
+// ponytail: one branch per step of each of the tenant's pipelines (two-ish pipelines, ~10 steps);
 //           a stored column if a tenant ever defines dozens.
 
 type Rule<T> = (steps: PipelineStep[], step: string, portal: boolean) => T | null;
 
-/** The tenant's pipelines as the rules read them: active steps only (Beas or not). */
+/** The tenant's pipelines as the rules read them (lifecycle.ts `withSteps`: `steps` the active ones,
+ *  `at(step)` those a configuration on `step` is judged against). */
 export async function tenantPipelines(tenantId: string) {
   const rows = await db.select({ id: pipeline.id, name: pipeline.name, steps: pipeline.steps, beas: sapConnection.beas })
     .from(pipeline).leftJoin(sapConnection, eq(sapConnection.tenantId, pipeline.tenantId))
     .where(eq(pipeline.tenantId, tenantId));
-  return rows.map((r) => ({ id: r.id, name: r.name, all: r.steps, steps: activeSteps(r.steps, { beas: r.beas ?? false }) }));
+  return rows.map((r) => withSteps(r.id, r.name, r.steps, r.beas ?? false));
 }
 export type TenantPipelines = Awaited<ReturnType<typeof tenantPipelines>>;
+
+/** The steps a configuration on (pipelineId, step) is judged against; none for an unknown pipeline. */
+export const stepsAt = (pipelines: TenantPipelines, pipelineId: string, step: string): PipelineStep[] =>
+  pipelines.find((p) => p.id === pipelineId)?.at(step) ?? [];
 
 const lit = (v: string | number | null): SQL => (v === null ? sql`null` : typeof v === "number" ? sql`${v}::int` : sql`${v}::text`);
 
@@ -25,8 +33,9 @@ const lit = (v: string | number | null): SQL => (v === null ? sql`null` : typeof
 export function perStepSql<T extends string | number>(pipelines: TenantPipelines, rule: Rule<T>): SQL<T | null> {
   const whens: SQL[] = [];
   for (const p of pipelines) {
-    for (const s of p.steps) {
-      const onPortal = rule(p.steps, s.key, true), internal = rule(p.steps, s.key, false);
+    for (const s of p.all) {
+      const steps = p.at(s.key);
+      const onPortal = rule(steps, s.key, true), internal = rule(steps, s.key, false);
       const at = sql`${configuration.pipelineId} = ${p.id} and ${configuration.step} = ${s.key}`;
       if (onPortal === internal) whens.push(sql`when ${at} then ${lit(onPortal)}`);
       else {
