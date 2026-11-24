@@ -344,6 +344,12 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
               {request ? (
                 <Text>{t("CONFIG_REQUEST_SUB", request.cardName, request.assigneeName ? t("CONFIG_ASSIGNED", request.assigneeName) : t("CONFIG_NOT_ACCEPTED"))}</Text>
               ) : project.customer?.cardName ? <Text>{project.customer.cardName}</Text> : null}
+              {/* Its folder (pipelines spec §5.6), when it is filed in one. */}
+              {view.folder ? (
+                <Link icon="folder-blank" onClick={() => void navigate({ to: "/$slug/projects/$id", params: { id: view.folder!.id } })}>
+                  {view.folder.name}
+                </Link>
+              ) : null}
               {/* The step's "passed when" (pipelines spec §5.2): what moving on asks for. */}
               {cur?.criteria?.length ? (
                 <ul aria-label={t("CONFIG_CRITERIA")} style={{ margin: 0, paddingInlineStart: "1.25rem" }}>

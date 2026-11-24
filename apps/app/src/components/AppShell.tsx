@@ -116,7 +116,9 @@ function Shell() {
   const b1 = (docs: boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => B1_DOCUMENTS.has(f.entity) === docs)
     .map((f) => ({ text: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}` }));
   const groups: { text: string; items: SearchHit[] }[] = [
-    { text: t("NAV_SALES"), items: [{ text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configs" }, ...b1(true)] },
+    { text: t("NAV_SALES"), items: [
+      { text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configs" }, { text: t("NAV_PROJECTS"), icon: "folder-blank", to: "/projects" }, ...b1(true),
+    ] },
     {
       text: t("NAV_MASTER_DATA"), items: [
         ...b1(false),

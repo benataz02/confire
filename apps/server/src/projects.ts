@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { db, configuration, project, type ProjectCustomer } from "@confire/db";
-import { staffVisible } from "./lifecycle.ts";
+import { canQuote, db, configuration, project, type ProjectCustomer } from "@confire/db";
+import { pickedSql, staffVisible } from "./lifecycle.ts";
 import { stepViewOf, tenantPipelines } from "./pipeline-sql.ts";
 import { t } from "./i18n/index.ts";
 
@@ -88,12 +88,17 @@ export async function projectPage(tenantId: string, id: string) {
     id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
     stepAt: configuration.stepAt, portalCardCode: configuration.portalCardCode, customer: configuration.customer,
     value: sql<number | null>`${configuration.quotedValue}::float8`, b1DocEntry: configuration.b1DocEntry, updatedAt: configuration.updatedAt,
+    picked: pickedSql,
   }).from(configuration).where(and(eq(configuration.projectId, id), staffVisible)).orderBy(configuration.name, desc(configuration.updatedAt));
   const pipelines = await tenantPipelines(tenantId);
   return {
     project: { id: p.id, name: p.name, cardCode: p.cardCode, cardName: p.cardName, createdBy: p.createdBy, updatedAt: p.updatedAt },
+    // Copy to → Quotation's facts per row, as the configurations list has them (copyToQuoteBlock).
     configurations: rows.map(({ portalCardCode, ...r }) => ({
       ...r, portal: portalCardCode !== null, stepView: stepViewOf(pipelines, { ...r, portal: portalCardCode !== null }),
+      cardCode: r.customer?.cardCode ?? null, docEntry: r.b1DocEntry,
+      quotable: portalCardCode === null
+        && canQuote(pipelines.find((p) => p.id === r.pipelineId)?.steps ?? [], { step: r.step, portal: false, clientPrivate: false, entered: null }),
     })),
   };
 }

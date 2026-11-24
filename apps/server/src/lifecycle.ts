@@ -34,6 +34,9 @@ const turnOf = (a: Actor) => (a.side === "external" ? "client" : "staff");
 
 /** Staff never see a client's private draft (rule 5): the SQL half, for lists and reads. */
 export const staffVisible = eq(configuration.clientPrivate, false);
+/** Its candidates are picked, or there is only one (nothing to pick): what a quote from a list needs. */
+export const pickedSql = sql<"yes" | "no">`case when jsonb_array_length(coalesce(${configuration.selection}, '[]'::jsonb)) > 0
+  or jsonb_array_length(${configuration.candidates}) = 1 then 'yes' else 'no' end`;
 /** A `moved` event into `quoted`: one per quotation a configuration has had (its payload names it). */
 export const quotedEvent = sql`(${configurationEvent.kind} = 'moved' and ${configurationEvent.payload}->>'to' = 'quoted')`;
 /** The input UPDATE's race guard: it writes only while the step is still the one assertWritable checked. */

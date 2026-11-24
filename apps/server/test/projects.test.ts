@@ -32,6 +32,8 @@ describe("projects", () => {
     const one = await call(router.projects.get, { id }, w.staff);
     expect(one.project).toMatchObject({ name: "Line 4", cardCode: "C1" });
     expect(one.configurations.map((c) => [c.name, c.stepView.key])).toEqual([["A", "draft"], ["B", "draft"]]);
+    // What Copy to → Quotation checks before the click, as on the configurations list.
+    expect(one.configurations[0]).toMatchObject({ quotable: true, picked: "no", cardCode: "C1", docEntry: null });
     await call(router.projects.update, { id, name: "Line 4b" }, w.staff);
     expect((await call(router.projects.get, { id }, w.staff)).project.name).toBe("Line 4b");
     await call(router.projects.remove, { id }, w.staff);

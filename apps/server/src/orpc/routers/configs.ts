@@ -19,7 +19,7 @@ import {
 import { PatchZ, SourcesZ, defaultQuantities, patchColumns, patchProblems, touchesEngine, writtenOf } from "../../config-patch.ts";
 import { configView } from "../../config-view.ts";
 import { applySelection, createQuote, quoteDraft, validateSelectionPairs } from "../../config-quote.ts";
-import { assertWritable, createConfiguration, move, pipelineOf, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
+import { assertWritable, createConfiguration, move, pickedSql, pipelineOf, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
 import { stepFields, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
 import { t } from "../../i18n/index.ts";
 import { advanceSapSteps, projectProgress } from "../../config-timeline.ts";
@@ -110,8 +110,7 @@ const docEntity = (company: string | null) => sql<string | null>`${lastDoc(compa
 /** The quoted value, for the list's Value column. */
 const VALUE = sql<number | null>`${configuration.quotedValue}::float8`;
 
-const PICKED = sql<"yes" | "no">`case when jsonb_array_length(coalesce(${configuration.selection}, '[]'::jsonb)) > 0
-  or jsonb_array_length(${configuration.candidates}) = 1 then 'yes' else 'no' end`;
+const PICKED = pickedSql;
 
 /** Filterable/sortable columns of the configurations list. `mine` is per caller, and the step's
  *  pseudo-fields per tenant (its pipelines), so the fields are too. */
