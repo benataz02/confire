@@ -18,8 +18,9 @@ import { PortalBranding } from "../../components/settings/PortalBranding.tsx";
 import { AssistantSettings } from "../../components/settings/AssistantSettings.tsx";
 import { EmailSettings } from "../../components/settings/EmailSettings.tsx";
 import { BillingNotice, BillingSettings } from "../../components/settings/BillingSettings.tsx";
+import { PipelinesTab } from "../../components/settings/PipelinesTab.tsx";
 
-const TABS = ["agent", "portal", "assistant", "email", "billing", "notifications"] as const;
+const TABS = ["agent", "portal", "pipelines", "assistant", "email", "billing", "notifications"] as const;
 type SettingsTab = (typeof TABS)[number];
 
 // Notifications is every member's own switches (notifications spec §10). The other tabs are
@@ -71,6 +72,9 @@ function Settings() {
                 <PortalBranding /><PortalDocFields /><PortalOnboarding />
               </div>
             ) : null}
+          </Tab>
+          <Tab text={i18n.getText("PIPELINE_TAB")} data-key="pipelines" selected={tab === "pipelines"}>
+            {tab === "pipelines" ? <div style={{ ...PAGE, maxWidth: 960 }}><PipelinesTab /></div> : null}
           </Tab>
           <Tab text={i18n.getText("ASSISTANT_TAB")} data-key="assistant" selected={tab === "assistant"}>
             {tab === "assistant" ? <div style={PAGE}><AssistantSettings /></div> : null}

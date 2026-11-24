@@ -103,3 +103,13 @@ describe("pipelines", () => {
     expect((await refusal(call(router.pipelines.get, { id: q.id }, other.admin)))?.code).toBe("NOT_FOUND");
   });
 });
+
+test("a workspace not paired with SAP yet still saves its seeded pipelines (no SAP = phase 2's sapOptional, not a missing agent)", async () => {
+  const t = await makeTenant();
+  const admin = await makeUser("admin", t.tenantId);
+  const as = { context: { headers: tenantHeaders(t.slug, admin.cookie) } };
+  const quotes = (await call(router.pipelines.list, undefined, as)).find((p) => p.defaultFor === "internal")!;
+  const saved = await call(router.pipelines.save, { id: quotes.id, name: "Quotes", defaultFor: "internal", steps: quotes.steps }, as);
+  expect(saved.steps).toEqual(quotes.steps);
+  expect((await call(router.pipelines.get, { id: quotes.id }, as)).sap).toBe(true);
+});

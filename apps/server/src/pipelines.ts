@@ -31,6 +31,11 @@ async function countsOf(q: DbOrTx, tenantId: string, pipelineId?: string) {
 }
 
 /** The tenant's pipelines with the configurations on each step, for the list and the canvas. */
+/** Whether the workspace runs on SAP — its configuration pipelines then hold the fixed steps. Not whether
+ *  an agent is paired yet: a workspace in onboarding keeps its seeded pipelines editable.
+ *  ponytail: every workspace in phase 1; phase 2's operator-set `sapOptional` flag (spec §5.9) decides. */
+const USES_SAP = true;
+
 export async function listPipelines(tenantId: string) {
   const rows = await db.select().from(pipeline).where(eq(pipeline.tenantId, tenantId)).orderBy(pipeline.name);
   const counts = await countsOf(db, tenantId);
@@ -48,7 +53,7 @@ export async function getPipeline(tenantId: string, id: string) {
   const [c] = await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
   return {
     id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps,
-    counts: (await countsOf(db, tenantId, id)).get(id) ?? {}, beas: c?.beas ?? false, sap: !!c,
+    counts: (await countsOf(db, tenantId, id)).get(id) ?? {}, beas: c?.beas ?? false, sap: USES_SAP,
   };
 }
 
@@ -86,9 +91,8 @@ export async function savePipeline(tenantId: string, input: { id?: string; name:
     const all = await tx.select().from(pipeline).where(eq(pipeline.tenantId, tenantId)).for("update");
     const cur = input.id ? all.find((p) => p.id === input.id) : undefined;
     if (input.id && !cur) throw new ORPCError("NOT_FOUND");
-    const [sap] = await tx.select({ tenantId: sapConnection.tenantId }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
     const problems = [
-      ...pipelineProblems(input.steps, "config", { sap: !!sap, portalDefault: input.defaultFor === "portal" }),
+      ...pipelineProblems(input.steps, "config", { sap: USES_SAP, portalDefault: input.defaultFor === "portal" }),
       ...(cur ? inUseProblems(cur.steps, input.steps, (await countsOf(tx, tenantId, cur.id)).get(cur.id) ?? {}) : []),
     ];
     if (input.defaultFor === "deal") problems.push({ field: "other", code: "PIPELINE_DEFAULT_KIND" });
