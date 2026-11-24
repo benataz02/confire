@@ -3,16 +3,21 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   IllustratedMessage, Input, Label,
-  Link, ObjectPage, ObjectPageSection, ObjectPageTitle, Popover, ResponsivePopover, Text, Title,
+  Link, ObjectPage, ObjectPageHeader, ObjectPageSection, ObjectPageTitle, Popover, ResponsivePopover, Text, Title,
   ToggleButton, Toolbar,
   ToolbarButton, ToolbarItem,
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
 import { historyKey, itemsTableOf, type Val } from "@confire/config-engine";
 import { orpc, useCurrency } from "../../orpc.ts";
-import { confirm, promptNote } from "@confire/ui/confirm.ts";
-import { ProjectStatusTag } from "@confire/ui/timeline/ProjectStatus.tsx";
-import { staffWritable } from "@confire/ui/timeline/projectStatus.ts";
+import { confirm } from "@confire/ui/confirm.ts";
+import { stepInfo } from "@confire/db/pipeline";
+import { StepTag } from "@confire/ui/timeline/StepTag.tsx";
+import { stepLabel } from "@confire/ui/timeline/stepView.ts";
+import { chaptersOf, mergeEntries, stepDates } from "@confire/ui/timeline/chapters.ts";
+import { JourneyBar } from "@confire/ui/journey/JourneyBar.tsx";
+import { useUiI18n } from "@confire/ui/i18n.ts";
+import { formatLocale } from "@confire/ui/format.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { configuratorSections } from "@confire/ui/configurator/ConfiguratorForm.tsx";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
@@ -25,6 +30,8 @@ import { latestDocument, OPEN_DOCUMENT } from "./runView.ts";
 import { GeneralForm } from "./GeneralForm.tsx";
 import { ProcessFooter } from "./ProcessFooter.tsx";
 import { useConfigProcess } from "./useConfigProcess.ts";
+import { journeyText } from "./journeyText.ts";
+import { MoveMenu, useMoveTo } from "../board/MoveMenu.tsx";
 import { PageMessages, useRefusals } from "@confire/ui/PageMessages.tsx";
 import { PageBreadcrumbs } from "@confire/ui/PageBreadcrumbs.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
@@ -32,7 +39,7 @@ import { useAssistantShell } from "../../assistant/shell.ts";
 import { fieldMarks, sourceTip, type Sources } from "../../assistant/marks.ts";
 import type { Source } from "../../assistant/cards/registry.tsx";
 
-type Head = { name: string; modelId: string; customer: { cardCode: string; cardName: string } | null };
+type Head = { name: string; modelId: string; customer: { cardCode: string; cardName: string } | null; pipelineId?: string };
 
 // The General fields the configurator waits for: the form shows once none is missing.
 const GENERAL = new Set(["name_required", "customer_required", "batches_required"]);
@@ -45,8 +52,13 @@ const GENERAL = new Set(["name_required", "customer_required", "batches_required
 // is its configuration, at /configs/<id>/configuration.
 // `new` (/configs/new) is the General form alone: there is no id yet, and nothing that reads one
 // runs before the configuration exists.
-export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string; new?: boolean }) {
+export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
+  id?: string; new?: boolean;
+  /** /configs/new?project=<id>: file the new configuration in that project */
+  projectId?: string;
+}) {
   const i18n = useI18n();
+  const ui = useUiI18n();
   // getText reads `this`; a bare pass into the pure helpers would lose it.
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   const qc = useQueryClient();
@@ -64,7 +76,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   });
   const { q, view, project, form, selection, queue } = proc;
   const getKey = orpc.configs.get.queryKey({ input: { id } });
-  // SAP, off the page's path: an order, delivery or invoice made in SAP moves the status on, then the
+  // SAP, off the page's path: an order, delivery or invoice made in SAP moves the step on, then the
   // page redraws with it (the request overview does the same).
   const progress = useQuery({ ...orpc.configs.progress.queryOptions({ input: { id } }), enabled: !isNew, retry: false });
   useEffect(() => { if (progress.data?.changed) void qc.invalidateQueries({ queryKey: getKey }); }, [progress.data]);
@@ -84,54 +96,52 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // clears this; `showFooter` turning true sets it straight away (below).
   const [footerUp, setFooterUp] = useState(false);
 
-  // A client's request (spec §10): the company, the assignee, and the three decisions. Each one moves
-  // the status, so the page, the inbox and the timeline all refetch rather than patch.
+  // A client's request (spec §10): the company and the assignee. Its decisions are moves, like any
+  // configuration's (pipelines spec §5.4): each one moves the step, so the page, the lists and the
+  // timeline all refetch rather than patch (useMoveTo).
   const request = view?.request ?? null;
-  const decided = (msg: string) => () => {
-    void qc.invalidateQueries({ queryKey: getKey });
-    void qc.invalidateQueries({ queryKey: orpc.requests.rows.key() });
-    void qc.invalidateQueries({ queryKey: orpc.timeline.list.queryKey({ input: { projectId: id } }) });
-    toast(msg);
-  };
-  const accept = useMutation(orpc.requests.accept.mutationOptions({ onSuccess: decided(t("CONFIG_TOAST_ACCEPTED")) }));
-  const sendBack = useMutation(orpc.requests.sendBack.mutationOptions({ onSuccess: decided(t("CONFIG_TOAST_SENT_BACK")) }));
-  const decline = useMutation(orpc.requests.decline.mutationOptions({ onSuccess: decided(t("CONFIG_TOAST_DECLINED")) }));
-  // Quoted, and the configuration has to change: unlock it; the footer's Update quote then re-posts
-  // the SAP quotation in place.
-  const reopen = useMutation(orpc.configs.reopen.mutationOptions({ onSuccess: decided(t("CONFIG_TOAST_REOPENED")) }));
-  const deciding = accept.isPending || sendBack.isPending || decline.isPending || reopen.isPending;
+  const mover = useMoveTo();
+  const deciding = mover.pending;
   const model = view?.model;
   // A DocEntry means something only in the SAP company it was posted in: elsewhere there is no
   // quotation to open, and quoting creates one (the server decides the same way).
   const quotationHere = !!project && project.b1DocEntry !== null && project.b1Company === view?.sapCompany;
-  // The title opens the latest document SAP made of it, which the SAP steps' events name.
-  const timeline = useQuery({ ...orpc.timeline.list.queryOptions({ input: { projectId: id } }), enabled: quotationHere });
+  // Where it stands on its pipeline: what a move, the lock and the title read.
+  const cur = view && project ? stepInfo(view.pipeline.steps, project.step, !!request) : null;
+  // The title opens the latest document SAP made of it, which SAP's moves name; the progress bar's
+  // dates are its moves' too.
+  const timeline = useQuery({ ...orpc.timeline.list.queryOptions({ input: { configId: id } }), enabled: !isNew });
   const doc = quotationHere
-    ? latestDocument({ status: project.status, b1DocEntry: project.b1DocEntry! }, timeline.data?.events)
+    ? latestDocument({ pastQuote: !!cur?.fixed && cur.fixed !== "quoted", b1DocEntry: project.b1DocEntry! }, timeline.data?.events)
     : null;
   // What the General form shows and writes. A new configuration holds its fields here until name
   // and model are both set (create needs both); that creates it, and it opens at its own URL.
   const [fresh, setFresh] = useState<Head>({ name: "", modelId: "", customer: null });
+  // A new configuration's pipeline: the workspace's configuration pipelines, staff's default first.
+  const pipelines = useQuery({ ...orpc.pipelines.list.queryOptions(), enabled: isNew });
+  const configPipelines = (pipelines.data ?? []).filter((p) => p.kind === "config");
+  const pipelineId = fresh.pipelineId ?? configPipelines.find((p) => p.defaultFor === "internal")?.id;
+  const create = (next: Head) => proc.create.mutate({ ...next, ...(pipelineId ? { pipelineId } : {}), ...(projectId ? { projectId } : {}) });
   const head: Head = project ?? fresh;
   const save = (patch: Partial<Pick<Head, "name" | "customer">>) => {
     if (!isNew) return proc.commit(patch);
     const next = { ...fresh, ...patch };
     setFresh(next);
-    if (next.name && next.modelId) proc.create.mutate(next);
+    if (next.name && next.modelId) create(next);
   };
   const switchModel = (modelId: string) => {
     if (!isNew) return proc.update.mutate({ id, modelId });
     const next = { ...fresh, modelId };
     setFresh(next);
-    if (next.name) proc.create.mutate(next);
+    if (next.name) create(next);
   };
   const batches = project?.batches ?? [];
   const tables = project?.tables ?? {};
   const entries = project?.entries ?? {};
-  // The server's lock (assertWritable fences every write): a configuration is editable while it is a
-  // draft, a client's request only while it is in review (spec §7). The page goes read-only rather
-  // than letting every edit walk into that error.
-  const locked = !!project && !staffWritable(project);
+  // The server's lock (assertWritable fences every write; canEdit is its rule 4): a custom, editable step
+  // before the first fixed one, staff's turn. The page goes read-only rather than letting every edit walk
+  // into that error.
+  const locked = !!view && !view.canEdit;
   // Anything a model switch would throw away, the pending edit included, so the field locks on the
   // first change rather than when its answer lands.
   const modelLocked = Object.keys(entries).length > 0 || Object.values(tables).some((rows) => rows.length > 0) || queue.busy;
@@ -155,6 +165,9 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
       batches={isNew ? undefined : batches}
       modelName={model?.name} models={models.data ?? []}
       saving={proc.update.isPending || proc.create.isPending} modelLocked={modelLocked}
+      pipeline={isNew && configPipelines.length > 1 && pipelineId ? {
+        value: pipelineId, options: configPipelines, onChange: (v) => setFresh((f) => ({ ...f, pipelineId: v })),
+      } : undefined}
       onSave={save} onModel={switchModel} onBatches={(next) => proc.commit({ batches: next })} />
   );
 
@@ -199,16 +212,22 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   const headReady = !view.missing.some((m) => GENERAL.has(m.code));
   // Nothing missing, and not locked. The quote itself waits for a current calculation (below).
   const ready = !locked && view.missing.length === 0;
-  // A request's decisions by status (§7). They finalize, so they live in the footer (Fiori), next
-  // to Create quote — never in the header toolbar.
-  const canDecide = !!request && (project.status === "submitted" || project.status === "in_review");
-  const decide = async (kind: "sendBack" | "decline") => {
-    const note = await promptNote(kind === "sendBack"
-      ? { title: t("CONFIG_SEND_BACK_TITLE"), actionText: t("CONFIG_SEND_BACK"), message: t("CONFIG_SEND_BACK_MESSAGE", request!.cardName) }
-      : { title: t("CONFIG_DECLINE_TITLE"), actionText: t("CONFIG_DECLINE"), message: t("CONFIG_DECLINE_MESSAGE", request!.cardName) });
-    if (note === null) return;
-    (kind === "sendBack" ? sendBack : decline).mutate({ id, ...(note ? { note } : {}) });
-  };
+  // The moves staff may make from here (configs.get's, movesFor). The step right after this one, when it
+  // is a custom step and staff's turn, is the footer's own button (Accept, on a request); reopening —
+  // out of quoted, back to the custom step before it — is the title's; the rest are Move to ▾. They
+  // finalize, so they live in the footer (Fiori) — never in the header toolbar.
+  const steps = view.pipeline.steps;
+  const after = cur ? steps[cur.index + 1] : undefined;
+  const nextMove = cur?.turn === "staff" && after && !after.fixed ? view.moves.find((m) => m.to === after.key) : undefined;
+  const reopenTo = cur?.fixed === "quoted"
+    ? steps.slice(0, cur.index).findLast((s) => !s.fixed && (s.outcome ?? "open") !== "lost")?.key : undefined;
+  const menuMoves = view.moves.filter((m) => m.to !== nextMove?.to && m.to !== reopenTo);
+  const moveTo = (to: string) => void mover.run(id, to, { steps, portal: !!request, cardName: request?.cardName }).catch(() => {});
+  const label = (key: string) => stepLabel(steps.find((s) => s.key === key) ?? { key }, (k) => ui.getText(k));
+  // A done step's date: the move into it (stepDates), "29 Oct".
+  const keys = view.journey.labels.map((s) => s.key);
+  const dates = stepDates(chaptersOf(mergeEntries(timeline.data?.events, undefined), keys), keys.length)
+    .map((d) => (d === undefined ? undefined : new Date(d).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" })));
   // The items grid and the rail price one batch quantity at a time — every quantity is in the view.
   const itemsDef = itemsTableOf(model.definition);
   const itemQty = batches.find((b) => b === viewQty) ?? batches[0];
@@ -223,7 +242,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // An edit in flight does not drop it: the button waits, the bar does not bounce.
   const needsPick = candidates.rows.length > 1 && !view.selection.picks.length;
   const quoting = ready && view.calculation.state === "current" && candidates.rows.length > 0 && !needsPick && !queue.error;
-  const showFooter = canDecide || quoting;
+  const showFooter = quoting || !!nextMove || menuMoves.length > 0;
   if (showFooter && !footerUp) setFooterUp(true);
   // Focus first: focus entering the content is what sets the ObjectPage's scroll padding (the sticky
   // title and anchor bar), so the section lands below them rather than under.
@@ -267,8 +286,8 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
     missing: view.missing, issues: view.issues, form, calculation: view.calculation,
     syncError: proc.sync.error as Error | null,
     writeError: queue.error,
-    configErrors: [proc.update.error, proc.duplicate.error, proc.remove.error, accept.error, sendBack.error, decline.error, reopen.error] as (Error | null)[],
-    locked: locked && { request: !!request, status: project.status, quoteResponse: project.quoteResponse },
+    configErrors: [proc.update.error, proc.duplicate.error, proc.remove.error, mover.error] as (Error | null)[],
+    locked: locked && cur ? { step: cur, request: !!request } : false,
   });
 
   const rail = railShown
@@ -302,10 +321,11 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
         pending: queue.busy || deciding,
         onClick: finalize,
       } : null}
-      decide={canDecide ? {
-        canAccept: project.status === "submitted", disabled: deciding, unsaved: queue.busy,
-        onAccept: () => accept.mutate({ id }), onSendBack: () => void decide("sendBack"), onDecline: () => void decide("decline"),
-      } : null} />
+      // Not while an edit is still saving: a move may lock the configuration, and the edit with it.
+      next={nextMove ? { text: label(nextMove.to), disabled: deciding || queue.busy, onClick: () => moveTo(nextMove.to) } : null}
+      menu={menuMoves.length ? (
+        <MoveMenu moves={menuMoves} steps={steps} portal={!!request} disabled={deciding || queue.busy} onMove={moveTo} />
+      ) : null} />
   );
 
   return (
@@ -319,9 +339,19 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
                 items={[{ text: t("NAV_REQUESTS"), to: "/requests" }, { text: project.name.trim() || t("CONFIG_NEW"), to: `/configs/${id}` }]} />
             : <PageBreadcrumbs items={[{ text: t("NAV_CONFIGS"), to: "/configs" }]} current={project.name.trim() || t("CONFIG_NEW")} />}
           header={<Title>{project.name.trim() || t("CONFIG_NEW")}</Title>}
-          subHeader={request ? (
-            <Text>{t("CONFIG_REQUEST_SUB", request.cardName, request.assigneeName ? t("CONFIG_ASSIGNED", request.assigneeName) : t("CONFIG_NOT_ACCEPTED"))}</Text>
-          ) : project.customer?.cardName ? <Text>{project.customer.cardName}</Text> : undefined}
+          subHeader={
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+              {request ? (
+                <Text>{t("CONFIG_REQUEST_SUB", request.cardName, request.assigneeName ? t("CONFIG_ASSIGNED", request.assigneeName) : t("CONFIG_NOT_ACCEPTED"))}</Text>
+              ) : project.customer?.cardName ? <Text>{project.customer.cardName}</Text> : null}
+              {/* The step's "passed when" (pipelines spec §5.2): what moving on asks for. */}
+              {cur?.criteria?.length ? (
+                <ul aria-label={t("CONFIG_CRITERIA")} style={{ margin: 0, paddingInlineStart: "1.25rem" }}>
+                  {cur.criteria.map((c, i) => <li key={i}><Text>{c}</Text></li>)}
+                </ul>
+              ) : null}
+            </div>
+          }
           navigationBar={
             <Toolbar design="Transparent">
               {/* A Toolbar only measures — and overflows — its own item types: the two plain
@@ -361,9 +391,9 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
           actionsBar={
             <Toolbar design="Transparent">
               {/* Only from quoted (the server's rule too): past it SAP has an order a re-quote would not reach. */}
-              {project.status === "quoted" ? (
+              {reopenTo ? (
                 <ToolbarButton icon="edit" design="Transparent" disabled={deciding} tooltip={t("CONFIG_REOPEN_TIP")}
-                  text={t("CONFIG_REOPEN")} onClick={() => reopen.mutate({ id })} />
+                  text={t("CONFIG_REOPEN")} onClick={() => moveTo(reopenTo)} />
               ) : null}
               <ToolbarButton icon="copy" design="Transparent" disabled={queue.busy || proc.duplicate.isPending}
                 tooltip={queue.busy ? t("CONFIG_CALCULATING") : t("CONFIG_DUPLICATE_TIP")}
@@ -384,9 +414,18 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
                 }} />}
             </Toolbar>
           }>
-          <ProjectStatusTag status={project.status} style={{ alignSelf: "center" }} />
+          <StepTag step={view.stepView} style={{ alignSelf: "center" }} />
         </ObjectPageTitle>
       }
+      // A configuration's progress; a request's is its overview page's, one step back.
+      headerArea={request ? undefined : (
+        <ObjectPageHeader>
+          <div style={{ width: "100%", maxWidth: "60rem" }}>
+            <JourneyBar side="internal" step={view.journey.step} next={view.journey.next} labels={view.journey.labels}
+              dates={dates} {...journeyText(t, (k) => ui.getText(k), view.journey)} />
+          </div>
+        </ObjectPageHeader>
+      )}
       footerArea={footerUp ? footer : undefined}
     >
       {/* One flat array: ObjectPage reads sections (or booleans) off its children, one level deep. */}
@@ -433,7 +472,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
         // just noise. Copy is an edit, so it waits for General and is gone once the page is locked.
         headReady && !locked && !!model.definition.history?.mappings.length && (
           <ObjectPageSection key="similar" id="similar" titleText={t("CONFIG_SIMILAR")}>
-            <SimilarConfigs projectId={id} model={model.definition} entries={entries} tables={tables} onCopy={copyValues} />
+            <SimilarConfigs configId={id} model={model.definition} entries={entries} tables={tables} onCopy={copyValues} />
           </ObjectPageSection>
         ),
       ]}

@@ -26,8 +26,8 @@ const show = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === null || v 
 const filled = (v: unknown) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
 const LINKS = { display: "flex", flexWrap: "wrap", gap: "1rem", padding: "0.25rem 1rem 0.75rem" } as const;
 
-export function QuestionCard({ projectId, view, questions, here, onKeep, onAnswer, skipped, onSkip }: {
-  projectId: string; view: ConfigView; questions: Q[]; here: boolean; onKeep: (key: string) => void;
+export function QuestionCard({ configId, view, questions, here, onKeep, onAnswer, skipped, onSkip }: {
+  configId: string; view: ConfigView; questions: Q[]; here: boolean; onKeep: (key: string) => void;
   /** the keys skipped, in order (the chat's: it hands the answers over once only these are left) */
   skipped: readonly string[];
   onSkip: (key: string) => void;
@@ -53,8 +53,8 @@ export function QuestionCard({ projectId, view, questions, here, onKeep, onAnswe
   const write = async (key: string, w: Write, said: string) => {
     setErrors((e) => ({ ...e, [key]: "" }));
     try {
-      const answer = await client.configs.calculate({ id: projectId, ...w } as never);
-      qc.setQueryData(orpc.configs.get.queryKey({ input: { id: projectId } }), (prev: ConfigView | undefined) => (prev ? { ...prev, ...answer } : prev));
+      const answer = await client.configs.calculate({ id: configId, ...w } as never);
+      qc.setQueryData(orpc.configs.get.queryKey({ input: { id: configId } }), (prev: ConfigView | undefined) => (prev ? { ...prev, ...answer } : prev));
       setOther(null);
       onAnswer(said);
     } catch (e) {
@@ -96,7 +96,7 @@ export function QuestionCard({ projectId, view, questions, here, onKeep, onAnswe
   return (
     <Card header={<CardHeader titleText={t("ASSISTANT_QUESTION_OF", total - questions.length + 1, total)} />}>
       <div key={q.key} style={ROW}>
-        <Link onClick={() => scroll(projectId, q.key === CUSTOMER ? "cfg-customer" : q.key === "batches" ? "__batches" : q.key, here)}>{label}</Link>
+        <Link onClick={() => scroll(configId, q.key === CUSTOMER ? "cfg-customer" : q.key === "batches" ? "__batches" : q.key, here)}>{label}</Link>
         <Text style={MUTED}>{whyText(q)}</Text>
         {q.why === "differs" ? (
           <div style={CHIPS}>
@@ -141,7 +141,7 @@ export function QuestionCard({ projectId, view, questions, here, onKeep, onAnswe
         {errors[q.key] && !(q.kind === "free" || other === q.key) ? <Text style={{ color: "var(--sapNegativeTextColor)" }}>{errors[q.key]}</Text> : null}
       </div>
       {unsure === q.key && askSimilar ? (
-        <SimilarValues projectId={projectId} view={view} q={q} label={(v) => q.options.find((o) => o.value === v)?.label ?? show(v)}
+        <SimilarValues configId={configId} view={view} q={q} label={(v) => q.options.find((o) => o.value === v)?.label ?? show(v)}
           onUse={(v) => { setUnsure(null); void setValue(q, v); }} />
       ) : null}
       <div style={LINKS}>
@@ -156,15 +156,15 @@ export function QuestionCard({ projectId, view, questions, here, onKeep, onAnswe
  *  far), each taken with one click.
  *  ponytail: parameters only — the items grid's rows are left out of the match; add SimilarConfigs'
  *  `items` probes if grid-heavy models need it. */
-function SimilarValues({ projectId, view, q, label, onUse }: {
-  projectId: string; view: ConfigView; q: Q; label: (v: unknown) => string; onUse: (v: unknown) => void;
+function SimilarValues({ configId, view, q, label, onUse }: {
+  configId: string; view: ConfigView; q: Q; label: (v: unknown) => string; onUse: (v: unknown) => void;
 }) {
   const i18n = useI18n();
   const t = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a.map(String));
   const entries = view.project.entries as Record<string, unknown>;
   const mapped = Object.fromEntries((view.model?.definition.history?.mappings ?? [])
     .filter((m) => !m.table && filled(entries[m.param])).map((m) => [m.param, entries[m.param]]));
-  const similar = useQuery(orpc.configs.similar.queryOptions({ input: { id: projectId, entries: mapped as Record<string, never> } }));
+  const similar = useQuery(orpc.configs.similar.queryOptions({ input: { id: configId, entries: mapped as Record<string, never> } }));
   const rows = (similar.data?.results ?? []).slice(0, 3);
   return (
     <List separators="Inner" header={<Text style={{ ...MUTED, padding: "0.5rem 1rem 0.25rem" }}>{t("ASSISTANT_SIMILAR")}</Text>}

@@ -65,12 +65,12 @@ export function AssistantPanel() {
   const reportThread = report.error ? null : report.data ? report.data.threadId : undefined;
   // A chat picked in the drawer, until a page with its own chat or an openChat takes over.
   const [picked, setPicked] = useState<string | null>(null);
-  useEffect(() => { if (route.projectId || reportId) setPicked(null); }, [route.projectId, reportId]);
+  useEffect(() => { if (route.configId || reportId) setPicked(null); }, [route.configId, reportId]);
   useEffect(() => { if (shell.asked) setPicked(null); }, [shell.asked?.at]); // eslint-disable-line react-hooks/exhaustive-deps
-  const thread = useAssistantThread(threadInput({ picked, projectId: route.projectId, reportId, reportThread }));
+  const thread = useAssistantThread(threadInput({ picked, configId: route.configId, reportId, reportThread }));
   // The chat's configuration: the page's, else the thread's (one the chat created, followed elsewhere).
-  const projectId = route.projectId ?? thread.data?.projectId ?? null;
-  const kind = projectId ? "configure" : thread.data?.reportId ? "report" : kindOf(route);
+  const configId = route.configId ?? thread.data?.configId ?? null;
+  const kind = configId ? "configure" : thread.data?.reportId ? "report" : kindOf(route);
   const [drawer, setDrawer] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -133,7 +133,7 @@ export function AssistantPanel() {
     setError(null);
     try {
       const { id } = await client.assistant.newThread({});
-      qc.setQueryData(orpc.assistant.thread.queryKey({ input: { id } }), { id, projectId: null, reportId: null, messages: [] });
+      qc.setQueryData(orpc.assistant.thread.queryKey({ input: { id } }), { id, configId: null, reportId: null, messages: [] });
       setPicked(id);
       setDrawer(false);
     } catch (e) {

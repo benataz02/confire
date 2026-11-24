@@ -24,7 +24,7 @@ export function useConfigProcess(id: string, isNew: boolean, on: { left: (to: "l
   const queue = usePatchQueue<EditAnswer>(
     (op: QueueOp) => ("patch" in op
       ? client.configs.calculate({ id, ...op.patch })
-      : client.configs.select({ projectId: id, selection: op.select })),
+      : client.configs.select({ configId: id, selection: op.select })),
     { answer: patchView, refused: refetch },
   );
 

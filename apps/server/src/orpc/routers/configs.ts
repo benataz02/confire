@@ -22,7 +22,7 @@ import { applySelection, createQuote, quoteDraft, validateSelectionPairs } from 
 import { assertWritable, createConfiguration, move, pipelineOf, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
 import { stepFields, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
 import { t } from "../../i18n/index.ts";
-import { projectProgress } from "../../config-timeline.ts";
+import { advanceSapSteps, projectProgress } from "../../config-timeline.ts";
 // The configuration process API: any member drives a configuration along its pipeline, and staff work a
 // client's request here once it is submitted (spec §10; pipelines spec 2026-11-23 §5.4). The engine itself lives in
 // config-project.ts, shared with the portal process.
@@ -128,9 +128,8 @@ const configFields = (userId: string, company: string | null, steps: ReturnType<
   updatedAt: { col: configuration.updatedAt, kind: "date" },
 });
 
-/** The company, assignee and journey of a client's request; null for an internal configuration. */
-async function requestOf(tenantId: string, p: { portalCardCode: string | null; assigneeId: string | null },
-  journey: ReturnType<typeof journeyOf>) {
+/** The company and assignee of a client's request; null for an internal configuration. */
+async function requestOf(tenantId: string, p: { portalCardCode: string | null; assigneeId: string | null }) {
   if (p.portalCardCode === null) return null;
   const [company] = await db.select({ cardCode: portalCompany.cardCode, cardName: portalCompany.cardName })
     .from(portalCompany)
@@ -138,8 +137,7 @@ async function requestOf(tenantId: string, p: { portalCardCode: string | null; a
   const [assignee] = p.assigneeId
     ? await db.select({ name: user.name }).from(user).where(eq(user.id, p.assigneeId)).limit(1)
     : [];
-  return { cardCode: company?.cardCode ?? "", cardName: company?.cardName ?? "", assigneeName: assignee?.name ?? null,
-    journey: { step: journey.step, next: journey.next } };
+  return { cardCode: company?.cardCode ?? "", cardName: company?.cardName ?? "", assigneeName: assignee?.name ?? null };
 }
 
 /** What every edit answers: the view, plus the SAP company the agent serves now — the page links
@@ -153,8 +151,9 @@ async function viewOf(tenantId: string, id: string) {
 
 /** viewOf plus what only a page load, a model switch or a move can change: the model, the option tables
  *  it names (value-help seeds, table-cell options; already resolved for this read), its pipeline with the
- *  caller's moves and rights (the pure rules, so the page offers only what the server takes), its project,
- *  and for a client's request the company, the assignee's name and the journey. */
+ *  caller's moves and rights (the pure rules, so the page offers only what the server takes), where it
+ *  stands on the progress bar (journeyOf), its project, and for a client's request the company and the
+ *  assignee's name. */
 async function fullView(tenantId: string, id: string) {
   const { live, ...view } = await viewOf(tenantId, id);
   const m = live.model;
@@ -168,10 +167,12 @@ async function fullView(tenantId: string, id: string) {
   return {
     ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables,
     pipeline: { id: p.id, name: p.name, steps: p.steps },
+    stepView: stepViewOf([p], { ...row, portal: state.portal }),
     moves: movesFor(p.steps, state, "staff"),
     canEdit: canEdit(p.steps, state, "staff"), canQuote: canQuote(p.steps, state),
+    journey: journeyOf(p.steps, state),
     folder: folder ?? null,
-    request: await requestOf(tenantId, row, journeyOf(p.steps, state)),
+    request: await requestOf(tenantId, row),
   };
 }
 
@@ -225,7 +226,7 @@ export const configsRouter = {
   rows: userProcedure
     .meta(openapi({
       summary: "List the configurations",
-      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, projectName (its folder), docNum (the last SAP document's DocNum: the latest order, delivery or invoice off its lines, else the current quotation; docEntity and docEntry open it), pipeline (its id), step (the step's key: draft, quoted, ordered… or a custom step's), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), value (the quoted value), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
+      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, projectName (its folder), docNum (the last SAP document's DocNum: the latest order, delivery or invoice off its lines, else the current quotation; docEntity and docEntry open it), pipeline (its id), step (the step's key: draft, quoted, ordered… or a custom step's), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), value (the quoted value), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
     }))
     .input(ListPageZ).handler(async ({ input, context }) => {
     const company = await tenantCompany(context.tenantId);
@@ -252,7 +253,12 @@ export const configsRouter = {
       .limit(input.top)
       .offset(input.skip ?? 0);
     const page = listPage(raw, input.top, input.skip);
-    return { ...page, rows: page.rows.map((r) => ({ ...r, portal: false, stepView: stepViewOf(pipelines, { ...r, portal: false }) })) };
+    const stepsOf = (id: string) => pipelines.find((p) => p.id === id)?.steps ?? [];
+    return { ...page, rows: page.rows.map((r) => ({
+      ...r, portal: false, stepView: stepViewOf(pipelines, { ...r, portal: false }),
+      // Copy to → Quotation's rule, before the click (the server checks again).
+      quotable: canQuote(stepsOf(r.pipelineId), { step: r.step, portal: false, clientPrivate: false, entered: null }),
+    })) };
   }),
 
   get: userProcedure
@@ -365,6 +371,11 @@ export const configsRouter = {
    *  its step moved. */
   progress: userProcedure.input(z.object({ id: z.uuid() })).handler(({ input, context }) =>
     projectProgress(context.tenantId, input.id, staff(context.userId))),
+
+  /** The same for the board's cards, in one walk: any configuration staff see, internal or a request.
+   *  ponytail: 500, the board's cap. */
+  progressMany: userProcedure.input(z.object({ ids: z.array(z.uuid()).min(1).max(500) })).handler(async ({ input, context }) =>
+    ({ changed: await advanceSapSteps(context.tenantId, and(inArray(configuration.id, input.ids), staffVisible), context.userId) > 0 })),
 
   // One delete path: the object page passes its single id in the same array the list report's
   // bulk action passes. One statement either way, so a partial delete is not a state that exists.

@@ -18,8 +18,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const close = useCallback(() => setOpen(false), []);
   const [asked, setAsked] = useState<{ text?: string; at: number } | null>(null);
   const openChat = useCallback((text?: string) => { setMounted(true); setOpen(true); setAsked({ text, at: Date.now() }); }, []);
-  const setQuestionKeys = useCallback((projectId: string, keys: string[]) =>
-    setAll((all) => (sameKeys(all[projectId], keys) ? all : { ...all, [projectId]: keys })), []);
+  const setQuestionKeys = useCallback((configId: string, keys: string[]) =>
+    setAll((all) => (sameKeys(all[configId], keys) ? all : { ...all, [configId]: keys })), []);
   // The builder and what the chat asked of it before it was on screen. Refs, not state: the draft
   // changes with every keystroke, and nothing draws from them.
   const draft = useRef<ModelDraftHandle | null>(null);

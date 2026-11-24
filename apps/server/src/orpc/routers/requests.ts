@@ -25,6 +25,7 @@ const fieldsFor = (userId: string, steps: ReturnType<typeof stepFields>): SqlFie
   ...steps,
   assignee: { col: user.name, kind: "string" },
   mine: { col: sql<string>`case when ${configuration.assigneeId} = ${userId} then 'yes' else 'no' end`, kind: "enum" },
+  held: { col: sql<string>`case when ${configuration.assigneeId} is null then 'no' else 'yes' end`, kind: "enum" },
   value: { col: VALUE, kind: "number" },
   updatedAt: { col: configuration.updatedAt, kind: "date" },
 });
@@ -33,7 +34,7 @@ export const requestsRouter = {
   rows: userProcedure
     .meta(openapi({
       summary: "List the clients' requests",
-      description: "One page of the portal requests: clients' configurations from their first submit on. Fields: name, cardName and cardCode (the client company), modelName, projectName, pipeline (its id), step (the step's key: submitted, in_review, quoted, accepted…), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), assignee, mine (yes when the caller holds it), value (the quoted value), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
+      description: "One page of the portal requests: clients' configurations from their first submit on. Fields: name, cardName and cardCode (the client company), modelName, projectName, pipeline (its id), step (the step's key: submitted, in_review, quoted, accepted…), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), assignee, mine (yes when the caller holds it), held (yes when someone holds it), value (the quoted value), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
     }))
     .input(ListPageZ).handler(async ({ input, context }) => {
     const pipelines = await tenantPipelines(context.tenantId);

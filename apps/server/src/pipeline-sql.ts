@@ -57,6 +57,16 @@ export function stepFields(pipelines: TenantPipelines) {
       kind: "enum" as const,
     },
     inStep: { col: sql<number>`floor(extract(epoch from (now() - ${configuration.stepAt})) / 86400)::int`, kind: "number" as const },
+    /** on its pipeline's first step (a draft) */
+    first: { col: perStepSql(pipelines, (steps, step) => (steps[0]?.key === step ? "yes" : "no")), kind: "enum" as const },
+    /** a custom step that is staff's open move: the home's "waiting on us" */
+    ours: {
+      col: perStepSql(pipelines, (steps, step, portal) => {
+        const s = stepInfo(steps, step, portal);
+        return s && !s.fixed && s.turn === "staff" && s.outcome === "open" ? "yes" : "no";
+      }),
+      kind: "enum" as const,
+    },
   };
 }
 

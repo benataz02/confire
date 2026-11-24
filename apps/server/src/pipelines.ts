@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, count, eq, ne } from "drizzle-orm";
 import {
-  configuration, db, pipeline, pipelineProblems, sapConnection, SEEDED_PIPELINES, stepInfo,
+  activeSteps, configuration, db, pipeline, pipelineProblems, sapConnection, SEEDED_PIPELINES, stepInfo,
   type DefaultFor, type PipelineProblem, type PipelineStep,
 } from "@confire/db";
 import { t } from "./i18n/index.ts";
@@ -34,7 +34,12 @@ async function countsOf(q: DbOrTx, tenantId: string, pipelineId?: string) {
 export async function listPipelines(tenantId: string) {
   const rows = await db.select().from(pipeline).where(eq(pipeline.tenantId, tenantId)).orderBy(pipeline.name);
   const counts = await countsOf(db, tenantId);
-  return rows.map((p) => ({ id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps, counts: counts.get(p.id) ?? {} }));
+  const [c] = await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
+  // `active`: the steps a configuration can reach here (the Beas ones only with Beas) — the board's columns.
+  return rows.map((p) => ({
+    id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps,
+    active: activeSteps(p.steps, { beas: c?.beas ?? false }), counts: counts.get(p.id) ?? {},
+  }));
 }
 
 export async function getPipeline(tenantId: string, id: string) {

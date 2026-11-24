@@ -18,14 +18,14 @@ export function ExtractionCard({ r, ctx }: { r: ExtractResult; ctx: CardCtx }) {
   const i18n = useI18n();
   const t = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a.map(String));
   const scroll = useScrollToField();
-  const projectId = ctx.threadProjectId ?? ctx.projectId;
+  const configId = ctx.threadProjectId ?? ctx.configId;
   const files = [...new Set(r.applied.flatMap((a) => ("file" in a.source ? [a.source.file] : [])))];
   return (
     <ListCard title={files.length ? t("ASSISTANT_READ_FROM", files.join(", ")) : t("ASSISTANT_TOOL_extract_values")}
       subtitle={t("ASSISTANT_READ_COUNTS", r.applied.length, r.questions.length)}
       items={r.applied.map((a) => ({
         id: a.key, title: `${a.label}: ${show(a.value)}`, description: sourceText(a.source, t), icon: "ai",
-        ...(projectId ? { onOpen: () => scroll(projectId, a.key === "batches" ? "__batches" : a.key, ctx.projectId === projectId) } : {}),
+        ...(configId ? { onOpen: () => scroll(configId, a.key === "batches" ? "__batches" : a.key, ctx.configId === configId) } : {}),
       }))}
       noData={t("ASSISTANT_READ_NOTHING")} moreText={t("ASSISTANT_CARD_MORE")}>
       {r.notes.length ? (

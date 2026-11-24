@@ -59,7 +59,7 @@ export function ProposalCard({ p, ctx }: { p: Proposal; ctx: CardCtx }) {
       await ctx.onStarted(id);
       ctx.setPending(t("ASSISTANT_READING", ctx.lastFiles.join(", ") || "…"));
       try {
-        ctx.append((await client.assistant.extract({ threadId: ctx.threadId, projectId: id })).messages);
+        ctx.append((await client.assistant.extract({ threadId: ctx.threadId, configId: id })).messages);
       } finally {
         ctx.setPending(null);
       }

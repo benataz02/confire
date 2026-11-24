@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { db, configModel, configuration, configurationEvent, pipeline, sapConnection } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, pipeline, portalCompany, sapConnection } from "@confire/db";
 import { router } from "../src/orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
 
@@ -83,9 +83,27 @@ test("configs.rows: outcome, turn and stalled resolve from each row's own pipeli
   expect(await names([{ field: "stalled", op: "eq", value: "yes" }])).toEqual(["nego-old"]);
   expect(await names([{ field: "outcome", op: "eq", value: "won" }])).toEqual(["won"]);
   expect(await names([{ field: "turn", op: "eq", value: "client" }])).toEqual([]);
+  // The home tiles' filters: each pipeline's own first step, and staff's open custom moves.
+  expect(await names([{ field: "first", op: "eq", value: "yes" }])).toEqual(["draft", "nego-new", "nego-old"]);
+  expect(await names([{ field: "ours", op: "eq", value: "yes" }])).toEqual(["draft", "nego-new", "nego-old"]);
   const { rows } = await call(router.configs.rows, { query: NO_QUERY, top: 20 }, staff);
   const old5 = rows.find((r) => r.name === "nego-old")!;
   expect(old5.stepView).toEqual({ key: "s_nego01", label: "Negotiation", state: "None", stalled: true });
   expect(old5.inStep).toBe(5);
   expect(rows.find((r) => r.name === "lost")!.stepView.state).toBe("Negative");
+});
+
+test("requests.rows: `held` says whether someone holds it, for the home's new-requests tile", async () => {
+  const t = await makeTenant();
+  const admin = await makeUser("admin", t.tenantId);
+  const staff = { context: { headers: tenantHeaders(t.slug, admin.cookie) } };
+  const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "M", definition: TEST_MODEL }).returning();
+  await db.insert(portalCompany).values({ tenantId: t.tenantId, cardCode: "C1", cardName: "Kunde", cardType: "cCustomer" });
+  const base = { tenantId: t.tenantId, modelId: model!.id, createdBy: admin.userId, portalCardCode: "C1", step: "submitted" };
+  await db.insert(configuration).values(await onPipeline([{ ...base, name: "free" }, { ...base, name: "held", assigneeId: admin.userId }]));
+  const names = async (value: string) => (await call(router.requests.rows, {
+    query: { ...NO_QUERY, filter: [{ field: "held", op: "eq", value }, { field: "ours", op: "eq", value: "yes" }] }, top: 20,
+  }, staff)).rows.map((r) => r.name);
+  expect(await names("no")).toEqual(["free"]);
+  expect(await names("yes")).toEqual(["held"]);
 });

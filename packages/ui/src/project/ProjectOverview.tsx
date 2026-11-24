@@ -1,30 +1,31 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { DynamicPage, DynamicPageHeader, DynamicPageTitle, Label, Title, Toolbar, type DynamicPageDomRef, type DynamicPageHeaderDomRef } from "@ui5/webcomponents-react";
-import type { ProjectStatus } from "@confire/db";
+import type { PipelineStep } from "@confire/db/pipeline";
 import { formatLocale } from "../format.ts";
 import { JourneyBar } from "../journey/JourneyBar.tsx";
 import type { JourneyNext, Side } from "../journey/ring.ts";
-import { ProjectStatusTag } from "../timeline/ProjectStatus.tsx";
+import { StepTag } from "../timeline/StepTag.tsx";
+import type { StepView } from "../timeline/stepView.ts";
 import { ProjectTimeline, TimelineComposer, type ProjectTimelineProps, type TimelineComposerProps } from "../timeline/ProjectTimeline.tsx";
 import { chaptersOf, mergeEntries, stepDates } from "../timeline/chapters.ts";
 
-// A client project's page, in both apps (client-project-page spec, "The project page"): the title and
+// A client request's page, in both apps (client-project-page spec, "The project page"): the title and
 // its actions, the progress bar as the header, the timeline in chapters as the content and its comment
 // box as the floating footer. A DynamicPage, not an ObjectPage: Fiori's object page is an object in
 // sections, and this page is one thing — the conversation. Props-driven like ProjectTimeline: each
 // app's route passes its data, texts and calls.
 
-export function ProjectOverview({ side, title, subtitle, breadcrumbs, status, actions, journey, timeline }: {
+export function ProjectOverview({ side, title, subtitle, breadcrumbs, step, actions, journey, timeline }: {
   side: Side;
   /** the project's name, and the line under it (the portal: the model; staff: client and assignee) */
   title: string; subtitle: string;
   /** a PageBreadcrumbs: a slot, so an element that forwards `slot` */
   breadcrumbs: ReactElement;
-  /** One tag, the status alone: the quote's answer is the progress bar's next step and a timeline entry. */
-  status: ProjectStatus;
+  /** One tag, the step alone: the quote's answer is the progress bar's next step and a timeline entry. */
+  step: StepView;
   /** ToolbarButtons; the configuration's comes first */
   actions: ReactNode;
-  journey: { step: number; next: JourneyNext; labels: string[]; nextText: string; ariaLabel: string };
+  journey: { step: number; next: JourneyNext; labels: PipelineStep[]; nextText: string; ariaLabel: string };
   timeline: Omit<ProjectTimelineProps, "chapters"> & Omit<TimelineComposerProps, "side">;
 }) {
   const page = useRef<DynamicPageDomRef>(null);
@@ -53,9 +54,11 @@ export function ProjectOverview({ side, title, subtitle, breadcrumbs, status, ac
   }, []);
 
   // A done step's date: its chapter's milestone (stepDates), drawn as "29 Oct".
-  const dates = useMemo(() => stepDates(chaptersOf(mergeEntries(feed.events, feed.documents)))
+  const keys = journey.labels.map((s) => s.key);
+  const dates = useMemo(() => stepDates(chaptersOf(mergeEntries(feed.events, feed.documents), keys), keys.length)
     .map((t) => (t === undefined ? undefined : new Date(t).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" }))),
-  [feed.events, feed.documents]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keys is journey.labels' keys
+  [feed.events, feed.documents, keys.join()]);
 
   // The title stays over the top of the scrolling content, and the header with it only while pinned
   // (unpinned, it scrolls away and snaps), so a chapter starts under them: its scroll margin is their height.
@@ -79,7 +82,7 @@ export function ProjectOverview({ side, title, subtitle, breadcrumbs, status, ac
       <Title style={{ fontSize, fontFamily: "var(--sapObjectHeader_Title_FontFamily)", color: "var(--sapObjectHeader_Title_TextColor)" }}>
         {title}
       </Title>
-      <ProjectStatusTag status={status} />
+      <StepTag step={step} />
     </div>
   );
   const subheading = <Label>{subtitle}</Label>;
@@ -113,7 +116,7 @@ export function ProjectOverview({ side, title, subtitle, breadcrumbs, status, ac
         </DynamicPageHeader>
       }>
       <div style={{ minHeight: pinned ? undefined : `calc(100% + ${headerHeight + 12}px)` }}>
-        <ProjectTimeline {...feed} chapters={{ labels: journey.labels, draft: journey.next === "finish" }} />
+        <ProjectTimeline {...feed} chapters={journey.labels} />
       </div>
     </DynamicPage>
   );

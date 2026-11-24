@@ -1,25 +1,26 @@
 import { expect, test } from "bun:test";
-import { PROJECT_STATUS } from "@confire/ui/timeline/projectStatus.ts";
 import { configItems, documentItems, openAllOf, requestItems } from "./data.ts";
 
 // Tool output → card rows (pure). A row links only where its reader may go, and "Open all" carries
 // the filters the list can show.
 
 const t = (k: string) => k;
-const row = (p: Partial<{ id: string; name: string; status: string; customerName: string; modelName: string }> = {}) =>
-  ({ id: "p1", name: "ACME – Bracket", status: "draft", customerName: "ACME", modelName: "Bracket", updatedAt: new Date(0), ...p });
+const step = (key: string, state = "Information") => ({ key, label: null, state });
+const row = (p: Partial<{ id: string; name: string; stepView: ReturnType<typeof step>; customerName: string; modelName: string }> = {}) =>
+  ({ id: "p1", name: "ACME – Bracket", stepView: step("draft", "None"), customerName: "ACME", modelName: "Bracket", updatedAt: new Date(0), ...p });
 
-test("configuration rows: status text and state, link, total", () => {
-  const d = configItems({ rows: [row({ status: "in_review" })] as never, total: 40, nextSkip: 20 }, t);
+test("configuration rows: step text and state, link, total", () => {
+  const words = (k: string) => (k === "UI_STEP_IN_REVIEW" ? "In review" : k);
+  const d = configItems({ rows: [row({ stepView: step("in_review") })] as never, total: 40, nextSkip: 20 }, words);
   expect(d.items[0]).toMatchObject({
-    title: "ACME – Bracket", description: "ACME · Bracket", info: "UI_STATUS_IN_REVIEW",
-    infoState: PROJECT_STATUS.in_review.state, link: { to: "/configs/p1" },
+    title: "ACME – Bracket", description: "ACME · Bracket", info: "In review",
+    infoState: "Information", link: { to: "/configs/p1" },
   });
   expect(d.total).toBe(40);
 });
 
 test("request rows open the configuration process page", () => {
-  const d = requestItems({ rows: [{ id: "r1", name: "Kabel", status: "submitted", cardName: "Kunde", modelName: "Cable" }] as never, total: 1, nextSkip: undefined }, t);
+  const d = requestItems({ rows: [{ id: "r1", name: "Kabel", stepView: step("submitted"), cardName: "Kunde", modelName: "Cable" }] as never, total: 1, nextSkip: undefined }, t);
   expect(d.items[0]).toMatchObject({ title: "Kabel", description: "Kunde · Cable", link: { to: "/configs/r1" } });
 });
 

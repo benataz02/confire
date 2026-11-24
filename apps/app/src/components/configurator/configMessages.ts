@@ -1,6 +1,7 @@
 import type { FormState, ModelDef, Notice } from "@confire/config-engine";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
 import type { PageMessage } from "@confire/ui/PageMessages.tsx";
+import type { StepInfo } from "@confire/db/pipeline";
 
 /** `(key, ...params)` — the caller's `i18n.getText`, so this stays pure and testable. */
 export type TextFn = (key: string, ...params: string[]) => string;
@@ -9,20 +10,19 @@ const labelOf = (model: ModelDef | undefined, key: string) =>
   model?.parameters.find((p) => p.key === key)?.label ?? key;
 
 type Lock = { text: string; detail: string };
-const SAP_STEP = new Set(["ordered", "delivered", "invoiced"]);
-/** Why a client's request is read-only, in its status's own words (spec §7). A quoted request reads
- *  the client's answer, so `accepted` stands in for quoted once they gave it. Statuses missing here
- *  are never read-only on this page. */
-function requestLock(t: TextFn, status: string): Lock | undefined {
-  switch (status) {
-    case "quoted": return { text: t("CONFIG_LOCK_QUOTED"), detail: t("CONFIG_LOCK_QUOTED_DETAIL") };
-    case "submitted": return { text: t("CONFIG_LOCK_SUBMITTED"), detail: t("CONFIG_LOCK_SUBMITTED_DETAIL") };
-    case "returned": return { text: t("CONFIG_LOCK_RETURNED"), detail: t("CONFIG_LOCK_RETURNED_DETAIL") };
-    case "declined": return { text: t("CONFIG_LOCK_DECLINED"), detail: t("CONFIG_LOCK_DECLINED_DETAIL") };
-    case "awaiting": return { text: t("CONFIG_LOCK_AWAITING"), detail: t("CONFIG_LOCK_AWAITING_DETAIL") };
-    case "accepted": return { text: t("CONFIG_LOCK_ACCEPTED"), detail: t("CONFIG_LOCK_ACCEPTED_DETAIL") };
-    default: return undefined;
-  }
+const lockText = (t: TextFn, k: string): Lock => ({ text: t(`CONFIG_LOCK_${k}`), detail: t(`CONFIG_LOCK_${k}_DETAIL`) });
+/** Why a configuration is read-only, in its step's words (pipelines spec §5.4, rule 4): lost, the
+ *  client's turn, a request not yet taken into review, the quote out to the client, else quoted (from
+ *  `quoted` on it reads as the quotation SAP holds) — on a request, a staff step past the quote is the
+ *  client's yes. */
+function lockOf(t: TextFn, s: StepInfo, request: boolean): Lock {
+  if (s.outcome === "lost") return lockText(t, request ? "DECLINED" : "LOST");
+  if (!s.fixed && s.turn === "client") return lockText(t, "RETURNED");
+  if (!s.fixed && s.outcome === "open" && !s.editable) return lockText(t, "SUBMITTED");
+  if (request && s.fixed === "quoted") return lockText(t, "AWAITING");
+  // Open and editable, yet locked: a custom step past the pipeline's first fixed one.
+  if (request && !s.fixed) return lockText(t, "ACCEPTED");
+  return lockText(t, "QUOTED");
 }
 
 /** A `missing` code in this page's words, and the field it jumps to. An unknown code reads as the
@@ -57,9 +57,8 @@ export function configMessages(a: {
   writeError?: { refused: boolean; error: Error } | null;
   /** model switch / duplicate / delete / a request decision — every one that failed */
   configErrors?: (Error | null)[];
-  /** read-only, and every action above is fenced server-side: an internal configuration once
-   *  quoted, a client's request in every status but in review */
-  locked: false | { request: boolean; status: string; quoteResponse?: string | null };
+  /** read-only (configs.get's canEdit is false), and its step says why */
+  locked: false | { step: StepInfo; request: boolean };
 }): PageMessage[] {
   const out: PageMessage[] = [];
   const t = a.t;
@@ -67,11 +66,7 @@ export function configMessages(a: {
   const configure = { section: GENERAL_SECTION, group: t("CONFIG_SECTION_CONFIGURE") };
   const candidates = { section: "candidates", group: t("CONFIG_SECTION_CANDIDATES") };
 
-  // Past the quote in SAP (ordered, delivered, invoiced), a request reads as an internal one does.
-  const lock = !a.locked ? undefined
-    : !a.locked.request || SAP_STEP.has(a.locked.status) ? requestLock(t, "quoted")
-    : requestLock(t, a.locked.quoteResponse === "accepted" ? "accepted" : a.locked.status === "quoted" ? "awaiting" : a.locked.status);
-  if (lock) out.push({ id: "locked", type: "Information", ...lock, ...configure });
+  if (a.locked) out.push({ id: "locked", type: "Information", ...lockOf(t, a.locked.step, a.locked.request), ...configure });
 
   // What the calculation and the quote wait on. Critical, not Negative: nothing is wrong yet.
   a.missing.forEach((m, i) => {

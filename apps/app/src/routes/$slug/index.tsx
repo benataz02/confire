@@ -42,8 +42,8 @@ function Home() {
       id: "actions", title: t("HOME_QUICK_ACTIONS"),
       tiles: [
         { title: t("CONFIG_NEW"), icon: "add", to: "/configs/new" },
-        { title: t("HOME_MY_DRAFTS"), subtitle: t("HOME_MY_DRAFTS_SUB"), icon: "edit", value: o?.myDrafts, to: "/configs", search: { status: "draft", mine: "yes" } },
-        { title: t("HOME_MY_IN_REVIEW"), subtitle: t("HOME_MY_IN_REVIEW_SUB"), icon: "inbox", value: o?.myInReview, to: "/requests", search: { status: "in_review", mine: "yes" } },
+        { title: t("HOME_MY_DRAFTS"), subtitle: t("HOME_MY_DRAFTS_SUB"), icon: "edit", value: o?.myDrafts, to: "/configs", search: { first: "yes", mine: "yes" } },
+        { title: t("HOME_MY_IN_REVIEW"), subtitle: t("HOME_MY_IN_REVIEW_SUB"), icon: "inbox", value: o?.myInReview, to: "/requests", search: { ours: "yes", mine: "yes" } },
         // A figure, not a link: the report tiles' compact money ("€12.3K"), on a 2×1 — a square's
         // number has no room for "123,5 mil €" beside the icon.
         {
@@ -56,7 +56,7 @@ function Home() {
     {
       id: "configurator", title: t("NAV_CONFIGURATOR"),
       tiles: [
-        { title: t("NAV_CONFIGS"), subtitle: t("HOME_DRAFTS"), icon: "puzzle", value: o?.drafts, to: "/configs", search: { status: "draft" } },
+        { title: t("NAV_CONFIGS"), subtitle: t("HOME_DRAFTS"), icon: "puzzle", value: o?.drafts, to: "/configs", search: { first: "yes" } },
         ...(isAdmin ? [
           { title: t("NAV_MODELS"), icon: "tree", value: o?.models, to: "/models" },
           { title: t("NAV_MASTERDATA"), subtitle: t("HOME_SYNC_ERRORS"), icon: "table-view", value: o?.syncErrors, state: flag(o?.syncErrors, "Negative"), to: "/masterdata" },
@@ -77,7 +77,7 @@ function Home() {
     {
       id: "portal", title: t("NAV_PORTAL"),
       tiles: [
-        { title: t("NAV_REQUESTS"), subtitle: t("HOME_NEW_REQUESTS"), icon: "inbox", value: o?.newRequests, state: flag(o?.newRequests, "Critical"), to: "/requests", search: { status: "submitted" } },
+        { title: t("NAV_REQUESTS"), subtitle: t("HOME_NEW_REQUESTS"), icon: "inbox", value: o?.newRequests, state: flag(o?.newRequests, "Critical"), to: "/requests", search: { ours: "yes", held: "no" } },
         ...(isAdmin ? [
           { title: t("NAV_INVITATIONS"), subtitle: t("HOME_OPEN"), icon: "paper-plane", value: o?.openInvitations, to: "/portal/invitations", search: { state: "pending" } },
         ] : []),

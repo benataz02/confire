@@ -132,7 +132,7 @@ describe("portal projects", () => {
     await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
     await acceptAndPick(s, id);
     expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 2, next: "review" });
-    expect((await call(router.configs.get, { id }, s.staff)).request?.journey).toEqual({ step: 2, next: "review" });
+    expect((await call(router.configs.get, { id }, s.staff)).journey).toMatchObject({ step: 2, next: "review" });
 
     const first = await quote(s, id);
     expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 3, next: "answer" });

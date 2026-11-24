@@ -14,13 +14,13 @@ import { ListCard, TableCard } from "./kit.tsx";
 // merges, so a pick of another candidate made on the page stays — similar past quotes on request, and
 // the way on to the quote page. The figures are the view's.
 
-export function CandidatesCard({ projectId, view }: { projectId: string; view: ConfigView }) {
+export function CandidatesCard({ configId, view }: { configId: string; view: ConfigView }) {
   const i18n = useI18n();
   const t = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a.map(String));
   const qc = useQueryClient();
   const navigate = useNavigate({ from: "/$slug" });
   const currency = useCurrency();
-  const similar = useQuery(orpc.configs.similar.queryOptions({ input: { id: projectId, entries: view.project.entries as Record<string, never> } }));
+  const similar = useQuery(orpc.configs.similar.queryOptions({ input: { id: configId, entries: view.project.entries as Record<string, never> } }));
   const rows = view.candidates.rows;
   // The lowest-priced candidate at each quantity: the server marks it.
   const best = view.project.batches.map((q) => {
@@ -31,8 +31,8 @@ export function CandidatesCard({ projectId, view }: { projectId: string; view: C
   const picks = new Set(view.selection.picks.map(lineKey));
   const pick = async (keys: string[]) => {
     const on: Sel[] = best.filter((b) => keys.includes(b.key)).map((b) => ({ candidateIdx: b.idx, batchQty: b.q }));
-    const answer = await client.configs.select({ projectId, selection: mergeSelection(view.selection.picks, new Set(best.map((b) => b.key)), on) });
-    qc.setQueryData(orpc.configs.get.queryKey({ input: { id: projectId } }), (prev: ConfigView | undefined) => (prev ? { ...prev, ...answer } : prev));
+    const answer = await client.configs.select({ configId, selection: mergeSelection(view.selection.picks, new Set(best.map((b) => b.key)), on) });
+    qc.setQueryData(orpc.configs.get.queryKey({ input: { id: configId } }), (prev: ConfigView | undefined) => (prev ? { ...prev, ...answer } : prev));
   };
   const qtyFmt = new Intl.NumberFormat(formatLocale());
 
@@ -47,7 +47,7 @@ export function CandidatesCard({ projectId, view }: { projectId: string; view: C
         selected={best.filter((b) => picks.has(b.key)).map((b) => b.key)} onSelect={(keys) => void pick(keys)}
         footer={
           <Button design="Emphasized" disabled={!view.selection.picks.length}
-            onClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: [projectId] } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
+            onClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: [configId] } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
         } />
       {similar.data?.results.length ? (
         <Panel collapsed headerText={t("ASSISTANT_SIMILAR")} headerLevel="H6">

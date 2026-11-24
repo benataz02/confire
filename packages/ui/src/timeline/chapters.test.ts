@@ -2,68 +2,79 @@ import { expect, test } from "bun:test";
 import { chaptersOf, mergeEntries, oneToOne, stepDates, type Entry } from "./chapters.ts";
 import type { TimelineDoc, TimelineEvent } from "./ProjectTimeline.tsx";
 
+// A request's chapters are its pipeline's steps (pipelines spec §5.4): `keys` are the progress bar's
+// steps, a `moved` event is the milestone of the step it entered, a SAP or Beas document the one of
+// its fixed step.
+
+const KEYS = ["draft", "submitted", "in_review", "quoted", "accepted", "ordered", "delivered", "invoiced"];
+
 let n = 0;
-const ev = (kind: string, iso: string): TimelineEvent => ({
-  id: `e${++n}`, at: new Date(iso), kind, actorSide: "internal", actorName: null, visibility: "external", note: null, payload: null,
+const ev = (kind: string, iso: string, payload: unknown = null): TimelineEvent => ({
+  id: `e${++n}`, at: new Date(iso), kind, actorSide: "internal", actorName: null, visibility: "external", note: null, payload,
 });
+const mv = (to: string, iso: string, extra: Record<string, unknown> = {}) => ev("moved", iso, { to, from: "x", by: "staff", ...extra });
 const doc = (entity: string, docDate: string): TimelineDoc => ({ entity, docEntry: ++n, docNum: n, docDate, docTotal: 0, docStatus: "bost_Open" });
 const docs = (quotation: TimelineDoc, ...chain: TimelineDoc[]) => ({ quotations: [{ quotation, chain, current: true }] });
-const kindOf = (x: Entry) => (x.kind === "event" ? x.e.kind : x.d.entity);
+const kindOf = (x: Entry) => (x.kind === "event" ? (x.e.kind === "moved" ? `→${(x.e.payload as { to: string }).to}` : x.e.kind) : x.d.entity);
 
-/** Events one minute apart from a base time, in the order given. */
-const seq = (...kinds: string[]) => kinds.map((k, i) => ev(k, new Date(Date.UTC(2026, 10, 1, 9, i)).toISOString()));
+/** Events one minute apart from a base time, in the order given: a step key is a move into it. */
+const seq = (...steps: string[]) => steps.map((k, i) => {
+  const iso = new Date(Date.UTC(2026, 10, 1, 9, i)).toISOString();
+  return ["created", "comment", "revised"].includes(k) ? ev(k, iso) : mv(k, iso);
+});
 
 test("milestones open their chapter, everything else stays", () => {
-  const chapters = chaptersOf(mergeEntries(seq("created", "comment", "submitted", "accepted", "comment", "quoted"), undefined));
+  const chapters = chaptersOf(mergeEntries(seq("created", "comment", "submitted", "in_review", "comment", "quoted"), undefined), KEYS);
   expect(chapters.map((c) => [c.step, c.entries.map(kindOf)])).toEqual([
-    [0, ["created", "comment", "submitted"]],
-    [1, ["accepted", "comment"]],
-    [2, ["quoted"]],
+    [0, ["created", "comment"]],
+    [1, ["→submitted"]],
+    [2, ["→in_review", "comment"]],
+    [3, ["→quoted"]],
   ]);
 });
 
 test("forward only: rework, withdraw and a declined quote never repeat a chapter", () => {
   const chapters = chaptersOf(mergeEntries(seq(
-    "submitted", "withdrawn", "submitted", "accepted", "returned", "resubmitted", "accepted", "quoted", "quote_declined", "comment", "quoted",
-  ), undefined));
-  expect(chapters.map((c) => c.step)).toEqual([0, 1, 2]);
-  expect(chapters[2]!.entries.map(kindOf)).toEqual(["quoted", "quote_declined", "comment", "quoted"]);
+    "submitted", "draft", "submitted", "in_review", "draft", "submitted", "in_review", "quoted", "in_review", "comment", "quoted",
+  ), undefined), KEYS);
+  expect(chapters.map((c) => c.step)).toEqual([1, 2, 3]);
+  expect(chapters[2]!.entries.map(kindOf)).toEqual(["→quoted", "→in_review", "comment", "→quoted"]);
 });
 
 // Local times: a document's date is a local day (parseIsoDate), so "the same day" is the viewer's.
 const local = (h: number) => new Date(2026, 10, 4, h).toISOString();
-const sameDay = () => [ev("submitted", local(9)), ev("accepted", local(10)), ev("quoted", local(11))];
+const sameDay = () => [mv("submitted", local(9)), mv("in_review", local(10)), mv("quoted", local(11))];
 
 test("same-day documents sort after the day's events", () => {
-  const chapters = chaptersOf(mergeEntries(sameDay(), docs(doc("Quotations", "2026-11-04"), doc("Orders", "2026-11-04"))));
-  expect(chapters.map((c) => c.step)).toEqual([0, 1, 2, 3]);
-  expect(kindOf(chapters[3]!.entries.at(-1)!)).toBe("Orders");
+  const chapters = chaptersOf(mergeEntries(sameDay(), docs(doc("Quotations", "2026-11-04"), doc("Orders", "2026-11-04"))), KEYS);
+  expect(chapters.map((c) => c.step)).toEqual([1, 2, 3, 5]);
+  expect(kindOf(chapters.at(-1)!.entries.at(-1)!)).toBe("Orders");
 });
 
-test("SAP documents are their steps", () => {
+test("SAP documents are their steps; a Beas work order its own when the bar has it", () => {
   const entries = mergeEntries(
-    [ev("quoted", "2026-11-01T10:00:00Z")],
-    docs(doc("Quotations", "2026-11-01"), doc("Orders", "2026-11-02"), doc("DeliveryNotes", "2026-11-03"), doc("Invoices", "2026-11-04")),
+    [mv("quoted", "2026-11-01T10:00:00Z")],
+    docs(doc("Quotations", "2026-11-01"), doc("Orders", "2026-11-02"), doc("Workorder", "2026-11-02"), doc("DeliveryNotes", "2026-11-03"), doc("Invoices", "2026-11-04")),
   );
-  expect(chaptersOf(entries).map((c) => c.step)).toEqual([2, 3, 4, 5]);
+  expect(chaptersOf(entries, KEYS).map((c) => c.step)).toEqual([3, 5, 6, 7]);
+  const withBeas = ["draft", "quoted", "ordered", "in_production", "delivered", "invoiced"];
+  expect(chaptersOf(entries, withBeas).map((c) => c.step)).toEqual([1, 2, 3, 4, 5]);
 });
 
-const sent = (entity: string, docEntry: number, iso: string) => ({ ...ev("document_sent", iso), payload: { entity, docEntry, docNum: docEntry, fileId: "f", to: ["a@b.c"] } });
-const quotedOf = (docEntry: number, iso: string) => ({ ...ev("quoted", iso), payload: { docEntry, docNum: docEntry, value: 10 } });
+const sent = (entity: string, docEntry: number, iso: string) => ev("document_sent", iso, { entity, docEntry, docNum: docEntry, fileId: "f", to: ["a@b.c"] });
+const quotedOf = (docEntry: number, iso: string) => mv("quoted", iso, { docEntry, docNum: docEntry, value: 10 });
 
-test("a quotation is its quoted event: the SAP row is dropped, its document and its mail folded in", () => {
+test("a quotation is its move into quoted: the SAP row is dropped, its document and its mail folded in", () => {
   const q = doc("Quotations", "2026-11-01");
   const quoted = quotedOf(q.docEntry, "2026-11-01T10:00:00Z");
   const mail = sent("Quotations", q.docEntry, "2026-11-01T10:00:05Z");
-  const entries = mergeEntries([quoted, mail], docs(q));
-  expect(entries).toEqual([{ at: quoted.at.getTime(), kind: "event", e: quoted, doc: q, sent: mail }]);
+  expect(mergeEntries([quoted, mail], docs(q))).toEqual([{ at: quoted.at.getTime(), kind: "event", e: quoted, doc: q, sent: mail }]);
 });
 
-test("a re-quote in place: each send folds into the quoted event before it", () => {
+test("a re-quote in place: each send folds into the quoted move before it", () => {
   const [q1, s1, q2, s2] = [quotedOf(7, "2026-11-01T10:00:00Z"), sent("Quotations", 7, "2026-11-01T10:00:05Z"),
     quotedOf(7, "2026-11-02T10:00:00Z"), sent("Quotations", 7, "2026-11-02T10:00:05Z")];
-  const entries = mergeEntries([q1, s1, q2, s2], undefined);
-  expect(entries.map((x) => [x.kind === "event" && x.e.id, x.sent?.id])).toEqual([[q1.id, s1.id], [q2.id, s2.id]]);
+  expect(mergeEntries([q1, s1, q2, s2], undefined).map((x) => [x.kind === "event" && x.e.id, x.sent?.id])).toEqual([[q1.id, s1.id], [q2.id, s2.id]]);
 });
 
 test("a mailed order is one entry at the send's time; a send with no document of ours stays an event", () => {
@@ -78,7 +89,7 @@ test("a mailed order is one entry at the send's time; a send with no document of
 });
 
 test("a revision is not shown", () => {
-  expect(mergeEntries(seq("accepted", "revised", "quoted"), undefined).map(kindOf)).toEqual(["accepted", "quoted"]);
+  expect(mergeEntries(seq("in_review", "revised", "quoted"), undefined).map(kindOf)).toEqual(["→in_review", "→quoted"]);
 });
 
 test("oneToOne: one person per side and nobody reassigned", () => {
@@ -92,40 +103,41 @@ test("oneToOne: one person per side and nobody reassigned", () => {
 
 test("a fresh draft is one chapter", () => {
   const [created] = mergeEntries(seq("created"), undefined);
-  expect(chaptersOf([created!])).toEqual([{ step: 0, entries: [created!] }]);
-  expect(chaptersOf(mergeEntries(undefined, undefined))).toEqual([]);
+  expect(chaptersOf([created!], KEYS)).toEqual([{ step: 0, entries: [created!] }]);
+  expect(chaptersOf(mergeEntries(undefined, undefined), KEYS)).toEqual([]);
 });
 
 test("stepDates: a step's date is its milestone's, a document's its posting day, no chapter none", () => {
-  const events = seq("created", "comment", "submitted", "accepted");
-  const dates = stepDates(chaptersOf(mergeEntries(events, docs(doc("Quotations", "2026-11-01"), doc("Orders", "2026-11-04T00:00:00Z")))));
-  expect(dates).toHaveLength(6);
-  expect(dates[0]).toBe(events[2]!.at.getTime()); // submitted, not created
-  expect(dates[1]).toBe(events[3]!.at.getTime());
-  expect(dates[3]).toBe(new Date(2026, 10, 4).getTime()); // local day, read off the string
-  expect([dates[2], ...dates.slice(4)]).toEqual([undefined, undefined, undefined]);
+  const events = seq("created", "comment", "submitted", "in_review");
+  const dates = stepDates(chaptersOf(mergeEntries(events, docs(doc("Quotations", "2026-11-01"), doc("Orders", "2026-11-04T00:00:00Z"))), KEYS), KEYS.length);
+  expect(dates).toHaveLength(8);
+  expect(dates[1]).toBe(events[2]!.at.getTime());
+  expect(dates[2]).toBe(events[3]!.at.getTime());
+  expect(dates[5]).toBe(new Date(2026, 10, 4).getTime()); // local day, read off the string
+  expect([dates[3], dates[4], dates[6], dates[7]]).toEqual([undefined, undefined, undefined, undefined]);
 });
 
-test("stepDates: a chapter without its milestone falls back to its first entry", () => {
-  const events = seq("created", "comment");
-  expect(stepDates(chaptersOf(mergeEntries(events, undefined)))[0]).toBe(events[0]!.at.getTime());
-});
-
-test("a step event is its SAP document's one entry, on the document's day, with the mail that sent it", () => {
+test("a document's move is its SAP document's one entry, on the document's day, with the mail that sent it", () => {
   const order = doc("Orders", "2026-11-04");
-  const step = (kind: string, d: TimelineDoc, iso: string) =>
-    ({ ...ev(kind, iso), payload: { entity: d.entity, docEntry: d.docEntry, docNum: d.docNum, docDate: d.docDate } });
   // Found by a SAP read two days late; the order's mail went out before Confire noticed.
-  const sent = { ...ev("document_sent", local(15)), payload: { entity: "Orders", docEntry: order.docEntry } };
-  const late = step("ordered", order, new Date(2026, 10, 6, 9).toISOString());
-  const entries = mergeEntries([...sameDay(), sent, late], docs(doc("Quotations", "2026-11-04"), order));
-  const x = entries.find((e) => e.kind === "event" && e.e.kind === "ordered")!;
-  expect(x).toMatchObject({ kind: "event", doc: order, sent });
+  const mail = ev("document_sent", local(15), { entity: "Orders", docEntry: order.docEntry });
+  const late = mv("ordered", new Date(2026, 10, 6, 9).toISOString(), { by: "sap", entity: "Orders", docEntry: order.docEntry, docNum: order.docNum, docDate: order.docDate });
+  const entries = mergeEntries([...sameDay(), mail, late], docs(doc("Quotations", "2026-11-04"), order));
+  const x = entries.find((e) => e.kind === "event" && e.e.id === late.id)!;
+  expect(x).toMatchObject({ kind: "event", doc: order, sent: mail });
   expect(entries.filter((e) => e.kind === "doc" && e.d.entity === "Orders")).toHaveLength(0);
   expect(new Date(x.at).getDate()).toBe(4); // the send's time, not the read's
-  const chapters = chaptersOf(entries);
-  expect(chapters.map((c) => c.step)).toEqual([0, 1, 2, 3]);
-  expect(stepDates(chapters)[3]).toBe(new Date(2026, 10, 4).getTime());
+  const chapters = chaptersOf(entries, KEYS);
+  expect(chapters.map((c) => c.step)).toEqual([1, 2, 3, 5]);
+  expect(stepDates(chapters, KEYS.length)[5]).toBe(new Date(2026, 10, 4).getTime());
   // SAP unreachable: the event still draws, on its document's day.
   expect(mergeEntries([late], undefined)[0]).toMatchObject({ kind: "event", doc: undefined });
+});
+
+test("a reclamation closing is an event at its own time, not its document's entry", () => {
+  const order = doc("Orders", "2026-11-04");
+  const ordered = mv("ordered", local(9), { by: "sap", entity: "Orders", docEntry: order.docEntry, docDate: order.docDate });
+  const closed = mv("ordered", new Date(2026, 10, 20, 9).toISOString(), { from: "reclamation", by: "sap", entity: "Orders", docEntry: order.docEntry, docDate: order.docDate });
+  const entries = mergeEntries([ordered, closed], docs(doc("Quotations", "2026-11-01"), order));
+  expect(entries.map((x) => [x.kind === "event" && x.e.id, x.at])).toEqual([[ordered.id, expect.any(Number)], [closed.id, closed.at.getTime()]]);
 });

@@ -31,7 +31,7 @@ export type AssistantShell = {
   setDirty(b: boolean): void;
   /** per configuration: the fields with a question open in the panel (the page marks them) */
   questionKeys: Record<string, string[]>;
-  setQuestionKeys(projectId: string, keys: string[]): void;
+  setQuestionKeys(configId: string, keys: string[]): void;
   /** the model builder on screen, if any (its draft scope registers it) */
   modelDraft(): ModelDraftHandle | null;
   setModelDraft(h: ModelDraftHandle | null): void;

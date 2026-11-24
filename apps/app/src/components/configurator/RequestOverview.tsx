@@ -9,27 +9,29 @@ import { PageBreadcrumbs } from "@confire/ui/PageBreadcrumbs.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { orpc, useCurrency } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
+import { stepInfo } from "@confire/db/pipeline";
+import { useUiI18n } from "@confire/ui/i18n.ts";
 import { latestDocument, OPEN_DOCUMENT } from "./runView.ts";
+import { journeyText } from "./journeyText.ts";
 
-// A client's request's project page (client-project-page spec, "The project page"): where it stands,
-// the conversation and Reassign. The configuration, its costs and the decisions on it (Accept, Send
-// back, Decline, quote) are the configuration page's (/configs/<id>/configuration), the title's first
-// action — Review inquiry while the request waits on staff.
-
-const STEP_KEYS = ["SENT", "REVIEW", "QUOTED", "ORDERED", "DELIVERED", "INVOICED"].map((s) => `CONFIG_STEP_${s}`);
+// A client's request's page (client-project-page spec, "The project page"): where it stands on its
+// pipeline, the conversation and Reassign. The configuration, its costs and the moves on it (Accept,
+// Send back, Decline, quote) are the configuration page's (/configs/<id>/configuration), the title's
+// first action — Review inquiry while the request waits on staff.
 
 export function RequestOverview({ id }: { id: string }) {
   const i18n = useI18n();
+  const ui = useUiI18n();
   const t = (key: string, ...args: (string | number)[]) => i18n.getText(key, ...args);
   const qc = useQueryClient();
   const navigate = useNavigate({ from: "/$slug" });
   const currency = useCurrency();
   const getKey = orpc.configs.get.queryKey({ input: { id } });
   const q = useQuery(orpc.configs.get.queryOptions({ input: { id } }));
-  const listKey = orpc.timeline.list.queryKey({ input: { projectId: id } });
-  const timeline = useQuery(orpc.timeline.list.queryOptions({ input: { projectId: id } }));
+  const listKey = orpc.timeline.list.queryKey({ input: { configId: id } });
+  const timeline = useQuery(orpc.timeline.list.queryOptions({ input: { configId: id } }));
   // Live SAP, so it may fail on its own without taking the events with it.
-  const documents = useQuery({ ...orpc.timeline.documents.queryOptions({ input: { projectId: id } }), retry: false });
+  const documents = useQuery({ ...orpc.timeline.documents.queryOptions({ input: { configId: id } }), retry: false });
   // SAP, off the page's path: brings the stored SAP step up to date, then the project redraws with it.
   const progress = useQuery({ ...orpc.configs.progress.queryOptions({ input: { id } }), retry: false });
   useEffect(() => { if (progress.data?.changed) void qc.invalidateQueries({ queryKey: getKey }); }, [progress.data]);
@@ -60,22 +62,22 @@ export function RequestOverview({ id }: { id: string }) {
   if (!v?.request) return null;
 
   const { project, request } = v;
-  const { step, next } = request.journey;
+  const { journey } = v;
   const name = project.name.trim() || t("CONFIG_NEW");
-  const labels = STEP_KEYS.map((k) => t(k));
+  const cur = stepInfo(v.pipeline.steps, project.step, true);
   // A DocEntry means something only in the SAP company it was posted in (as on the configuration page).
   const doc = project.b1DocEntry !== null && project.b1Company === v.sapCompany
-    ? latestDocument({ status: project.status, b1DocEntry: project.b1DocEntry }, timeline.data?.events)
+    ? latestDocument({ pastQuote: !!cur?.fixed && cur.fixed !== "quoted", b1DocEntry: project.b1DocEntry }, timeline.data?.events)
     : null;
   // The request is staff's work while it waits on review.
-  const review = next === "review";
+  const review = journey.next === "review";
 
   return (
     <>
     <ProjectOverview side="internal" title={name}
       subtitle={t("CONFIG_REQUEST_SUB", request.cardName, request.assigneeName ? t("CONFIG_ASSIGNED", request.assigneeName) : t("CONFIG_NOT_ACCEPTED"))}
       breadcrumbs={<PageBreadcrumbs items={[{ text: t("NAV_REQUESTS"), to: "/requests" }]} current={name} />}
-      status={project.status}
+      step={v.stepView}
       actions={
         <>
           <ToolbarButton design="Emphasized" icon={review ? undefined : "edit"} text={t(review ? "CONFIG_REVIEW_INQUIRY" : "CONFIG_EDIT")}
@@ -89,16 +91,13 @@ export function RequestOverview({ id }: { id: string }) {
             onClick={() => setReassigning(true)} />
         </>
       }
-      journey={{
-        step, next, labels, nextText: t(`CONFIG_NEXT_${next.toUpperCase()}`, request.cardName),
-        ariaLabel: t("CONFIG_JOURNEY_ARIA", Math.min(step, 5) + 1, labels[Math.min(step, 5)]!),
-      }}
+      journey={{ ...journey, ...journeyText(t, (k) => ui.getText(k), journey, request.cardName) }}
       timeline={{
-        side: "internal", currency,
+        side: "internal", currency, steps: v.pipeline.steps,
         events: timeline.data?.events,
         loading: timeline.isPending, error: timeline.error as Error | null,
         documents: documents.data, documentsError: documents.error as Error | null,
-        onComment: (note, internalOnly) => comment.mutateAsync({ projectId: id, note, internalOnly }),
+        onComment: (note, internalOnly) => comment.mutateAsync({ configId: id, note, internalOnly }),
         onUpload: (file, internalOnly) => uploadFile(id, file, internalOnly).then(() => qc.invalidateQueries({ queryKey: listKey })),
         onOpenDocument: (entity, key) => void navigate({ to: "/$slug/b1/$entity/$key", params: { entity, key: String(key) } }),
         canPreview: true,
@@ -110,7 +109,7 @@ export function RequestOverview({ id }: { id: string }) {
       onClose={() => setReassigning(false)}
       onConfirm={(e) => {
         const userId = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.id;
-        if (userId && userId !== project.assigneeId) reassign.mutate({ projectId: id, userId });
+        if (userId && userId !== project.assigneeId) reassign.mutate({ configId: id, userId });
       }}>
       {(assignable.data ?? [])
         .filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(staffSearch.trim().toLowerCase()))

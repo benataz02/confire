@@ -46,8 +46,8 @@ const empty = (name: string, title: string, subtitle: string) => (
   <IllustratedMessage name={name} design="Small" titleText={title} subtitleText={subtitle} />
 );
 
-export function SimilarConfigs({ projectId, model, entries, tables, onCopy }: {
-  projectId: string;
+export function SimilarConfigs({ configId, model, entries, tables, onCopy }: {
+  configId: string;
   model: ModelDef;
   entries: Entries;
   tables: TableRows;
@@ -72,7 +72,7 @@ export function SimilarConfigs({ projectId, model, entries, tables, onCopy }: {
     Object.fromEntries(cols.filter((m) => filled(r[m.param])).map((m) => [historyKey(m), r[m.param]!]))) : [];
   const anyFilled = Object.keys(mapped).length > 0 || items.some((r) => Object.keys(r).length > 0);
   const q = useQuery({
-    ...orpc.configs.similar.queryOptions({ input: { id: projectId, entries: mapped, ...(items.length ? { items } : {}) } }),
+    ...orpc.configs.similar.queryOptions({ input: { id: configId, entries: mapped, ...(items.length ? { items } : {}) } }),
     enabled: anyFilled,
     placeholderData: keepPreviousData, // re-rank without flashing while typing
     staleTime: 30_000,

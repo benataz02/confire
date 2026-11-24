@@ -28,13 +28,13 @@ export function refuseFile(f: File): DropError {
   return null;
 }
 
-export async function extractDrop(a: { projectId: string; threadId: string; files: File[]; text: string }): Promise<UIMessage[]> {
-  const projectId = a.projectId;
+export async function extractDrop(a: { configId: string; threadId: string; files: File[]; text: string }): Promise<UIMessage[]> {
+  const configId = a.configId;
   // Internal-only on a client's request: the client's copy is theirs; these are the staff's reading.
   const refs = await Promise.all(a.files.map(async (f) => ({
-    kind: "project" as const, id: (await uploadFile(projectId, f, true)).id, name: f.name, mime: f.type,
+    kind: "project" as const, id: (await uploadFile(configId, f, true)).id, name: f.name, mime: f.type,
   })));
-  return (await client.assistant.extract({ threadId: a.threadId, projectId, text: a.text, refs })).messages as UIMessage[];
+  return (await client.assistant.extract({ threadId: a.threadId, configId, text: a.text, refs })).messages as UIMessage[];
 }
 
 export async function uploadDrop(threadId: string, files: File[]): Promise<FileRef[]> {

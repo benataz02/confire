@@ -58,24 +58,22 @@ export function percent(value: number | null): string {
   return value === null ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
-// @confire/db's SAP_STEPS: the app does not depend on the db package.
-const SAP_STEPS = ["ordered", "delivered", "invoiced"];
-
-/** The title's Open button, per document it opens. */
+/** The title's Open button, per document it opens: SAP's own (a Beas work order or reclamation has no page). */
 export const OPEN_DOCUMENT: Record<string, string> = {
   Quotations: "CONFIG_OPEN_QUOTE", Orders: "CONFIG_OPEN_ORDER", DeliveryNotes: "CONFIG_OPEN_DELIVERY", Invoices: "CONFIG_OPEN_INVOICE",
 };
 
-/** What the title's Open button opens: the project's latest SAP document — the newest SAP step's
- *  (each `ordered`/`delivered`/`invoiced` event records the document that moved the status there;
- *  events come oldest first), else the quotation (a status migration 0021 set has no event). Null
- *  past "Quoted" while the events load, so the label never flips. A step's document lives in its
- *  quotation's company (advanceSapSteps walks only those): the caller's check on the quotation covers it. */
+/** What the title's Open button opens: the configuration's latest SAP document — the newest move SAP made
+ *  (each records the document that moved it; events come oldest first), else the quotation (a step
+ *  migration 0021 set has no event). Null past `quoted` while the events load, so the label never flips.
+ *  A document lives in its quotation's company (advanceSapSteps walks only those): the caller's check on
+ *  the quotation covers it. */
 export function latestDocument(
-  p: { status: string; b1DocEntry: number },
+  c: { pastQuote: boolean; b1DocEntry: number },
   events: { kind: string; payload: unknown }[] | undefined,
 ): { entity: string; docEntry: number } | null {
-  if (!events && SAP_STEPS.includes(p.status)) return null;
-  const step = events?.findLast((e) => SAP_STEPS.includes(e.kind))?.payload as { entity: string; docEntry: number } | undefined;
-  return step ? { entity: step.entity, docEntry: step.docEntry } : { entity: "Quotations", docEntry: p.b1DocEntry };
+  if (!events && c.pastQuote) return null;
+  const doc = events?.map((e) => (e.kind === "moved" ? e.payload as { by?: string; entity?: string; docEntry: number } : null))
+    .findLast((p) => p?.by === "sap" && !!p.entity && p.entity !== "Quotations" && !!OPEN_DOCUMENT[p.entity]);
+  return doc ? { entity: doc.entity!, docEntry: doc.docEntry } : { entity: "Quotations", docEntry: c.b1DocEntry };
 }

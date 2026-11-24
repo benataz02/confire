@@ -7,8 +7,9 @@ import { orpc } from "../../../orpc.ts";
 import { viewsQuery } from "@confire/ui/views.ts";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/useListView.ts";
-import { projectStatusOptions } from "@confire/ui/timeline/projectStatus.ts";
-import { ProjectStatusCell } from "@confire/ui/timeline/ProjectStatus.tsx";
+import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
+import { listColumns, ListBoard } from "../../../components/board/listColumns.tsx";
+import { AddToProject } from "../../../components/board/AddToProject.tsx";
 import { EntityLink } from "@confire/ui/EntityLink.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { confirm } from "@confire/ui/confirm.ts";
@@ -21,11 +22,13 @@ export const Route = createFileRoute("/$slug/configs/")({
   head: () => title(t("NAV_CONFIGS")),
   // A hovered link (a home tile, a row's link) warms the views the list waits on, never awaited.
   loader: ({ context }) => void context.queryClient.prefetchQuery(viewsQuery(orpc, "configs")),
-  component: Configs,
+  // `?view=board` draws the board; the list's own filters are the rest of the URL (ListReport's).
+  validateSearch: (s: Record<string, unknown>) => s as { view?: string },
+  component: () => <ListBoard source="configs" list={<Configs />} />,
 });
 
 const CELLS = {
-  status: (row: Row) => <ProjectStatusCell status={row.status} />,
+  step: (row: Row) => <StepCell step={row.stepView as never} />,
   // The last document opens on its own entity's page (an order, a delivery…), so the route is the row's.
   docNum: (row: Row) => row.docNum == null ? null : (
     <EntityLink route={`/b1/${String(row.docEntity)}`} target={String(row.docEntry)}>{String(row.docNum)}</EntityLink>
@@ -127,13 +130,13 @@ function Configs() {
   const colCustomer = t("CONFIG_COL_CUSTOMER");
   const colCardCode = t("CONFIG_COL_CARD_CODE");
   const colDocument = t("CONFIG_COL_DOCUMENT");
-  const colStatus = t("CONFIG_COL_STATUS");
   const colUpdated = t("CONFIG_COL_UPDATED");
   const colMine = t("CONFIG_COL_MINE");
   const colPicked = t("CONFIG_COL_PICKED");
   const yes = t("ADMIN_YES");
   const no = t("ADMIN_NO");
-  const statusOptions = projectStatusOptions((k) => ui.getText(k));
+  const pipelines = useQuery(orpc.pipelines.list.queryOptions());
+  const steps = useMemo(() => listColumns(t, (k) => ui.getText(k), pipelines.data ?? []), [i18n, ui, pipelines.data]);
   const feature = useMemo<ListFeature>(() => ({
     // `customer` is jsonb; the server flattens it to customerName so it filters, sorts and searches
     // like any other column.
@@ -146,17 +149,17 @@ function Configs() {
       { key: "customerName", label: colCustomer, type: "string", groupable: true },
       // Candidates picked, or only one (nothing to pick): what Copy to → Quotation needs.
       { key: "picked", label: colPicked, type: "enum", groupable: true, options: [{ value: "yes", label: yes }, { value: "no", label: no }] },
-      { key: "status", label: colStatus, type: "enum", groupable: true, options: statusOptions },
-      // The status's SAP document (order, delivery, invoice), else the quotation: the DocNum, opened by
+      ...steps.columns,
+      // The step's SAP document (order, delivery, invoice), else the quotation: the DocNum, opened by
       // DocEntry (CELLS); the server leaves it empty for another company's document.
       { key: "docNum", label: colDocument, type: "number", integer: true },
       { key: "updatedAt", label: colUpdated, type: "date" },
       // The server computes it per caller: the home page's "My drafts" links here with ?mine=yes.
       { key: "mine", label: colMine, type: "enum", options: [{ value: "yes", label: yes }, { value: "no", label: no }], hidden: true },
     ],
-    filterFields: [{ key: "name" }, { key: "customerName" }, { key: "status" }, { key: "picked" }],
-  // The status words change with the language, as `title` does.
-  }), [title, colName, colModel, colCardCode, colCustomer, colDocument, colStatus, colUpdated, colMine, colPicked, yes, no]);
+    filterFields: [{ key: "name" }, { key: "customerName" }, ...steps.filterFields, { key: "picked" }],
+  // The step words change with the language, as `title` does.
+  }), [title, colName, colModel, colCardCode, colCustomer, colDocument, colUpdated, colMine, colPicked, yes, no, steps]);
 
   return (
     <ListReport
@@ -164,14 +167,17 @@ function Configs() {
       data={data}
       onQuery={setQuery}
       keyOf={(r) => String(r.id)}
-      cellTemplates={CELLS}
+      cellTemplates={{ ...CELLS, ...steps.cells }}
+      headerActions={<ListBoard.Toggle />}
       error={remove.error ?? duplicate.error}
       createDisabled={first ? undefined : t("CONFIG_NO_MODELS")}
       toolbarActions={({ rows: sel, clear }) => {
-        const quotedSel = sel.some((r) => r.status === "quoted");
+        // Only where staff may edit it, and never with a quotation (the server refuses it too).
+        const quotedSel = sel.some((r) => r.quotable !== true || r.docEntry != null);
         return (
           <>
             <CopyToQuotation rows={sel} />
+            <AddToProject rows={sel} onDone={clear} />
             <Button icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
               onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })}>
               {duplicate.isPending ? t("CONFIG_DUPLICATING") : t("CONFIG_DUPLICATE")}

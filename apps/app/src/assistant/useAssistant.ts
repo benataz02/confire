@@ -9,7 +9,7 @@ import type { ThreadInput } from "./routeContext.ts";
 // one), and a chat over it. History is the server's — `initialMessages` only paints it; every send carries just
 // the new text and the page it came from.
 
-export type Thread = { id: string; projectId: string | null; reportId: string | null; messages: UIMessage[] };
+export type Thread = { id: string; configId: string | null; reportId: string | null; messages: UIMessage[] };
 
 /** null = wait (a report's page whose report is still loading). The previous thread stays on screen
  *  meanwhile, so a chat that navigated itself (a first report) keeps its ChatView and its stream. */

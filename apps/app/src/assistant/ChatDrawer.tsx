@@ -21,7 +21,7 @@ export function useChats() {
   const t = (k: string) => i18n.getText(k);
   const qc = useQueryClient();
   const rows = useQuery(orpc.assistant.threads.queryOptions({ input: undefined })).data ?? [];
-  const label = (r: ChatRow) => r.title || r.reportTitle || r.projectName || t("ASSISTANT_UNTITLED");
+  const label = (r: ChatRow) => r.title || r.reportTitle || r.configName || t("ASSISTANT_UNTITLED");
   const refresh = (r: ChatRow) => {
     void qc.invalidateQueries({ queryKey: orpc.assistant.threads.key() });
     if (r.reportId) {

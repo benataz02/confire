@@ -161,6 +161,25 @@ describe("several configurations, one quotation", () => {
     }
   });
 
+  test("progressMany: the board's one SAP walk over its cards", async () => {
+    const s = await setup();
+    const a = await s.config("Kabel A");
+    const b = await s.config("Kabel B");
+    const { posted } = await s.quote([a, b]);
+    const bLine = Number(linesOf(s.quotation(posted.docEntry)).find((l) => l[CONFIG_UDF] === b)!.LineNum);
+    agent.store.Orders = [{
+      DocEntry: 7002, DocNum: 7002, DocDate: "2026-11-16", CardCode: "C1",
+      DocumentLines: [{ LineNum: 0, BaseType: 23, BaseEntry: posted.docEntry, BaseLine: bLine }],
+    }];
+    try {
+      expect(await call(router.configs.progressMany, { ids: [a, b] }, s.staff)).toEqual({ changed: true });
+      expect([(await s.row(a)).step, (await s.row(b)).step]).toEqual(["quoted", "ordered"]);
+      expect(await call(router.configs.progressMany, { ids: [a, b] }, s.staff)).toEqual({ changed: false });
+    } finally {
+      delete agent.store.Orders;
+    }
+  });
+
   test("an order of A's lines, mailed to the client: the order and its PDF are A's, never B's", async () => {
     const s = await setup();
     (agent.store.BusinessPartners ??= []).push({ CardCode: "C1", EmailAddress: "ap@kunde.example", LanguageCode: 23, ContactEmployees: [] });

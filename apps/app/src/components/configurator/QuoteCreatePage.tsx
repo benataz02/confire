@@ -30,7 +30,7 @@ const LOCKED = ["DocumentLines"];
 /** A client's request is quoted to the client's own business partner (spec §10). */
 const LOCKED_REQUEST = ["DocumentLines", "CardCode"];
 
-export function QuoteCreatePage({ projectIds }: { projectIds: string[] }) {
+export function QuoteCreatePage({ configIds }: { configIds: string[] }) {
   const i18n = useI18n();
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   // A language change replaces the bundle object, so this copy of the quotation form follows it.
@@ -41,10 +41,10 @@ export function QuoteCreatePage({ projectIds }: { projectIds: string[] }) {
   const qc = useQueryClient();
   const navigate = useNavigate({ from: "/$slug" });
   const meta = useFieldConstraints("Quotations");
-  const draft = useQuery({ ...orpc.configs.quoteDraft.queryOptions({ input: { projectIds } }), retry: false });
+  const draft = useQuery({ ...orpc.configs.quoteDraft.queryOptions({ input: { configIds } }), retry: false });
   // One configuration: back to it (a client's request draws its configuration at /configuration; its
   // /configs/$id is the project page). Several: back to the list they were picked in.
-  const one = projectIds.length === 1 ? projectIds[0]! : null;
+  const one = configIds.length === 1 ? configIds[0]! : null;
   const backToConfig = () => one
     ? navigate({ to: draft.data?.portal ? "/$slug/configs/$id/configuration" : "/$slug/configs/$id", params: { id: one } })
     : navigate({ to: "/$slug/configs" });
@@ -121,10 +121,10 @@ export function QuoteCreatePage({ projectIds }: { projectIds: string[] }) {
       // The draft carries the commandId it was built from, so the server refuses to post a
       // selection that moved between preview and Create rather than quoting something else.
       onSave={async (header) => {
-        const r = await create.mutateAsync({ projectIds, commandId: d.commandId, header, notify: d.portal ? undefined : notifyClient.notify });
-        for (const id of projectIds) {
+        const r = await create.mutateAsync({ configIds, commandId: d.commandId, header, notify: d.portal ? undefined : notifyClient.notify });
+        for (const id of configIds) {
           void qc.invalidateQueries({ queryKey: orpc.configs.get.queryOptions({ input: { id } }).queryKey });
-          void qc.invalidateQueries({ queryKey: orpc.timeline.list.queryOptions({ input: { projectId: id } }).queryKey });
+          void qc.invalidateQueries({ queryKey: orpc.timeline.list.queryOptions({ input: { configId: id } }).queryKey });
         }
         void qc.invalidateQueries({ queryKey: orpc.configs.rows.key() });
         void qc.invalidateQueries({ queryKey: orpc.requests.rows.key() });

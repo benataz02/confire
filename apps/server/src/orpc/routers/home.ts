@@ -1,12 +1,12 @@
 import { openapi } from "@orpc/openapi";
 import { and, count, eq, sql } from "drizzle-orm";
-import { db, configMasterdata, configModel, configuration, invitation, stepInfo } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, invitation } from "@confire/db";
 import { userProcedure } from "../base.ts";
 import { openInvitation, portalInvitationOf } from "../../portal/members.ts";
 import { viaB1 } from "../../b1.ts";
 import { openCounts } from "../../open-counts.ts";
 import { header } from "../../sap-cache.ts";
-import { perStepSql, tenantPipelines } from "../../pipeline-sql.ts";
+import { stepFields, tenantPipelines } from "../../pipeline-sql.ts";
 
 // The workspace home: the caller's own figures (its Quick actions), and one to-do count per tile.
 // Postgres only — a home page that waited on the agent would be down whenever the agent is.
@@ -22,12 +22,8 @@ export const homeRouter = {
     }))
     .handler(async ({ context: { tenantId, userId } }) => {
     const pipelines = await tenantPipelines(tenantId);
-    // The pure rules, per (pipeline, step): the first step; a custom step that is staff's open move.
-    const first = perStepSql(pipelines, (steps, step) => (steps[0]?.key === step ? "yes" : "no"));
-    const staffMove = perStepSql(pipelines, (steps, step, portal) => {
-      const s = stepInfo(steps, step, portal);
-      return s && !s.fixed && s.turn === "staff" && s.outcome === "open" ? "yes" : "no";
-    });
+    // The pure rules, per (pipeline, step), as the lists filter them (`first`, `ours`): the tiles link there.
+    const { first: { col: first }, ours: { col: staffMove } } = stepFields(pipelines);
     const internal = sql`${configuration.portalCardCode} is null`;
     const request = sql`${configuration.portalCardCode} is not null and not ${configuration.clientPrivate}`;
     const mine = sql`${configuration.createdBy} = ${userId}`;

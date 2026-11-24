@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { FormState, ModelDef } from "@confire/config-engine";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
+import { SEEDED_PIPELINES, stepInfo } from "@confire/db/pipeline";
 import { configMessages } from "./configMessages.ts";
 
 /** English sentences, not the properties file — `{n}` is filled in order. */
@@ -18,6 +19,8 @@ const EN: Record<string, string> = {
   CONFIG_LOCK_AWAITING: "Quoted — waiting for the client's answer",
   CONFIG_LOCK_AWAITING_DETAIL: "A decline reopens the request in review.",
   CONFIG_LOCK_ACCEPTED: "Quote accepted by the client",
+  CONFIG_LOCK_LOST: "Lost — move it back to change it",
+  CONFIG_LOCK_LOST_DETAIL: "A configuration on a lost step is read-only.",
   CONFIG_LOCK_ACCEPTED_DETAIL: "Create the sales order in SAP from the quotation.",
   CONFIG_ENTER_NAME: "Enter a name",
   CONFIG_REQUIRED_OPEN: "Required before the configurator opens.",
@@ -147,12 +150,18 @@ test("a clean configuration has nothing to say", () => {
   expect(configMessages(base)).toEqual([]);
 });
 
-test("read-only says why: quoted internally, or the request's status — the client's answer once given", () => {
-  const lock = (locked: Parameters<typeof configMessages>[0]["locked"]) => configMessages({ ...base, locked })[0]?.text;
-  expect(lock({ request: false, status: "quoted" })).toBe("Quoted — this configuration is read-only");
-  expect(lock({ request: true, status: "submitted" })).toBe("Accept the request to edit it");
-  expect(lock({ request: true, status: "quoted", quoteResponse: null })).toBe("Quoted — waiting for the client's answer");
-  expect(lock({ request: true, status: "quoted", quoteResponse: "accepted" })).toBe("Quote accepted by the client");
+test("read-only says why, by the step: quoted, the request's turn, the client's answer once given", () => {
+  const steps = SEEDED_PIPELINES.requests.steps;
+  const lock = (key: string, request: boolean) =>
+    configMessages({ ...base, locked: { step: stepInfo(steps, key, request)!, request } })[0]?.text;
+  expect(lock("quoted", false)).toBe("Quoted — this configuration is read-only");
+  expect(lock("ordered", true)).toBe("Quoted — this configuration is read-only");
+  expect(lock("submitted", true)).toBe("Accept the request to edit it");
+  expect(lock("draft", true)).toBe("With the client for changes");
+  expect(lock("quoted", true)).toBe("Quoted — waiting for the client's answer");
+  expect(lock("accepted", true)).toBe("Quote accepted by the client");
+  expect(lock("declined", true)).toBe("Declined — this request is closed");
+  expect(lock("declined", false)).toBe("Lost — move it back to change it");
 });
 
 test("every failed change is its own message, so an old one cannot hide a newer one", () => {

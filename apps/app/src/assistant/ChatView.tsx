@@ -33,7 +33,6 @@ import { stampText, timeOf } from "./stamp.ts";
 import { QuestionCard } from "./cards/QuestionCard.tsx";
 import { CandidatesCard } from "./cards/CandidatesCard.tsx";
 import type { ExtractResult } from "./cards/ExtractionCard.tsx";
-import { staffWritable } from "@confire/ui/timeline/projectStatus.ts";
 
 /** The user's auto-mode switch, a ui_user_state key: the server's assistant/auto.ts AUTO_WRITE_KEY. */
 const AUTO_WRITE_KEY = "assistant:autoWrite";
@@ -47,10 +46,10 @@ const AUTO_WRITE_KEY = "assistant:autoWrite";
 /** `report`: a report's chat, on its report's page (Joule spec §5.8). */
 export type Kind = "configure" | "general" | "model" | "report";
 export const kindOf = (r: RouteContext): Kind =>
-  r.projectId ? "configure" : r.routeId === REPORT_ROUTE ? "report" : r.routeId.startsWith("/$slug/models/") ? "model" : "general";
+  r.configId ? "configure" : r.routeId === REPORT_ROUTE ? "report" : r.routeId.startsWith("/$slug/models/") ? "model" : "general";
 
 /** What the chat tells the head drawn above it. */
-export type HeadState = { busy: boolean; projectId: string | null; empty: boolean };
+export type HeadState = { busy: boolean; configId: string | null; empty: boolean };
 
 const LANGS = new Set(["en", "es", "eu"]);
 
@@ -181,13 +180,13 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const [pending, setPending] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [begun, setBegun] = useState(false);
-  const [threadProjectId, setThreadProjectId] = useState(thread.projectId);
+  const [threadProjectId, setThreadProjectId] = useState(thread.configId);
   // What the chat works on: the page's configuration, else its own — the tools reach it from any page.
-  const projectId = route.projectId ?? threadProjectId;
-  const view = useQuery({ ...orpc.configs.get.queryOptions({ input: { id: projectId ?? "" } }), enabled: !!projectId });
+  const configId = route.configId ?? threadProjectId;
+  const view = useQuery({ ...orpc.configs.get.queryOptions({ input: { id: configId ?? "" } }), enabled: !!configId });
   // The form on screen, if any: elsewhere a card's "show me the field" leaves for the configuration's page.
   // A client's request's `/configs/$id` is its project page, which draws no form.
-  const formHere = route.routeId === "/$slug/configs/$id" && view.data?.request ? null : route.projectId;
+  const formHere = route.routeId === "/$slug/configs/$id" && view.data?.request ? null : route.configId;
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const input = useRef<TextAreaDomRef>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -195,7 +194,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const stick = useRef(true);
   const latest = useRef(chat.messages);
   latest.current = chat.messages;
-  const timeline = useQuery({ ...orpc.timeline.list.queryOptions({ input: { projectId: projectId ?? "" } }), enabled: !!projectId });
+  const timeline = useQuery({ ...orpc.timeline.list.queryOptions({ input: { configId: configId ?? "" } }), enabled: !!configId });
 
   const busy = chat.isLoading || !!pending;
   const empty = !chat.messages.length && !begun;
@@ -259,10 +258,10 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const drop = async (msg: string) => {
     setDropError(null);
     stick.current = true;
-    if (projectId) {
+    if (configId) {
       setPending(t("ASSISTANT_READING", files.map((f) => f.name).join(", ")));
       try {
-        append(await extractDrop({ projectId, threadId: thread.id, files, text: msg }));
+        append(await extractDrop({ configId, threadId: thread.id, files, text: msg }));
         setFiles([]);
         setText("");
       } catch (e) {
@@ -363,7 +362,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     const f = fileOfPart(p);
     return f ? [f.file?.id, f.file?.name ?? f.title] : [];
   })));
-  const unread = projectId ? (timeline.data?.events ?? []).flatMap((e) => {
+  const unread = configId ? (timeline.data?.events ?? []).flatMap((e) => {
     const f = e.kind === "file" ? e.payload as { fileId: string; name: string } | null : null;
     const mime = f && (/\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : /\.jpe?g$/i.test(f.name) ? "image/jpeg"
       : /\.(xlsx|xls|ods|csv)$/i.test(f.name) ? "text/csv" : null);
@@ -373,7 +372,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     setPending(t("ASSISTANT_READING", unread.map((f) => f.name).join(", ")));
     setDropError(null);
     try {
-      append((await client.assistant.extract({ threadId: thread.id, projectId: projectId!, refs: unread })).messages as UIMessage[]);
+      append((await client.assistant.extract({ threadId: thread.id, configId: configId!, refs: unread })).messages as UIMessage[]);
     } catch (e) {
       setDropError(errorText(e));
     } finally {
@@ -385,7 +384,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const extracts = chat.messages.flatMap((m) => m.parts.flatMap((p) =>
     p.type === "tool-call" && p.name === "extract_values" ? [(p.output ?? parse(results.get(p.id)?.content)) as ExtractResult] : []))
     .filter((x) => x && Array.isArray(x.questions));
-  const live = projectId && view.data && chat.messages.length ? view.data : null;
+  const live = configId && view.data && chat.messages.length ? view.data : null;
   const questions = live ? openQuestions(live, extracts, kept) : [];
   const replies = !busy && !failed && last?.role === "assistant" && !asked
     ? nextReplies({ kind, view: view.data, asking: questions.length > 0 }, (k) => t(k)) : [];
@@ -393,10 +392,10 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   // form is its own page).
   const openForm = useOpenForm();
   const formRoute = view.data?.request ? "/$slug/configs/$id_/configuration" : "/$slug/configs/$id";
-  const offerForm = kind === "configure" && !!projectId && !(route.projectId === projectId && route.routeId === formRoute);
+  const offerForm = kind === "configure" && !!configId && !(route.configId === configId && route.routeId === formRoute);
   const questionKeys = questions.map((q) => q.key);
   const { setQuestionKeys } = shell;
-  const projectKey = projectId;
+  const projectKey = configId;
   useEffect(() => { if (projectKey) setQuestionKeys(projectKey, questionKeys); }, [projectKey, questionKeys.join("\u0000"), setQuestionKeys]);
   // The question card writes without the model. Once the user has been through every question (none
   // is left but what they skipped), the chat takes over: with the answers as the user's message, so the
@@ -418,8 +417,8 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   // configuration's page opens this same chat.
   const link = (id: string) => {
     setThreadProjectId(id);
-    qc.setQueryData(orpc.assistant.thread.queryKey({ input: { projectId: id } }), { id: thread.id, projectId: id, reportId: null, messages: [...latest.current] });
-    qc.setQueryData(orpc.assistant.thread.queryKey({ input: {} }), (t: Thread | undefined) => (t?.id === thread.id ? { ...t, projectId: id } : t));
+    qc.setQueryData(orpc.assistant.thread.queryKey({ input: { configId: id } }), { id: thread.id, configId: id, reportId: null, messages: [...latest.current] });
+    qc.setQueryData(orpc.assistant.thread.queryKey({ input: {} }), (t: Thread | undefined) => (t?.id === thread.id ? { ...t, configId: id } : t));
   };
   // The proposal card's Create opens the configuration's form.
   const onStarted = async (id: string) => {
@@ -441,12 +440,12 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   useEffect(() => {
     if (chat.isLoading) return;
     for (const [key, d] of qc.getQueriesData<Thread>({ queryKey: orpc.assistant.thread.key() }))
-      if (d?.id === thread.id && d.messages !== chat.messages) qc.setQueryData(key, { ...d, projectId: threadProjectId, messages: chat.messages });
+      if (d?.id === thread.id && d.messages !== chat.messages) qc.setQueryData(key, { ...d, configId: threadProjectId, messages: chat.messages });
   }, [chat.messages, chat.isLoading, threadProjectId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lastDropMsg = [...chat.messages].reverse().find((m) => m.role === "user" && m.parts.some((p) => !!fileOfPart(p)));
   const cardCtx: CardCtx = {
-    projectId: formHere, threadId: thread.id, threadProjectId, onStarted,
+    configId: formHere, threadId: thread.id, threadProjectId, onStarted,
     append, setPending,
     lastFiles: (lastDropMsg?.parts ?? []).flatMap((p) => { const f = fileOfPart(p); return f ? [f.title] : []; }),
     errorText, send, busy,
@@ -496,10 +495,9 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     </>
   );
   const dropStrip = dropError ? <MessageStrip design="Negative" onClose={() => setDropError(null)}>{dropError}</MessageStrip> : null;
-  // Offered only while extract can write (assertWritable's internal side): a configuration past draft,
-  // or a request not in review, would only answer with its lock.
-  const project = view.data?.project;
-  const writable = !!project && staffWritable(project);
+  // Offered only while extract can write (assertWritable, canEdit): a configuration staff may not edit
+  // in its step would only answer with its lock.
+  const writable = !!view.data?.canEdit;
   const readFiles = unread.length && !disabled && writable
     ? <AiAction text={t("ASSISTANT_READ_FILES", String(unread.length))} disabled={busy} onClick={() => begin(() => void readUnread())} />
     : null;
@@ -591,7 +589,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
       onDragOver={(e) => { if (disabled) return; e.preventDefault(); setDragging(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
       onDrop={(e) => { e.preventDefault(); setDragging(false); if (!disabled) addFiles(e.dataTransfer.files); }}>
-      {head?.({ busy, projectId, empty })}
+      {head?.({ busy, configId, empty })}
       <>
           {/* 1 rem from the edge, 1.5 rem between groupings, 0.5 rem inside one. */}
           <FlexBox ref={scroller} direction="Column" gap="1.5rem"
@@ -629,15 +627,15 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
               </MessageStrip>
             ) : null}
             {live && questions.length && !asked && !busy ? (
-              <QuestionCard projectId={projectId!} view={live} questions={questions} here={formHere === projectId}
+              <QuestionCard configId={configId!} view={live} questions={questions} here={formHere === configId}
                 onAnswer={(said) => answered.current.push(said)}
                 skipped={skipped} onSkip={(k) => setSkipped((s) => [...s.filter((x) => x !== k), k])}
                 onKeep={(k) => setKept((s) => new Set([...s, k]))} />
             ) : null}
-            {live && !live.missing.length && live.candidates.rows.length ? <CandidatesCard projectId={projectId!} view={live} /> : null}
+            {live && !live.missing.length && live.candidates.rows.length ? <CandidatesCard configId={configId!} view={live} /> : null}
             {replies.length ? (
               <FlexBox wrap="Wrap" gap="0.5rem">
-                {offerForm ? <AiAction text={t("ASSISTANT_OPEN_CONFIG")} onClick={() => void openForm(projectId!)} /> : null}
+                {offerForm ? <AiAction text={t("ASSISTANT_OPEN_CONFIG")} onClick={() => void openForm(configId!)} /> : null}
                 {replies.map((r) => <AiAction key={r} text={r} onClick={() => send(r)} />)}
               </FlexBox>
             ) : null}

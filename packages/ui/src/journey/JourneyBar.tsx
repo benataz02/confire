@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "@ui5/webcomponents-react";
+import type { PipelineStep } from "@confire/db/pipeline";
+import { useUiI18n } from "../i18n.ts";
+import { stepIcon, stepLabel } from "../timeline/stepView.ts";
 import { ringOf, type JourneyNext, type Ring, type Side } from "./ring.ts";
 
-// A project's six steps (sent · review · quoted · ordered · delivered · invoiced) as icon nodes joined
-// by a line, the page header's progress bar. UI5 has nothing for a read-only step display (Wizard is for
-// input), so this draws it, every colour a theme variable. The server decides `step` and `next`
-// (portal/journey.ts); `side` is the reader's, and the current node's ring says whose move it is
-// (ringOf). The icons are named, so each app must have registered them (both load AllIcons).
-
-const JOURNEY_ICONS = ["paper-plane", "inspection", "sales-quote", "sales-order", "shipping-status", "receipt"] as const;
+// A configuration's progress (pipelines spec §5.4): its pipeline's steps (journeyOf's labels: no lost
+// step, no reclamation) as icon nodes joined by a line, the page header's progress bar. UI5 has nothing
+// for a read-only step display (Wizard is for input), so this draws it, every colour a theme variable. The
+// server decides `step` and `next` (journeyOf); `side` is the reader's, and the current node's ring says
+// whose move it is (ringOf). Each step's icon is stepIcon's; the icons are named, so each app must have
+// registered them (both load AllIcons).
 
 const RING: Record<Ring, { color: string; text: string }> = {
   Critical: { color: "var(--sapCriticalColor)", text: "var(--sapCriticalTextColor)" },
@@ -53,7 +55,7 @@ function node(state: "done" | "cur" | "todo", ring: string): CSSProperties {
 
 export function JourneyBar({ step, next, side, labels, dates, nextText, ariaLabel, onStep }: {
   step: number; next: JourneyNext; side: Side;
-  labels: string[];
+  labels: PipelineStep[];
   dates: (string | undefined)[];
   nextText: string;
   ariaLabel: string;
@@ -73,13 +75,15 @@ export function JourneyBar({ step, next, side, labels, dates, nextText, ariaLabe
     return () => ro.disconnect();
   }, []);
 
+  const ui = useUiI18n();
   const ring = RING[ringOf(next, side)];
   return (
     <div ref={root} role="group" aria-label={ariaLabel}
       // Its labels are plain spans: the font is the theme's, whatever page it sits in.
       style={{ display: "grid", gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))`, fontFamily: "var(--sapFontFamily)" }}>
       <style href="cf-journey-bar" precedence="default">{CSS}</style>
-      {labels.map((label, i) => {
+      {labels.map((s, i) => {
+        const label = stepLabel(s, (k) => ui.getText(k));
         const done = i < step, cur = i === step;
         const date = done ? dates[i] : undefined;
         const hide = narrow && !cur;
@@ -89,7 +93,7 @@ export function JourneyBar({ step, next, side, labels, dates, nextText, ariaLabe
             <span className="cf-jr-node" style={node(done ? "done" : cur ? "cur" : "todo", ring.color)}>
               {cur && <span aria-hidden style={{ position: "absolute", inset: "-.1875rem", borderRadius: "50%",
                 boxShadow: `0 0 0 0 color-mix(in srgb, ${ring.color} 40%, transparent)`, animation: "cf-jr-pulse 2.4s ease-out infinite" }} />}
-              <Icon name={JOURNEY_ICONS[i]} style={{ width: ICON, height: ICON, color: "inherit" }} />
+              <Icon name={stepIcon(s)} style={{ width: ICON, height: ICON, color: "inherit" }} />
             </span>
             <span style={{ ...text, fontSize: "0.8125rem", color: done || cur ? "var(--sapTextColor)" : "var(--sapContent_LabelColor)", fontWeight: cur ? 700 : 400 }}>{label}</span>
             {(date || cur) && (

@@ -14,6 +14,6 @@ export const Route = createFileRoute("/$slug/configs/quote")({
   head: () => title(t("NAV_CONFIGS")),
   component: () => {
     const { ids } = Route.useSearch();
-    return <QuoteCreatePage key={ids.join(",")} projectIds={ids} />;
+    return <QuoteCreatePage key={ids.join(",")} configIds={ids} />;
   },
 });

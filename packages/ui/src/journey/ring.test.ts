@@ -7,14 +7,12 @@ const TABLE: [JourneyNext, Ring, Ring][] = [
   ["review", "Critical", "Information"],
   ["changes", "Information", "Critical"],
   ["answer", "Information", "Critical"],
-  ["awaitOrder", "Critical", "Information"],
-  ["delivery", "Information", "Information"],
-  ["invoice", "Information", "Information"],
+  ["progress", "Information", "Information"],
   ["done", "Information", "Information"],
-  ["declined", "Negative", "Negative"],
+  ["lost", "Negative", "Negative"],
 ];
 
-test("ringOf: the spec's table, 18 cells", () => {
+test("ringOf: the spec's table, 14 cells", () => {
   for (const [next, internal, external] of TABLE) {
     expect([next, "internal", ringOf(next, "internal" satisfies Side)]).toEqual([next, "internal", internal]);
     expect([next, "external", ringOf(next, "external" satisfies Side)]).toEqual([next, "external", external]);

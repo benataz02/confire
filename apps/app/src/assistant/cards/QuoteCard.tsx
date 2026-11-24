@@ -12,7 +12,7 @@ import { TableCard } from "./kit.tsx";
 type Line = { ItemCode?: string; ItemDescription?: string; Quantity?: number; UnitPrice?: number };
 export type QuoteDraft = { data: { DocumentLines?: Line[]; DocCurrency?: string }; totals: { value: number }; projects: { id: string; name: string }[] };
 
-export function QuoteCard({ projectId, d }: { projectId: string; d: QuoteDraft }) {
+export function QuoteCard({ configId, d }: { configId: string; d: QuoteDraft }) {
   const i18n = useI18n();
   const t = (k: string, ...a: string[]) => i18n.getText(k, ...a);
   const navigate = useNavigate({ from: "/$slug" });
@@ -35,7 +35,7 @@ export function QuoteCard({ projectId, d }: { projectId: string; d: QuoteDraft }
       footer={
         <>
           <Text style={{ flex: 1, alignSelf: "center", fontWeight: "bold" }}>{t("ASSISTANT_QUOTE_TOTAL", money(d.totals.value, currency))}</Text>
-          <Button design="Emphasized" onClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: [projectId] } })}>
+          <Button design="Emphasized" onClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: [configId] } })}>
             {t("ASSISTANT_CARD_REVIEW")}
           </Button>
         </>

@@ -11,7 +11,9 @@ import { formatLocale, parseIsoDate } from "../format.ts";
 import { PrintActions } from "../PrintActions.tsx";
 import { FILE_MAX_MB, fileSize, fileUrl } from "../files.ts";
 import { Composer, type ComposerLook } from "../Composer.tsx";
-import { chaptersOf, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
+import { stepInfo, stepState, type PipelineStep, type StepState } from "@confire/db/pipeline";
+import { chaptersOf, isDocMove, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
+import { stepIcon, stepLabel } from "./stepView.ts";
 
 // A project's timeline (spec §8), for both apps: one merged, time-ordered feed of the project's
 // events and the SAP documents its quotations became, one entry per document (mergeEntries), and its
@@ -39,39 +41,27 @@ export type TimelineDocuments = { quotations: { quotation: TimelineDoc; chain: T
 const ENTITY: Record<string, { key: string; icon: string }> = {
   Quotations: { key: "UI_DOC_QUOTATION", icon: "sales-quote" },
   Orders: { key: "UI_DOC_ORDER", icon: "sales-order" },
+  Workorder: { key: "UI_DOC_WORKORDER", icon: "factory" },
   DeliveryNotes: { key: "UI_DOC_DELIVERY", icon: "shipping-status" },
   Invoices: { key: "UI_DOC_INVOICE", icon: "receipt" },
+  Reclamation: { key: "UI_DOC_RECLAMATION", icon: "alert" },
 };
 
-type State = "None" | "Positive" | "Critical" | "Negative" | "Information";
-/** Title key, icon and value state per event kind. `title` is an i18n key. */
-const KIND: Record<string, { title: (side: "internal" | "external") => string; icon: string; state?: State }> = {
-  created: { title: () => "UI_EVT_CREATED", icon: "add-document" },
-  submitted: { title: () => "UI_STATUS_SUBMITTED", icon: "paper-plane", state: "Information" },
-  resubmitted: { title: () => "UI_EVT_RESUBMITTED", icon: "paper-plane", state: "Information" },
-  withdrawn: { title: () => "UI_EVT_WITHDRAWN", icon: "undo" },
-  accepted: { title: () => "UI_STATUS_IN_REVIEW", icon: "accept", state: "Information" },
-  returned: { title: () => "UI_STATUS_CHANGES", icon: "edit", state: "Critical" },
-  declined: { title: () => "UI_STATUS_DECLINED", icon: "decline", state: "Negative" },
-  quoted: { title: () => "UI_EVT_QUOTED", icon: "sales-quote", state: "Positive" },
-  // Staff took the quoted project back to change it; the next quote updates the quotation.
-  reopened: { title: () => "UI_EVT_REOPENED", icon: "edit", state: "Information" },
-  quote_accepted: { title: (s) => (s === "external" ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), icon: "approvals", state: "Positive" },
-  quote_declined: { title: (s) => (s === "external" ? "UI_EVT_DECLINED_YOU" : "UI_EVT_DECLINED_QUOTE"), icon: "cancel", state: "Critical" },
-  comment: { title: () => "UI_EVT_COMMENT", icon: "comment" },
-  file: { title: () => "UI_EVT_FILE", icon: "attachment" },
+type State = StepState;
+type Look = { title: string; icon: string; state?: State };
+/** Title key, icon and value state per event kind but `moved` (moveLook). `title` is an i18n key. */
+const KIND: Record<string, { title: string; icon: string }> = {
+  created: { title: "UI_EVT_CREATED", icon: "add-document" },
+  comment: { title: "UI_EVT_COMMENT", icon: "comment" },
+  file: { title: "UI_EVT_FILE", icon: "attachment" },
   // Staff only: the event is internal, so the portal is never sent it.
-  assigned: { title: () => "UI_EVT_ASSIGNED", icon: "employee" },
+  assigned: { title: "UI_EVT_ASSIGNED", icon: "employee" },
   // A sales document Confire sent (document-mail spec §5.8); its title is built below.
-  document_sent: { title: () => "UI_EVT_DOC", icon: "email" },
-  // SAP took the project a step on; titled as its document, below.
-  ordered: { title: () => "UI_DOC_ORDER", icon: "sales-order" },
-  delivered: { title: () => "UI_DOC_DELIVERY", icon: "shipping-status" },
-  invoiced: { title: () => "UI_DOC_INVOICE", icon: "receipt" },
+  document_sent: { title: "UI_EVT_DOC", icon: "email" },
 };
-/** A step event's payload: the SAP document that moved the status. */
-type Step = { entity: string; docEntry: number; docNum: number | null; docDate: string };
-const STEP_KINDS = new Set(["ordered", "delivered", "invoiced"]);
+/** A `moved` event's payload (pipelines spec §5.5): a quotation's when `to` is quoted, a SAP or Beas
+ *  document's when `by` is sap. */
+type Moved = { to: string; from: string; by: "staff" | "client" | "sap"; entity?: string; docEntry?: number; docNum?: number | null; docDate?: string; value?: number; mode?: string };
 
 /** `document_sent`'s payload. `error` reaches staff only: the server drops it for the portal. */
 type DocumentSent = { entity: string; docEntry: number; docNum: number | null; fileId: string; to: string[]; error?: string };
@@ -116,7 +106,7 @@ const tipVars = (tip: string, internal?: string) => ({
 }) as CSSProperties;
 
 export function ProjectTimeline({
-  events, loading, error, documents, documentsError, side, currency, onOpenDocument, canPreview, chapters, entryActions,
+  events, loading, error, documents, documentsError, side, currency, onOpenDocument, canPreview, steps, chapters, entryActions,
 }: {
   events: TimelineEvent[] | undefined;
   loading?: boolean;
@@ -132,8 +122,10 @@ export function ProjectTimeline({
   /** a Preview of each document's SAP print layout, through the app's source — only for a reader the
    *  server lets print (any seat on the portal, admins internally) */
   canPreview?: boolean;
-  /** group entries into the journey's chapters; labels are the six step names */
-  chapters?: { labels: string[]; draft: boolean };
+  /** the configuration's pipeline: what a move into each step means */
+  steps?: PipelineStep[];
+  /** group entries into the progress bar's chapters (journeyOf's labels) */
+  chapters?: PipelineStep[];
   /** extra controls under one event's content (the portal's decisions, Withdraw) */
   entryActions?: (e: TimelineEvent) => ReactNode;
 }) {
@@ -141,19 +133,43 @@ export function ProjectTimeline({
 
   // Oldest first, like a chat: the newest sits right above the comment box.
   const entries = useMemo(() => mergeEntries(events, documents), [events, documents]);
-  const groups = chapters ? chaptersOf(entries) : null;
+  const groups = chapters ? chaptersOf(entries, chapters.map((c) => c.key)) : null;
   // Two people talking: the side an entry sits on says who wrote it.
   const named = !oneToOne(events);
 
   // "Quoted · 5 Nov – 7 Nov": the chapter's first and last day. A document counts by its posting date,
   // not the end-of-day sort key mergeEntries gave it (that would read as the next day east of UTC).
   const chapterTitle = (c: Chapter) => {
-    const name = c.step === 0 && chapters?.draft ? i18n.getText("UI_CHAPTER_DRAFT") : chapters?.labels[c.step] ?? "";
+    const step = chapters?.[c.step];
+    const name = step ? stepLabel(step, t) : "";
     const days = c.entries.map((x) => (x.kind === "doc" ? parseIsoDate(x.d.docDate)?.getTime() ?? 0 : x.at)).filter(Boolean);
     if (!days.length) return name;
     const day = (t: number) => new Date(t).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" });
     const [from, to] = [day(Math.min(...days)), day(Math.max(...days))];
     return i18n.getText("UI_CHAPTER_TITLE", name, from === to ? from : `${from} – ${to}`);
+  };
+
+  const t = (k: string) => i18n.getText(k);
+  const label = (key: string) => stepLabel(steps?.find((s) => s.key === key) ?? { key }, t);
+  /** What a move says: a quotation sent, a document posted, or who moved it where (spec §5.5). */
+  const moveLook = (m: Moved): Look => {
+    const info = stepInfo(steps ?? [], m.to, true);
+    const state = info ? stepState(steps!, { step: m.to, portal: true }) : "Information";
+    const icon = stepIcon(info ?? { key: m.to });
+    const own = (title: string, look: Partial<Look> = {}) => ({ title, icon, state, ...look });
+    if (m.to === "quoted" && m.docEntry !== undefined)
+      return own(i18n.getText(m.mode === "updated" ? "UI_QUOTE_UPDATED" : "UI_QUOTE_SENT", m.docNum == null ? "" : String(m.docNum)).replace(/\s+/g, " "));
+    if (m.by === "sap") return m.from === "reclamation" ? own(t("UI_EVT_RECLAMATION_CLOSED"), { icon: "accept" }) : own(docName(m.entity ?? "", m.docNum ?? m.docEntry ?? 0));
+    if (m.by === "client") {
+      if (m.from === "quoted" && info?.outcome === "won") return own(t(side === "external" ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), { icon: "approvals" });
+      if (m.from === "quoted" && info?.outcome === "lost") return own(t(side === "external" ? "UI_EVT_DECLINED_YOU" : "UI_EVT_DECLINED_QUOTE"), { icon: "cancel" });
+      if (info?.turn === "client") return own(t("UI_EVT_WITHDRAWN"), { icon: "undo", state: "None" });
+      return own(label(m.to), { icon: "paper-plane" });
+    }
+    // Staff took a quoted configuration back to change it; the next quote updates the quotation.
+    if (m.from === "quoted" && info?.outcome !== "lost") return own(t("UI_EVT_REOPENED"), { icon: "edit", state: "Information" });
+    if (info && !info.fixed && info.turn === "client") return own(t("UI_STEP_CHANGES"));
+    return own(label(m.to));
   };
 
   const docName = (entity: string, num: number) => `${ENTITY[entity] ? i18n.getText(ENTITY[entity]!.key) : entity} ${num}`;
@@ -164,20 +180,21 @@ export function ProjectTimeline({
     const sentEvent = x.sent ?? (e?.kind === "document_sent" ? e : undefined);
     const sent = sentEvent?.payload as DocumentSent | null | undefined;
     const doc = x.kind === "doc" ? x.d : x.doc;
-    const q = e?.kind === "quoted" ? e.payload as { docNum?: number | null; mode?: string; value?: number } | null : null;
     const f = e?.kind === "file" ? e.payload as { fileId: string; name: string; size: number } | null : null;
-    const step = e && STEP_KINDS.has(e.kind) ? e.payload as Step | null : null;
-    const known = e ? KIND[e.kind] : undefined;
-    const k = known ?? { title: () => e?.kind ?? "", icon: "history" };
+    const m = e?.kind === "moved" ? e.payload as Moved : null;
+    // A document's move: the SAP document that moved the step, titled and dated as that document.
+    const step = e && isDocMove(e) ? m : null;
+    const look: Look = m ? moveLook(m) : e && KIND[e.kind] ? { title: KIND[e.kind]!.title, icon: KIND[e.kind]!.icon }
+      : { title: e?.kind ?? "", icon: "history" };
     const name = x.kind === "doc" ? docName(x.d.entity, x.d.docNum) : sent ? docName(sent.entity, sent.docNum ?? sent.docEntry)
-      : step ? docName(step.entity, step.docNum ?? step.docEntry) : "";
+      : step ? docName(step.entity!, step.docNum ?? step.docEntry!) : "";
     const entity = x.kind === "doc" ? x.d.entity : sent?.entity ?? step?.entity;
-    const title = q ? i18n.getText(q.mode === "updated" ? "UI_QUOTE_UPDATED" : "UI_QUOTE_SENT", q.docNum == null ? "" : String(q.docNum)).replace(/\s+/g, " ")
-      : x.kind === "doc" || sent || step ? name
+    const title = m ? look.title
+      : x.kind === "doc" || sent ? name
       : e?.kind === "assigned" ? i18n.getText("UI_EVT_ASSIGNED", (e.payload as { assigneeName?: string } | null)?.assigneeName ?? "")
       : e?.kind === "created" && (e.payload as { via?: string } | null)?.via === "assistant" ? i18n.getText("UI_EVT_CREATED_ASSISTANT")
       : e?.kind === "created" && (e.payload as { via?: string } | null)?.via === "mcp" ? i18n.getText("UI_EVT_CREATED_MCP")
-      : known ? i18n.getText(k.title(side)) : k.title(side);
+      : e && KIND[e.kind] ? i18n.getText(look.title) : look.title;
     const mine = e?.actorSide === side;
     // Every address this entry reached: the document's own mail (from the tenant's mailbox) and the
     // event's notification (Confire's) — one envelope, the recipients in its tooltip.
@@ -186,14 +203,14 @@ export function ProjectTimeline({
       ? <Icon name="email" design="Positive" showTooltip accessibleName={i18n.getText("UI_EVT_DOC_EMAILED", mailed.join(", "))} />
       : null;
     return (
-      <TimelineItem key={x.kind === "doc" ? `${x.d.entity}:${x.d.docEntry}` : x.e.id} icon={(entity && ENTITY[entity]?.icon) || k.icon}
-        state={sent?.to.length ? "Positive" : x.kind === "doc" ? "None" : k.state ?? "None"} titleText={title}
+      <TimelineItem key={x.kind === "doc" ? `${x.d.entity}:${x.d.docEntry}` : x.e.id} icon={(entity && ENTITY[entity]?.icon) || look.icon}
+        state={sent?.to.length ? "Positive" : x.kind === "doc" ? "None" : look.state ?? "None"} titleText={title}
         name={named ? e?.actorName ?? undefined : undefined} data-mine={mine || undefined}
         subtitleText={e && !step ? when(new Date(e.at)) : parseIsoDate(doc?.docDate ?? step!.docDate)?.toLocaleDateString(formatLocale())}
         style={tipVars(title, e?.visibility === "internal" ? i18n.getText("UI_INTERNAL_TAG") : undefined)}>
         {/* The body sits on its side as a block; a note's lines still read from the left. */}
         <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", textAlign: "start", alignItems: mine ? "flex-end" : "flex-start" }}>
-          {q?.value !== undefined ? <Text>{money(q.value, currency)}</Text> : null}
+          {m?.to === "quoted" && m.value !== undefined ? <Text>{money(m.value, currency)}</Text> : null}
           {x.kind === "doc" || (step && doc) ? <Text>{money(doc!.docTotal, currency)}</Text> : null}
           {f ? <Link href={fileUrl(f.fileId)} icon="download">{`${f.name} (${fileSize(f.size)})`}</Link> : null}
           {/* The PDF as it was sent, not a fresh print, the envelope beside it, as "Not emailed" below

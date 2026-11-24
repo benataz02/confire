@@ -1,7 +1,5 @@
 import type { ListQuery, ValueState } from "@confire/ui/types.ts";
-import { PROJECT_STATUS, projectStatusLabel } from "@confire/ui/timeline/projectStatus.ts";
-
-type ProjectStatus = keyof typeof PROJECT_STATUS;
+import { stepLabel, type StepView } from "@confire/ui/timeline/stepView.ts";
 import { DOCUMENT_STATUS, documentStatusText, statusState } from "@confire/ui/documentStatus.ts";
 import { formatLocale } from "@confire/ui/format.ts";
 import { money } from "@confire/ui/money.ts";
@@ -22,12 +20,12 @@ type Page<R> = { rows: R[]; total?: number | null; nextSkip?: number };
 
 const join = (...xs: (string | null | undefined)[]) => xs.filter((x) => x).join(" · ");
 
-type ConfigRow = { id: string; name: string; status: ProjectStatus; customerName: string | null; modelName: string };
+type ConfigRow = { id: string; name: string; stepView: StepView; customerName: string | null; modelName: string };
 export function configItems(out: Page<ConfigRow>, t: T): ListCardData {
   return {
     items: out.rows.map((r) => ({
       id: r.id, title: r.name || "—", description: join(r.customerName, r.modelName),
-      info: projectStatusLabel(r.status, t), infoState: PROJECT_STATUS[r.status]?.state, link: { to: `/configs/${r.id}` },
+      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configs/${r.id}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,
@@ -35,12 +33,12 @@ export function configItems(out: Page<ConfigRow>, t: T): ListCardData {
 }
 
 /** A client's request opens on the configuration process page, where staff work it. */
-type RequestRow = { id: string; name: string; status: ProjectStatus; cardName: string; modelName: string };
+type RequestRow = { id: string; name: string; stepView: StepView; cardName: string; modelName: string };
 export function requestItems(out: Page<RequestRow>, t: T): ListCardData {
   return {
     items: out.rows.map((r) => ({
       id: r.id, title: r.name || "—", description: join(r.cardName, r.modelName),
-      info: projectStatusLabel(r.status, t), infoState: PROJECT_STATUS[r.status]?.state, link: { to: `/configs/${r.id}` },
+      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configs/${r.id}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,
