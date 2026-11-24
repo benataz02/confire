@@ -53,7 +53,11 @@ async function perSet(b1: B1Transport, cardCode: string) {
     .sort((a, b) => b.docDate.localeCompare(a.docDate) || b.docEntry - a.docEntry).slice(0, 5);
 }
 
-export type HomeInquiry = { id: string; name: string; pinned: boolean; step: number; next: Next; at: string; quotedValue: number | null };
+/** `labels`: its progress bar, the pipeline's steps (journeyOf's), each a key and the admin's label. */
+export type HomeInquiry = {
+  id: string; name: string; pinned: boolean; step: number; next: Next; at: string; quotedValue: number | null;
+  labels: { key: string; label?: string }[];
+};
 
 const PINS = "portal:homePins";
 const UUID = z.uuid();
@@ -88,15 +92,15 @@ export const homeRouter = {
     const pinned = new Set(pins);
     const all = rows.map((r) => {
       const steps = pipelines.find((p) => p.id === r.pipelineId)?.steps ?? [];
-      const { step, next } = journeyOf(steps, { step: r.step, portal: true, clientPrivate: r.clientPrivate, entered: null });
-      return { r, pinned: pinned.has(r.id), step, next };
+      const { step, next, labels } = journeyOf(steps, { step: r.step, portal: true, clientPrivate: r.clientPrivate, entered: null });
+      return { r, pinned: pinned.has(r.id), step, next, labels: labels.map((s) => ({ key: s.key, ...(s.label ? { label: s.label } : {}) })) };
     });
     all.sort((a, b) => Number(b.pinned) - Number(a.pinned) || rankOf(a.next) - rankOf(b.next)
       || b.r.updatedAt.getTime() - a.r.updatedAt.getTime());
     return {
       figures: figuresOf(all.filter((x) => !FINISHED.includes(x.next)).map((x) => x.next)),
-      inquiries: all.map(({ r, pinned, step, next }): HomeInquiry => ({
-        id: r.id, name: r.name, pinned, step, next, at: atOf(r),
+      inquiries: all.map(({ r, pinned, step, next, labels }): HomeInquiry => ({
+        id: r.id, name: r.name, pinned, step, next, at: atOf(r), labels,
         quotedValue: r.quotedValue === null ? null : Number(r.quotedValue),
       })),
     };

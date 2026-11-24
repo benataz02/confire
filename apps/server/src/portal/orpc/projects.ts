@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, sql } from "drizzle-orm";
 import {
-  db, configModel, configuration, configurationEvent, user, canEdit, journeyOf, movesFor, stepInfo,
+  db, configModel, configuration, configurationEvent, pipeline, user, canEdit, journeyOf, movesFor, stepInfo,
   type ConfigState, type Configuration, type PipelineStep, type PortalPrice,
 } from "@confire/db";
 import { formState, referencedTables } from "@confire/config-engine";
@@ -98,7 +98,8 @@ async function payload(c: Seat, id: string) {
     // The pipeline's active steps, the client's moves and rights: the pure rules, so the page offers only
     // what the server takes.
     pipeline: { steps: pl.steps },
-    journey: { step: journey.step, next: journey.next },
+    stepView: stepViewOf([pl], { ...p, portal: true }),
+    journey,
     moves: movesFor(pl.steps, state, "client"),
     canEdit: editable,
     changesRequested: changesRequested(pl.steps, state),
@@ -247,6 +248,19 @@ export const projectsRouter = {
   move: portalBuyerProcedure
     .input(z.object({ id: z.uuid(), to: z.string().min(1), note: z.string().trim().max(2000).optional() }))
     .handler(({ input, context }) => moveAs(context, input.id, input.to, input.note)),
+
+  /** The steps the company's requests can be on, once per key, for the list's Step filter: each a key and
+   *  the admin's label — of the portal's pipeline and the ones its requests sit on, never staff's others. */
+  steps: portalMemberProcedure.handler(async ({ context }) => {
+    const [portal] = await db.select({ id: pipeline.id }).from(pipeline)
+      .where(and(eq(pipeline.tenantId, context.tenantId), eq(pipeline.defaultFor, "portal"))).limit(1);
+    const used = new Set((await db.selectDistinct({ id: configuration.pipelineId }).from(configuration).where(seatFence(context)))
+      .map((r) => r.id).concat(portal ? [portal.id] : []));
+    const seen = new Map<string, { key: string; label?: string }>();
+    for (const p of (await tenantPipelines(context.tenantId)).filter((x) => used.has(x.id)))
+      for (const s of p.steps) if (!seen.has(s.key)) seen.set(s.key, { key: s.key, ...(s.label ? { label: s.label } : {}) });
+    return [...seen.values()];
+  }),
 
   /** The current quotation's lines and total, live (§7.2) — only after its CardCode is the company's.
    *  Separate from `get` so the page never waits on SAP to draw the configuration. */

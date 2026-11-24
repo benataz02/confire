@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
-import { db, configModel, configuration, configurationEvent } from "@confire/db";
+import { activeSteps, db, configModel, configuration, configurationEvent, pipeline, SEEDED_PIPELINES } from "@confire/db";
 import { router } from "../src/orpc/router.ts";
 import { portalRouter } from "../src/portal/orpc/router.ts";
 import { revisionDiff } from "../src/lifecycle.ts";
@@ -131,11 +131,11 @@ describe("portal projects", () => {
     expect((await call(portalRouter.projects.get, { id }, s.portal)).prices.kind).toBe("request");
     await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
     await acceptAndPick(s, id);
-    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 2, next: "review" });
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toMatchObject({ step: 2, next: "review" });
     expect((await call(router.configs.get, { id }, s.staff)).journey).toMatchObject({ step: 2, next: "review" });
 
     const first = await quote(s, id);
-    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toEqual({ step: 3, next: "answer" });
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey).toMatchObject({ step: 3, next: "answer" });
     expect(first.draft.replaces).toBeNull();
     expect(first.posted).toMatchObject({ mode: "created", reused: false });
     const doc = agent.store.Quotations!.find((q) => q.DocEntry === first.posted.docEntry)!;
@@ -295,6 +295,14 @@ describe("portal projects", () => {
     expect(await codeOf(call(portalRouter.projects.move, { id, to: "draft" }, s.portal))).toBe("CONFLICT");
     // Staff may not quote from Submitted-like steps, nor move into a fixed step by hand.
     expect(await codeOf(call(router.configs.move, { id, to: "quoted" }, s.staff))).toBe("CONFLICT");
+  });
+
+  test("projects.steps: the portal pipeline's steps, labels kept — never staff's other pipelines", async () => {
+    const s = await setup();
+    await db.insert(pipeline).values({ tenantId: s.tenantId, kind: "config", name: "Secret", steps: [{ key: "s_secret", label: "Haggle", turn: "staff" }] });
+    const steps = await call(portalRouter.projects.steps, undefined, s.portal);
+    expect(steps.map((x) => x.key)).toEqual(activeSteps(SEEDED_PIPELINES.requests.steps, { beas: false }).map((x) => x.key));
+    expect(steps.some((x) => x.label === "Haggle")).toBe(false);
   });
 
   test("an unpublished model is not in the catalog and cannot be started", async () => {

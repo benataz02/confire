@@ -14,7 +14,8 @@ import { formatLocale } from "@confire/ui/format.ts";
 import { useGreeting } from "@confire/ui/greeting.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 import { DOC_PAGES } from "../../features/documents.ts";
-import { Journey, type HomeInquiry, type Next } from "../../components/Journey.tsx";
+import { Journey, journeyTexts, type HomeInquiry, type Next } from "../../components/Journey.tsx";
+import { useUiI18n } from "@confire/ui/i18n.ts";
 import { useI18n } from "../../i18n.ts";
 
 // The portal home (spec 2026-11-06-portal-home): the customer's open inquiries and how far each has
@@ -23,9 +24,8 @@ import { useI18n } from "../../i18n.ts";
 // journey's refresh and the documents, never the page.
 export const Route = createFileRoute("/$slug/")({ component: Home });
 
-const STEP_KEYS = ["SENT", "REVIEW", "QUOTED", "ORDERED", "DELIVERED", "INVOICED"].map((s) => `PORTAL_HOME_STEP_${s}`);
 const NEXT_STATE: Partial<Record<Next, "Critical" | "Negative" | "Positive" | "None">> = {
-  answer: "Critical", changes: "Critical", declined: "Negative", done: "Positive", finish: "None",
+  answer: "Critical", changes: "Critical", lost: "Negative", done: "Positive", finish: "None",
 };
 const keyOf = (next: Next) => next.toUpperCase();
 
@@ -36,6 +36,8 @@ const day = (at: string) => new Date(at.length === 10 ? `${at}T00:00` : at)
 function Home() {
   const i18n = useI18n();
   const t = (key: string, ...params: (string | number)[]) => i18n.getText(key, ...params.map(String));
+  const uiBundle = useUiI18n();
+  const ui = (k: string) => uiBundle.getText(k);
   const navigate = useNavigate({ from: "/$slug" });
   const router = useRouter();
   const qc = useQueryClient();
@@ -55,12 +57,12 @@ function Home() {
   // The whole row opens the project, so hovering it preloads as the name's link does.
   const preload = (id: string) => void router.preloadRoute({ from: "/$slug", to: "/$slug/projects/$id", params: { id } }).catch(() => undefined);
   const { greeting, today } = useGreeting(me.user);
-  const labels = STEP_KEYS.map((k) => t(k));
   const f = overview.data?.figures;
   const sapError = progress.error ?? documents.error;
 
   const since = (r: HomeInquiry) => {
-    const text = t(`PORTAL_HOME_SINCE_${keyOf(r.next)}`, day(r.at));
+    // {1}: the step it is on, for a request SAP is moving on ("Ordered 4 Nov").
+    const text = t(`PORTAL_HOME_SINCE_${keyOf(r.next)}`, day(r.at), journeyTexts(t, ui, r, me.tenant.name).labelTexts[r.step] ?? "");
     return r.next === "answer" && r.quotedValue !== null ? `${text} · ${money(r.quotedValue, me.currency || undefined)}` : text;
   };
 
@@ -82,9 +84,9 @@ function Home() {
           <Tile title={t("PORTAL_HOME_NEED_ANSWER")} icon="message-warning" loading={overview.isPending}
             value={f?.needAnswer} state={f?.needAnswer ? "Critical" : undefined} to="/projects" search={{ next: "answer,changes" }} />
           <Tile title={t("PORTAL_HOME_WITH_SUPPLIER", me.tenant.name)} icon="process" loading={overview.isPending} value={f?.withSupplier}
-            to="/projects" search={{ next: "review,awaitOrder" }} />
+            to="/projects" search={{ next: "review" }} />
           <Tile title={t("PORTAL_HOME_IN_DELIVERY")} icon="shipping-status" loading={overview.isPending} value={f?.inDelivery}
-            to="/projects" search={{ next: "delivery,invoice" }} />
+            to="/projects" search={{ next: "progress" }} />
         </div>
       </ObjectPageSection>
 
@@ -110,7 +112,7 @@ function Home() {
                   {/* The icon button (2.25rem) and the cell's 1rem padding either side: any less and the name covers its edge. */}
                   <TableHeaderCell width="4.25rem"><span /></TableHeaderCell>
                   <TableHeaderCell minWidth="12rem">{t("PORTAL_HOME_COL_INQUIRY")}</TableHeaderCell>
-                  <TableHeaderCell minWidth="23rem">{t("PORTAL_HOME_COL_PROGRESS")}</TableHeaderCell>
+                  <TableHeaderCell minWidth="32rem">{t("PORTAL_HOME_COL_PROGRESS")}</TableHeaderCell>
                   <TableHeaderCell minWidth="10rem">{t("PORTAL_HOME_COL_NEXT")}</TableHeaderCell>
                 </TableHeaderRow>
               }>
@@ -133,11 +135,13 @@ function Home() {
                     </FlexBox>
                   </TableCell>
                   <TableCell>
-                    <Journey step={r.step} next={r.next} labels={labels}
-                      ariaLabel={t("PORTAL_HOME_JOURNEY_ARIA", Math.min(r.step, 5) + 1, labels[Math.min(r.step, 5)]!)} />
+                    {(() => {
+                      const j = journeyTexts(t, ui, r, me.tenant.name);
+                      return <Journey step={r.step} next={r.next} labels={j.labelTexts} ariaLabel={j.ariaLabel} />;
+                    })()}
                   </TableCell>
                   <TableCell>
-                    <ObjectStatus inverted state={NEXT_STATE[r.next] ?? "Information"}>{t(`PORTAL_HOME_NEXT_${keyOf(r.next)}`, me.tenant.name)}</ObjectStatus>
+                    <ObjectStatus inverted state={NEXT_STATE[r.next] ?? "Information"}>{journeyTexts(t, ui, r, me.tenant.name).nextText}</ObjectStatus>
                   </TableCell>
                 </TableRow>
               ))}

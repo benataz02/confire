@@ -9,7 +9,8 @@ import {
 import { BatchField, configuratorSections, ConsistencyStatus } from "@confire/ui/configurator/ConfiguratorForm.tsx";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
 import { overlayForm, usePatchQueue, type InputPatch } from "@confire/ui/configurator/patch.ts";
-import { ProjectStatusTag } from "@confire/ui/timeline/ProjectStatus.tsx";
+import { StepTag } from "@confire/ui/timeline/StepTag.tsx";
+import { stepInfo } from "@confire/db/pipeline";
 import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { formatLocale, parseIsoDate } from "@confire/ui/format.ts";
@@ -54,7 +55,7 @@ function ProjectPage({ id }: { id: string }) {
 
   const getKey = orpc.projects.get.queryOptions({ input: { id } }).queryKey;
   const q = useQuery(orpc.projects.get.queryOptions({ input: { id } }));
-  const timelineKey = orpc.timeline.list.queryOptions({ input: { projectId: id } }).queryKey;
+  const timelineKey = orpc.timeline.list.queryOptions({ input: { configId: id } }).queryKey;
   const quotation = useQuery({
     ...orpc.projects.quotation.queryOptions({ input: { id } }),
     enabled: q.data?.prices.kind === "quotation", retry: false,
@@ -65,7 +66,7 @@ function ProjectPage({ id }: { id: string }) {
     (op) => client.projects.calculate({ id, ...("patch" in op ? op.patch : {}) }),
     { answer: setPayload, refused: () => void qc.invalidateQueries({ queryKey: getKey }) },
   );
-  // A status move: the list and the timeline moved with it.
+  // A move: the list and the timeline moved with it.
   const moved = (msg: string) => (p: Payload) => {
     setPayload(p);
     void qc.invalidateQueries({ queryKey: orpc.projects.rows.key() });
@@ -77,8 +78,8 @@ function ProjectPage({ id }: { id: string }) {
     moved(msg)(p);
     void navigate({ to: "/$slug/projects/$id", params: { id } });
   };
-  const submit = useMutation(orpc.projects.submit.mutationOptions({ onSuccess: sent(i18n.getText("PORTAL_TOAST_SUBMITTED", supplier)) }));
-  const resubmit = useMutation(orpc.projects.resubmit.mutationOptions({ onSuccess: sent(i18n.getText("PORTAL_TOAST_RESUBMITTED", supplier)) }));
+  // Submit and resubmit are the client's forward move out of its own step (projects.move, which gates it).
+  const submit = useMutation(orpc.projects.move.mutationOptions());
   const rename = useMutation(orpc.projects.update.mutationOptions({ onSuccess: setPayload }));
   const remove = useMutation(orpc.projects.remove.mutationOptions({
     onSuccess: () => {
@@ -87,15 +88,14 @@ function ProjectPage({ id }: { id: string }) {
       void navigate({ to: "/$slug/projects" });
     },
   }));
-  const acting = submit.isPending || resubmit.isPending || remove.isPending;
+  const acting = submit.isPending || remove.isPending;
 
   const p = q.data;
-  const status = p?.project.status;
   // What opens the messages by itself: an edit the server refused, a calculation that failed.
   const refused = useRefusals(queue.error?.refused ? queue.error : null, p?.calcError ? `calc:${p.calcError}` : null);
   // The page's root: what a message's jump scrolls.
   const [page, setPage] = useState<HTMLElement | null>(null);
-  const editable = buyer && (status === "draft" || status === "returned");
+  const editable = buyer && !!p?.canEdit;
   // What the user entered and the server has not answered yet, over the last answer: an echo of
   // input. Visibility, defaults, options and prices catch up when the answer lands.
   const pending = queue.pending;
@@ -105,13 +105,13 @@ function ProjectPage({ id }: { id: string }) {
 
   if (q.isPending) return <BusyIndicator active delay={0} style={{ width: "100%", marginTop: "4rem" }} />;
   if (q.error) return <PageError error={q.error} />;
-  if (!p || !status) return null;
+  if (!p) return null;
 
   const form = overlayForm(p.form, pending);
   const calculating = queue.sending;
   const gaps = p.missing.map((m) => m.message);
   const ready = gaps.length === 0 && !p.form.conflicts.length && !p.calcError && p.project.calculatedAt !== null;
-  const error = queue.error?.error ?? submit.error ?? resubmit.error ?? rename.error ?? remove.error;
+  const error = queue.error?.error ?? submit.error ?? rename.error ?? remove.error;
 
   // Everything the project has to say about itself, as one list behind the title's messages button:
   // what the calculation waits on, the rules the inputs break, and whatever a call ran into.
@@ -140,25 +140,33 @@ function ProjectPage({ id }: { id: string }) {
     el?.scrollIntoView({ block: "start" });
   };
 
+  // Where it stands, in a line (pipelines spec §5.4): whose move it is, and on a request back from a
+  // declined quote, that the supplier is revising it.
   const reviewer = p.project.assigneeName ?? supplier;
-  const STATUS_NOTE: Record<typeof status, string | null> = {
-    draft: null,
-    submitted: i18n.getText("PORTAL_NOTE_SUBMITTED", supplier),
-    in_review: i18n.getText(p.project.quoteResponse === "declined" ? "PORTAL_NOTE_IN_REVIEW_DECLINED" : "PORTAL_NOTE_IN_REVIEW", reviewer),
-    returned: i18n.getText("PORTAL_NOTE_RETURNED", supplier),
-    declined: i18n.getText("PORTAL_NOTE_DECLINED", supplier),
-    quoted: p.project.quoteResponse === "accepted"
-      ? i18n.getText("PORTAL_NOTE_QUOTED_ACCEPTED", supplier)
-      : i18n.getText("PORTAL_NOTE_QUOTED"),
-    // Past the quote, SAP's steps: the journey and the timeline say it.
-    ordered: null, delivered: null, invoiced: null, claim: null,
-  };
+  const steps = p.pipeline.steps;
+  const cur = stepInfo(steps, p.project.step, true);
+  const pastQuote = !!cur && !cur.fixed && cur.index > steps.findIndex((x) => x.fixed === "quoted");
+  const declinedQuote = p.prices.kind === "quotation" && p.prices.declined;
+  const note = (() => {
+    switch (p.journey.next) {
+      case "changes": return i18n.getText("PORTAL_NOTE_RETURNED", supplier);
+      case "answer": return i18n.getText("PORTAL_NOTE_QUOTED");
+      case "lost": return i18n.getText("PORTAL_NOTE_DECLINED", supplier);
+      case "review":
+        if (pastQuote) return i18n.getText("PORTAL_NOTE_QUOTED_ACCEPTED", supplier);
+        if (cur?.editable === false) return i18n.getText("PORTAL_NOTE_SUBMITTED", supplier);
+        return i18n.getText(declinedQuote ? "PORTAL_NOTE_IN_REVIEW_DECLINED" : "PORTAL_NOTE_IN_REVIEW", reviewer);
+      // A draft says nothing; past the quote, SAP's steps: the journey and the timeline say it.
+      default: return null;
+    }
+  })();
+  const handOver = editable ? p.moves.find((m) => m.kind === "forward") : undefined;
 
   // Finalizing actions live in the footer (Fiori), one Emphasized at most.
   const footer = (() => {
     if (!buyer) return null;
-    if (status === "draft" || status === "returned") {
-      const resend = status === "returned";
+    if (handOver) {
+      const resend = p.changesRequested;
       return (
         <Bar design="FloatingFooter"
           startContent={
@@ -170,7 +178,8 @@ function ProjectPage({ id }: { id: string }) {
           endContent={
             <Button design="Emphasized" disabled={!ready || queue.busy || acting}
               tooltip={ready ? undefined : i18n.getText("PORTAL_COMPLETE_FIRST", [...gaps, ...(p.form.conflicts.length ? [i18n.getText("PORTAL_GAP_CONFLICTS")] : [])].join(", ") || i18n.getText("PORTAL_CALCULATING"))}
-              onClick={() => (resend ? resubmit : submit).mutate({ id })}>
+              onClick={() => submit.mutate({ id, to: handOver.to },
+                { onSuccess: sent(i18n.getText(resend ? "PORTAL_TOAST_RESUBMITTED" : "PORTAL_TOAST_SUBMITTED", supplier)) })}>
               {resend ? i18n.getText("PORTAL_RESUBMIT") : i18n.getText("PORTAL_SUBMIT")}
             </Button>
           } />
@@ -197,7 +206,8 @@ function ProjectPage({ id }: { id: string }) {
               {queue.error && !queue.error.refused ? (
                 <ToolbarButton icon="refresh" design="Transparent" text={i18n.getText("PORTAL_RETRY")} onClick={queue.retry} />
               ) : null}
-              {buyer && status === "draft" ? (
+              {/* Only the client's own private draft (the server's rule too). */}
+              {buyer && p.journey.next === "finish" ? (
                 <ToolbarButton icon="delete" design="Transparent" text={i18n.getText("PORTAL_DELETE")} disabled={acting}
                   onClick={async () => {
                     if (await confirm({ title: i18n.getText("PORTAL_DELETE_PROJECT"), message: i18n.getText("PORTAL_DELETE_PROJECT_MESSAGE", p.project.name), actionText: i18n.getText("PORTAL_DELETE"), destructive: true }))
@@ -206,7 +216,7 @@ function ProjectPage({ id }: { id: string }) {
               ) : null}
             </Toolbar>
           }>
-          <ProjectStatusTag status={status} style={{ alignSelf: "center" }} />
+          <StepTag step={p.stepView} style={{ alignSelf: "center" }} />
         </ObjectPageTitle>
       }
       footerArea={footer ?? undefined}>
@@ -214,7 +224,7 @@ function ProjectPage({ id }: { id: string }) {
       {[
         <ObjectPageSection key={GENERAL_SECTION} id={GENERAL_SECTION} titleText={i18n.getText("PORTAL_GENERAL")}>
           <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-            {STATUS_NOTE[status] ? <MessageStrip design="Information" hideCloseButton>{STATUS_NOTE[status]}</MessageStrip> : null}
+            {note ? <MessageStrip design="Information" hideCloseButton>{note}</MessageStrip> : null}
             <Form accessibleName={i18n.getText("PORTAL_GENERAL")} layout={FORM_LAYOUT}
               accessibleMode={editable ? "Edit" : "Display"} itemSpacing={editable ? "Normal" : "Large"}>
               <FormGroup>

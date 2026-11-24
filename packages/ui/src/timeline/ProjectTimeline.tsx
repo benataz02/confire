@@ -161,8 +161,12 @@ export function ProjectTimeline({
       return own(i18n.getText(m.mode === "updated" ? "UI_QUOTE_UPDATED" : "UI_QUOTE_SENT", m.docNum == null ? "" : String(m.docNum)).replace(/\s+/g, " "));
     if (m.by === "sap") return m.from === "reclamation" ? own(t("UI_EVT_RECLAMATION_CLOSED"), { icon: "accept" }) : own(docName(m.entity ?? "", m.docNum ?? m.docEntry ?? 0));
     if (m.by === "client") {
-      if (m.from === "quoted" && info?.outcome === "won") return own(t(side === "external" ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), { icon: "approvals" });
-      if (m.from === "quoted" && info?.outcome === "lost") return own(t(side === "external" ? "UI_EVT_DECLINED_YOU" : "UI_EVT_DECLINED_QUOTE"), { icon: "cancel" });
+      // Out of quoted, the client answered the quote: forward is a yes, back (or a lost step) a no.
+      if (m.from === "quoted") {
+        const yes = !!info && info.outcome !== "lost" && info.index > stepInfo(steps!, "quoted", true)!.index;
+        return yes ? own(t(side === "external" ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), { icon: "approvals", state: "Positive" })
+          : own(t(side === "external" ? "UI_EVT_DECLINED_YOU" : "UI_EVT_DECLINED_QUOTE"), { icon: "cancel", state: "Critical" });
+      }
       if (info?.turn === "client") return own(t("UI_EVT_WITHDRAWN"), { icon: "undo", state: "None" });
       return own(label(m.to), { icon: "paper-plane" });
     }

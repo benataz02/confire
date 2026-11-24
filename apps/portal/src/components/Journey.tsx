@@ -1,10 +1,10 @@
 import type { CSSProperties } from "react";
+import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import type { client } from "../orpc.ts";
 
-// An inquiry's six steps (sent · review · quoted · ordered · delivered · invoiced) as dots joined by a
-// line. UI5 has nothing for a read-only step display — Wizard is for input, a horizontal Timeline is an
-// event log — so this draws it, every colour a theme variable. The server decides `step` and `next`
-// (portal/journey.ts); this only draws them.
+// An inquiry's steps (its pipeline's, journeyOf's labels) as dots joined by a line. UI5 has nothing for a
+// read-only step display — Wizard is for input, a horizontal Timeline is an event log — so this draws it,
+// every colour a theme variable. The server decides `step` and `next` (journeyOf); this only draws them.
 
 export type HomeInquiry = Awaited<ReturnType<typeof client.home.overview>>["inquiries"][number];
 export type Next = HomeInquiry["next"];
@@ -14,7 +14,7 @@ export type Next = HomeInquiry["next"];
 const RING: Partial<Record<Next, string>> = {
   answer: "var(--sapCriticalColor)",
   changes: "var(--sapCriticalColor)",
-  declined: "var(--sapNegativeColor)",
+  lost: "var(--sapNegativeColor)",
   finish: "var(--sapNeutralBorderColor)",
 };
 
@@ -42,7 +42,7 @@ export function Journey({ step, next, labels, ariaLabel }: { step: number; next:
     <div role="img" aria-label={ariaLabel}
       style={{ display: "grid", gridTemplateColumns: `repeat(${labels.length}, minmax(3.75rem, 1fr))`, padding: "0.25rem 0 0" }}>
       {labels.map((label, i) => (
-        <div key={label} style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.375rem" }}>
+        <div key={i} style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.375rem" }}>
           {i > 0 && <span style={half(0, i <= step)} />}
           {i < labels.length - 1 && <span style={half(1, i + 1 <= step)} />}
           <span style={dot(i, step, next)} />
@@ -51,4 +51,18 @@ export function Journey({ step, next, labels, ariaLabel }: { step: number; next:
       ))}
     </div>
   );
+}
+
+type T = (key: string, ...args: (string | number)[]) => string;
+
+/** The progress bar's words, in the portal's: whose move it is (the supplier named; the step after this
+ *  one while SAP moves it on; the step it is on for "since") and its accessible name. `ui` reads the
+ *  @confire/ui bundle, where the step names are. */
+export function journeyTexts(t: T, ui: (k: string) => string, j: { step: number; next: Next; labels: { key: string; label?: string | null }[] }, supplier: string) {
+  const label = (i: number) => (j.labels[i] ? stepLabel(j.labels[i]!, ui) : "");
+  return {
+    labelTexts: j.labels.map((_, i) => label(i)),
+    nextText: t(`PORTAL_HOME_NEXT_${j.next.toUpperCase()}`, supplier, label(j.step + 1)),
+    ariaLabel: t("PORTAL_HOME_JOURNEY_ARIA", j.step + 1, j.labels.length, label(j.step)),
+  };
 }

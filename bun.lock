@@ -88,6 +88,7 @@
       "name": "@confire/portal",
       "dependencies": {
         "@confire/config-engine": "workspace:*",
+        "@confire/db": "workspace:*",
         "@confire/server": "workspace:*",
         "@confire/ui": "workspace:*",
         "@orpc/client": "2.0.0-beta.45",

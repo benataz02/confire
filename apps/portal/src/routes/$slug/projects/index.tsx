@@ -3,8 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/useListView.ts";
-import { projectStatusOptions } from "@confire/ui/timeline/projectStatus.ts";
-import { ProjectStatusCell } from "@confire/ui/timeline/ProjectStatus.tsx";
+import { stepLabel } from "@confire/ui/timeline/stepView.ts";
+import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 import type { TextFn } from "../../../features/labels.ts";
@@ -21,40 +21,40 @@ export const Route = createFileRoute("/$slug/projects/")({
   component: Projects,
 });
 
-/** The journey's next steps (server portal/journey.ts), in its order: the home tiles open this list on them. */
-const NEXT = ["finish", "review", "changes", "answer", "awaitOrder", "delivery", "invoice", "done", "declined"];
+/** journeyOf's next moves (@confire/db/pipeline), in its order: the home tiles open this list on them. */
+const NEXT = ["finish", "changes", "answer", "review", "progress", "done", "lost"];
 
-/** Not yet quoted or declined; "Created by me" is the same, the user's own. */
-const OPEN = ["draft", "submitted", "in_review", "returned"];
+/** Not yet quoted or closed: a draft, or with either side before the quote. "Created by me" is the same, the user's own. */
+const OPEN = ["finish", "changes", "review"];
 
-/** `ui` reads the `@confire/ui` bundle, which holds the status words. */
-const projectsFeature = (t: TextFn, ui: TextFn, supplier: string): ListFeature => ({
+/** `ui` reads the `@confire/ui` bundle, which holds the step words; `steps` are the company's (projects.steps). */
+const projectsFeature = (t: TextFn, ui: TextFn, supplier: string, steps: { key: string; label?: string }[]): ListFeature => ({
   tableId: "portal:projects",
   title: t("PORTAL_PROJECTS"),
   columns: [
     { key: "name", label: t("PORTAL_PROJECT") },
     { key: "modelName", label: t("PORTAL_PRODUCT"), groupable: true },
     {
-      key: "status", label: t("PORTAL_STATUS"), type: "enum", width: 180, groupable: true,
-      options: projectStatusOptions(ui),
+      key: "step", label: t("PORTAL_STATUS"), type: "enum", width: 180, groupable: true,
+      options: steps.map((s) => ({ value: s.key, label: stepLabel(s, ui) })),
     },
     { key: "createdBy", label: t("PORTAL_CREATED_BY"), groupable: true },
     { key: "updatedAt", label: t("PORTAL_LAST_CHANGED"), type: "date", width: 150 },
   ],
   // `mine` is no column: the server computes it per caller, for "Created by me".
   filterFields: [
-    { key: "name" }, { key: "status" }, { key: "modelName" },
+    { key: "name" }, { key: "step" }, { key: "modelName" },
     { key: "mine", label: t("PORTAL_VIEW_MINE"), type: "enum", visible: false, options: [{ value: "yes", label: t("PORTAL_VIEW_MINE") }] },
     {
       key: "next", label: t("PORTAL_HOME_COL_NEXT"), type: "enum", visible: false,
-      options: NEXT.map((n) => ({ value: n, label: t(`PORTAL_HOME_NEXT_${n.toUpperCase()}`, supplier) })),
+      options: NEXT.map((n) => ({ value: n, label: t(`PORTAL_LIST_NEXT_${n.toUpperCase()}`, supplier) })),
     },
   ],
   // Code, not seeded rows: the portal shows personal views only (spec §9), never the tenant's shared ones.
   systemViews: [
     { key: "all", name: t("PORTAL_VIEW_ALL"), state: null, isDefault: true },
-    { key: "open", name: t("PORTAL_VIEW_OPEN"), state: { filterValues: { status: OPEN } } },
-    { key: "mine", name: t("PORTAL_VIEW_MINE"), state: { filterValues: { status: OPEN, mine: ["yes"] } } },
+    { key: "open", name: t("PORTAL_VIEW_OPEN"), state: { filterValues: { next: OPEN } } },
+    { key: "mine", name: t("PORTAL_VIEW_MINE"), state: { filterValues: { next: OPEN, mine: ["yes"] } } },
   ],
 });
 
@@ -63,6 +63,7 @@ function Projects() {
   const t = i18n.getText.bind(i18n);
   const ui = useUiI18n();
   const me = useQuery(meQuery).data;
+  const steps = useQuery(orpc.projects.steps.queryOptions());
   const role = me?.company?.role;
   const [query, setQuery] = useState<ListQuery | null>(null);
   const data = useListView(
@@ -78,6 +79,7 @@ function Projects() {
     { route: "/projects", keyOf: (r) => r.id, ...(role === "viewer" ? {} : { create: "/projects/new" }) },
   );
   return (
-    <ListReport feature={projectsFeature(t, ui.getText.bind(ui), me?.tenant.name ?? "")} data={data} onQuery={setQuery} keyOf={(r) => String(r.id)} cellTemplates={{ status: (row: Row) => <ProjectStatusCell status={row.status} /> }} />
+    <ListReport feature={projectsFeature(t, ui.getText.bind(ui), me?.tenant.name ?? "", steps.data ?? [])} data={data} onQuery={setQuery}
+      keyOf={(r) => String(r.id)} cellTemplates={{ step: (row: Row) => <StepCell step={row.stepView as never} /> }} />
   );
 }
