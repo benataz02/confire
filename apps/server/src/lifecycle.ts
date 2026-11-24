@@ -26,12 +26,12 @@ import { t, type TextKey } from "./i18n/index.ts";
 
 export type Side = "internal" | "external";
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type DbOrTx = typeof db | Tx;
+export type DbOrTx = typeof db | Tx;
 
 /** Who acts. `cardCode` is the portal seat's company — the external fence, always read against a
  *  configuration already loaded by (id, tenantId), since a CardCode alone names a company at every tenant. */
 export type Actor = { userId: string; side: Side; cardCode?: string };
-const turnOf = (a: Actor) => (a.side === "external" ? "client" : "staff");
+const turnOf = (a: Actor): "client" | "staff" => (a.side === "external" ? "client" : "staff");
 
 /** Staff never see a client's private draft (rule 5): the SQL half, for lists and reads. */
 export const staffVisible = eq(configuration.clientPrivate, false);
@@ -43,27 +43,31 @@ export const quotedEvent = sql`(${configurationEvent.kind} = 'moved' and ${confi
 /** The input UPDATE's race guard: it writes only while the step is still the one assertWritable checked. */
 export const stepIs = (step: string) => eq(configuration.step, step);
 
-/** A pipeline as the rules read it: all its steps, the workspace's Beas flag, and `at(step)` — the
- *  active steps (activeSteps) with the one a configuration stands on kept, which is what every rule about
- *  that configuration reads. One read. Inside a writer's transaction it holds the pipeline row FOR SHARE,
- *  so pipelines.save (FOR UPDATE) cannot take a step away between the check and the write. */
-export async function pipelineOf(q: DbOrTx, tenantId: string, pipelineId: string) {
-  const [p] = await q.select({ id: pipeline.id, name: pipeline.name, steps: pipeline.steps, beas: sapConnection.beas })
+/** The tenant's pipelines (or the one `id`) as the rules read them: `all` their steps, the workspace's
+ *  Beas flag, `steps` the active ones (activeSteps: the board's columns, the targets) and `at(step)` — the
+ *  active ones with the step a configuration stands on kept, which is what every rule about that
+ *  configuration reads. One read. Inside a transaction it holds the rows FOR SHARE, so pipelines.save
+ *  (FOR UPDATE) cannot take a step away between a writer's check and its write; a plain read locks nothing. */
+export async function loadPipelines(q: DbOrTx, tenantId: string, id?: string) {
+  const read = q.select({ id: pipeline.id, name: pipeline.name, all: pipeline.steps, beas: sapConnection.beas })
     .from(pipeline).leftJoin(sapConnection, eq(sapConnection.tenantId, pipeline.tenantId))
-    .where(and(eq(pipeline.id, pipelineId), eq(pipeline.tenantId, tenantId))).limit(1)
-    .for("share", { of: pipeline });
-  if (!p) throw new ORPCError("NOT_FOUND");
-  return withSteps(p.id, p.name, p.steps, p.beas ?? false);
+    .where(and(eq(pipeline.tenantId, tenantId), id ? eq(pipeline.id, id) : undefined));
+  const rows = await (q === db ? read : read.for("share", { of: pipeline }));
+  return rows.map(({ id, name, all, beas: b }) => {
+    const beas = b ?? false;
+    return { id, name, all, beas, steps: activeSteps(all, { beas }), at: (step: string) => activeSteps(all, { beas, at: step }) };
+  });
 }
+export type LoadedPipeline = Awaited<ReturnType<typeof loadPipelines>>[number];
 
-/** A loaded pipeline: `all` its steps, `at(step)` the ones a configuration on `step` is judged against. */
-export const withSteps = (id: string, name: string, all: PipelineStep[], beas: boolean) =>
-  ({ id, name, all, beas, steps: activeSteps(all, { beas }), at: (step: string) => activeSteps(all, { beas, at: step }) });
-export type PipelineOf = Awaited<ReturnType<typeof pipelineOf>>;
+export async function pipelineOf(q: DbOrTx, tenantId: string, pipelineId: string): Promise<LoadedPipeline> {
+  const [p] = await loadPipelines(q, tenantId, pipelineId);
+  if (!p) throw new ORPCError("NOT_FOUND");
+  return p;
+}
 
 type StateRow = Pick<Configuration, "id" | "step" | "portalCardCode" | "clientPrivate" | "updatedAt" | "stepAt">;
 
-/** The move that entered the current step: the latest `moved` event's `by` and `from`. */
 /** The move that entered the current step: the latest `moved` event's `by` and `from`, and `since` —
  *  whether anything followed it: a later event (comment, file, assignment) or a write of the row
  *  (`updatedAt` past the move's `stepAt`, both written from one clock by the move itself). */
@@ -210,10 +214,9 @@ export async function move(tenantId: string, configId: string, to: string, actor
       // ponytail: requests only — an internal configuration has no assignee (Reassign refuses it).
       ...(actor.side === "internal" && portal ? { assigneeId: row.assigneeId ?? actor.userId } : {}),
     }).where(eq(configuration.id, row.id));
-    const by = actor.side === "external" ? "client" : "staff";
     const eventId = await append(tx, {
       tenantId, configId: row.id, kind: "moved", actor, note: o.note?.trim() || null,
-      payload: { to, from: row.step, by, ...(freeze ? { inputs: inputsOf(row) } : {}), ...o.payload?.(row) } as ProjectEventPayload,
+      payload: { to, from: row.step, by: turnOf(actor), ...(freeze ? { inputs: inputsOf(row) } : {}), ...o.payload?.(row) } as ProjectEventPayload,
     });
     return { from: row.step, eventId, revisedId };
   });
@@ -264,7 +267,6 @@ export async function enterFixed(
     }).where(eq(configuration.id, row.id));
     const eventId = await append(tx, {
       tenantId, configId: row.id, kind: "moved", actor,
-      // A quotation freezes the inputs as they are under the lock, not as the poster read them before.
       // A quotation freezes the inputs its lines were built from (createQuote passes them), else the row's.
       payload: { to, from: row.step, by: to === "quoted" ? "staff" : "sap",
         ...(to === "quoted" ? { inputs: inputsOf(row) } : {}), ...doc } as ProjectEventPayload,
@@ -362,13 +364,21 @@ export async function addFile(
   file: { name: string; mime: string; data: Buffer }, internalOnly: boolean,
 ): Promise<{ id: string; eventId: string }> {
   const visibility = actor.side === "internal" && internalOnly ? "internal" : "external";
+  return withFile(tenantId, configId, actor, file, visibility, async (tx, fileId) => {
+    await fencedRow(tx, tenantId, configId, actor);
+    return append(tx, { tenantId, configId, kind: "file", actor, visibility, payload: { fileId, name: file.name, size: file.data.length } });
+  });
+}
+
+/** A file and the event that carries it (`event`, given the file's id), in one transaction — then the
+ *  event's notification. */
+async function withFile(
+  tenantId: string, configId: string, actor: Actor, file: { name: string; mime: string; data: Buffer },
+  visibility: "internal" | "external", event: (tx: Tx, fileId: string) => Promise<string>,
+): Promise<{ id: string; eventId: string }> {
   const id = crypto.randomUUID();
   const eventId = await db.transaction(async (tx) => {
-    await fencedRow(tx, tenantId, configId, actor);
-    const eventId = await append(tx, {
-      tenantId, configId, kind: "file", actor, visibility,
-      payload: { fileId: id, name: file.name, size: file.data.length },
-    });
+    const eventId = await event(tx, id);
     await tx.insert(configurationFile).values({
       id, tenantId, configurationId: configId, eventId, name: file.name, mime: file.mime, size: file.data.length, data: file.data,
       uploadedBy: actor.userId, visibility,
@@ -387,17 +397,9 @@ export async function addDocumentSent(
   file: { name: string; data: Buffer }, sent: Omit<DocumentSentPayload, "fileId">,
 ): Promise<string> {
   if (actor.side !== "internal") throw new ORPCError("FORBIDDEN");
-  const id = crypto.randomUUID();
-  const eventId = await db.transaction(async (tx) => {
-    const eventId = await append(tx, { tenantId, configId, kind: "document_sent", actor, payload: { ...sent, fileId: id } });
-    await tx.insert(configurationFile).values({
-      id, tenantId, configurationId: configId, eventId, name: file.name, mime: "application/pdf", size: file.data.length, data: file.data,
-      uploadedBy: actor.userId, visibility: "external",
-    });
-    return eventId;
-  });
-  notifyInBackground(tenantId, eventId);
-  return eventId;
+  const r = await withFile(tenantId, configId, actor, { ...file, mime: "application/pdf" }, "external",
+    (tx, fileId) => append(tx, { tenantId, configId, kind: "document_sent", actor, payload: { ...sent, fileId } }));
+  return r.eventId;
 }
 
 /** A configuration's file as the actor may download it, or NOT_FOUND: the configuration fenced as for

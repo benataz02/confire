@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
-import { db, configMasterdata, configModel, configuration, type ConfigCandidate, type Configuration } from "@confire/db";
+import { canEdit, db, configMasterdata, configModel, configuration, type ConfigCandidate, type Configuration } from "@confire/db";
 import {
   computeOutputs, DslError, ValZ, enumerate, missingInputs, propagate, syncTables,
   type Entries, type ModelDef, type Notice, type Propagation, type ResolvedLookups, type TableRows,
@@ -14,7 +14,6 @@ import { ensureFresh, pageRows, rowCache } from "./masterdata-sync.ts";
 import { header } from "./sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "./b1.ts";
-import { canEdit } from "@confire/db";
 import { pipelineOf, type Side } from "./lifecycle.ts";
 import type { InputPatch } from "./config-patch.ts";
 import { t } from "./i18n/index.ts";
@@ -320,7 +319,7 @@ export async function recalculate(
 
 /**
  * A project as every view reads it: the row, its model and lookups, the propagation and what is
- * missing — with its calculation brought up to date first when `side` may write it and it is absent
+ * missing, its pipeline and whether `side` may write it (canEdit) — with its calculation brought up to date first when `side` may write it and it is absent
  * or stale. A locked project shows its stored calculation as it is. Both processes' views and
  * `calculateProject` come through here, so a view is always current without a client effect.
  */
@@ -351,9 +350,8 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   // Candidates may outlive a broken rule. That is not a current calculation: nothing is quoted off it.
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
   const gateOpen = !d.missing.length && !d.prop.conflicts.length;
-  const p = await pipelineOf(db, tenantId, row.pipelineId);
-  const writable = canEdit(p.at(row.step), { step: row.step, portal: row.portalCardCode !== null, clientPrivate: row.clientPrivate, entered: null },
-    side === "external" ? "client" : "staff");
+  const pipeline = await pipelineOf(db, tenantId, row.pipelineId);
+  const writable = canEdit(pipeline.at(row.step), { step: row.step, portal: row.portalCardCode !== null }, side === "external" ? "client" : "staff");
   if (writable && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
     const r = await recalculate(tenantId, row, model, d.lookups, { missing: d.missing, conflicts: d.prop.conflicts });
     row = await read();
@@ -364,7 +362,7 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
     }
     else calculation = { state: r.state, ...(r.message ? { message: r.message } : {}) };
   }
-  return { row, model, md, prices, ...d, calculation };
+  return { row, model, md, prices, ...d, calculation, pipeline, writable };
 }
 export type LiveProject = Awaited<ReturnType<typeof liveProject>>;
 

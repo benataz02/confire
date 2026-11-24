@@ -131,3 +131,19 @@ route).
 
 **Dev database**: 0030's SQL changed after it may have run in dev; dev syncs with `db:push`, so only a
 database migrated with the old 0030 misses the view/bell rewrites.
+
+## 7. Simplifications (2026-11-24)
+
+- **One pipeline loader**: `loadPipelines` (lifecycle.ts) is `pipelineOf` and `tenantPipelines`, with `withSteps` gone.
+  It takes `FOR SHARE` only inside a transaction, so list reads no longer lock pipeline rows.
+- **`liveProject` answers `pipeline` and `writable`**: `configs.get` and the portal payload stop reading the pipeline a
+  second time and stop running `canEdit` again.
+- **`canQuote` gone**: it was only `canEdit(…, "staff")`. `canEdit` takes `{ step, portal }`, and `staffEditable` is the
+  one check for an internal configuration (list rows, delete, project page, merged quote). `configs.get` drops `canQuote`;
+  the assistant reads `canEdit`.
+- **Shared pure rules**: `needsBeas`, `fixedInOrder`, `canStart` (the first-step rule). `activeSteps`, `canDrop`,
+  `pipelineProblems`, the canvas's `fixedAt` and `layoutOf` use them (`edit.ts`' `RANK` and `layout.ts`' `BEAS` gone).
+- **Portal**: `changesRequested` gone (it was `journey.next === "changes"`); `moveAs` no longer reads `calculatedAt` again;
+  `projects.steps` answers the pipelines' steps and the list uses `stepOptions`, so the de-duplication is written once.
+- `addFile`/`addDocumentSent` share `withFile`; `DbOrTx` is declared once; `move`'s `by` is `turnOf`; `pipelines.ts`
+  reads Beas once (`beasOf`); `PipelinePage`'s `whereOf`; duplicated comments removed.

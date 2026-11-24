@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/useListView.ts";
-import { stepLabel } from "@confire/ui/timeline/stepView.ts";
+import { stepOptions } from "@confire/ui/timeline/stepView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
@@ -27,8 +27,8 @@ const NEXT = ["finish", "changes", "answer", "review", "progress", "done", "lost
 /** Not yet quoted or closed: a draft, or with either side before the quote. "Created by me" is the same, the user's own. */
 const OPEN = ["finish", "changes", "review"];
 
-/** `ui` reads the `@confire/ui` bundle, which holds the step words; `steps` are the company's (projects.steps). */
-const projectsFeature = (t: TextFn, ui: TextFn, supplier: string, steps: { key: string; label?: string }[]): ListFeature => ({
+/** `steps`: the Step filter's options, the company's (projects.steps). */
+const projectsFeature = (t: TextFn, supplier: string, steps: { value: string; label: string }[]): ListFeature => ({
   tableId: "portal:projects",
   title: t("PORTAL_PROJECTS"),
   columns: [
@@ -36,7 +36,7 @@ const projectsFeature = (t: TextFn, ui: TextFn, supplier: string, steps: { key: 
     { key: "modelName", label: t("PORTAL_PRODUCT"), groupable: true },
     {
       key: "step", label: t("PORTAL_STATUS"), type: "enum", width: 180, groupable: true,
-      options: steps.map((s) => ({ value: s.key, label: stepLabel(s, ui) })),
+      options: steps,
     },
     { key: "createdBy", label: t("PORTAL_CREATED_BY"), groupable: true },
     { key: "updatedAt", label: t("PORTAL_LAST_CHANGED"), type: "date", width: 150 },
@@ -79,7 +79,7 @@ function Projects() {
     { route: "/projects", keyOf: (r) => r.id, ...(role === "viewer" ? {} : { create: "/projects/new" }) },
   );
   return (
-    <ListReport feature={projectsFeature(t, ui.getText.bind(ui), me?.tenant.name ?? "", steps.data ?? [])} data={data} onQuery={setQuery}
+    <ListReport feature={projectsFeature(t, me?.tenant.name ?? "", stepOptions(steps.data ?? [], (k) => ui.getText(k)))} data={data} onQuery={setQuery}
       keyOf={(r) => String(r.id)} cellTemplates={{ step: (row: Row) => <StepCell step={row.stepView as never} /> }} />
   );
 }

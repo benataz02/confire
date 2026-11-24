@@ -246,7 +246,7 @@ function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
       actions={
         <>
           {here ? null : <Button onClick={() => open({ to: `/configs/${p.id}/configuration` })}>{t("ASSISTANT_CARD_OPEN")}</Button>}
-          {picked && view.canQuote
+          {picked && view.canEdit
             ? <Button design="Emphasized" onClick={() => open({ to: "/configs/quote", search: { ids: p.id } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
             : null}
         </>

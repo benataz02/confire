@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, canQuote, configuration, type ConfigCandidate, type ConfigSelection } from "@confire/db";
+import { db, configuration, type ConfigCandidate, type ConfigSelection } from "@confire/db";
 import {
   computeOutputs,
   ITEM_COL,
@@ -23,7 +23,7 @@ import { quotationIn, tenantConnector, tenantCurrency, viaB1 } from "./b1.ts";
 import { lineOwners } from "./doc-chain.ts";
 import { liveEngine } from "./config-project.ts";
 import { assertWritable, enterFixed, inputsOf, staffVisible } from "./lifecycle.ts";
-import { stepsAt, tenantPipelines, type TenantPipelines } from "./pipeline-sql.ts";
+import { staffEditable, stepsAt, tenantPipelines, type TenantPipelines } from "./pipeline-sql.ts";
 import { afterPost, type MailAnswer } from "./document-mail.ts";
 import { t } from "./i18n/index.ts";
 
@@ -318,8 +318,7 @@ function groupOf(projects: ConfigurationRow[], companyDb: string | null, pipelin
       if (p.portalCardCode !== null) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_NO_REQUESTS", p.name) });
       if (p.customer?.cardCode !== first.customer?.cardCode)
         throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_ONE_CUSTOMER", p.name) });
-      const steps = stepsAt(pipelines, p.pipelineId, p.step);
-      const fresh = canQuote(steps, { step: p.step, portal: false, clientPrivate: false, entered: null }) && !quotationIn(p, companyDb);
+      const fresh = staffEditable(pipelines, p) && !quotationIn(p, companyDb);
       if (!fresh && !quotedHere(p)) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_DRAFT_ONLY", p.name) });
     }
     const entries = new Set(quoted.map((p) => p.b1DocEntry));

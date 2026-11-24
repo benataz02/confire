@@ -4,11 +4,11 @@ import { nextReplies, type ReplyView } from "./replies.ts";
 // Quick replies are worked out from the page's own state, so they never suggest what it contradicts.
 
 const t = (k: string) => k;
-const view = (p: Partial<{ missing: unknown[]; rows: unknown[]; picks: unknown[]; canQuote: boolean }> = {}): ReplyView => ({
+const view = (p: Partial<{ missing: unknown[]; rows: unknown[]; picks: unknown[]; canEdit: boolean }> = {}): ReplyView => ({
   missing: (p.missing ?? []) as ReplyView["missing"],
   candidates: { rows: (p.rows ?? []) as ReplyView["candidates"]["rows"] },
   selection: { picks: (p.picks ?? []) as ReplyView["selection"]["picks"] },
-  canQuote: p.canQuote ?? true,
+  canEdit: p.canEdit ?? true,
 });
 
 test("what is missing is the question card's while it asks; past it, a reply asks the model", () => {
@@ -24,7 +24,7 @@ test("candidates with no selection offer to show them; picks offer the quotation
 });
 
 test("a quoted configuration never offers 'Prepare the quotation'", () => {
-  expect(nextReplies({ kind: "configure", view: view({ rows: [{}], picks: [{}], canQuote: false }) }, t)).not.toContain("ASSISTANT_REPLY_QUOTE");
+  expect(nextReplies({ kind: "configure", view: view({ rows: [{}], picks: [{}], canEdit: false }) }, t)).not.toContain("ASSISTANT_REPLY_QUOTE");
 });
 
 test("never more than 4; general pages have their own; no view yet, nothing page-specific", () => {

@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { db, configModel, configuration, configurationEvent, portalCompany, project, user, canEdit, canQuote, journeyOf, movesFor } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, portalCompany, project, user, journeyOf, movesFor } from "@confire/db";
 import { EntriesZ, historyFields, historyKey, referencedTables, syncTables, type Entries, type Val } from "@confire/config-engine";
 import { userProcedure } from "../base.ts";
 import { tenantCompany, tenantConnector } from "../../b1.ts";
@@ -19,8 +19,8 @@ import {
 import { PatchZ, SourcesZ, defaultQuantities, patchColumns, patchProblems, touchesEngine, writtenOf } from "../../config-patch.ts";
 import { configView } from "../../config-view.ts";
 import { applySelection, createQuote, quoteDraft, validateSelectionPairs } from "../../config-quote.ts";
-import { assertWritable, createConfiguration, move, pickedSql, pipelineOf, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
-import { stepFields, stepsAt, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
+import { assertWritable, createConfiguration, move, pickedSql, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
+import { staffEditable, stepFields, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
 import { t } from "../../i18n/index.ts";
 import { advanceSapSteps, projectProgress } from "../../config-timeline.ts";
 // The configuration process API: any member drives a configuration along its pipeline, and staff work a
@@ -158,8 +158,7 @@ async function fullView(tenantId: string, id: string) {
   const m = live.model;
   const named = referencedTables(m.definition);
   const tables = Object.fromEntries(Object.entries(live.lookups.tables).filter(([k]) => named.has(k)));
-  const row = live.row;
-  const p = await pipelineOf(db, tenantId, row.pipelineId);
+  const { row, pipeline: p } = live;
   const steps = p.at(row.step);
   const state = await stateOf(db, row);
   const [folder] = row.projectId
@@ -169,7 +168,7 @@ async function fullView(tenantId: string, id: string) {
     pipeline: { id: p.id, name: p.name, steps: steps },
     stepView: stepViewOf([p], { ...row, portal: state.portal }),
     moves: movesFor(steps, state, "staff"),
-    canEdit: canEdit(steps, state, "staff"), canQuote: canQuote(steps, state),
+    canEdit: live.writable,
     journey: journeyOf(steps, state),
     folder: folder ?? null,
     request: await requestOf(tenantId, row),
@@ -256,7 +255,7 @@ export const configsRouter = {
     return { ...page, rows: page.rows.map((r) => ({
       ...r, portal: false, stepView: stepViewOf(pipelines, { ...r, portal: false }),
       // Copy to → Quotation's rule, before the click (the server checks again).
-      quotable: canQuote(stepsAt(pipelines, r.pipelineId, r.step), { step: r.step, portal: false, clientPrivate: false, entered: null }),
+      quotable: staffEditable(pipelines, r),
     })) };
   }),
 
@@ -396,7 +395,7 @@ export const configsRouter = {
     const pipelines = await tenantPipelines(context.tenantId);
     // A reopened configuration still has its quotation in SAP: deleting it would orphan that document.
     const locked = rows.find((r) => r.portal !== null || r.b1DocEntry !== null
-      || !canEdit(stepsAt(pipelines, r.pipelineId, r.step), { step: r.step, portal: false, clientPrivate: false, entered: null }, "staff"));
+      || !staffEditable(pipelines, r));
     if (locked)
       throw new ORPCError("CONFLICT", { message: t(locked.portal ? "REQUEST_DELETE_DECLINE" : "CONFIG_QUOTED_LOCKED") });
     await db.delete(configuration).where(and(inArray(configuration.id, input.ids), eq(configuration.tenantId, context.tenantId), isNull(configuration.portalCardCode)));

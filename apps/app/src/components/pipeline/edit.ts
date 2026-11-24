@@ -1,19 +1,13 @@
-import { applyMove, canDrop, FIXED_STEPS, newStepKey, type FixedStepKey, type PipelineStep } from "@confire/db/pipeline";
+import { applyMove, canDrop, FIXED_STEPS, fixedInOrder, newStepKey, type FixedStepKey, type PipelineStep } from "@confire/db/pipeline";
 
 // The canvas's edits, pure: what the "+" on a line may insert there, and the inserts themselves.
-
-const RANK = new Map(FIXED_STEPS.map((f, i) => [f.key, i]));
 
 /** Fixed steps the pipeline lacks that may go in at `at` (before steps[at]; steps.length = the end):
  *  catalog order kept, never first, the Beas ones only with Beas. */
 export function fixedAt(steps: PipelineStep[], at: number, beas: boolean): FixedStepKey[] {
+  if (at === 0) return [];
   return FIXED_STEPS.filter((f) => (beas || f.needs !== "beas") && !steps.some((s) => s.fixed === f.key)).map((f) => f.key)
-    .filter((key) => {
-      if (at === 0) return false;
-      const next = [...steps.slice(0, at), { key, fixed: key }, ...steps.slice(at)];
-      const ranks = next.flatMap((s) => (s.fixed ? [RANK.get(s.fixed)!] : []));
-      return ranks.every((r, i) => i === 0 || r > ranks[i - 1]!);
-    });
+    .filter((key) => fixedInOrder([...steps.slice(0, at), { key, fixed: key }, ...steps.slice(at)]));
 }
 
 export type Insert = { kind: "custom" | "won" | "lost" } | { kind: "fixed"; key: FixedStepKey };

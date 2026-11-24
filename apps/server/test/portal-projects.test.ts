@@ -106,7 +106,7 @@ describe("portal projects", () => {
     expect((await words(id)).slice(-2)).toEqual(["revised", "→draft"]);
     // Sent back, not private: staff still see it, and the client reads "Changes requested".
     expect((await inbox()).rows.map((r) => r.step)).toEqual(["draft"]);
-    expect((await call(portalRouter.projects.get, { id }, s.portal))).toMatchObject({ changesRequested: true, canEdit: true });
+    expect((await call(portalRouter.projects.get, { id }, s.portal))).toMatchObject({ journey: { next: "changes" }, canEdit: true });
 
     // The client reads the diff, never the frozen inputs.
     const tl = await call(portalRouter.timeline.list, { configId: id }, s.portal);
@@ -120,7 +120,7 @@ describe("portal projects", () => {
     await call(portalRouter.projects.move, { id, to: "submitted" }, s.portal);
     expect((await inbox()).rows.map((r) => r.step)).toEqual(["submitted"]);
     expect((await db.select().from(configuration).where(eq(configuration.id, id)))[0]!.clientPrivate).toBe(false);
-    expect((await call(portalRouter.projects.get, { id }, s.portal)).changesRequested).toBe(false);
+    expect((await call(portalRouter.projects.get, { id }, s.portal)).journey.next).not.toBe("changes");
   });
 
   test("quote, decline, re-quote modifies the same quotation; a closed one is replaced; accept is final", async () => {
@@ -300,7 +300,7 @@ describe("portal projects", () => {
   test("projects.steps: the portal pipeline's steps, labels kept — never staff's other pipelines", async () => {
     const s = await setup();
     await db.insert(pipeline).values({ tenantId: s.tenantId, kind: "config", name: "Secret", steps: [{ key: "s_secret", label: "Haggle", turn: "staff" }] });
-    const steps = await call(portalRouter.projects.steps, undefined, s.portal);
+    const steps = (await call(portalRouter.projects.steps, undefined, s.portal)).flatMap((p) => p.steps);
     expect(steps.map((x) => x.key)).toEqual(activeSteps(SEEDED_PIPELINES.requests.steps, { beas: false }).map((x) => x.key));
     expect(steps.some((x) => x.label === "Haggle")).toBe(false);
   });

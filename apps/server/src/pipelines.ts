@@ -5,13 +5,12 @@ import {
   type DefaultFor, type PipelineProblem, type PipelineStep,
 } from "@confire/db";
 import { t } from "./i18n/index.ts";
+import type { DbOrTx } from "./lifecycle.ts";
 
 // A workspace's pipelines (spec 2026-11-23 §5.2): the ONLY writer of `pipeline`. Admins save them through
 // Settings → Pipelines; every workspace starts with Requests (the portal's default) and Quotes (staff's).
 // A save is refused with every problem at once (pipelineProblems, the pure gate, then the in-use rules
 // below), checkModel's pattern: BAD_REQUEST with `data.problems`.
-
-type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** A new workspace's pipelines (auth.ts' hook; migration 0030 seeded the older ones) — and, once, any
  *  workspace that has none (created while 0030 deployed, or a hook that failed): lifecycle.ts' pipelineFor
@@ -34,31 +33,30 @@ async function countsOf(q: DbOrTx, tenantId: string, pipelineId?: string) {
   return out;
 }
 
-/** The tenant's pipelines with the configurations on each step, for the list and the canvas. */
 /** Whether the workspace runs on SAP — its configuration pipelines then hold the fixed steps. Not whether
  *  an agent is paired yet: a workspace in onboarding keeps its seeded pipelines editable.
  *  ponytail: every workspace in phase 1; phase 2's operator-set `sapOptional` flag (spec §5.9) decides. */
 const USES_SAP = true;
 
+const beasOf = async (tenantId: string) =>
+  (await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1))[0]?.beas ?? false;
+
+/** The tenant's pipelines with the configurations on each step, for the list and the board. */
 export async function listPipelines(tenantId: string) {
   const rows = await db.select().from(pipeline).where(eq(pipeline.tenantId, tenantId)).orderBy(pipeline.name);
-  const counts = await countsOf(db, tenantId);
-  const [c] = await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
+  const [counts, beas] = await Promise.all([countsOf(db, tenantId), beasOf(tenantId)]);
   // `active`: the steps a configuration can reach here (the Beas ones only with Beas) — the board's columns.
   return rows.map((p) => ({
     id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps,
-    active: activeSteps(p.steps, { beas: c?.beas ?? false }), counts: counts.get(p.id) ?? {},
+    active: activeSteps(p.steps, { beas }), counts: counts.get(p.id) ?? {},
   }));
 }
 
 export async function getPipeline(tenantId: string, id: string) {
   const [p] = await db.select().from(pipeline).where(and(eq(pipeline.id, id), eq(pipeline.tenantId, tenantId))).limit(1);
   if (!p) throw new ORPCError("NOT_FOUND");
-  const [c] = await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
-  return {
-    id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps,
-    counts: (await countsOf(db, tenantId, id)).get(id) ?? {}, beas: c?.beas ?? false, sap: USES_SAP,
-  };
+  const [counts, beas] = await Promise.all([countsOf(db, tenantId, id), beasOf(tenantId)]);
+  return { id: p.id, name: p.name, kind: p.kind, defaultFor: p.defaultFor, steps: p.steps, counts: counts.get(id) ?? {}, beas, sap: USES_SAP };
 }
 
 /** What a pipeline configurations sit on keeps (spec §5.2): a step in use is not removed, does not change

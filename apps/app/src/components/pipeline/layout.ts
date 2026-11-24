@@ -1,4 +1,4 @@
-import { FIXED_STEPS, type PipelineStep } from "@confire/db/pipeline";
+import { needsBeas, type PipelineStep } from "@confire/db/pipeline";
 
 // The canvas's geometry (pipelines spec §5.7), pure: nothing about positions is stored, the step list is
 // the layout. Columns are grid cells (the canvas multiplies them out); row 0 is the main chain, row 1
@@ -7,11 +7,9 @@ import { FIXED_STEPS, type PipelineStep } from "@confire/db/pipeline";
 export type Placed = { key: string; col: number; dimmed: boolean };
 export type Layout = { main: Placed[]; lost: Placed[]; reclamation: (Placed & { joins: string[] }) | null };
 
-const BEAS = new Set(FIXED_STEPS.filter((f) => f.needs === "beas").map((f) => f.key));
-
 /** `beas`: the workspace has it — without, the Beas steps keep their place, dimmed ("needs Beas"). */
 export function layoutOf(steps: PipelineStep[], beas: boolean): Layout {
-  const dimmed = (s: PipelineStep) => !beas && !!s.fixed && BEAS.has(s.fixed);
+  const dimmed = (s: PipelineStep) => !beas && needsBeas(s);
   const main = steps.filter((s) => s.fixed !== "reclamation" && (s.fixed || s.outcome !== "lost"))
     .map((s, col) => ({ key: s.key, col, dimmed: dimmed(s) }));
   const lost = steps.filter((s) => !s.fixed && s.outcome === "lost").map((s, col) => ({ key: s.key, col, dimmed: false }));

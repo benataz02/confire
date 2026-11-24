@@ -1,6 +1,6 @@
-import { eq, sql, type SQL } from "drizzle-orm";
-import { configuration, db, pipeline, sapConnection, stepInfo, stepState, type PipelineStep, type StepState } from "@confire/db";
-import { withSteps } from "./lifecycle.ts";
+import { sql, type SQL } from "drizzle-orm";
+import { canEdit, configuration, db, stepInfo, stepState, type PipelineStep, type StepState } from "@confire/db";
+import { loadPipelines } from "./lifecycle.ts";
 
 // The SQL twin of a pure pipeline rule (@confire/db/pipeline): one CASE over (pipeline_id, step[, portal])
 // whose every branch's value the rule itself decided — today's nextSql pattern, per tenant. A list's
@@ -13,19 +13,17 @@ import { withSteps } from "./lifecycle.ts";
 
 type Rule<T> = (steps: PipelineStep[], step: string, portal: boolean) => T | null;
 
-/** The tenant's pipelines as the rules read them (lifecycle.ts `withSteps`: `steps` the active ones,
- *  `at(step)` those a configuration on `step` is judged against). */
-export async function tenantPipelines(tenantId: string) {
-  const rows = await db.select({ id: pipeline.id, name: pipeline.name, steps: pipeline.steps, beas: sapConnection.beas })
-    .from(pipeline).leftJoin(sapConnection, eq(sapConnection.tenantId, pipeline.tenantId))
-    .where(eq(pipeline.tenantId, tenantId));
-  return rows.map((r) => withSteps(r.id, r.name, r.steps, r.beas ?? false));
-}
+/** The tenant's pipelines as the rules read them (lifecycle.ts loadPipelines). */
+export const tenantPipelines = (tenantId: string) => loadPipelines(db, tenantId);
 export type TenantPipelines = Awaited<ReturnType<typeof tenantPipelines>>;
 
 /** The steps a configuration on (pipelineId, step) is judged against; none for an unknown pipeline. */
 export const stepsAt = (pipelines: TenantPipelines, pipelineId: string, step: string): PipelineStep[] =>
   pipelines.find((p) => p.id === pipelineId)?.at(step) ?? [];
+
+/** An internal configuration staff may edit — and so quote, or delete (rule 4). */
+export const staffEditable = (pipelines: TenantPipelines, r: { pipelineId: string; step: string }): boolean =>
+  canEdit(stepsAt(pipelines, r.pipelineId, r.step), { step: r.step, portal: false }, "staff");
 
 const lit = (v: string | number | null): SQL => (v === null ? sql`null` : typeof v === "number" ? sql`${v}::int` : sql`${v}::text`);
 

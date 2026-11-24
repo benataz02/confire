@@ -1,15 +1,13 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { canQuote, db, configuration, project, type ProjectCustomer } from "@confire/db";
-import { pickedSql, staffVisible } from "./lifecycle.ts";
-import { stepsAt, stepViewOf, tenantPipelines } from "./pipeline-sql.ts";
+import { db, configuration, project, type ProjectCustomer } from "@confire/db";
+import { pickedSql, staffVisible, type DbOrTx } from "./lifecycle.ts";
+import { staffEditable, stepViewOf, tenantPipelines } from "./pipeline-sql.ts";
 import { t } from "./i18n/index.ts";
 
 // Project folders (spec 2026-11-23 §5.1, §5.6): the ONLY writer of `project` and of
 // configuration.project_id. A folder has no step, no events and no history — a name, an optional
 // customer, the configurations filed in it. Staff only; a client's private draft is never filed.
-
-type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** The folder, this tenant's, may take configurations of these customers: one with a customer refuses
  *  another's (a configuration without a customer is nobody else's). */
@@ -99,8 +97,7 @@ export async function projectPage(tenantId: string, id: string) {
     configurations: rows.map(({ portalCardCode, ...r }) => ({
       ...r, portal: portalCardCode !== null, stepView: stepViewOf(pipelines, { ...r, portal: portalCardCode !== null }),
       cardCode: r.customer?.cardCode ?? null, docEntry: r.b1DocEntry,
-      quotable: portalCardCode === null
-        && canQuote(stepsAt(pipelines, r.pipelineId, r.step), { step: r.step, portal: false, clientPrivate: false, entered: null }),
+      quotable: portalCardCode === null && staffEditable(pipelines, r),
     })),
   };
 }

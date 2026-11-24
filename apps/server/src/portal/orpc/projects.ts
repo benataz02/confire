@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
-  db, configModel, configuration, configurationEvent, pipeline, user, canEdit, journeyOf, movesFor, stepInfo,
+  db, configModel, configuration, configurationEvent, pipeline, user, journeyOf, movesFor, stepInfo,
   type ConfigState, type Configuration, type PipelineStep, type PortalPrice,
 } from "@confire/db";
 import { formState, referencedTables } from "@confire/config-engine";
@@ -11,7 +11,7 @@ import { quotationIn, tenantConnector, viaB1 } from "../../b1.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
 import { keepsCandidates, liveProject, loadModel, QueryPageZ, queryTablePage } from "../../config-project.ts";
 import { PatchZ, defaultQuantities, patchColumns, patchProblems, touchesEngine } from "../../config-patch.ts";
-import { assertWritable, createConfiguration, move, pipelineOf, stateOf, stepIs, type Actor } from "../../lifecycle.ts";
+import { assertWritable, createConfiguration, move, stateOf, stepIs, type Actor } from "../../lifecycle.ts";
 import { stepViewOf, tenantPipelines, type TenantPipelines } from "../../pipeline-sql.ts";
 import {
   declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows,
@@ -78,26 +78,18 @@ const forClient = ({ key, label, fixed, turn, outcome, editable }: PipelineStep)
   ({ key, ...(label ? { label } : {}), ...(fixed ? { fixed } : {}), ...(turn ? { turn } : {}),
     ...(outcome ? { outcome } : {}), ...(editable !== undefined ? { editable } : {}) });
 
-/** A client step staff sent it back to: "Changes requested". */
-const changesRequested = (steps: PipelineStep[], s: ConfigState) => {
-  const cur = stepInfo(steps, s.step, true);
-  return !!cur && !cur.fixed && cur.turn === "client" && !s.clientPrivate;
-};
-
 /** The one payload `get`, `calculate` and the lifecycle actions return (§7.1). The read brings a
  *  stale calculation up to date first while the client may write the project (liveProject), so a
  *  complete draft is calculated without the page having to ask. */
 async function payload(c: Seat, id: string) {
   const live = await liveProject(c.tenantId, and(eq(configuration.id, id), seatFence(c))!, "external");
-  const { row: p, model, lookups, prop } = live;
+  const { row: p, model, lookups, prop, pipeline: pl, writable: editable } = live;
   const def = model.definition;
   const indicative = model.portalPricing === "indicative";
   const form = toPortalForm(formState(def, lookups, prop, p.tables), indicative);
   const [assignee] = p.assigneeId ? await db.select({ name: user.name }).from(user).where(eq(user.id, p.assigneeId)).limit(1) : [];
-  const pl = await pipelineOf(db, c.tenantId, p.pipelineId);
   const steps = pl.at(p.step);
   const state = await stateOf(db, p);
-  const editable = canEdit(steps, state, "client");
   const journey = journeyOf(steps, state);
   return {
     project: {
@@ -113,7 +105,6 @@ async function payload(c: Seat, id: string) {
     journey: { ...journey, labels: journey.labels.map(forClient) },
     moves: movesFor(steps, state, "client"),
     canEdit: editable,
-    changesRequested: changesRequested(steps, state),
     form,
     lookups: toPortalLookups(def, form, lookups),
     // The submit gate, in form order — the same rule the internal Create quote follows.
@@ -134,16 +125,16 @@ async function moveAs(c: Seat, id: string, to: string, note?: string) {
     await move(c.tenantId, id, to, actorOf(c), { note });
     return payload(c, id);
   }
-  const [p] = await db.select({ calculatedAt: configuration.calculatedAt }).from(configuration).where(eq(configuration.id, id)).limit(1);
   const gaps = [
     ...pl.missing.map((x) => x.message),
     ...(pl.form.conflicts.length ? [t("SUBMIT_NO_CONFLICTS")] : []),
   ];
   if (gaps.length) throw new ORPCError("BAD_REQUEST", { message: t("SUBMIT_GAPS", gaps.join("; ")) });
-  if (!p?.calculatedAt) throw new ORPCError("BAD_REQUEST", { message: t("SUBMIT_CALCULATING") });
+  const calculatedAt = pl.project.calculatedAt;
+  if (!calculatedAt) throw new ORPCError("BAD_REQUEST", { message: t("SUBMIT_CALCULATING") });
   const indicative = pl.model.portalPricing === "indicative";
   await move(c.tenantId, id, to, actorOf(c), {
-    note, expectCalculatedAt: p.calculatedAt,
+    note, expectCalculatedAt: calculatedAt,
     payload: (row) => (indicative ? { prices: toPortalPrices(row.candidates, row.batches) } : {}),
   });
   return payload(c, id);
@@ -264,17 +255,15 @@ export const projectsRouter = {
     .input(z.object({ id: z.uuid(), to: z.string().min(1), note: z.string().trim().max(2000).optional() }))
     .handler(({ input, context }) => moveAs(context, input.id, input.to, input.note)),
 
-  /** The steps the company's requests can be on, once per key, for the list's Step filter: each a key and
+  /** The steps the company's requests can be on, for the list's Step filter (stepOptions): each a key and
    *  the admin's label — of the portal's pipeline and the ones its requests sit on, never staff's others. */
   steps: portalMemberProcedure.handler(async ({ context }) => {
     const [portal] = await db.select({ id: pipeline.id }).from(pipeline)
       .where(and(eq(pipeline.tenantId, context.tenantId), eq(pipeline.defaultFor, "portal"))).limit(1);
     const used = new Set((await db.selectDistinct({ id: configuration.pipelineId }).from(configuration).where(seatFence(context)))
       .map((r) => r.id).concat(portal ? [portal.id] : []));
-    const seen = new Map<string, { key: string; label?: string }>();
-    for (const p of (await tenantPipelines(context.tenantId)).filter((x) => used.has(x.id)))
-      for (const s of p.steps) if (!seen.has(s.key)) seen.set(s.key, { key: s.key, ...(s.label ? { label: s.label } : {}) });
-    return [...seen.values()];
+    return (await tenantPipelines(context.tenantId)).filter((p) => used.has(p.id))
+      .map((p) => ({ steps: p.steps.map(({ key, label }) => ({ key, ...(label ? { label } : {}) })) }));
   }),
 
   /** The current quotation's lines and total, live (§7.2) — only after its CardCode is the company's.

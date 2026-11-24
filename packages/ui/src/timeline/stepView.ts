@@ -25,7 +25,6 @@ export function stepOptions(pipelines: { steps: PipelineStep[] }[], t: T): { val
   return [...seen].map(([value, label]) => ({ value, label }));
 }
 
-
 /** The SAP or Beas document behind each fixed step: its timeline entity and icon. */
 export const FIXED_DOC: Record<FixedStepKey, { entity: string; icon: string }> = {
   quoted: { entity: "Quotations", icon: "sales-quote" },

@@ -24,6 +24,13 @@ import { nudge } from "./edit.ts";
 
 type Got = Awaited<ReturnType<typeof client.pipelines.get>>;
 
+/** A problem's step and field (`<stepKey>:<field>`), or none for `other`. */
+const whereOf = (p: PipelineProblem): { key?: string; field?: string } => {
+  if (p.field === "other") return {};
+  const [key, field] = p.field.split(":");
+  return { key, field };
+};
+
 /** `id` absent = New pipeline, starting from the staff default's steps. */
 export function PipelinePage({ id }: { id?: string }) {
   const list = useQuery({ ...orpc.pipelines.list.queryOptions(), enabled: !id });
@@ -54,7 +61,7 @@ function Editor({ got, isNew }: { got: Got; isNew: boolean }) {
     [got.sap]);
   const validate = useCallback((r: Row): RecordIssues => ({
     other: problemsOf(r).map((p, i) => {
-      const key = p.field === "other" ? null : p.field.split(":")[0]!;
+      const { key } = whereOf(p);
       return { id: `p${i}`, text: textOf(p), detail: key ? word(r.steps as PipelineStep[], key) : undefined, section: "canvas",
         ...(key ? { anchor: `[data-step="${key}"]` } : {}) };
     }),
@@ -76,11 +83,10 @@ function Editor({ got, isNew }: { got: Got; isNew: boolean }) {
 
   // An in-use check names the step by its label, else its key: the step's own words instead.
   const refusedText = (p: PipelineProblem) => (p.code.startsWith("PIPELINE_IN_USE") && p.args
-    ? t(p.code, word(got.steps, p.field.split(":")[0]!), ...p.args.slice(1)) : textOf(p));
+    ? t(p.code, word(got.steps, whereOf(p).key!), ...p.args.slice(1)) : textOf(p));
   const messages: PageMessage[] = refused.map((p, i) => ({
     id: `refused:${i}`, type: "Negative", text: refusedText(p), group: t("PIPELINE_STEPS"), section: "canvas",
   }));
-  const refusedKeys = new Set(refused.flatMap((p) => (p.field === "other" ? [] : [p.field.split(":")[0]!])));
 
   return (
     <ObjectPage entity="Pipeline" localViews data={data} sections={sections} isNew={isNew} alwaysEdit validate={validate}
@@ -123,11 +129,12 @@ function Editor({ got, isNew }: { got: Got; isNew: boolean }) {
         canvas: (ctx) => {
           const steps = ctx.formData.steps as PipelineStep[];
           const problems = problemsOf(ctx.formData);
-          const bad = new Set([...refusedKeys, ...problems.flatMap((p) => (p.field === "other" ? [] : [p.field.split(":")[0]!]))]);
+          const all = [...problems, ...refused];
+          const bad = new Set(all.flatMap((p) => whereOf(p).key ?? []));
           const set = (next: PipelineStep[], select?: string) => { ctx.updateField("steps", next); if (select) setSelected(select); };
           const step = steps.find((s) => s.key === selected);
-          const errors = Object.fromEntries([...problems, ...refused].flatMap((p) => {
-            const [key, field] = p.field.split(":");
+          const errors = Object.fromEntries(all.flatMap((p) => {
+            const { key, field } = whereOf(p);
             return key === selected && field ? [[field, refusedText(p)]] : [];
           }));
           return (

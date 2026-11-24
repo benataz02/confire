@@ -166,7 +166,7 @@ function ProjectPage({ id }: { id: string }) {
   const footer = (() => {
     if (!buyer) return null;
     if (handOver) {
-      const resend = p.changesRequested;
+      const resend = p.journey.next === "changes";
       return (
         <Bar design="FloatingFooter"
           startContent={

@@ -40,6 +40,17 @@ export const FIXED_STEPS: readonly { key: FixedStepKey; needs: "sap" | "beas"; o
 const FIXED = new Map(FIXED_STEPS.map((f, i) => [f.key, { ...f, rank: i }]));
 const fixed = (key: FixedStepKey): PipelineStep => ({ key, fixed: key });
 
+/** A Beas step: reachable only while the workspace has Beas. */
+export const needsBeas = (s: PipelineStep): boolean => !!s.fixed && FIXED.get(s.fixed)?.needs === "beas";
+/** The fixed steps in catalog order, each once (pipelineProblems names which is wrong; the canvas only asks). */
+export const fixedInOrder = (steps: PipelineStep[]): boolean => {
+  const ranks = steps.flatMap((s) => (s.fixed ? [FIXED.get(s.fixed)!.rank] : []));
+  return ranks.every((r, i) => i === 0 || r > ranks[i - 1]!);
+};
+/** What configurations can be created on: a custom, open, editable step. */
+const canStart = (s: PipelineStep | undefined): boolean =>
+  !!s && !s.fixed && (s.outcome ?? "open") === "open" && s.editable !== false;
+
 /** Every workspace's two pipelines (afterCreateOrganization; migration 0030 seeds the older ones — a test
  *  keeps the two equal). Keys are today's status names, so they are translated by key in every app. */
 export const SEEDED_PIPELINES = {
@@ -81,7 +92,7 @@ export type StepInfo = PipelineStep & { turn: Turn; outcome: Outcome; editable: 
  *  on, always stays: Beas going away hides its steps as targets and columns, never from under a
  *  configuration already on one (else it reads as an unknown step and a SAP read moves it back). */
 export const activeSteps = (steps: PipelineStep[], o: { beas: boolean; at?: string }): PipelineStep[] =>
-  o.beas ? steps : steps.filter((s) => s.key === o.at || !s.fixed || FIXED.get(s.fixed)!.needs !== "beas");
+  o.beas ? steps : steps.filter((s) => s.key === o.at || !needsBeas(s));
 
 /** A step with its defaults resolved. `quoted` is the client's turn on a client's request (it answers
  *  the quote), staff's otherwise; the other fixed steps are staff's. */
@@ -165,14 +176,11 @@ export function fixedTarget(steps: PipelineStep[], step: string, key: FixedStepK
 }
 
 /** Rule 4: editing a configuration — its step is custom, editable, sits before the pipeline's first fixed
- *  step, and is the actor's turn. */
-export function canEdit(steps: PipelineStep[], c: ConfigState, actor: Turn): boolean {
+ *  step, and is the actor's turn. Quoting posts only from where staff may edit. */
+export function canEdit(steps: PipelineStep[], c: Pick<ConfigState, "step" | "portal">, actor: Turn): boolean {
   const cur = stepInfo(steps, c.step, c.portal);
   return !!cur && !cur.fixed && cur.editable && cur.index < firstFixed(steps) && cur.turn === actor;
 }
-
-/** Quoting posts only from a step where staff may edit (rule 4). */
-export const canQuote = (steps: PipelineStep[], c: ConfigState): boolean => canEdit(steps, c, "staff");
 
 export type StepState = "None" | "Negative" | "Critical" | "Positive" | "Information";
 
@@ -271,15 +279,12 @@ export function pipelineProblems(
       out.push({ field: `${s.key}:label`, code: "PIPELINE_LABEL_LENGTH" });
   }
   // Configurations are created on the first step: it must be one they can be worked on.
-  const first = steps[0];
-  if (!first || first.fixed || (first.outcome ?? "open") !== "open" || first.editable === false)
-    out.push({ field: "other", code: "PIPELINE_FIRST_CUSTOM" });
+  if (!canStart(steps[0])) out.push({ field: "other", code: "PIPELINE_FIRST_CUSTOM" });
   if (kind === "config" && o.sap && !fixedSeen.has("quoted")) out.push({ field: "other", code: "PIPELINE_NEEDS_QUOTED" });
   // Beas hangs a reclamation off the sales order's line (verified on hera, doc-chain.ts): no order, no overlay.
   if (fixedSeen.has("reclamation") && !fixedSeen.has("ordered"))
     out.push({ field: "reclamation:fixed", code: "PIPELINE_RECLAMATION_ALONE" });
   if (!steps.some((s) => !s.fixed && (s.outcome ?? "open") === "open")) out.push({ field: "other", code: "PIPELINE_NO_OPEN_STEP" });
-  // Else clients create requests they can never edit.
   // Else clients create requests they can never edit, or never submit (a client moves forward only onto
   // a custom step).
   if (o.portalDefault && (steps[0]?.fixed || steps[0]?.turn !== "client" || !steps[1] || steps[1].fixed))
@@ -300,10 +305,7 @@ export function applyMove(steps: PipelineStep[], from: number, to: number): Pipe
 export function canDrop(steps: PipelineStep[], from: number, to: number): boolean {
   if (!steps[from] || steps[from]!.fixed || to < 0 || to >= steps.length || from === to) return false;
   const next = applyMove(steps, from, to);
-  // pipelineProblems' first-step rule: a custom, open, editable step.
-  if (next[0]!.fixed || (next[0]!.outcome ?? "open") !== "open" || next[0]!.editable === false) return false;
-  const ranks = next.flatMap((s) => (s.fixed ? [FIXED.get(s.fixed)!.rank] : []));
-  return ranks.every((r, i) => i === 0 || r > ranks[i - 1]!);
+  return canStart(next[0]) && fixedInOrder(next);
 }
 
 /** A custom step's key: generated on add, never changed after. */
