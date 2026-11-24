@@ -13,7 +13,7 @@ import { staffOf } from "./notifications.ts";
 import { notifyInBackground } from "./notify.ts";
 import { assertFilable } from "./projects.ts";
 import { seedPipelines } from "./pipelines.ts";
-import { t, type TextKey } from "./i18n/index.ts";
+import { stepText, t } from "./i18n/index.ts";
 
 // A configuration's lifecycle (spec 2026-11-23 §5.4, §5.6): the ONLY writer of configuration.step and of
 // configuration_event, and of a configuration's files. Both processes import it — the portal's client
@@ -89,12 +89,6 @@ async function enteredOf(q: DbOrTx, row: StateRow): Promise<ConfigState["entered
 export async function stateOf(q: DbOrTx, row: StateRow): Promise<ConfigState> {
   return { step: row.step, portal: row.portalCardCode !== null, clientPrivate: row.clientPrivate, entered: await enteredOf(q, row) };
 }
-
-/** A step's word, as a message names it: the admin's label, else its translation, lower-cased. */
-export const stepWord = (steps: PipelineStep[], key: string): string => {
-  const s = steps.find((x) => x.key === key);
-  return s?.label ?? t(`STEP_${key.toUpperCase()}` as TextKey).toLowerCase();
-};
 
 export const inputsOf = (p: Pick<Configuration, "entries" | "batches" | "tables">): ProjectInputs =>
   ({ entries: p.entries, batches: p.batches, tables: p.tables });
@@ -190,7 +184,7 @@ export async function move(tenantId: string, configId: string, to: string, actor
     if (!allowedMove(steps, state, turnOf(actor), to)) {
       // A second answer to a quote from a stale page (accepting is final).
       const answered = actor.side === "external" && state.entered?.by === "client" && state.entered.from === "quoted";
-      throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("PROJECT_MOVED_ON", stepWord(p.all, row.step)) });
+      throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("PROJECT_MOVED_ON", stepText(p.all, row.step)) });
     }
     if (o.expectCalculatedAt && row.calculatedAt?.getTime() !== o.expectCalculatedAt.getTime())
       throw new ORPCError("CONFLICT", { message: t("CONFIG_CHANGED_WHILE_CHECKING") });
@@ -298,9 +292,9 @@ export async function assertWritable(tenantId: string, configId: string, actor: 
   if (!portal) throw new ORPCError("CONFLICT", { message: t("CONFIG_QUOTED_LOCKED") });
   const cur = stepInfo(steps, c.step, portal);
   throw new ORPCError("CONFLICT", {
-    message: actor.side === "external" ? t("PROJECT_LOCKED", stepWord(p.all, c.step))
+    message: actor.side === "external" ? t("PROJECT_LOCKED", stepText(p.all, c.step))
       : cur && !cur.fixed && !cur.editable && cur.turn === "staff" ? t("REQUEST_ACCEPT_FIRST")
-      : t("REQUEST_LOCKED", stepWord(p.all, c.step)),
+      : t("REQUEST_LOCKED", stepText(p.all, c.step)),
   });
 }
 

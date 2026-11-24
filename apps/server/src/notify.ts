@@ -14,8 +14,7 @@ import { englishDocName, mailFailedMail } from "./mail/document-mail.tsx";
 import { deliver, staffOf, type NotificationType, type Person } from "./notifications.ts";
 import { tenantBrand } from "./portal/settings.ts";
 import { appTenantUrl, portalTenantUrl } from "./tenant.ts";
-import { en } from "./i18n/en.ts";
-import { es } from "./i18n/es.ts";
+import { stepText } from "./i18n/index.ts";
 
 // The producer of project notifications (spec 2026-10-22-notifications-design.md §4, §7): which
 // catalog type an event is, who is eligible, and the mail they would get — notifications.ts then
@@ -47,13 +46,6 @@ function typeOf(e: { kind: string; actorSide: string; visibility: string; payloa
   if (m.from === "reclamation") return undefined;
   return DOC_TYPE[m.to] ?? (m.by === "staff" ? "project.moved" : undefined);
 }
-
-/** A step's name in a client mail's language: the supplier's own name for it, else its translation. */
-const stepName = (steps: PipelineStep[], key: string, lang: MailLang): string => {
-  const label = steps.find((s) => s.key === key)?.label;
-  const k = `STEP_${key.toUpperCase()}` as keyof typeof en;
-  return label ?? (lang === "es" ? es[k] : undefined) ?? en[k] ?? key;
-};
 
 const inFlight = new Set<Promise<unknown>>();
 /** Every notification started so far, finished — and whatever they started in turn (a document
@@ -187,7 +179,7 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
       : type.slice("project.".length) as ClientEventKind;
     const common = {
       brand, kind, projectName: p.name, note: e.note, fileName, lang,
-      docNum: doc?.docNum ?? null, stepName: move ? stepName(p.steps, move.to, lang) : undefined,
+      docNum: doc?.docNum ?? null, stepName: move ? stepText(p.steps, move.to, lang) : undefined,
       actorName: e.actorName ?? (lang === "es" ? "Alguien" : "Someone"),
       revision: revisedId ? await revisionOf(revisedId, p.modelId, lang) : [],
       quote: q ? {
@@ -210,7 +202,7 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     const doc = type === "reclamation.opened" ? (e.payload as SapStepPayload) : null;
     const common = {
       brand: CONFIRE, kind, companyName, projectName: p.name, actorName, note: e.note, fileName,
-      stepName: move ? stepName(p.steps, move.to, "en") : undefined, docNum: doc?.docNum ?? null,
+      stepName: move ? stepText(p.steps, move.to, "en") : undefined, docNum: doc?.docNum ?? null,
       url: appTenantUrl(slug, path),
     };
     r = await deliver({

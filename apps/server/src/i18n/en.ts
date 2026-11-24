@@ -61,11 +61,11 @@ export const en = {
   ASSIGN_ONLY_REQUESTS: "Only a client's request has an assignee",
   ASSIGN_ONLY_STAFF: "Only someone in this workspace can be assigned",
   CONFIG_QUOTED_LOCKED: "Configuration is quoted and locked",
-  PROJECT_LOCKED: "This project is {0} and can't be changed",
+  PROJECT_LOCKED: "This project is “{0}” and can't be changed",
   REQUEST_ACCEPT_FIRST: "Accept the request before editing it",
-  REQUEST_LOCKED: "The request is {0} and can't be changed",
+  REQUEST_LOCKED: "The request is “{0}” and can't be changed",
   QUOTE_ALREADY_ANSWERED: "This quotation has already been answered",
-  PROJECT_MOVED_ON: "This project is {0} now — reload to see what changed",
+  PROJECT_MOVED_ON: "This project is “{0}” now — reload to see what changed",
   CONFIG_CHANGED_WHILE_CHECKING: "The configuration changed while it was being checked — try again",
 
   // Configurations (orpc/routers/configs.ts, config-project.ts, config-patch.ts)

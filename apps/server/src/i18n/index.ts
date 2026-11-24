@@ -33,6 +33,13 @@ export const withLang = <T>(lang: Lang, fn: () => T): T => current.run(lang, fn)
 /** The current request's language; English outside one (tests, scripts, the sync). */
 export const lang = (): Lang => current.getStore() ?? "en";
 
+/** A pipeline step's name: the admin's label, else its translation (`l`: the request's language unless a
+ *  mail names its own), else the key as stored. */
+export function stepText(steps: { key: string; label?: string }[], key: string, l: Lang = lang()): string {
+  const k = `STEP_${key.toUpperCase()}` as TextKey;
+  return steps.find((s) => s.key === key)?.label ?? TEXTS[l][k] ?? (en[k] as string | undefined) ?? key;
+}
+
 /** A text in the request's language, `{0}`, `{1}` filled from `params` — the SPAs' getText. */
 export function t(key: TextKey, ...params: (string | number)[]): string {
   const text = TEXTS[lang()][key] ?? en[key];

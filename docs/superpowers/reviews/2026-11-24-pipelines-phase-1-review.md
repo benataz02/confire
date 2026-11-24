@@ -147,3 +147,6 @@ database migrated with the old 0030 misses the view/bell rewrites.
   `projects.steps` answers the pipelines' steps and the list uses `stepOptions`, so the de-duplication is written once.
 - `addFile`/`addDocumentSent` share `withFile`; `DbOrTx` is declared once; `move`'s `by` is `turnOf`; `pipelines.ts`
   reads Beas once (`beasOf`); `PipelinePage`'s `whereOf`; duplicated comments removed.
+- `stepWord` (lifecycle) and `stepName` (notify) are one `stepText` (i18n): label, else the translation in the
+  request's or the mail's language. No lower-casing (it lower-cased admin labels too): the English refusals quote
+  the step like Spanish and Basque already did.
