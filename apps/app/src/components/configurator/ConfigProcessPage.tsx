@@ -9,7 +9,8 @@ import {
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
 import { historyKey, itemsTableOf, type Val } from "@confire/config-engine";
-import { orpc, useCurrency } from "../../orpc.ts";
+import { orpc, useCurrency, useSapAccess } from "../../orpc.ts";
+import { canWrite } from "@confire/db/sap-access";
 import { confirm } from "@confire/ui/confirm.ts";
 import { stepInfo } from "@confire/db/pipeline";
 import { StepTag } from "@confire/ui/timeline/StepTag.tsx";
@@ -58,6 +59,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // getText reads `this`; a bare pass into the pure helpers would lose it.
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   const qc = useQueryClient();
+  const sap = useSapAccess();
   const navigate = useNavigate({ from: "/$slug" });
   const currency = useCurrency();
   // The ObjectPage's root: the scroller the rail sticks in, and what a section jump scrolls.
@@ -237,7 +239,9 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // until that quote can actually be created — messages already say why it can't — then slides in.
   // An edit in flight does not drop it: the button waits, the bar does not bounce.
   const needsPick = candidates.rows.length > 1 && !view.selection.picks.length;
-  const quoting = ready && view.calculation.state === "current" && candidates.rows.length > 0 && !needsPick && !queue.error;
+  // Review and post is the quote page, which needs Write on Quotations (its route and the server refuse otherwise).
+  const quoting = ready && view.calculation.state === "current" && candidates.rows.length > 0 && !needsPick && !queue.error
+    && !!sap && canWrite(sap, "Quotations");
   const showFooter = quoting || !!nextMove;
   if (showFooter && !footerUp) setFooterUp(true);
   // Focus first: focus entering the content is what sets the ObjectPage's scroll padding (the sticky

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { useI18n } from "../../../i18n.ts";
+import { canRead } from "@confire/db/sap-access";
 import { b1Feature } from "../../../features/b1/index.ts";
 import { b1Label, localizedB1Feature, useCodeNames } from "../../../features/b1/localize.ts";
 import { t, title } from "../../../head.ts";
@@ -14,8 +15,10 @@ import { useDetailView } from "@confire/ui/useDetailView.ts";
 
 export const Route = createFileRoute("/$slug/b1/$entity_/$key")({
   head: ({ params }) => title(params.key, b1Label(params.entity, t)),
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, context }) => {
     if (!b1Feature(params.entity)) throw redirect({ to: "/$slug", params });
+    // The server refuses the read anyway; this shows the not-found page instead of an error.
+    if (!canRead(context.me.sap, params.entity)) throw notFound();
   },
   component: EntityRecord,
 });

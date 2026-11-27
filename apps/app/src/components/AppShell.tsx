@@ -6,7 +6,9 @@ import {
 } from "@ui5/webcomponents-react";
 import type { SideNavigationPropTypes, NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
 import { authClient } from "../auth-client.ts";
-import { client, meQuery, notifications, orpc, useIsAdmin } from "../orpc.ts";
+import { client, meQuery, notifications, orpc } from "../orpc.ts";
+import { canRead } from "@confire/db/sap-access";
+import { hasArea } from "../roleAreas.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
 import { ImpersonationStrip } from "@confire/ui/ImpersonationStrip.tsx";
 import { initials } from "@confire/ui/format.ts";
@@ -86,11 +88,12 @@ function Shell() {
     [toggle.disabled, assistantOpen, assistantStatus.data, closeAssistant]);
 
   // Identity + org role in one query, already primed by $slug's beforeLoad — a cache read.
-  // Role decides the model builder, master data and invitations. SAP pages and Settings show for
-  // every member; Settings itself sends a non-admin to Notifications.
+  // Role decides the model builder, master data and invitations (roleAreas.ts); `me.sap` decides which
+  // SAP pages show. Settings shows for every member; it sends a non-admin to Notifications.
   const me = useQuery(meQuery);
   const user = me.data?.user;
-  const isAdmin = useIsAdmin();
+  const role = me.data?.role;
+  const sap = me.data?.sap;
   const queryClient = useQueryClient();
   // The bell (notifications spec §10): the count polls, the list loads while the popover is open.
   const unread = useUnreadCount(notifications);
@@ -110,10 +113,10 @@ function Shell() {
     if (to) go(to);
   };
 
-  // The side nav, which is also the search's pages: one list, the admin cut made once.
+  // The side nav, which is also the search's pages: one list, the role and SAP-access cuts made once.
   const home: SearchHit = { text: t("NAV_HOME"), icon: "home", to: "/" };
   const settings: SearchHit = { text: t("NAV_SETTINGS"), icon: "action-settings", to: "/settings" };
-  const b1 = (on: (entity: string) => boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => on(f.entity))
+  const b1 = (on: (entity: string) => boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => on(f.entity) && !!sap && canRead(sap, f.entity))
     .map((f) => ({ text: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}` }));
   // Beas' pages (Reclamations) only when the agent serves Beas.
   const beas = (e: string) => BEAS_PAGES.has(e) && !!me.data?.beas;
@@ -125,10 +128,8 @@ function Shell() {
     {
       text: t("NAV_MASTER_DATA"), items: [
         ...b1((e) => !B1_DOCUMENTS.has(e) && !BEAS_PAGES.has(e)),
-        ...(isAdmin ? [
-          { text: t("NAV_MODELS"), icon: "tree", to: "/models" },
-          { text: t("NAV_MASTERDATA"), icon: "table-view", to: "/masterdata" },
-        ] : []),
+        ...(hasArea(role, "models") ? [{ text: t("NAV_MODELS"), icon: "tree", to: "/models" }] : []),
+        ...(hasArea(role, "masterdata") ? [{ text: t("NAV_MASTERDATA"), icon: "table-view", to: "/masterdata" }] : []),
       ],
     },
     // Reports are every member's own; what the assistant costs is for admins (assistant spec §4.7).
@@ -136,14 +137,14 @@ function Shell() {
     {
       text: t("NAV_AI"), items: [
         { text: t("HOME_REPORTS"), icon: "business-objects-experience", to: "/reports" },
-        ...(isAdmin ? [{ text: t("NAV_AI_USAGE"), icon: "area-chart", to: "/usage" }] : []),
+        ...(hasArea(role, "aiUsage") ? [{ text: t("NAV_AI_USAGE"), icon: "area-chart", to: "/usage" }] : []),
       ],
     },
     // The customer portal (spec §10): Requests for every member, the rest for admins.
     {
       text: t("NAV_PORTAL"), items: [
         { text: t("NAV_REQUESTS"), icon: "inbox", to: "/requests" },
-        ...(isAdmin ? [{ text: t("NAV_INVITATIONS"), icon: "paper-plane", to: "/portal/invitations" }] : []),
+        ...(hasArea(role, "invitations") ? [{ text: t("NAV_INVITATIONS"), icon: "paper-plane", to: "/portal/invitations" }] : []),
       ],
     },
   ];
@@ -154,9 +155,11 @@ function Shell() {
       ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configurations/${r.id}` })) }) },
     { key: "requests", header: t("NAV_REQUESTS"), options: orpc.requests.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
       ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configurations/${r.id}` })) }) },
-    ...(isAdmin ? [
+    ...(hasArea(role, "models") ? [
       { key: "models", header: t("NAV_MODELS"), options: orpc.models.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, icon: "tree", to: `/models/${r.id}` })) }) },
+    ] : []),
+    ...(hasArea(role, "masterdata") ? [
       { key: "masterdata", header: t("NAV_MASTERDATA"), options: orpc.masterdata.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, description: join(r.source), icon: "table-view", to: `/masterdata/${r.id}` })) }) },
     ] : []),

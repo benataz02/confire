@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator, MessageStrip, Toolbar, ToolbarButton } from "@ui5/webcomponents-react";
 import { client, orpc, useIsAdmin } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
+import { canRead } from "@confire/db/sap-access";
 import { b1Feature } from "../../../features/b1/index.ts";
 import { b1Label, localizedB1Feature, useCodeNames } from "../../../features/b1/localize.ts";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
@@ -31,8 +32,10 @@ import type { EntityFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 export const Route = createFileRoute("/$slug/b1/$entity")({
   head: ({ params }) => title(b1Label(params.entity, t)),
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, context }) => {
     if (!b1Feature(params.entity)) throw redirect({ to: "/$slug", params });
+    // The server refuses the read anyway; this shows the not-found page instead of an error.
+    if (!canRead(context.me.sap, params.entity)) throw notFound();
   },
   // The list's views alone (Postgres): the metadata and the rows go through the agent to SAP, which a
   // hover never calls. Not awaited, so a click never waits for it.
@@ -82,7 +85,7 @@ function EntityList({ feature }: { feature: EntityFeature }) {
       }),
       enabled: !!query && !!meta.data,
     },
-    { route: `/b1/${entity}`, keyOf: (r) => r[feature.keyField], create: true },
+    { route: `/b1/${entity}`, keyOf: (r) => r[feature.keyField], create: meta.data?.writable ? true : undefined },
   );
   // The server never re-reads $metadata on its own (a UDF added in B1 waits for this button).
   const refresh = useMutation({
@@ -126,7 +129,7 @@ function EntityList({ feature }: { feature: EntityFeature }) {
                   cleanup. No single row selected is NaN, which draws it disabled. */}
               <PrintActions key={docEntry} entity={entity} docEntry={docEntry} />
               <CopyTo entity={entity} flows={meta.data.flows} rows={rows as Row[]} />
-              {entity === "Quotations" && rows.length ? <CloseQuotations rows={rows as Row[]} onClosed={clear} /> : null}
+              {entity === "Quotations" && meta.data.writable && rows.length ? <CloseQuotations rows={rows as Row[]} onClosed={clear} /> : null}
             </>
           );
         } : undefined}

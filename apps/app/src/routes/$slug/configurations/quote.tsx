@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { canWrite } from "@confire/db/sap-access";
 import { t, title } from "../../../head.ts";
 import { QuoteCreatePage } from "../../../components/configurator/QuoteCreatePage.tsx";
 
@@ -11,6 +12,10 @@ export const Route = createFileRoute("/$slug/configurations/quote")({
   validateSearch: (s: Record<string, unknown>): { ids: string[] } => ({
     ids: (Array.isArray(s.ids) ? s.ids.map(String) : String(s.ids ?? "").split(",")).filter((id) => UUID.test(id)),
   }),
+  // Posting a quotation needs Write on Quotations; the server refuses it too.
+  beforeLoad: ({ context, params }) => {
+    if (!canWrite(context.me.sap, "Quotations")) throw redirect({ to: "/$slug/configurations", params });
+  },
   head: () => title(t("NAV_CONFIGS")),
   component: () => {
     const { ids } = Route.useSearch();
