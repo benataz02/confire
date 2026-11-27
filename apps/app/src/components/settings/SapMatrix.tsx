@@ -59,19 +59,25 @@ export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
         const r = row.original as Row;
         const group = !!r.subRows;
         return (
-          <FlexBox alignItems="Center" style={{ gap: "0.25rem" }}>
-            {/* A group: Multiple, so a mixed group shows no item selected; the clicked item is read off
-                its own click (Multiple toggles, which says nothing about what was clicked). */}
+          // The table moves between cells on the arrow keys; inside the buttons they belong to the
+          // buttons (None/Read/Write), as everywhere else in UI5.
+          <FlexBox alignItems="Center" style={{ gap: "0.25rem" }}
+            onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.stopPropagation(); }}>
+            {/* A group: Multiple, so a mixed group shows no item selected. What was drawn is known (none
+                when mixed, else r.level), so the picked item is the selected one that is not r.level —
+                read off selection-change, which Enter/Space fire too (an item's click is the mouse's
+                only). None of them: the drawn level was clicked off, and onSet with it only redraws. */}
             <SegmentedButton key={`${r.id}|${r.level}|${nonce}`} itemsFitContent
               selectionMode={group ? "Multiple" : "Single"}
               accessibleName={`${t("ACCESS_COL_ACCESS")}: ${group ? t(groupText(r.group!)) : r.label}`}
-              onSelectionChange={group ? undefined : (e) => {
-                const l = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.level as SapLevel | undefined;
-                if (l && l !== r.level) onSet(r, l);
+              onSelectionChange={(e) => {
+                const levels = e.detail.selectedItems.map((i) => (i as HTMLElement).dataset.level as SapLevel);
+                const l = levels.find((x) => x !== r.level);
+                if (l) onSet(r, l);
+                else if (group && r.level !== "mixed") onSet(r, r.level);
               }}>
               {LEVELS.map((l) => (
-                <SegmentedButtonItem key={l} data-level={l} selected={r.level === l} disabled={disabled}
-                  onClick={group ? () => onSet(r, l) : undefined}>
+                <SegmentedButtonItem key={l} data-level={l} selected={r.level === l} disabled={disabled}>
                   {t(LEVEL_TEXT[l])}
                 </SegmentedButtonItem>
               ))}

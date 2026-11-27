@@ -171,9 +171,9 @@ constant the nav also reads, so the two cannot drift). Selecting a role shows th
 │ Users                │ ▾ Sales            12/27 write   (None|Read|Write)  ◐   │
 │  Ana  · Owner  🔒    │     Quotations      Quotations   (None|Read|●Write)     │
 │  Jon  · Admin        │     Orders          Orders       (None|Read|●Write)     │
-│  Miren · Member  ²   │     Activities      Activities   (None|●Read)           │
-│  …                   │ ▸ Purchasing       0/18          (None|●Read)           │
-│                      │ ▸ HR               none          (●None|Read)           │
+│  Miren · Member  ²   │     Activities      Activities   (None|●Read|Write)     │
+│  …                   │ ▸ Purchasing       0/18          (None|●Read|Write)     │
+│                      │ ▸ HR               none          (●None|Read|Write)     │
 └──────────────────────┴─────────────────────────────────────────────────────────┘
 User view adds a "From role" column (the preset's level, muted) and, on an exception, a
 reset icon; header actions "Reset to role". Owner and (for an admin caller) admins open read-only.

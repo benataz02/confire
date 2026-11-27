@@ -109,6 +109,8 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
     [view?.data.entities, view?.doc, view?.base, search]);
 
   const onSet = useCallback((row: Row, level: SapLevel) => {
+    // The level it already shows (a group's selected item clicked off): only draw it again.
+    if (row.level === level) return setNonce((n) => n + 1);
     if (!view || busy || view.readOnly) return;
     const names = row.subRows ? row.subRows.map((r) => r.name!) : [row.name!];
     const { personal, preset, role } = view;
@@ -197,7 +199,8 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
         <FlexBox alignItems="Center" style={{ gap: "0.5rem" }}>
           <Label showColon>{t("ACCESS_ROLE")}</Label>
           {data.me.role === "owner" && user.role !== "owner" ? (
-            <Select accessibleName={t("ACCESS_ROLE")} disabled={busy} style={{ width: "12rem" }}
+            // Remounted after every answer: UI5 keeps a refused pick selected otherwise.
+            <Select key={`${user.role}|${nonce}`} accessibleName={t("ACCESS_ROLE")} disabled={busy} style={{ width: "12rem" }}
               onChange={(e) => {
                 const next = (e.detail.selectedOption as HTMLElement | undefined)?.dataset.role as Preset | undefined;
                 if (next && next !== user.role) setRole.mutate({ memberId: user.memberId, role: next });
