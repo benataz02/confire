@@ -150,9 +150,9 @@ origin is `routes/index.tsx`, the dispatcher's). A link never names or changes i
 `useNavigate({ from: "/$slug" })` + `to: "/$slug/…"`, which carries the param over, and the shells'
 declared routes (`/b1/Items`) go through `useEntityNav` (`@confire/ui/EntityLink.tsx`), which puts them
 under `/$slug`. Moving to another tenant is always a full page load — the query cache never holds two.
-SAP Business One pages (`/b1/*`) are every staff member's. Settings is the admin-only page: its
+SAP Business One pages (`/b1/*`) follow each staff member's SAP access (`me.sap`; below). Settings is the admin-only page: its
 Notifications tab is every member's (`?tab=notifications`; a non-admin opening Settings lands there),
-and the other tabs are admin-only in the route and in the page. The model builder and portal
+and the other tabs (Users among them: roles and SAP access) are admin-only in the route and in the page. The model builder and portal
 invitations stay admin-only.
 The oRPC link sends the slug as **`x-tenant`** on every call; the plain file routes carry it in their
 path (`/files/<slug>/…`), because a download is a link. `tenant.ts` is the only place a slug is read
@@ -500,11 +500,7 @@ only: the portal has no assistant.
   `tools.ts` adds nothing to them. `b1_read`'s `aggregate` (`groupBy` + `measures`, `AggSpecZ`) is
   computed by SAP: `compileAggregate` (`entity-list.ts`) writes `$apply=filter(…)/groupby(…)` — the
   filter inside `$apply`, as OData runs `$filter` after it — so a total is never the model's own sum.
-  Reads cover every entity set but `ADMIN_ONLY_READS`
-  (`entity-profiles.ts`, `assertReadable`, `entities.*` too). An admin switches entity sets off for the assistant and MCP in
-  Settings → Assistant (`assistant_settings.b1Off`, a denylist): `assertSapOn` (`auto.ts`) refuses them in
-  every `b1.*` procedure (`find` hides them) and `report_set`, and in `entities.rows` and masterdata's
-  `entities`/`fields`/`queryPage` only under `fromAi` (a thread or MCP user in the context) — pages are unaffected. Writes are the curated entities with
+  Which entity sets a read or write may touch is the user's own SAP access (**Per-user SAP access**, below), the same on the pages, in the chat and over MCP. Writes are the curated entities with
   every schema field (`entity-write.ts`' `schema` rule). **A write is a proposal** — `{ proposal }`,
   nothing posted, the run ends on it (`untilAsked`) and `B1WriteCard` shows it before → after with
   Post/Discard — unless auto mode is on (`assistant/auto.ts`): the workspace's
@@ -519,6 +515,29 @@ only: the portal has no assistant.
   no tool set — the model cannot approve its own proposal — and it re-runs the checks with the
   proposal's ETag, so a record changed since is `CONFLICT`. `entities_rows` stays the configuration's
   customer lookup.
+- **Per-user SAP access** (`docs/superpowers/specs/2026-11-26-sap-permissions-design.md`): every SAP call goes
+  through the agent's one service login, so SAP's own permissions never apply and **Confire is the only
+  fence** between a staff member and the company's data. The rule is pure, in `@confire/db/sap-access`
+  (server enforces, app hides): per entity set a level `none`/`read`/`write` (Write implies Read and can be
+  set on any set; `WRITABLE` — Quotations, Orders, BusinessPartners, Items, DeliveryNotes, Invoices — is only
+  the Member default's write list; the owner is Write on everything and never editable). Access is
+  **who may**, not **what Confire posts**: `curated()` (`entity-write.ts`: Quotations, Orders,
+  BusinessPartners, Items, plus the copy targets) still decides which sets Confire writes at all, so Write
+  elsewhere is a stored level that posts nothing. A user's access is their role's **live preset** (`admin` and
+  `member`, in `sap_access_role`; no row = `DEFAULT_PRESETS`, so a new workspace and a new SAP entity set need
+  no backfill: members read everything but the twelve HR/security sets and write the six) with per-user
+  exceptions on top (`sap_access_user`) — a preset change reaches everyone on it at once. `sap-access.ts` is
+  the only reader and writer of both tables and `accessOf` fails closed. Procedures reach it through
+  `userProcedure`'s lazy `sapAccess()` context: `requireSap(level)` (`.adaptInput` names the entity) or
+  `assertSap` for several, refused as `FORBIDDEN` naming every set at once. Every SAP **write** is checked once,
+  in `prepareWrite` (`entity-write.ts`, a copy being Read on the source and Write on the target); the customer
+  value help (`isCustomerHelp`: customers' code, name, city) passes without Read on BusinessPartners; a
+  report's or tile's stored result over a set the viewer cannot read is hidden, and the home's open counts
+  show only readable sets. Background reads (masterdata sync, price lists, doc-chain, `advanceSapSteps`, UDF
+  install) never go through `userProcedure` and are exempt. The `access` router (`adminProcedure`) edits it,
+  but the Admin preset, an admin's exceptions and a role change are owner-only and nobody edits their own row;
+  `me.sap` carries the user's access to the app, whose nav, search, home and `/b1/*` routes (`roleAreas.ts`)
+  follow it, and Settings → Users is the matrix.
 - **Threads** (`threads.ts`) are server-owned and append-only (Sonnet 5.5 refuses edited history): the
   route takes only the last user message's text from the client. One run per thread under a lease
   (`takeLease`/`withThread`, `THREAD_BUSY`); one thread per (user, configuration) plus general ones.

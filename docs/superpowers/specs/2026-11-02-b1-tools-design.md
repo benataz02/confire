@@ -141,6 +141,8 @@ for the pages). A wrong name is refused with the closest real names (case-insens
 (`DocumentLines`) comes only when named. A read by `key` returns the whole row. Enum values are SAP's
 member names (`bost_Open`, `cCustomer`), which `b1.schema` lists.
 
+*Superseded by `2026-11-26-sap-permissions-design.md`: per-user access replaced `ADMIN_ONLY_READS` and `assertReadable`.*
+
 **The read scope.** The service account sees everything, so SAP's own permissions do not apply.
 An `ADMIN_ONLY_READS` set beside `ENTITY_PROFILES` (`entity-profiles.ts`, the one place for entity
 rules) names the sensitive entity sets; a non-admin's row read of one (`entities.rows`/`one`/
