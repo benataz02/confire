@@ -209,6 +209,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     expect(found.entities.map((e) => e.name)).not.toContain("Orders");
     expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).not.toContain("Orders");
     expect(await call(router.reports.tiles, {}, w.staff)).toEqual([]);
+    expect((await call(router.reports.get, { id: w.reportId }, w.staff)).lastResult).toBeNull();
     const counts = await call(router.home.openCounts, {}, w.staff);
     expect(counts).not.toHaveProperty("Orders");
     expect(counts).toHaveProperty("Quotations");
@@ -221,6 +222,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     expect(found.entities.find((e) => e.name === "Orders")).toMatchObject({ writable: true });
     expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).toContain("Orders");
     expect(await call(router.reports.tiles, {}, w.staff)).toHaveLength(1);
+    expect((await call(router.reports.get, { id: w.reportId }, w.staff)).lastResult).not.toBeNull();
     expect(await call(router.home.openCounts, {}, w.staff)).toHaveProperty("Orders");
   });
 

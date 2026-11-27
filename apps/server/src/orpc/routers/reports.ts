@@ -28,6 +28,10 @@ async function run(ctx: { tenantId: string; sapAccess: () => Promise<SapAccess> 
 
 const Id = z.object({ id: z.uuid() });
 
+/** Every SAP set the definition reads is open to the user: what a stored run (a tile, `get`'s lastResult) needs. */
+const readable = (access: SapAccess, def: ReportDef | null): boolean =>
+  !def || [...sapEntitiesOf(def)].every((e) => canRead(access, e));
+
 export const reportsRouter = {
   set: userProcedure
     .meta(openapi({
@@ -49,7 +53,9 @@ export const reportsRouter = {
 
   get: userProcedure.input(Id).handler(async ({ input, context }) => {
     const r = await getReport(context.tenantId, context.userId, input.id);
-    return { id: r.id, title: r.title, saved: r.saved, definition: r.definition, lastResult: r.lastResult, lastRunAt: r.lastRunAt, threadId: r.threadId };
+    // The stored run is SAP data: none for a user who has since lost Read on a set it read (as tiles).
+    const open = readable(await context.sapAccess(), r.definition);
+    return { id: r.id, title: r.title, saved: r.saved, definition: r.definition, lastResult: open ? r.lastResult : null, lastRunAt: r.lastRunAt, threadId: r.threadId };
   }),
 
   /** Live: the page's open, its Refresh and its filter bar's Go (`filters`, by field — any header
@@ -87,8 +93,7 @@ export const reportsRouter = {
    *  (sap_cache's company rule), and none over a set the user may no longer read. */
   tiles: userProcedure.handler(async ({ context }) => {
     const access = await context.sapAccess();
-    const reports = (await savedReports(context.tenantId, context.userId))
-      .filter((r) => !r.definition || [...sapEntitiesOf(r.definition)].every((e) => canRead(access, e)));
+    const reports = (await savedReports(context.tenantId, context.userId)).filter((r) => readable(access, r.definition));
     return reports.map((r) => {
       const kpi = r.lastResult?.widgets.find((w): w is KpiResult => w.kind === "kpi");
       return {
