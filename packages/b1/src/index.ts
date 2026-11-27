@@ -6,3 +6,4 @@ export * from "./remote.ts";
 export * from "./paging.ts";
 export * from "./metadata.ts";
 export * from "./categories.ts";
+export * from "./entity-groups.ts";
