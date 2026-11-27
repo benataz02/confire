@@ -33,8 +33,8 @@ does it (`apps/server/src/tenant.ts`).
 
 | | |
 |---|---|
-| Server | Hetzner `ubuntu-2gb-hel1-1` (CPX12, Helsinki), `95.217.187.52` / `2a01:4f9:c013:ab71::1` |
-| Login | `ssh deploy@95.217.187.52` (SSH keys only). The stack lives in `~/confire` |
+| Server | Hetzner `confire-prod-hel1` (CX23, Helsinki), `5.222.3.181` / `2a01:4f9:c01d:350b::1` |
+| Login | `ssh deploy@5.222.3.181` (SSH keys only). The stack lives in `~/confire` |
 | Image | `ghcr.io/benataz02/confire`, tagged `:latest` and `:<commit sha>` |
 | Secrets | `~/confire/.env` on the server. Your password manager holds the only other copy |
 
@@ -479,7 +479,7 @@ The run takes a few minutes, and each restart means a few seconds of downtime. N
    |---|---|---|
    | build (`docker build`) | `bun install --frozen-lockfile` or a Vite build failed | Run `bun install` and commit `bun.lock`; `bun run build:app` / `build:portal` locally |
    | Schema changes have a migration | The schema changed but nothing was generated | `bun run db:generate`, commit `packages/db/drizzle/`, push |
-   | Deploy | `git pull` refused, the pull failed, or a migration failed. The server's output is in the log | Fix, then *Re-run jobs*, or `ssh deploy@95.217.187.52 ~/confire/deploy/update.sh` |
+   | Deploy | `git pull` refused, the pull failed, or a migration failed. The server's output is in the log | Fix, then *Re-run jobs*, or `ssh deploy@5.222.3.181 ~/confire/deploy/update.sh` |
 
    Nothing after a failed step runs. A failed migration is rolled back whole, and the old version
    keeps serving.
@@ -563,7 +563,7 @@ so both versions can live with the schema:
 **Rehearse a risky migration** against a copy of production, on your machine:
 
 ```bash
-ssh deploy@95.217.187.52 'cd confire && docker compose exec -T db pg_dump -U confire -Fc confire' > prod.dump
+ssh deploy@5.222.3.181 'cd confire && docker compose exec -T db pg_dump -U confire -Fc confire' > prod.dump
 docker compose exec -T db createdb -U confire rehearsal
 docker compose exec -T db pg_restore -U confire -d rehearsal < prod.dump
 DATABASE_URL=postgres://confire:confire@localhost:5432/rehearsal bun --cwd packages/db drizzle-kit migrate
@@ -581,7 +581,7 @@ dump for 30 days. To change the time, set `BACKUP_AT=HH:MM` (UTC) in `.env` and 
 until R2 exists:
 
 ```bash
-ssh deploy@95.217.187.52 'cd confire && docker compose exec -T db pg_dump -U confire -Fc confire' > confire-$(date -u +%Y%m%dT%H%MZ).dump
+ssh deploy@5.222.3.181 'cd confire && docker compose exec -T db pg_dump -U confire -Fc confire' > confire-$(date -u +%Y%m%dT%H%MZ).dump
 ```
 
 `-T` matters: without it Docker allocates a terminal, which corrupts the binary dump. A dump holds
@@ -590,7 +590,7 @@ customer data and every user's password hash, so store it like a secret.
 ## 13. Restore
 
 First take a dump of the current state ([§12](#12-backups)), in case the restore is the mistake. Then,
-on the server, with the `.dump` file copied there (`scp file.dump deploy@95.217.187.52:`):
+on the server, with the `.dump` file copied there (`scp file.dump deploy@5.222.3.181:`):
 
 ```bash
 cd ~/confire
@@ -614,7 +614,7 @@ needed.
 **From your machine**, through an SSH tunnel, since the port is bound to the server's loopback only:
 
 ```bash
-ssh -N -L 5433:127.0.0.1:5432 deploy@95.217.187.52        # leave it running
+ssh -N -L 5433:127.0.0.1:5432 deploy@5.222.3.181        # leave it running
 psql postgres://confire:<POSTGRES_PASSWORD>@localhost:5433/confire
 DATABASE_URL=postgres://confire:<POSTGRES_PASSWORD>@localhost:5433/confire bun --cwd packages/db drizzle-kit studio
 ```
@@ -663,7 +663,7 @@ maintenance window.
 | psql | `docker compose exec db psql -U confire` |
 | Disk | `df -h /` and `docker system df` |
 | Memory | `free -h` and `docker stats --no-stream` |
-| OS updates | Automatic (`unattended-upgrades`). Reboot now and then (`ssh root@95.217.187.52 reboot`); the stack comes back by itself |
+| OS updates | Automatic (`unattended-upgrades`). Reboot now and then (`ssh root@5.222.3.181 reboot`); the stack comes back by itself |
 
 Certificates renew themselves (Caddy). Old images are pruned on every deploy. Nothing else is
 scheduled.
