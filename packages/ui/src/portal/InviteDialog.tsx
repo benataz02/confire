@@ -5,29 +5,33 @@ import { useUiI18n } from "../i18n.ts";
 import { ROLE_HELP_KEY, ROLE_TEXT_KEY, ROLES } from "./CompanyPeople.tsx";
 
 // Invite someone into a customer company (spec §5.1). Shared: an internal admin invites from the BP
-// Object Page, a company owner from the portal's company page (D24). Accepting always registers the
+// Object Page, a company owner from the portal's company page (D24) — and, with its own `roles`, a
+// workspace owner onto the staff (Settings → Users). Accepting always registers the
 // address's domain to the company (onboarding.accept). Mount it only while open, so every opening starts empty.
 
 // UX only — the server validates the address (z.email) and every rule about it.
 const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
-export type InviteValues = { email: string; role: PortalRole };
+export type InviteValues<R extends string = PortalRole> = { email: string; role: R };
 
-export function InviteDialog(p: {
+export function InviteDialog<R extends string = PortalRole>(p: {
   headerText: string;
   /** who this invites into what */
   intro?: ReactNode;
   /** omitted: the role is not the sender's to choose (a new client's first user is its owner), so
    *  there is no Role select and `role` comes back as owner */
-  defaultRole?: PortalRole;
+  defaultRole?: R;
+  /** the Role select's options; absent = the portal's roles */
+  roles?: { value: R; text: string; help: string }[];
   busy: boolean;
   error?: string | null;
-  onSubmit: (v: InviteValues) => void;
+  onSubmit: (v: InviteValues<R>) => void;
   onClose: () => void;
 }) {
   const i18n = useUiI18n();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<PortalRole>(p.defaultRole ?? "owner");
+  const [role, setRole] = useState<R>(p.defaultRole ?? ("owner" as R));
+  const roles = p.roles ?? ROLES.map((r) => ({ value: r as string as R, text: i18n.getText(ROLE_TEXT_KEY[r]), help: i18n.getText(ROLE_HELP_KEY[r]) }));
   const ok = looksLikeEmail(email) && !p.busy;
   const submit = () => ok && p.onSubmit({ email: email.trim(), role });
 
@@ -51,8 +55,8 @@ export function InviteDialog(p: {
           <>
             <Label for="invite-role" showColon>{i18n.getText("UI_ROLE")}</Label>
             <Select id="invite-role" value={role} style={{ width: "100%" }}
-              onChange={(e) => setRole(e.detail.selectedOption.value as PortalRole)}>
-              {ROLES.map((r) => <Option key={r} value={r} additionalText={i18n.getText(ROLE_HELP_KEY[r])}>{i18n.getText(ROLE_TEXT_KEY[r])}</Option>)}
+              onChange={(e) => setRole(e.detail.selectedOption.value as R)}>
+              {roles.map((r) => <Option key={r.value} value={r.value} additionalText={r.help}>{r.text}</Option>)}
             </Select>
           </>
         ) : null}

@@ -49,3 +49,19 @@ export function authMail() {
     sendResetPassword: send("Reset your password", ResetPassword),
   };
 }
+
+export type StaffInvitationProps = { brand: Brand; inviterName: string; workspace: string; role: "admin" | "member"; url: string; expiresAt: Date };
+
+/** A workspace's owner invites someone onto its staff (staff-invitations.tsx): Confire's mail, English. */
+export function StaffInvitation({ brand, inviterName, workspace, role, url, expiresAt }: StaffInvitationProps) {
+  const until = expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  return (
+    <Layout brand={brand} preview={`${inviterName} invited you to ${workspace} on ${brand.name}`}>
+      <H1>Join {workspace} on {brand.name}</H1>
+      <P>{inviterName} invited you to work in {workspace}'s {brand.name} workspace as {role === "admin" ? "an admin" : "a member"}.</P>
+      <Action brand={brand} href={url}>Accept the invitation</Action>
+      <Fine>Or open this link: {url}</Fine>
+      <Fine>The invitation is valid until {until}. If you weren't expecting it, you can ignore this email.</Fine>
+    </Layout>
+  );
+}

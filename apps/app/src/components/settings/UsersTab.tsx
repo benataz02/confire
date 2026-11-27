@@ -9,6 +9,7 @@ import {
   levelOf, OWNER_ACCESS, resolveAccess, SAP_LEVELS, type SapLevel, type SapPreset,
 } from "@confire/db/sap-access";
 import { confirm } from "@confire/ui/confirm.ts";
+import { InviteDialog } from "@confire/ui/portal/InviteDialog.tsx";
 import { toast } from "@confire/ui/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, meQuery, orpc } from "../../orpc.ts";
@@ -56,6 +57,7 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
   const [userSearch, setUserSearch] = useState("");
   const [userFilter, setUserFilter] = useState<UserFilter>("all");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [inviting, setInviting] = useState(false);
   // Bumped after a refusal: remounts the segmented buttons so they draw what the server kept.
   const [nonce, setNonce] = useState(0);
 
@@ -79,10 +81,19 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
   const saveUser = useMutation(orpc.access.saveUser.mutationOptions({ ...common, onSuccess: done }));
   const setRole = useMutation(orpc.access.setRole.mutationOptions({ ...common, onSuccess: done }));
   const reset = useMutation(orpc.access.resetUsers.mutationOptions({ ...common, onSuccess: done }));
+  // The dialog shows its own refusal; the page's strip is for the rest.
+  const invite = useMutation(orpc.access.invite.mutationOptions({
+    onSuccess: (data, v) => {
+      qc.setQueryData(orpc.access.get.queryKey(), data);
+      setInviting(false);
+      toast(t("ACCESS_INVITE_SENT", v.email));
+    },
+  }));
+  const cancelInvite = useMutation(orpc.access.cancelInvite.mutationOptions({ ...common, onSuccess: done }));
   // `mutate` is stable; the mutation results are not, and the matrix's columns depend on onSet.
   const { mutate: mutateRole } = saveRole;
   const { mutate: mutateUser } = saveUser;
-  const busy = saveRole.isPending || saveUser.isPending || setRole.isPending || reset.isPending;
+  const busy = saveRole.isPending || saveUser.isPending || setRole.isPending || reset.isPending || cancelInvite.isPending;
 
   // What is drawn: the stored view with the save in flight laid over it.
   const view = useMemo(() => {
@@ -144,8 +155,16 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
     }
   }, [view, busy, mutateUser, mutateRole]);
 
+  // Inviting onto the staff is the owner's (access.invite), like a role change.
+  const owner = q.data?.me.role === "owner";
   const block = (content: ReactNode) => (
-    <Block id="users-access" title={t("ACCESS_TITLE")} subtitle={t("ACCESS_SUBTITLE")} fill>
+    <Block id="users-access" title={t("ACCESS_TITLE")} subtitle={t("ACCESS_SUBTITLE")} fill
+      actions={owner ? <Button icon="add-employee" onClick={() => { invite.reset(); setInviting(true); }}>{t("ACCESS_INVITE")}</Button> : undefined}>
+      {inviting ? (
+        <InviteDialog headerText={t("ACCESS_INVITE")} defaultRole="member" busy={invite.isPending} error={invite.error?.message}
+          roles={(["member", "admin"] as const).map((r) => ({ value: r, text: t(ROLE_TEXT[r]), help: ROLE_AREAS[r].map((a) => t(AREA_TEXT[a])).join(", ") }))}
+          onSubmit={(v) => invite.mutate(v)} onClose={() => setInviting(false)} />
+      ) : null}
       {error ? <MessageStrip design="Negative" onClose={() => setError(null)}>{error}</MessageStrip> : null}
       {content}
     </Block>
@@ -180,6 +199,19 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
             additionalText={countText(roleCount(r), "ACCESS_USER_COUNT_ONE", "ACCESS_USER_COUNT")} selected={selected === `role:${r}`} />
         ))}
       </List>
+      {data.invitations.length ? (
+        // Pending until accepted; the owner cancels one with its delete button.
+        <List selectionMode={owner ? "Delete" : "None"} separators="Inner" headerText={t("ACCESS_INVITED")} style={{ flexShrink: 0 }}
+          onItemDelete={(e) => {
+            const id = (e.detail.item as HTMLElement).dataset.id;
+            if (id && !busy) cancelInvite.mutate({ id });
+          }}>
+          {data.invitations.map((i) => (
+            <ListItemStandard key={i.id} data-id={i.id} text={i.email}
+              additionalText={i.expired ? t("ACCESS_INVITE_EXPIRED") : roleName(i.role)} additionalTextState={i.expired ? "Critical" : "None"} />
+          ))}
+        </List>
+      ) : null}
       <Title level="H6" style={{ padding: "0.25rem 1rem 0" }}>{t("ACCESS_USERS")}</Title>
       <Input type="Search" showClearIcon icon={<Icon name="search" />} value={userSearch} placeholder={t("ACCESS_USER_SEARCH")}
         accessibleName={t("ACCESS_USER_SEARCH")} style={{ width: "100%", flexShrink: 0 }}

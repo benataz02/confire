@@ -15,6 +15,7 @@ import { documentMailRouter } from "./routers/document-mail.ts";
 import { billingRouter } from "./routers/billing.ts";
 import { pipelinesRouter } from "./routers/pipelines.ts";
 import { accessRouter } from "./routers/access.ts";
+import { invitationsRouter } from "./routers/invitations.ts";
 import { accessOf } from "../sap-access.ts";
 import { sessionProcedure, membershipOf } from "./base.ts";
 import { tenantBeas, tenantCurrency } from "../b1.ts";
@@ -47,6 +48,7 @@ export const router = {
   views: viewsRouter,
   billing: billingRouter,
   access: accessRouter,
+  invitations: invitationsRouter,
   models: modelsRouter,
   masterdata: masterdataRouter,
   configs: configsRouter,

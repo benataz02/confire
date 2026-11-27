@@ -150,7 +150,11 @@ origin is `routes/index.tsx`, the dispatcher's). A link never names or changes i
 `useNavigate({ from: "/$slug" })` + `to: "/$slug/…"`, which carries the param over, and the shells'
 declared routes (`/b1/Items`) go through `useEntityNav` (`@confire/ui/EntityLink.tsx`), which puts them
 under `/$slug`. Moving to another tenant is always a full page load — the query cache never holds two.
-SAP Business One pages (`/b1/*`) follow each staff member's SAP access (`me.sap`; below). Settings is the admin-only page: its
+SAP Business One pages (`/b1/*`) follow each staff member's SAP access (`me.sap`; below). **Staff join by invitation** (`staff-invitations.tsx`, the only writer of staff invitations and of the
+member row an accept inserts): the owner invites from Settings → Users (`access.invite`, admin or
+member), the link is `app.<DOMAIN>/<slug>/accept/<id>` (`$slug_.accept.$invitationId.tsx`, outside the
+shell's guard; `invitations.*`), and send and accept both refuse staff of any workspace and a customer
+of this one. Settings is the admin-only page: its
 Notifications tab is every member's (`?tab=notifications`; a non-admin opening Settings lands there),
 and the other tabs (Users among them: roles and SAP access) are admin-only in the route and in the page. The model builder and portal
 invitations stay admin-only.

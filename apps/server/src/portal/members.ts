@@ -170,8 +170,8 @@ async function inviteGuard(tenantId: string, cardCode: string | null, email: str
   });
 }
 
-/** This tenant's portal invitations: Better Auth's rows with a `portal_*` role (a staff invitation, if
- *  one is ever written, is none of the portal's business). */
+/** This tenant's portal invitations: Better Auth's rows with a `portal_*` role (a staff invitation —
+ *  staff-invitations.tsx's — is none of the portal's business). */
 export const portalInvitationOf = (tenantId: string) =>
   and(eq(invitation.organizationId, tenantId), inArray(invitation.role, EXTERNAL_ROLES));
 

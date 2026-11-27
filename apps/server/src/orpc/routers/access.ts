@@ -10,6 +10,7 @@ import { adminProcedure } from "../base.ts";
 import { t } from "../../i18n/index.ts";
 import { clearExceptions, exceptionsOf, presetsOf, storeExceptions, storePreset } from "../../sap-access.ts";
 import { beasSchemas, entityList } from "../../entity-meta.ts";
+import { cancelStaffInvitation, sendStaffInvitation, staffInvitations } from "../../staff-invitations.tsx";
 import { tenantBeas, tenantConnector } from "../../b1.ts";
 
 // Settings → Users (spec docs/superpowers/specs/2026-11-26-sap-permissions-design.md): role presets,
@@ -50,7 +51,7 @@ async function entitiesOf(tenantId: string): Promise<Entry[] | null> {
 }
 
 async function view(tenantId: string, me: { memberId: string; role: string }) {
-  const [presets, exceptions, rows, entities] = await Promise.all([
+  const [presets, exceptions, rows, entities, invitations] = await Promise.all([
     presetsOf(tenantId),
     exceptionsOf(tenantId),
     db.select({ memberId: member.id, userId: user.id, name: user.name, email: user.email, role: member.role })
@@ -58,11 +59,13 @@ async function view(tenantId: string, me: { memberId: string; role: string }) {
       .where(and(eq(member.organizationId, tenantId), notInArray(member.role, EXTERNAL_ROLES)))
       .orderBy(user.name),
     entitiesOf(tenantId),
+    staffInvitations(tenantId),
   ]);
   return {
     presets,
     users: rows.map((r) => ({ ...r, role: r.role as "owner" | "admin" | "member", levels: exceptions.get(r.memberId) ?? {} })),
     entities,
+    invitations,
     me,
   };
 }
@@ -112,6 +115,26 @@ export const accessRouter = {
       await assertTargets(context.tenantId, context, [input.memberId], { adminsOwnerOnly: false });
       await db.update(member).set({ role: input.role })
         .where(and(eq(member.id, input.memberId), eq(member.organizationId, context.tenantId)));
+      return view(context.tenantId, asMe(context));
+    }),
+
+  // Inviting onto the staff is the owner's, like a role change (staff-invitations.tsx holds the rules).
+  invite: adminProcedure
+    .input(z.object({ email: z.email(), role: RoleZ }))
+    .handler(async ({ input, context }) => {
+      ownerOnly(context);
+      const [inviter] = await db.select({ id: user.id, name: user.name }).from(user).where(eq(user.id, context.userId));
+      await sendStaffInvitation({ tenantId: context.tenantId, email: input.email, role: input.role, inviter: inviter! });
+      return view(context.tenantId, asMe(context));
+    }),
+
+  cancelInvite: adminProcedure
+    .input(z.object({ id: z.uuid() }))
+    .handler(async ({ input, context }) => {
+      ownerOnly(context);
+      if (!(await cancelStaffInvitation(context.tenantId, input.id))) {
+        throw new ORPCError("NOT_FOUND", { message: t("STAFF_INVITATION_CANCEL_UNKNOWN") });
+      }
       return view(context.tenantId, asMe(context));
     }),
 
