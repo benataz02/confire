@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { AggSpecZ, canRead, canWrite, ListQueryZ, type AggSpec, type ListQuery } from "@confire/db";
+import { AggSpecZ, canRead, canWrite, ListQueryZ, type AggSpec, type ListQuery, type SapAccess } from "@confire/db";
 import { CATEGORY_NAMES, categoriesOf, type B1EntitySchema, type B1Field, type Key } from "@confire/b1";
 import { requireSap, userProcedure } from "../base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
@@ -29,9 +29,9 @@ import { t } from "../../i18n/index.ts";
 
 const MAX_FOUND = 30;
 
-const ctxOf = async (tenantId: string, userId: string): Promise<WriteCtx> => {
-  const { b1, companyDb } = await tenantConnector(tenantId);
-  return { tenantId, b1, companyDb, userId };
+const ctxOf = async (c: { tenantId: string; userId: string; sapAccess: () => Promise<SapAccess> }): Promise<WriteCtx> => {
+  const { b1, companyDb } = await tenantConnector(c.tenantId);
+  return { tenantId: c.tenantId, b1, companyDb, userId: c.userId, access: await c.sapAccess() };
 };
 const schemaOf = (c: WriteCtx, entity: string) => viaB1(() => entitySchema(c.tenantId, c.b1, entity)).catch(bad);
 
@@ -174,7 +174,7 @@ export const b1Router = {
     }))
     .handler(async ({ input, context }) => {
       if (!input.query && !input.category) return { categories: CATEGORY_NAMES, entities: [], total: 0 };
-      const c = await ctxOf(context.tenantId, context.userId);
+      const c = await ctxOf(context);
       const access = await context.sapAccess();
       const list = (await viaB1(() => entityList(c.tenantId, c.b1)).catch(bad)).filter((e) => canRead(access, e.name));
       const q = input.query?.toLowerCase();
@@ -205,7 +205,7 @@ export const b1Router = {
     .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
       const access = await context.sapAccess();
-      const c = await ctxOf(context.tenantId, context.userId);
+      const c = await ctxOf(context);
       const schema = await schemaOf(c, input.entity);
       const profile = profileOf(input.entity);
       const required = new Set(profile?.requiredOnCreate ?? []);
@@ -242,7 +242,7 @@ export const b1Router = {
     }))
     .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
-      const c = await ctxOf(context.tenantId, context.userId);
+      const c = await ctxOf(context);
       const schema = await schemaOf(c, input.entity);
       if (input.key !== undefined) return readOne(c.b1, schema, input.entity, input.key);
       const query = normal(input.query);
@@ -279,7 +279,7 @@ export const b1Router = {
       data: z.record(z.string(), z.unknown()).describe("Field → value, SAP's names"),
     }))
     .handler(async ({ input, context }) => {
-      const c = await ctxOf(context.tenantId, context.userId);
+      const c = await ctxOf(context);
       const p = await prepareWrite(c, "schema", input.key === undefined
         ? { op: "create", entity: input.entity, data: input.data }
         : { op: "update", entity: input.entity, key: input.key, etag: input.etag, data: input.data }, { readBefore: true });
@@ -293,7 +293,7 @@ export const b1Router = {
     }))
     .input(CopyInputZ)
     .handler(async ({ input, context }) => {
-      const c = await ctxOf(context.tenantId, context.userId);
+      const c = await ctxOf(context);
       return postOrPropose(context, c, await prepareWrite(c, "schema", { op: "copy", input }));
     }),
 
@@ -308,7 +308,7 @@ export const b1Router = {
     .input(z.object({ proposal: ProposalZ }))
     .handler(async ({ input, context }) => {
       const { proposal: pr } = input;
-      const c = await ctxOf(context.tenantId, context.userId);
+      const c = await ctxOf(context);
       let p: Prepared;
       if (pr.op === "copy") {
         const parsed = CopyInputZ.safeParse(pr.payload);

@@ -18,6 +18,7 @@ import {
 } from "../../config-project.ts";
 import { PatchZ, SourcesZ, defaultQuantities, patchColumns, patchProblems, touchesEngine, writtenOf } from "../../config-patch.ts";
 import { configView } from "../../config-view.ts";
+import { assertSap } from "../../sap-access.ts";
 import { applySelection, createQuote, quoteDraft, validateSelectionPairs } from "../../config-quote.ts";
 import { assertWritable, createConfiguration, move, pickedSql, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
 import { staffEditable, stepFields, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
@@ -575,6 +576,7 @@ export const configsRouter = {
     }))
     .input(z.object({ configIds: ProjectIdsZ }))
     .handler(async ({ input, context }) => {
+      await assertSap(context, "write", "Quotations");
       await withUdfs(context.tenantId);
       return quoteDraft(context.tenantId, input.configIds);
     }),
@@ -593,6 +595,7 @@ export const configsRouter = {
       notify: z.boolean().optional().describe("Email the quotation to the customer's SAP contact from the workspace's mailbox (Settings → Email); absent = no"),
     }))
     .handler(async ({ input, context }) => {
+      await assertSap(context, "write", "Quotations");
       await withUdfs(context.tenantId);
       return createQuote(context.tenantId, context.userId, input);
     }),

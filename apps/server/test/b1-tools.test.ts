@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, assistantFile, assistantSettings, assistantThread, configModel, configuration, DEFAULT_PRESETS, sapCache } from "@confire/db";
+import { db, assistantFile, assistantSettings, assistantThread, configModel, configuration, DEFAULT_PRESETS, OWNER_ACCESS, sapCache } from "@confire/db";
 import type { ModelMessage } from "@tanstack/ai";
 import { router } from "../src/orpc/router.ts";
 import { tenantConnector } from "../src/b1.ts";
@@ -127,7 +127,7 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
 
   test("the write core: the profile rule refuses a non-profile field, the schema rule takes it and refuses a misspelling", async () => {
     const w = await world();
-    const c = { tenantId: w.tenantId, b1: (await tenantConnector(w.tenantId)).b1 };
+    const c = { tenantId: w.tenantId, b1: (await tenantConnector(w.tenantId)).b1, access: OWNER_ACCESS };
     const upd = (data: Record<string, unknown>) => ({ op: "update" as const, entity: "Orders", key: 5, etag: 'W/"1"', data });
     expect(await message(prepareWrite(c, "profile", upd({ ShipToCode: "S1" })))).toContain("ShipToCode");
     const p = await prepareWrite(c, "schema", upd({ ShipToCode: "S1" }));

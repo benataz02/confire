@@ -251,3 +251,86 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     expect(await code(call(router.entities.one, { entity: "BusinessPartners", key: "C1" }, w.staff))).toBe("FORBIDDEN");
   });
 });
+
+describe.skipIf(!process.env.DATABASE_URL)("writes follow the user's access", () => {
+  let agent: MockAgent;
+  beforeAll(() => { agent = startMockAgent(); agent.metadata.xml = EDMX; });
+  afterAll(() => agent.stop());
+
+  const quote = () => ({
+    DocEntry: 7, DocNum: 907, CardCode: "C1", CardName: "ACME", DocumentStatus: "bost_Open", "@odata.etag": 'W/"7"',
+    DocumentLines: [{ LineNum: 0, ItemCode: "GEN", ItemDescription: "Bracket 40", Quantity: 3, UnitPrice: 12, LineStatus: "bost_Open", U_CF_ItemCode: "PART-A" }],
+  });
+  async function world(role: "member" | "owner", levels: Record<string, SapLevel>) {
+    agent.store.Orders = [{ DocEntry: 5, DocNum: 905, CardCode: "C1", DocTotal: 10, Comments: "old", "@odata.etag": 'W/"1"' }];
+    agent.store.Quotations = [quote()];
+    agent.store.Items = [{ ItemCode: "GEN", ItemName: "Generic", ItemsGroupCode: 108, "@odata.etag": 'W/"g"' }];
+    const { tenantId, slug } = await makeTenant();
+    const u = await makeUser(role, tenantId);
+    await connectTenant(tenantId, agent);
+    await storePreset(tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, ...levels } });
+    return { tenantId, staff: { context: { headers: tenantHeaders(slug, u.cookie) } } };
+  }
+  const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code ?? String(e));
+  const writes = (from: number) => agent.calls.slice(from).filter((c) => ["/create", "/update", "/action"].includes(c.route));
+  const COPY = { sourceEntity: "Quotations", targetEntity: "Orders", docEntries: [7] };
+
+  test("Orders read: update, write and copy are refused, and the agent saw no write", async () => {
+    const w = await world("member", { Orders: "read" });
+    const from = agent.calls.length;
+    expect(await code(call(router.entities.update, { entity: "Orders", key: 5, etag: 'W/"1"', data: { Comments: "x" } }, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.entities.create, { entity: "Orders", data: { CardCode: "C1" } }, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.entities.copy, COPY, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.b1.write, { entity: "Orders", key: 5, data: { Comments: "x" } }, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.b1.copy, COPY, w.staff))).toBe("FORBIDDEN");
+    expect(writes(from)).toEqual([]);
+    // refused before the readBefore read too: no before-image of a set the member cannot reach
+    expect(agent.calls.slice(from).filter((c) => c.route === "/entity")).toEqual([]);
+  });
+
+  test("a copy names every refused set at once: the source's missing Read and the target's missing Write", async () => {
+    const w = await world("member", { Quotations: "none", Orders: "read" });
+    const err = await call(router.b1.copy, COPY, w.staff).catch((e) => e);
+    expect(err.code).toBe("FORBIDDEN");
+    expect(err.message).toContain("Quotations, Orders");
+  });
+
+  test("a proposal made while allowed is refused at Post once the role drops the set to read", async () => {
+    const w = await world("member", {});
+    const made = await call(router.b1.write, { entity: "Orders", key: 5, data: { Comments: "x" } }, w.staff);
+    expect(made).toHaveProperty("proposal");
+    const { proposal } = made as { proposal: never };
+    await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Orders: "read" } });
+    const from = agent.calls.length;
+    expect(await code(call(router.b1.post, { proposal }, w.staff))).toBe("FORBIDDEN");
+    expect(writes(from)).toEqual([]);
+  });
+
+  test("Quotations read: the quote procedures and Close are refused; copyDraft needs Read on both ends", async () => {
+    const w = await world("member", { Quotations: "read" });
+    const quoteInput = { configIds: [crypto.randomUUID()] };
+    expect(await code(call(router.configs.quoteDraft, quoteInput, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.configs.createQuote, { ...quoteInput, commandId: "a".repeat(64) }, w.staff))).toBe("FORBIDDEN");
+    const from = agent.calls.length;
+    expect(await code(call(router.entities.close, { entity: "Quotations", key: 7 }, w.staff))).toBe("FORBIDDEN");
+    expect(writes(from)).toEqual([]);
+    const none = await world("member", { Orders: "none" });
+    expect(await code(call(router.entities.copyDraft, COPY, none.staff))).toBe("FORBIDDEN");
+  });
+
+  test("Items none, Orders write: a copy that makes an item proceeds", async () => {
+    const w = await world("member", { Items: "none" });
+    const from = agent.calls.length;
+    const r = await call(router.b1.copy, COPY, w.staff);
+    expect(r).toHaveProperty("proposal");
+    const { proposal } = r as { proposal: never };
+    await call(router.b1.post, { proposal }, w.staff);
+    expect(writes(from).map((c) => `${c.route} ${c.body.entitySet}`)).toContain("/create Items");
+    expect(writes(from).map((c) => `${c.route} ${c.body.entitySet}`)).toContain("/create Orders");
+  });
+
+  test("the owner writes everything the preset would refuse", async () => {
+    const w = await world("owner", { Orders: "read" });
+    expect(await code(call(router.entities.update, { entity: "Orders", key: 5, etag: 'W/"1"', data: { Comments: "x" } }, w.staff))).toBe("ok");
+  });
+});

@@ -13,7 +13,7 @@ import { CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } f
 import { printDocument } from "../../print.ts";
 import { quotationsBehind } from "../../doc-chain.ts";
 import { afterPost, configsOfQuotations, projectsOfQuotations } from "../../document-mail.ts";
-import type { DocumentMailType } from "@confire/db";
+import type { DocumentMailType, SapAccess } from "@confire/db";
 import { bad, readOne, readRows } from "../../entity-read.ts";
 import { DEFAULT_PAGE } from "../../lookups.ts";
 import { t } from "../../i18n/index.ts";
@@ -43,7 +43,8 @@ async function sourceOf(tenantId: string, entity: string, refresh?: boolean) {
   return { ...c, tr: c.beas, beas: true, schema };
 }
 
-const writeCtx = async (tenantId: string, userId: string) => ({ tenantId, userId, ...(await tenantConnector(tenantId)) });
+const writeCtx = async (c: { tenantId: string; userId: string; sapAccess: () => Promise<SapAccess> }) =>
+  ({ tenantId: c.tenantId, userId: c.userId, access: await c.sapAccess(), ...(await tenantConnector(c.tenantId)) });
 
 export const entitiesRouter = {
   /** One entity's field constraints (Beas' /api/metadata/{Entity}), the write rule folded in as
@@ -155,7 +156,7 @@ export const entitiesRouter = {
       data: z.record(z.string(), z.unknown()),
     }))
     .handler(async ({ input, context }) => {
-      const ctx = await writeCtx(context.tenantId, context.userId);
+      const ctx = await writeCtx(context);
       const { row, etag } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "update", ...input }));
       return { row, etag };
     }),
@@ -168,8 +169,8 @@ export const entitiesRouter = {
     .handler(async ({ input, context }) => {
       if (input.notify && !PRINTABLE.has(input.entity))
         throw new ORPCError("BAD_REQUEST", { message: t("DOCUMENT_MAIL_NOT_PRINTABLE", input.entity) });
-      const { b1, companyDb } = await tenantConnector(context.tenantId);
-      const ctx = { tenantId: context.tenantId, b1, companyDb, userId: context.userId };
+      const ctx = await writeCtx(context);
+      const { b1, companyDb } = ctx;
       const { row, etag } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "create", entity: input.entity, data: input.data }));
       const mail = input.notify ? await afterPost({
         tenantId: context.tenantId, userId: context.userId, b1, companyDb, entity: input.entity as DocumentMailType, doc: row,
@@ -185,6 +186,7 @@ export const entitiesRouter = {
   copyDraft: userProcedure
     .input(CopyZ)
     .handler(async ({ input, context }) => {
+      await assertSap(context, "read", input.sourceEntity, input.targetEntity);
       const b1 = await b1Of(context.tenantId);
       const { flow, sources, make } = await planCopy(b1, input);
       const schema = await viaB1(() => entitySchema(context.tenantId, b1, flow.target)).catch(bad);
@@ -208,8 +210,8 @@ export const entitiesRouter = {
   copy: userProcedure
     .input(CopyInputZ.extend({ notify: z.boolean().optional() }))
     .handler(async ({ input: { notify, ...input }, context }) => {
-      const { b1, companyDb } = await tenantConnector(context.tenantId);
-      const ctx = { tenantId: context.tenantId, b1, companyDb, userId: context.userId };
+      const ctx = await writeCtx(context);
+      const { b1, companyDb } = ctx;
       const { entity, row } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "copy", input }));
       // Every copy target is a sales document. Its projects: those whose quotations its sources
       // descend from, in this company (document-mail spec §5.6).
@@ -228,6 +230,7 @@ export const entitiesRouter = {
    *  ponytail: unverified (spec §16) — what B1 answers a Close on a quotation already closed. */
   close: userProcedure
     .input(z.object({ entity: z.literal("Quotations"), key: z.number().int() }))
+    .use(requireSap("write").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
       const b1 = await b1Of(context.tenantId);
       await viaB1(() => b1.action(input.entity, input.key, "Close"));

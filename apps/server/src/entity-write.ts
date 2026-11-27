@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
-import { configuration, db, portalCompany } from "@confire/db";
+import { canRead, canWrite, configuration, db, portalCompany, type SapAccess } from "@confire/db";
 import { B1Error, coerceKey, type B1EntitySchema, type B1Field, type B1Transport, type Key } from "@confire/b1";
 import { entitySchema } from "./entity-meta.ts";
 import { missingRequired, pickEditable, profileOf, type EntityProfile } from "./entity-profiles.ts";
@@ -26,8 +26,9 @@ import { background } from "./notify.ts";
 // every entity later changes (spec §5.4).
 
 export type FieldRule = "profile" | "schema";
-/** `companyDb`: the company the connector carries; `userId`: who posts — what a copy's step names. */
-export type WriteCtx = { tenantId: string; b1: B1Transport; companyDb: string | null; userId: string };
+/** `companyDb`: the company the connector carries; `userId`: who posts — what a copy's step names;
+ *  `access`: the user's SAP access, which `prepareWrite` checks (required, so no builder forgets it). */
+export type WriteCtx = { tenantId: string; b1: B1Transport; companyDb: string | null; userId: string; access: SapAccess };
 
 export const EntityZ = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "must be an entity set name");
 export const KeyZ = z.union([z.string(), z.number(), z.record(z.string(), z.union([z.string(), z.number()]))]);
@@ -191,6 +192,12 @@ const schemaOf = (ctx: WriteCtx, entity: string) => viaB1(() => entitySchema(ctx
  * decision made on an older read answers CONFLICT here rather than after a click.
  */
 export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteRequest, o: { readBefore?: boolean } = {}): Promise<Prepared> {
+  // The one SAP-access check of every write (pages, tools, MCP, a proposal's Post), before any SAP read —
+  // readBefore's included, so no Read-less member sees a before-image. Every refused set in one throw.
+  const refused = w.op === "copy"
+    ? [...(canRead(ctx.access, w.input.sourceEntity) ? [] : [w.input.sourceEntity]), ...(canWrite(ctx.access, w.input.targetEntity) ? [] : [w.input.targetEntity])]
+    : canWrite(ctx.access, w.entity) ? [] : [w.entity];
+  if (refused.length) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", refused.join(", ")) });
   if (w.op === "copy") {
     // A copy keeps its header allowlist (CopyHeaderZ) under either rule: its targets include
     // DeliveryNotes and Invoices, which are not curated.
