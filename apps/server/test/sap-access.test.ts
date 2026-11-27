@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, DEFAULT_PRESETS, member, OWNER_ACCESS, sapAccessUser, type SapLevel } from "@confire/db";
+import { db, DEFAULT_PRESETS, member, OWNER_ACCESS, sapAccessUser, sapConnection, type SapLevel } from "@confire/db";
 import { userProcedure, requireSap } from "../src/orpc/base.ts";
 import { router } from "../src/orpc/router.ts";
 import { blankThread, ownThread } from "../src/assistant/threads.ts";
 import { accessOf, assertSap, clearExceptions, exceptionsOf, isCustomerHelp, presetsOf, storeExceptions, storePreset } from "../src/sap-access.ts";
-import { call, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
+import { call, makeTenant, makeUser, seedCache, tenantHeaders } from "./harness.ts";
 import { ENTITY_GROUPS } from "@confire/b1";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
@@ -370,6 +370,21 @@ describe.skipIf(!process.env.DATABASE_URL)("the access router", () => {
     expect(await code(call(router.access.saveUser, { memberId: w.member.memberId, levels: { Items: "none" } }, w.admin.as))).toBe("ok");
   });
 
+  test("no one is their own target, whatever their role; a mixed reset list changes nothing", async () => {
+    const w = await team();
+    expect(await code(call(router.access.saveUser, { memberId: w.admin.memberId, levels: { Orders: "write" } }, w.admin.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.saveUser, { memberId: w.member.memberId, levels: { Orders: "write" } }, w.member.as))).toBe("FORBIDDEN");
+    await storeExceptions(w.tenantId, w.member.memberId, { Orders: "none" });
+    expect(await code(call(router.access.resetUsers, { memberIds: [w.member.memberId, w.admin.memberId] }, w.admin.as))).toBe("FORBIDDEN");
+    expect((await exceptionsOf(w.tenantId)).get(w.member.memberId)).toEqual({ Orders: "none" });
+    expect((await exceptionsOf(w.tenantId)).has(w.admin.memberId)).toBe(false);
+    // a second admin in the list is refused for being an admin, the same way
+    const u = await makeUser("admin", w.tenantId);
+    const [o] = await db.select().from(member).where(eq(member.userId, u.userId));
+    expect(await code(call(router.access.resetUsers, { memberIds: [w.member.memberId, o!.id] }, w.admin.as))).toBe("FORBIDDEN");
+    expect((await exceptionsOf(w.tenantId)).get(w.member.memberId)).toEqual({ Orders: "none" });
+  });
+
   test("the owner may do all of it", async () => {
     const w = await team();
     expect(await code(call(router.access.saveRole, { role: "admin", fallback: "read", levels: {} }, w.owner.as))).toBe("ok");
@@ -394,7 +409,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the access router", () => {
     const [cm] = await db.select().from(member).where(eq(member.userId, c.userId));
     expect(await code(call(router.access.saveUser, { memberId: cm!.id, levels: {} }, w.owner.as))).toBe("FORBIDDEN");
     // "owner" is no target role
-    expect(await code(call(router.access.setRole, { memberId: w.member.memberId, role: "owner" as never }, w.owner.as))).not.toBe("ok");
+    expect(await code(call(router.access.setRole, { memberId: w.member.memberId, role: "owner" as never }, w.owner.as))).toBe("BAD_REQUEST");
     expect(await roleOf(w.member.memberId)).toBe("member");
   });
 
@@ -445,16 +460,19 @@ describe.skipIf(!process.env.DATABASE_URL)("the access router", () => {
     expect((await call(router.access.get, {}, (await team()).admin.as)).entities).toBeNull();
   });
 
-  test("get lists SAP's sets by group and label, with Beas' as group beas", async () => {
+  test("get lists SAP's sets by group and label, and Beas' sets as group beas", async () => {
     const agent = startMockAgent();
     agent.metadata.xml = EDMX;
-    agent.health.beas = true;
     const w = await team();
     await connectTenant(w.tenantId, agent);
+    // The mock serves no Beas $metadata: its schemas entry is seeded as a Beas agent leaves it.
+    await seedCache(w.tenantId, "beas_schemas", "", [{ name: "Reclamation", entityType: "R", table: "R", label: "Reclamation", entityClass: "other", keys: [], fields: [] }]);
+    await db.update(sapConnection).set({ beas: true }).where(eq(sapConnection.tenantId, w.tenantId));
     try {
       const v = await call(router.access.get, {}, w.admin.as);
       expect(v.entities!.map((e) => e.name)).toEqual(expect.arrayContaining(["Orders", "Quotations", "BusinessPartners"]));
       expect(v.entities!.find((e) => e.name === "Orders")).toMatchObject({ group: "sales", writable: true });
+      expect(v.entities!.find((e) => e.name === "Reclamation")).toMatchObject({ group: "beas", writable: false });
       const groups = v.entities!.map((e) => ENTITY_GROUPS.indexOf(e.group));
       expect(groups).toEqual([...groups].sort((a, b) => a - b));
     } finally { agent.stop(); }

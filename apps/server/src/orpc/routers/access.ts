@@ -3,7 +3,7 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   db, EXTERNAL_ROLES, member, presetProblems, SAP_LEVELS, user, WRITABLE,
-  type SapLevel, type SapPreset, type SapRole,
+  type SapLevel, type SapPreset,
 } from "@confire/db";
 import { ENTITY_GROUPS, entityGroup, type EntityGroup } from "@confire/b1";
 import { adminProcedure } from "../base.ts";
@@ -67,8 +67,11 @@ async function view(tenantId: string, me: { memberId: string; role: string }) {
   };
 }
 
-/** The targets must all be staff of this workspace and none the owner; an admin among them is the owner's to edit. */
-async function assertTargets(tenantId: string, caller: { role: string }, ids: string[], opts: { adminsOwnerOnly: boolean }) {
+/** The targets must all be staff of this workspace and none the owner; an admin among them is the owner's to edit.
+ *  Nobody is their own target, whatever their role reads now: an admin demoted while their self-edit is in
+ *  flight would otherwise pass the role check below (the owner's own row is fixed, so no one edits themselves). */
+async function assertTargets(tenantId: string, caller: { role: string; memberId: string }, ids: string[], opts: { adminsOwnerOnly: boolean }) {
+  if (ids.includes(caller.memberId)) throw forbid("ACCESS_OWNER_ONLY");
   const rows = await db.select({ id: member.id, role: member.role }).from(member)
     .where(and(eq(member.organizationId, tenantId), inArray(member.id, ids), notInArray(member.role, EXTERNAL_ROLES)));
   if (rows.length !== new Set(ids).size) throw forbid("ACCESS_NOT_STAFF");
@@ -88,7 +91,7 @@ export const accessRouter = {
       if (input.role === "admin") ownerOnly(context);
       const preset: SapPreset = { fallback: input.fallback, levels: input.levels };
       assertValid(preset);
-      await storePreset(context.tenantId, input.role as SapRole, preset);
+      await storePreset(context.tenantId, input.role, preset);
       return view(context.tenantId, asMe(context));
     }),
 
