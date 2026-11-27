@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { fetchPage, sourceKey, type CflRequest } from "./cfl-provider.ts";
-import { keyFieldOf } from "./cfl-configs.ts";
+import { helpSelect, keyFieldOf } from "./cfl-configs.ts";
 import type { CflFieldConfig, Row } from "../types.ts";
 import type { UiSource } from "../source.tsx";
 
@@ -12,11 +12,15 @@ type Client = UiSource["client"];
 
 const STALE = 5 * 60_000;
 
-/** `fixedFilters` and `keyField eq value`, one row: the probe and the label lookup's read. */
+/** `fixedFilters` and `keyField eq value`, one row: the probe and the label lookup's read. An entity's
+ *  reads the dialog's columns (helpSelect), not the whole row. */
 export function probeRequest(cfg: CflFieldConfig, value: unknown): CflRequest {
   const d = cfg.dialogConfig;
   const v = typeof value === "number" ? value : String(value ?? "").trim();
-  return { filter: [...(d.fixedFilters ?? []), { field: keyFieldOf(d), op: "eq", value: v }] };
+  return {
+    filter: [...(d.fixedFilters ?? []), { field: keyFieldOf(d), op: "eq", value: v }],
+    ...((cfg.searchEndpoint ?? d.source).kind === "entity" ? { select: helpSelect(d) } : {}),
+  };
 }
 
 /** Shared with the label lookup, so a probe and a label are one read. */

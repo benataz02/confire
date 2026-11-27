@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { and, count, eq, sql } from "drizzle-orm";
-import { db, configMasterdata, configModel, configuration, invitation } from "@confire/db";
+import { canRead, db, configMasterdata, configModel, configuration, invitation } from "@confire/db";
 import { userProcedure } from "../base.ts";
 import { openInvitation, portalInvitationOf } from "../../portal/members.ts";
 import { viaB1 } from "../../b1.ts";
@@ -50,6 +50,11 @@ export const homeRouter = {
   }),
 
   /** The SAP document tiles' open counts, by entity set: the one home read that goes to SAP, kept apart
-   *  so the figures above never wait on it. One SQL query, shared by the workspace (open-counts.ts). */
-  openCounts: userProcedure.handler(({ context }) => viaB1(() => openCounts(context.tenantId))),
+   *  so the figures above never wait on it. One SQL query, shared by the workspace (open-counts.ts);
+   *  each caller gets only the counts of the sets it may read. */
+  openCounts: userProcedure.handler(async ({ context }) => {
+    const access = await context.sapAccess();
+    const counts = await viaB1(() => openCounts(context.tenantId));
+    return Object.fromEntries(Object.entries(counts).filter(([set]) => canRead(access, set)));
+  }),
 };

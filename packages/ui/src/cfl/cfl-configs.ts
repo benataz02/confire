@@ -12,6 +12,13 @@ import type { CflDialogConfig, Row } from "../types.ts";
 export const keyFieldOf = (d: Pick<CflDialogConfig, "keyField" | "columns">): string =>
   d.keyField ?? d.columns[0]?.key ?? "";
 
+/** What a value help always reads: the key, the label columns and every declared column — a pick fills
+ *  dependent fields from the row, whether or not the user hid that column. Never empty for an entity
+ *  (an empty select is every field), which is what lets the customer help pass without BusinessPartners
+ *  Read (the server's isCustomerHelp). */
+export const helpSelect = (d: CflDialogConfig): string[] =>
+  [...new Set([keyFieldOf(d), ...(d.displayColumns ?? []), ...(d.displayField ? [d.displayField] : []), ...d.columns.map((c) => c.key)])];
+
 /** N(): multi-select tokens (row objects) -> the key values a filter or a URL carries. */
 export const tokensToKeys = (tokens: Row[], d: Pick<CflDialogConfig, "keyField" | "columns">): (string | number)[] => {
   const k = keyFieldOf(d);

@@ -1,8 +1,6 @@
-import { ORPCError } from "@orpc/server";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db, assistantFile, assistantSettings, assistantThread, configuration, configurationFile } from "@confire/db";
 import { getUserState } from "../ui-views.ts";
-import { t } from "../i18n/index.ts";
 
 // Auto mode (b1-tools spec §5.3): whether a b1.write/b1.copy posts at once or answers a proposal the
 // user posts with a click. Read on every write, never sent by the client with one.
@@ -15,24 +13,6 @@ export const workspaceAutoWrite = async (tenantId: string): Promise<boolean> => 
     .where(eq(assistantSettings.tenantId, tenantId)).limit(1);
   return !!s?.on;
 };
-
-/** The SAP entity sets an admin switched off for the assistant and MCP (Settings → Assistant). */
-export const sapOff = async (tenantId: string): Promise<Set<string>> => {
-  const [s] = await db.select({ off: assistantSettings.b1Off }).from(assistantSettings)
-    .where(eq(assistantSettings.tenantId, tenantId)).limit(1);
-  return new Set(s?.off ?? []);
-};
-
-/** Refuses a call naming a switched-off set. The b1 router is the assistant's own (chat, MCP, its
- *  cards), so it always checks; a router the pages share checks only under `fromAi`. */
-export async function assertSapOn(tenantId: string, ...entities: string[]): Promise<void> {
-  const off = await sapOff(tenantId);
-  const hit = entities.filter((e) => off.has(e));
-  if (hit.length) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_AI_OFF", hit.join(", ")) });
-}
-
-/** A call made by the chat's tools or over MCP: contexts no request can fill (orpc/base.ts). */
-export const fromAi = (c: { assistantThreadId?: string; mcpUserId?: string }): boolean => !!(c.assistantThreadId || c.mcpUserId);
 
 export const userAutoWrite = async (tenantId: string, userId: string): Promise<boolean> =>
   (await getUserState(tenantId, userId, AUTO_WRITE_KEY)) === true;

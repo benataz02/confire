@@ -130,8 +130,6 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   ENTITY_SET_UNKNOWN: "Entitate-multzo ezezaguna: «{0}»",
   ENTITY_SET_NOT_IN_METADATA: "«{0}» entitate-multzoa ez dago metadatuetan",
   ENTITY_FORBIDDEN: "Ez duzu {0}(r)en sarbiderik SAPen (eskatu administratzaile bati: Ezarpenak → Erabiltzaileak)",
-  ENTITY_ADMIN_ONLY: "Administratzaile batek bakarrik irakurtzen du {0}",
-  ENTITY_AI_OFF: "Administratzaile batek {0} desaktibatu du laguntzailearentzat (Ezarpenak → Laguntzailea)",
   ENTITY_FIELDS_UNKNOWN: "Ez da {0}(r)en eremua: {1}. Ikusi bere eremuak b1_schema-rekin",
   ENTITY_FIELD_CLOSEST: "{0} ({1} agian?)",
   ENTITY_LINES_SHAPE: "{0} lerroen zerrenda bat izan behar da, bakoitza eremuen objektu bat",

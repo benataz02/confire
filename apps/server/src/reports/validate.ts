@@ -1,14 +1,13 @@
 import type { B1EntitySchema } from "@confire/b1";
 import type { Dataset, Measure, ReportDef } from "@confire/db";
 import { scalarFields } from "../entity-list.ts";
-import { readableBy } from "../entity-profiles.ts";
 import { closestNames } from "../entity-write.ts";
 import { CONFIRE_FIELDS } from "./confire.ts";
 import { SOURCE } from "./plan.ts";
 
 // A report definition checked whole before anything is read (reports spec §3.2): every problem, one
 // line each, so the model fixes them all in one turn. Names are SAP's own, held to the cached schema —
-// the strict-name rule b1.read has — and reads keep b1.read's scope (ADMIN_ONLY_READS). Pure.
+// the strict-name rule b1.read has — and reads keep b1.read's scope (the user's SAP access, `canRead`). Pure.
 
 const suggest = (name: string, among: Iterable<string>) => {
   const c = closestNames(name, [...among]);
@@ -22,16 +21,15 @@ const isDateBucket = (ds: Dataset, name: string) => {
   return !!d && (typeof d.bucket === "string" || "ageDays" in d.bucket);
 };
 
-export function checkReport(def: ReportDef, schemas: Map<string, B1EntitySchema | null>, role: string): string[] {
+export function checkReport(def: ReportDef, schemas: Map<string, B1EntitySchema | null>, canRead: (entity: string) => boolean): string[] {
   const out: string[] = [];
-  const canRead = readableBy(role);
   /** Each dataset's fields: those every one of its sources has. */
   const raw = new Map<string, Set<string>>();
 
   const sapSchema = (entity: string): B1EntitySchema | null => {
     const s = schemas.get(entity);
     if (!s) { out.push(`${entity} is not an SAP entity set — find it with b1_find`); return null; }
-    if (!canRead(entity)) { out.push(`${entity} is for admins only`); return null; }
+    if (!canRead(entity)) { out.push(`${entity} is not open to you`); return null; }
     return s;
   };
 

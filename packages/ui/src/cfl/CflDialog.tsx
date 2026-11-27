@@ -9,7 +9,7 @@ import { useListView } from "../useListView.ts";
 import { FilterHeader } from "../list-report/FilterHeader.tsx";
 import { Grid, type GridState } from "../list-report/Grid.tsx";
 import { fetchPage, sourceKey } from "./cfl-provider.ts";
-import { keyFieldOf } from "./cfl-configs.ts";
+import { helpSelect, keyFieldOf } from "./cfl-configs.ts";
 import type { CflDialogConfig, FilterValue, ListColumn, Row, ViewState } from "../types.ts";
 
 // beas-cfl-dialog (VALUE-HELP-AND-KEY-NAVIGATION.md §4): the full value help. The same filter bar
@@ -92,9 +92,8 @@ export default function CflDialog({ config, initialSearch, multiSelect, onSelect
   };
 
   const q = toQuery(state, pool);
-  // The key, the label columns and every declared column always come back: a pick fills dependent
-  // fields from the row, whether or not the user hid that column.
-  const select = [...new Set([...q.select, key, ...(config.displayColumns ?? []), ...(config.displayField ? [config.displayField] : []), ...config.columns.map((c) => c.key)])];
+  // The visible columns, plus what a help always reads (helpSelect).
+  const select = [...new Set([...q.select, ...helpSelect(config)])];
   const request = {
     select,
     filter: [...(config.fixedFilters ?? []), ...q.filter],

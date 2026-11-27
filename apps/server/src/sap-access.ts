@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   canRead, canWrite, DEFAULT_PRESETS, db, member, OWNER_ACCESS, resolveAccess, sapAccessRole, sapAccessUser, sapRoleOf,
-  type SapAccess, type SapLevel, type SapPreset, type SapRole,
+  type ListQuery, type SapAccess, type SapLevel, type SapPreset, type SapRole,
 } from "@confire/db";
 import { t } from "./i18n/index.ts";
 
@@ -28,8 +28,10 @@ export async function accessOf(tenantId: string, memberId: string, role: string)
     .leftJoin(sapAccessRole, and(eq(sapAccessRole.tenantId, member.organizationId), eq(sapAccessRole.role, sapRole)))
     .leftJoin(sapAccessUser, eq(sapAccessUser.memberId, member.id))
     .where(and(eq(member.id, memberId), eq(member.organizationId, tenantId)));
-  const preset = row?.fallback ? { fallback: row.fallback, levels: row.levels ?? {} } : DEFAULT_PRESETS[sapRole];
-  return resolveAccess(role, preset, row?.own ?? {});
+  // Fail closed: a membership gone since the join is no reason to fall back to a preset.
+  if (!row) throw new ORPCError("FORBIDDEN", { message: t("NOT_A_MEMBER") });
+  const preset = row.fallback ? { fallback: row.fallback, levels: row.levels ?? {} } : DEFAULT_PRESETS[sapRole];
+  return resolveAccess(role, preset, row.own ?? {});
 }
 
 /** Every member's own exceptions in the workspace, by member id. */
@@ -63,4 +65,20 @@ export async function assertSap(c: { sapAccess: () => Promise<SapAccess> }, leve
   const ok = level === "read" ? canRead : canWrite;
   const hit = entities.filter((e) => !ok(access, e));
   if (hit.length) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", hit.join(", ")) });
+}
+
+/** What the customer value help reads (spec call 5: every staff member may pick a customer). */
+const HELP_FIELDS: ReadonlySet<string> = new Set(["CardCode", "CardName", "City"]);
+
+/** The customer help's own query, which passes `entities.rows` without BusinessPartners Read: the
+ *  `CardType eq cCustomer` filter, a select naming only HELP_FIELDS (an empty one is every field), and
+ *  every filter, sort and search field among them too — a filter on Balance would read it by elimination.
+ *  The dialog, the probe (an exact CardCode beside the CardType) and the type-ahead (packages/ui/src/cfl). */
+export function isCustomerHelp(entity: string, q: ListQuery): boolean {
+  if (entity !== "BusinessPartners" || !q.select.length || !q.select.every((f) => HELP_FIELDS.has(f))) return false;
+  if (!q.filter.some((c) => c.field === "CardType" && c.op === "eq" && c.value === "cCustomer")) return false;
+  // A search without its fields runs over every string field.
+  if (q.search?.trim() && !q.searchFields?.length) return false;
+  const named = [...q.filter.map((c) => c.field), ...q.orderby.map((o) => o.field), ...(q.search?.trim() ? q.searchFields ?? [] : [])];
+  return named.every((f) => f === "CardType" || HELP_FIELDS.has(f));
 }

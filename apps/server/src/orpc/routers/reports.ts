@@ -1,13 +1,13 @@
 import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { FilterValueZ, ReportDefZ, type FilterValue, type ReportDef } from "@confire/db";
+import { canRead, FilterValueZ, ReportDefZ, type FilterValue, type ReportDef, type SapAccess } from "@confire/db";
 import { userProcedure } from "../base.ts";
 import { viaB1 } from "../../b1.ts";
 import { ownThread, withThread } from "../../assistant/threads.ts";
 import { summarize } from "../../reports/aggregate.ts";
 import { ReportInvalid, runReport, sapEntitiesOf } from "../../reports/run.ts";
-import { assertSapOn } from "../../assistant/auto.ts";
+import { assertSap } from "../../sap-access.ts";
 import { adoptReport, deleteReport, getReport, reportRows, savedReports, setReport, storeResult, storeRun } from "../../reports/store.ts";
 import { ListPageZ } from "../../list-sql.ts";
 import type { KpiResult, ReportResult } from "../../reports/types.ts";
@@ -18,8 +18,9 @@ import { t } from "../../i18n/index.ts";
 // definition is only ever written by the assistant. A report is made by its chat's first `set`. Every figure comes from runReport.
 
 /** A run, its refusal a BAD_REQUEST naming every problem; SAP's errors as every SAP call maps them. */
-async function run(ctx: { tenantId: string; role: string }, def: ReportDef, values?: Record<string, FilterValue>): Promise<ReportResult> {
-  return viaB1(() => runReport(ctx, def, values).catch((e: unknown) => {
+async function run(ctx: { tenantId: string; sapAccess: () => Promise<SapAccess> }, def: ReportDef, values?: Record<string, FilterValue>): Promise<ReportResult> {
+  const access = await ctx.sapAccess();
+  return viaB1(() => runReport({ tenantId: ctx.tenantId, access }, def, values).catch((e: unknown) => {
     if (e instanceof ReportInvalid) throw new ORPCError("BAD_REQUEST", { message: e.message });
     throw e;
   }));
@@ -38,9 +39,7 @@ export const reportsRouter = {
       if (!context.assistantThreadId) throw new ORPCError("FORBIDDEN", { message: t("REPORT_CHAT_ONLY") });
       const thread = await ownThread(context.tenantId, context.userId, context.assistantThreadId);
       if (thread.configId) throw new ORPCError("FORBIDDEN", { message: t("REPORT_NOT_IN_CONFIG") });
-      // The chat writes the definition: it may name only sets the admin left on. The page's own run
-      // (`run`) reads for a person, so a report made before a switch-off still opens.
-      await assertSapOn(context.tenantId, ...sapEntitiesOf(input.definition));
+      // A set the user may not read is one of checkReport's problems ("not open to you"): the chat fixes it.
       // Run first: a refused definition leaves a general chat general (no empty report behind it).
       const result = await run(context, input.definition);
       const reportId = thread.reportId ?? await adoptReport(context.tenantId, context.userId, thread.id);
@@ -58,6 +57,8 @@ export const reportsRouter = {
   run: userProcedure.input(Id.extend({ filters: z.record(z.string(), FilterValueZ).optional() })).handler(async ({ input, context }): Promise<ReportResult> => {
     const r = await getReport(context.tenantId, context.userId, input.id);
     if (!r.definition) throw new ORPCError("BAD_REQUEST", { message: t("REPORT_NOT_DRAFTED") });
+    // A page's run of a report over a set the user lost: refused as every other SAP read is.
+    await assertSap(context, "read", ...sapEntitiesOf(r.definition));
     const result = await run(context, r.definition, input.filters);
     if (!input.filters) await storeResult(context.tenantId, r.id, result, r.definition);
     return result;
@@ -83,9 +84,11 @@ export const reportsRouter = {
   /** The home's Reports group: each saved report's headline (its first KPI) from its last run — no
    *  SAP call here, nor behind it: a report reads SAP only when its page opens or Refreshes, which
    *  stores the run the tile shows — none when that run read another company than the agent serves now
-   *  (sap_cache's company rule). */
+   *  (sap_cache's company rule), and none over a set the user may no longer read. */
   tiles: userProcedure.handler(async ({ context }) => {
-    const reports = await savedReports(context.tenantId, context.userId);
+    const access = await context.sapAccess();
+    const reports = (await savedReports(context.tenantId, context.userId))
+      .filter((r) => !r.definition || [...sapEntitiesOf(r.definition)].every((e) => canRead(access, e)));
     return reports.map((r) => {
       const kpi = r.lastResult?.widgets.find((w): w is KpiResult => w.kind === "kpi");
       return {

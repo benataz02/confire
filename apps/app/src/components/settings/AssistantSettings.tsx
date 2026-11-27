@@ -1,7 +1,6 @@
-import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, FlexBox, Icon, Input, Label, List, ListItemStandard, MessageStrip, ProgressIndicator, Switch, Text,
+  BusyIndicator, Button, FlexBox, Input, Label, MessageStrip, ProgressIndicator, Switch, Text,
 } from "@ui5/webcomponents-react";
 import { money } from "@confire/ui/money.ts";
 import { toast } from "@confire/ui/toast.ts";
@@ -11,7 +10,7 @@ import { Block } from "./Block.tsx";
 
 // Settings → Assistant (assistant spec §4.7): the workspace's switch, saying where the data goes, the
 // workspace's half of auto mode for SAP writes (b1-tools spec §5.7), External AI (MCP) with its connector
-// address (assistant spec §4.10), the SAP entity sets both may use, and this month's spend against the limit. The operator reads across workspaces with SQL (DEPLOY.md).
+// address (assistant spec §4.10), and this month's spend against the limit. The operator reads across workspaces with SQL (DEPLOY.md).
 
 export function AssistantSettings() {
   return (
@@ -19,7 +18,6 @@ export function AssistantSettings() {
       <SwitchCard />
       <AutoWriteCard />
       <McpCard />
-      <SapEntitiesCard />
       <UsageCard />
     </>
   );
@@ -110,67 +108,6 @@ function McpCard() {
           </FlexBox>
           <Text style={{ color: "var(--sapContent_LabelColor)" }}>{i18n.getText("ASSISTANT_MCP_HOW")}</Text>
         </FlexBox>
-      ) : null}
-    </Block>
-  );
-}
-
-/** The SAP entity sets the assistant and MCP may use: every set on until an admin switches it off
- *  (`assistant_settings.b1Off`, enforced in the procedures). The pages are not affected. */
-function SapEntitiesCard() {
-  const i18n = useI18n();
-  const qc = useQueryClient();
-  const q = useQuery(orpc.assistant.settings.queryOptions());
-  const sets = useQuery({ ...orpc.masterdata.entities.queryOptions({ input: { target: "b1" } }), staleTime: Infinity, retry: false });
-  const save = useMutation(orpc.assistant.saveSettings.mutationOptions({
-    onSuccess: (data) => {
-      qc.setQueryData(orpc.assistant.settings.queryKey(), data);
-      toast(i18n.getText("ASSISTANT_SAVED"));
-    },
-  }));
-  const [search, setSearch] = useState("");
-  const off = useMemo(() => new Set(save.isPending ? save.variables?.b1Off : q.data?.b1Off), [save.isPending, save.variables, q.data]);
-  const shown = useMemo(() => {
-    const s = search.trim().toLowerCase();
-    return (sets.data ?? []).filter((e) => !s || e.name.toLowerCase().includes(s) || e.label.toLowerCase().includes(s));
-  }, [sets.data, search]);
-  if (!q.data) return null;
-  const assistant = q.data.assistant;
-  /** The shown sets switched to `on`, the hidden ones left as they are. */
-  const apply = (on: (name: string) => boolean) => {
-    const next = new Set(off);
-    for (const e of shown) if (on(e.name)) next.delete(e.name); else next.add(e.name);
-    save.mutate({ assistant, b1Off: [...next] });
-  };
-  return (
-    <Block id="assistant-sap" title={i18n.getText("ASSISTANT_SAP")} subtitle={i18n.getText("ASSISTANT_SAP_SUB")}>
-      {sets.error ? <MessageStrip design="Negative" hideCloseButton>{sets.error.message}</MessageStrip> : null}
-      {save.error ? <MessageStrip design="Negative" hideCloseButton>{save.error.message}</MessageStrip> : null}
-      <Text>{i18n.getText("ASSISTANT_SAP_INFO")}</Text>
-      {!sets.data && !sets.error ? <BusyIndicator active /> : null}
-      {sets.data ? (
-        <>
-          <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: "0.5rem" }}>
-            <Input type="Search" icon={<Icon name="search" />} value={search} placeholder={i18n.getText("ASSISTANT_SAP_SEARCH")}
-              style={{ flex: "1 1 14rem" }} accessibleName={i18n.getText("ASSISTANT_SAP_SEARCH")} onInput={(e) => setSearch(e.target.value)} />
-            <Label>{i18n.getText("ASSISTANT_SAP_OFF", String(off.size))}</Label>
-            <Button disabled={save.isPending || !shown.length} onClick={() => apply(() => true)}>{i18n.getText("ASSISTANT_SAP_ALL_ON")}</Button>
-            <Button disabled={save.isPending || !shown.length} onClick={() => apply(() => false)}>{i18n.getText("ASSISTANT_SAP_ALL_OFF")}</Button>
-          </FlexBox>
-          <List selectionMode="Multiple" separators="Inner"
-            style={{ maxHeight: "24rem", overflow: "auto", border: "1px solid var(--sapList_BorderColor)", borderRadius: "var(--sapElement_BorderCornerRadius)" }}
-            noDataText={i18n.getText("ASSISTANT_SAP_NONE")}
-            onSelectionChange={(e) => {
-              if (save.isPending) return;
-              const picked = new Set(e.detail.selectedItems.map((it) => (it as HTMLElement).dataset.name));
-              apply((name) => picked.has(name));
-            }}>
-            {shown.map((e) => (
-              <ListItemStandard key={e.name} data-name={e.name} selected={!off.has(e.name)}
-                text={e.label} description={e.label !== e.name ? e.name : undefined} />
-            ))}
-          </List>
-        </>
       ) : null}
     </Block>
   );

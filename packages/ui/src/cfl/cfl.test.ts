@@ -37,6 +37,8 @@ test("the probe is fixedFilters plus keyField eq value", () => {
       { field: "CardType", op: "eq", value: "cCustomer" },
       { field: "CardCode", op: "eq", value: "C1" },
     ],
+    // the help's columns, never the whole row: what the customer help may read without BP Read
+    select: ["CardCode", "CardName", "City"],
   });
   // a numeric key stays a number
   expect(probeRequest({ dialogConfig: cfl.priceLists() }, 3).filter?.at(-1)).toEqual({ field: "PriceListNo", op: "eq", value: 3 });

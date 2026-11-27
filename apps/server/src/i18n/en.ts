@@ -137,8 +137,6 @@ export const en = {
   ENTITY_SET_UNKNOWN: "Unknown entity set '{0}'",
   ENTITY_SET_NOT_IN_METADATA: "EntitySet '{0}' not found in metadata",
   ENTITY_FORBIDDEN: "You have no access to {0} in SAP (ask an admin: Settings → Users)",
-  ENTITY_ADMIN_ONLY: "Only an admin reads {0}",
-  ENTITY_AI_OFF: "An admin switched {0} off for the assistant (Settings → Assistant)",
   ENTITY_FIELDS_UNKNOWN: "Not a field of {0}: {1}. See b1_schema for its fields",
   ENTITY_FIELD_CLOSEST: "{0} (did you mean {1}?)",
   ENTITY_LINES_SHAPE: "{0} must be a list of lines, each an object of fields",

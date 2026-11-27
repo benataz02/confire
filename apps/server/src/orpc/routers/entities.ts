@@ -1,13 +1,13 @@
 import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { ListQueryZ } from "@confire/db";
+import { canWrite, ListQueryZ } from "@confire/db";
 import { rowsOf } from "@confire/b1";
-import { userProcedure } from "../base.ts";
+import { requireSap, userProcedure } from "../base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
 import { beasSchemas, entitySchema, toConstraints } from "../../entity-meta.ts";
 import { compileList } from "../../entity-list.ts";
-import { assertReadable, BEAS_ENTITIES, profileOf, PRINTABLE } from "../../entity-profiles.ts";
+import { BEAS_ENTITIES, profileOf, PRINTABLE } from "../../entity-profiles.ts";
 import { buildCopy, draftConstraints, flowsFrom } from "../../doc-copy.ts";
 import { CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } from "../../entity-write.ts";
 import { printDocument } from "../../print.ts";
@@ -18,17 +18,18 @@ import { bad, readOne, readRows } from "../../entity-read.ts";
 import { DEFAULT_PAGE } from "../../lookups.ts";
 import { t } from "../../i18n/index.ts";
 import { salesPersonOf, withMine } from "../../ui-views.ts";
-import { assertSapOn, fromAi } from "../../assistant/auto.ts";
+import { assertSap, isCustomerHelp } from "../../sap-access.ts";
 
 // The B1 entity surface: read an entity's constraints, page rows, open one row — for any entity
 // set. Which entities a user can *browse* is the web's declared feature registry; this router does
 // not enumerate B1 for them any more. Writing is different: update/create/copy work only on the
 // curated entities in entity-profiles.ts, and only on the fields those profiles name (the `profile`
 // field rule). That rule lives in entity-write.ts, shared with the assistant's b1.* tools, not in
-// whether a page happened to draw a button. Row reads of ADMIN_ONLY_READS are admins' (assertReadable).
+// whether a page happened to draw a button. Every read needs the user's Read on its set (sap-access.ts;
+// a Beas set by its own name), the customer value help's own query aside (isCustomerHelp).
 //
-// userProcedure throughout: any staff member may open these pages. A portal customer never reaches
-// them — userProcedure refuses an external role. What may be written is still curated(), below.
+// userProcedure throughout: a portal customer never reaches these pages — userProcedure refuses an
+// external role.
 
 const b1Of = async (tenantId: string) => (await tenantConnector(tenantId)).b1;
 /** Where an entity page reads: a BEAS_ENTITIES set on the Beas transport with Beas' schema (read-only:
@@ -53,12 +54,15 @@ export const entitiesRouter = {
    *  undeclared fields as hidden columns from it. No row comes back through here. */
   metadata: userProcedure
     .input(z.object({ entity: EntityZ, refresh: z.boolean().optional() }))
+    .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
       const { schema } = await sourceOf(context.tenantId, input.entity, input.refresh);
+      const access = await context.sapAccess();
+      // Without Write the profile is not the user's: nothing editable, `writable: false`.
       return {
-        ...toConstraints(schema, profileOf(input.entity)),
+        ...toConstraints(schema, canWrite(access, input.entity) ? profileOf(input.entity) : undefined),
         printable: PRINTABLE.has(input.entity),
-        flows: flowsFrom(input.entity).map((f) => ({ target: f.target, label: f.label })),
+        flows: flowsFrom(input.entity).filter((f) => canWrite(access, f.target)).map((f) => ({ target: f.target, label: f.label })),
       };
     }),
 
@@ -66,9 +70,7 @@ export const entitiesRouter = {
    *  sends a filter string.
    *
    *  The configurator's customer value help (BusinessPartners, in ConfigProcessPage) and the B1
-   *  lists both read through here. EntityZ is any entity set name, so this is a read over
-   *  everything B1 exposes — still tenant-scoped through b1Of(context.tenantId).
-   *  ponytail: one open reader; narrow to an entity allowlist if the read surface matters. */
+   *  lists both read through here. EntityZ is any entity set name: the user's Read on it is the fence. */
   rows: userProcedure
     .meta(openapi({
       summary: "Read SAP records",
@@ -85,9 +87,8 @@ export const entitiesRouter = {
       count: z.boolean().optional(),
     }))
     .handler(async ({ input, context }) => {
-      assertReadable(input.entity, context.role);
-      // The chat's and MCP's `entities_rows` (readSap): the admin's switch for the assistant.
-      if (fromAi(context)) await assertSapOn(context.tenantId, input.entity);
+      // Every staff member may pick a customer (spec call 5): the help's own narrow query needs no Read.
+      if (!isCustomerHelp(input.entity, input.query)) await assertSap(context, "read", input.entity);
       const { tr, beas, schema, companyDb } = await sourceOf(context.tenantId, input.entity);
       // A list's "Assigned to me": `mine` is the caller's sales employee, read only when asked for.
       const query = input.query.filter.some((c) => c.field === "mine")
@@ -109,8 +110,8 @@ export const entitiesRouter = {
   /** One row, with its ETag — which is what makes a curated edit safe. */
   one: userProcedure
     .input(z.object({ entity: EntityZ, key: KeyZ }))
+    .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
-      assertReadable(input.entity, context.role);
       const { tr, beas, schema } = await sourceOf(context.tenantId, input.entity);
       return readOne(tr, schema, input.entity, input.key, beas);
     }),
@@ -120,8 +121,8 @@ export const entitiesRouter = {
    *  order to walk, so it answers null. `key` is absent for first/last. */
   neighbor: userProcedure
     .input(z.object({ entity: EntityZ, key: KeyZ.optional(), dir: z.enum(["first", "prev", "next", "last"]) }))
+    .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
-      assertReadable(input.entity, context.role);
       const { tr, beas, schema } = await sourceOf(context.tenantId, input.entity);
       const [field] = schema.keys;
       if (!field || schema.keys.length !== 1) return { key: null };
@@ -238,5 +239,6 @@ export const entitiesRouter = {
    *  base64. PRINTABLE is the gate, and the agent allowlists the route again on its side. */
   print: userProcedure
     .input(z.object({ entity: EntityZ, docEntry: z.number().int() }))
+    .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(({ input, context }) => printDocument(context.tenantId, input.entity, input.docEntry)),
 };

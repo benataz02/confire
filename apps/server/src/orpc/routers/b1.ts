@@ -1,20 +1,20 @@
 import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { AggSpecZ, ListQueryZ, type AggSpec, type ListQuery } from "@confire/db";
+import { AggSpecZ, canRead, canWrite, ListQueryZ, type AggSpec, type ListQuery } from "@confire/db";
 import { CATEGORY_NAMES, categoriesOf, type B1EntitySchema, type B1Field, type Key } from "@confire/b1";
-import { userProcedure } from "../base.ts";
+import { requireSap, userProcedure } from "../base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
 import { entityList, entitySchema } from "../../entity-meta.ts";
 import { scalarFields } from "../../entity-list.ts";
-import { assertReadable, profileOf, readableBy } from "../../entity-profiles.ts";
+import { profileOf } from "../../entity-profiles.ts";
 import { bad, LIST_CAP, readOne, readRows } from "../../entity-read.ts";
 import {
   collectionOf, CopyInputZ, EntityZ, KeyZ, postWrite, prepareWrite, unknownNames,
   type CopyInput, type Posted, type Prepared, type WriteCtx,
 } from "../../entity-write.ts";
 import { flowsFrom } from "../../doc-copy.ts";
-import { assertSapOn, autoWrite, sapOff } from "../../assistant/auto.ts";
+import { autoWrite } from "../../assistant/auto.ts";
 import { t } from "../../i18n/index.ts";
 
 // The SAP tools (b1-tools spec §5.1): one implementation for the in-app assistant (tools.ts makes each
@@ -22,10 +22,10 @@ import { t } from "../../i18n/index.ts";
 // procedures, so every tool behaviour lives in the handlers — the caps, the strict names, the
 // proposals; the chat adds nothing. `b1.post` is the user's click and is never a tool.
 //
-// Reads go over every entity set the Service Layer exposes, but for ADMIN_ONLY_READS (admins only).
-// Writes are the curated entities with every field of their schema — the `schema` field rule — and
-// answer a proposal unless auto mode is on (assistant/auto.ts). A set an admin switched off for the
-// assistant (`assistant_settings.b1Off`) is left out of find and refused by every other procedure.
+// Reads go over every entity set the Service Layer exposes that the user may read (sap-access.ts):
+// find leaves the others out, schema and read refuse them. Writes are the curated entities with every
+// field of their schema — the `schema` field rule — and answer a proposal unless auto mode is on
+// (assistant/auto.ts).
 
 const MAX_FOUND = 30;
 
@@ -175,9 +175,8 @@ export const b1Router = {
     .handler(async ({ input, context }) => {
       if (!input.query && !input.category) return { categories: CATEGORY_NAMES, entities: [], total: 0 };
       const c = await ctxOf(context.tenantId, context.userId);
-      const off = await sapOff(context.tenantId);
-      const on = (name: string) => !off.has(name);
-      const list = (await viaB1(() => entityList(c.tenantId, c.b1)).catch(bad)).filter((e) => readableBy(context.role)(e.name) && on(e.name));
+      const access = await context.sapAccess();
+      const list = (await viaB1(() => entityList(c.tenantId, c.b1)).catch(bad)).filter((e) => canRead(access, e.name));
       const q = input.query?.toLowerCase();
       const hits = list
         .map((e) => ({ e, cats: categoriesOf(e) }))
@@ -190,8 +189,8 @@ export const b1Router = {
           name: e.name,
           ...(e.label !== e.name ? { label: e.label } : {}),
           categories: cats,
-          writable: !!profileOf(e.name),
-          copyTo: flowsFrom(e.name).map((f) => f.target).filter(on),
+          writable: !!profileOf(e.name) && canWrite(access, e.name),
+          copyTo: flowsFrom(e.name).map((f) => f.target).filter((t) => canWrite(access, t)),
         })),
         total: hits.length,
       };
@@ -203,8 +202,9 @@ export const b1Router = {
       description: "The fields of one SAP entity set, compact: its keys, then each field's name, type, label, enum `values` (SAP's member names, which filters and writes use), `required` on create, and `ref` (the set and key a code field points to). Collections (a document's DocumentLines) are listed by name; pass `collection` for a collection's own fields. Only when you need it: a misspelled name in b1_read or b1_write is refused with the closest real names.",
     }))
     .input(z.object({ entity: EntityZ.describe("SAP's entity set name, e.g. Orders"), collection: z.string().optional().describe("A collection of it, e.g. DocumentLines") }))
+    .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
-      await assertSapOn(context.tenantId, input.entity);
+      const access = await context.sapAccess();
       const c = await ctxOf(context.tenantId, context.userId);
       const schema = await schemaOf(c, input.entity);
       const profile = profileOf(input.entity);
@@ -218,8 +218,8 @@ export const b1Router = {
         entity: schema.name,
         ...(schema.label !== schema.name ? { label: schema.label } : {}),
         keys: schema.keys,
-        writable: !!profile,
-        copyTo: flowsFrom(schema.name).map((f) => f.target),
+        writable: !!profile && canWrite(access, schema.name),
+        copyTo: flowsFrom(schema.name).map((f) => f.target).filter((t) => canWrite(access, t)),
         fields: scalarFields(schema).map((f) => compact(f, required)),
         collections: schema.fields.filter((f) => f.kind === "collection").map((f) => ({
           name: f.name, fields: f.fields?.length ?? 0, ...(required.has(f.name) ? { required: true } : {}),
@@ -240,9 +240,8 @@ export const b1Router = {
       top: z.number().int().min(1).max(NARROW_CAP).optional().describe(`Rows to answer (default ${LIST_CAP}; an aggregate's groups, default ${NARROW_CAP})`),
       aggregate: AggSpecZ.optional().describe("Totals computed by SAP instead of rows"),
     }))
+    .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
     .handler(async ({ input, context }) => {
-      assertReadable(input.entity, context.role);
-      await assertSapOn(context.tenantId, input.entity);
       const c = await ctxOf(context.tenantId, context.userId);
       const schema = await schemaOf(c, input.entity);
       if (input.key !== undefined) return readOne(c.b1, schema, input.entity, input.key);
@@ -280,7 +279,6 @@ export const b1Router = {
       data: z.record(z.string(), z.unknown()).describe("Field → value, SAP's names"),
     }))
     .handler(async ({ input, context }) => {
-      await assertSapOn(context.tenantId, input.entity);
       const c = await ctxOf(context.tenantId, context.userId);
       const p = await prepareWrite(c, "schema", input.key === undefined
         ? { op: "create", entity: input.entity, data: input.data }
@@ -295,7 +293,6 @@ export const b1Router = {
     }))
     .input(CopyInputZ)
     .handler(async ({ input, context }) => {
-      await assertSapOn(context.tenantId, input.sourceEntity, input.targetEntity);
       const c = await ctxOf(context.tenantId, context.userId);
       return postOrPropose(context, c, await prepareWrite(c, "schema", { op: "copy", input }));
     }),
@@ -311,9 +308,6 @@ export const b1Router = {
     .input(z.object({ proposal: ProposalZ }))
     .handler(async ({ input, context }) => {
       const { proposal: pr } = input;
-      // Switched off since it was proposed: the card's Post is refused too.
-      const src = (pr.payload as { sourceEntity?: unknown }).sourceEntity;
-      await assertSapOn(context.tenantId, pr.entity, ...(pr.op === "copy" && typeof src === "string" ? [src] : []));
       const c = await ctxOf(context.tenantId, context.userId);
       let p: Prepared;
       if (pr.op === "copy") {

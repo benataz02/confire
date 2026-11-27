@@ -10,7 +10,7 @@ import { formatValue } from "../format.ts";
 import { showLink } from "../navigation.ts";
 import { fetchPage, sourceKey } from "./cfl-provider.ts";
 import { allExist, findRow, markKnown, notFoundMessage, probeKey, probeRequest } from "./existence.ts";
-import { keyFieldOf, tokenLabel } from "./cfl-configs.ts";
+import { helpSelect, keyFieldOf, tokenLabel } from "./cfl-configs.ts";
 import type { CflFieldConfig, LinkConfig, Row } from "../types.ts";
 
 // beas-cfl-field (VALUE-HELP-AND-KEY-NAVIGATION.md §3): a key field with type-ahead, the F4 value
@@ -143,7 +143,7 @@ export function CflField({
         // source has no startswith and uses contains either way.
         const page = await fetchPage(client, src, {
           search: text, searchFields: d.searchFields, mode: "startswith", filter: d.fixedFilters,
-          count: src.kind === "entity",
+          count: src.kind === "entity", ...(src.kind === "entity" ? { select: helpSelect(d) } : {}),
         });
         // Stale: a newer request went out, the field lost focus, or the text moved on.
         if (my !== seq.current || !focusedRef.current || latestText.current !== text) return;

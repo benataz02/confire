@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, DEFAULT_PRESETS, member, OWNER_ACCESS, sapAccessUser } from "@confire/db";
+import { db, DEFAULT_PRESETS, member, OWNER_ACCESS, sapAccessUser, type SapLevel } from "@confire/db";
 import { userProcedure, requireSap } from "../src/orpc/base.ts";
-import { accessOf, assertSap, clearExceptions, exceptionsOf, presetsOf, storeExceptions, storePreset } from "../src/sap-access.ts";
+import { router } from "../src/orpc/router.ts";
+import { blankThread, ownThread } from "../src/assistant/threads.ts";
+import { accessOf, assertSap, clearExceptions, exceptionsOf, isCustomerHelp, presetsOf, storeExceptions, storePreset } from "../src/sap-access.ts";
 import { call, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
+import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 async function staff(role: "member" | "admin" | "owner") {
   const { tenantId, slug } = await makeTenant();
@@ -84,5 +87,165 @@ describe("requireSap on a procedure", () => {
     expect(e.code).toBe("FORBIDDEN");
     const o = await staff("owner");
     expect(await call(probe, { entity: "Users" }, { context: { headers: tenantHeaders(o.slug, o.cookie) } })).toBe("ok");
+  });
+});
+
+describe("hardening", () => {
+  test("accessOf fails closed: no member row is FORBIDDEN, never the default preset", async () => {
+    const { tenantId } = await staff("member");
+    const e = await accessOf(tenantId, "no-such-member", "member").catch((x) => x);
+    expect(e.code).toBe("FORBIDDEN");
+  });
+
+  test("requireSap on the MCP path: the token's user, no cookie", async () => {
+    const m = await staff("member");
+    const [row] = await db.select({ userId: member.userId }).from(member).where(eq(member.id, m.memberId));
+    const mcp = { context: { headers: tenantHeaders(m.slug), mcpUserId: row!.userId } };
+    expect(await call(probe, { entity: "Quotations" }, mcp)).toBe("ok");
+    expect((await call(probe, { entity: "Users" }, mcp).catch((x) => x)).code).toBe("FORBIDDEN");
+  });
+});
+
+// The customer value help's own queries, as packages/ui/src/cfl sends them for `cfl.customers()`.
+// The dialog (CflDialog.tsx): select = the default layout's visible columns (sorted) ∪ the key ∪ the
+// declared columns; filter = fixedFilters ∪ the bar's; a search names the config's searchFields.
+const HELP_DIALOG = {
+  select: ["CardCode", "CardName", "City"],
+  filter: [{ field: "CardType", op: "eq" as const, value: "cCustomer" }],
+  orderby: [],
+};
+// The probe and label lookup (existence.ts probeRequest) and the type-ahead (CflField.tsx).
+const HELP_PROBE = { ...HELP_DIALOG, filter: [...HELP_DIALOG.filter, { field: "CardCode", op: "eq" as const, value: "C1" }] };
+const HELP_TYPEAHEAD = { ...HELP_DIALOG, search: "AC", searchFields: ["CardCode", "CardName"], searchMode: "startswith" as const };
+
+describe("isCustomerHelp", () => {
+  test("the help's dialog, probe and type-ahead pass; anything wider does not", () => {
+    for (const q of [HELP_DIALOG, HELP_PROBE, HELP_TYPEAHEAD, { ...HELP_DIALOG, search: "AC", searchFields: ["CardName"] }])
+      expect(isCustomerHelp("BusinessPartners", q)).toBe(true);
+    const no = [
+      { ...HELP_DIALOG, select: ["CardCode", "Balance"] },
+      { ...HELP_DIALOG, select: [] }, // [] is every field
+      { ...HELP_DIALOG, filter: [] },
+      { ...HELP_DIALOG, filter: [{ field: "CardType", op: "eq" as const, value: "cSupplier" }] },
+      { ...HELP_DIALOG, filter: [...HELP_DIALOG.filter, { field: "Balance", op: "gt" as const, value: 1000 }] },
+      { ...HELP_DIALOG, orderby: [{ field: "Balance", dir: "desc" as const }] },
+      { ...HELP_DIALOG, search: "x" }, // no searchFields = every string field
+      { ...HELP_DIALOG, search: "x", searchFields: ["EmailAddress"] },
+    ];
+    for (const q of no) expect(isCustomerHelp("BusinessPartners", q)).toBe(false);
+    expect(isCustomerHelp("Orders", HELP_DIALOG)).toBe(false);
+  });
+});
+
+// A Service Layer with the sets these calls read.
+const EDMX = `<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+<edmx:DataServices><Schema Namespace="SAPB1" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+  <EntityType Name="Document"><Key><PropertyRef Name="DocEntry"/></Key>
+    <Property Name="DocEntry" Type="Edm.Int32"/><Property Name="DocNum" Type="Edm.Int32"/>
+    <Property Name="CardCode" Type="Edm.String"/><Property Name="Comments" Type="Edm.String"/>
+    <Property Name="DocTotal" Type="Edm.Double"/>
+  </EntityType>
+  <EntityType Name="BusinessPartner"><Key><PropertyRef Name="CardCode"/></Key>
+    <Property Name="CardCode" Type="Edm.String"/><Property Name="CardName" Type="Edm.String"/>
+    <Property Name="City" Type="Edm.String"/><Property Name="CardType" Type="Edm.String"/>
+    <Property Name="Balance" Type="Edm.Double"/>
+  </EntityType>
+  <EntityContainer Name="ServiceLayer">
+    <EntitySet Name="Orders" EntityType="SAPB1.Document"/>
+    <EntitySet Name="Quotations" EntityType="SAPB1.Document"/>
+    <EntitySet Name="BusinessPartners" EntityType="SAPB1.BusinessPartner"/>
+  </EntityContainer>
+</Schema></edmx:DataServices></edmx:Edmx>`;
+
+const ORDERS_REPORT = {
+  title: "Orders", subtitle: "", assumptions: [],
+  datasets: { o: { from: [{ source: "b1", entity: "Orders" }] } },
+  widgets: [{ kind: "kpi", title: "Value", value: { dataset: "o", agg: "sum", field: "DocTotal", label: "v" } }],
+};
+
+describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () => {
+  let agent: MockAgent;
+  beforeAll(() => { agent = startMockAgent(); agent.metadata.xml = EDMX; });
+  afterAll(() => agent.stop());
+
+  /** A connected workspace whose member preset is `levels` (owner: the same rows, never applied),
+   *  and one saved report over Orders made before the preset was stored. */
+  async function world(role: "member" | "owner", levels: Record<string, SapLevel>) {
+    agent.store.Orders = [{ DocEntry: 5, DocNum: 905, CardCode: "C1", DocTotal: 10, "@odata.etag": 'W/"1"' }];
+    agent.store.Quotations = [{ DocEntry: 1, DocNum: 801, CardCode: "C1", DocTotal: 7 }];
+    agent.store.BusinessPartners = [{ CardCode: "C1", CardName: "ACME", City: "Bilbao", CardType: "cCustomer", Balance: 99 }];
+    agent.store["Orders#apply"] = [{ sum_DocTotal: 10 }];
+    const { tenantId, slug } = await makeTenant();
+    const u = await makeUser(role, tenantId);
+    await connectTenant(tenantId, agent);
+    const headers = tenantHeaders(slug, u.cookie);
+    const thread = await blankThread(tenantId, u.userId);
+    await call(router.reports.set, { definition: ORDERS_REPORT }, { context: { headers, assistantThreadId: thread.id } });
+    const reportId = (await ownThread(tenantId, u.userId, thread.id)).reportId!;
+    await call(router.reports.save, { id: reportId, saved: true }, { context: { headers } });
+    await storePreset(tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, ...levels } });
+    return { tenantId, reportId, staff: { context: { headers } } };
+  }
+  const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code ?? String(e));
+
+  async function readsOrders(w: Awaited<ReturnType<typeof world>>) {
+    const q = { select: [], filter: [], orderby: [] };
+    return [
+      await code(call(router.entities.rows, { entity: "Orders", query: q }, w.staff)),
+      await code(call(router.entities.one, { entity: "Orders", key: 5 }, w.staff)),
+      await code(call(router.entities.neighbor, { entity: "Orders", dir: "first" }, w.staff)),
+      await code(call(router.entities.metadata, { entity: "Orders" }, w.staff)),
+      await code(call(router.b1.read, { entity: "Orders", query: {} }, w.staff)),
+      await code(call(router.b1.schema, { entity: "Orders" }, w.staff)),
+      await code(call(router.reports.run, { id: w.reportId }, w.staff)),
+    ];
+  }
+
+  test("Orders none: every read refused, find and copyTo leave it out, its tile and count are gone", async () => {
+    const w = await world("member", { Orders: "none" });
+    expect(await readsOrders(w)).toEqual(Array(7).fill("FORBIDDEN"));
+    const found = await call(router.b1.find, { category: "sales" }, w.staff);
+    expect(found.entities.map((e) => e.name)).not.toContain("Orders");
+    expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).not.toContain("Orders");
+    expect(await call(router.reports.tiles, {}, w.staff)).toEqual([]);
+    const counts = await call(router.home.openCounts, {}, w.staff);
+    expect(counts).not.toHaveProperty("Orders");
+    expect(counts).toHaveProperty("Quotations");
+  });
+
+  test("the owner, same rows: every read passes, the tile and the count are there", async () => {
+    const w = await world("owner", { Orders: "none" });
+    expect(await readsOrders(w)).toEqual(Array(7).fill("ok"));
+    const found = await call(router.b1.find, { category: "sales" }, w.staff);
+    expect(found.entities.find((e) => e.name === "Orders")).toMatchObject({ writable: true });
+    expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).toContain("Orders");
+    expect(await call(router.reports.tiles, {}, w.staff)).toHaveLength(1);
+    expect(await call(router.home.openCounts, {}, w.staff)).toHaveProperty("Orders");
+  });
+
+  test("Orders read: readable but not writable; Quotations' flows and find's copyTo drop it", async () => {
+    const w = await world("member", { Orders: "read" });
+    const meta = await call(router.entities.metadata, { entity: "Orders" }, w.staff);
+    expect(meta.writable).toBe(false);
+    expect(Object.values(meta.fields).some((f) => f.editable)).toBe(false);
+    const quotations = await call(router.entities.metadata, { entity: "Quotations" }, w.staff);
+    expect(quotations.writable).toBe(true);
+    expect(quotations.flows.map((f) => f.target)).not.toContain("Orders");
+    const found = await call(router.b1.find, { category: "sales" }, w.staff);
+    expect(found.entities.find((e) => e.name === "Orders")).toMatchObject({ writable: false });
+    expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).not.toContain("Orders");
+  });
+
+  test("BusinessPartners none: the customer help still reads, nothing wider does", async () => {
+    const w = await world("member", { BusinessPartners: "none" });
+    const rows = (query: object) => call(router.entities.rows, { entity: "BusinessPartners", query: { orderby: [], ...query } as never }, w.staff);
+    expect((await rows(HELP_DIALOG)).rows).toHaveLength(1);
+    // The mock filters neither a parenthesised filter nor a search: allowed is the point.
+    expect(await code(rows(HELP_PROBE))).toBe("ok");
+    expect(await code(rows(HELP_TYPEAHEAD))).toBe("ok");
+    expect(await code(rows({ ...HELP_DIALOG, select: ["CardCode", "Balance"] }))).toBe("FORBIDDEN");
+    expect(await code(rows({ ...HELP_DIALOG, filter: [] }))).toBe("FORBIDDEN");
+    expect(await code(call(router.entities.one, { entity: "BusinessPartners", key: "C1" }, w.staff))).toBe("FORBIDDEN");
   });
 });

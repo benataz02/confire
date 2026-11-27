@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, assistantFile, assistantSettings, assistantThread, configModel, configuration, sapCache } from "@confire/db";
+import { db, assistantFile, assistantSettings, assistantThread, configModel, configuration, DEFAULT_PRESETS, sapCache } from "@confire/db";
 import type { ModelMessage } from "@tanstack/ai";
 import { router } from "../src/orpc/router.ts";
 import { tenantConnector } from "../src/b1.ts";
@@ -12,6 +12,7 @@ import { procedureOf } from "../src/assistant/tools.ts";
 import { proposed, untilAsked } from "../src/assistant/route.ts";
 import { appendMessages, newThread } from "../src/assistant/threads.ts";
 import { AUTO_WRITE_KEY, readsClientContent } from "../src/assistant/auto.ts";
+import { storePreset } from "../src/sap-access.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
@@ -209,41 +210,39 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(p2.nextCursor).toBeUndefined();
   });
 
-  test("read scope: a member's row reads of EmployeesInfo are FORBIDDEN, an admin's pass; b1.find hides it", async () => {
+  test("read scope: member default has EmployeesInfo none — refused, schema too, hidden from find; an admin reads it", async () => {
     const m = await world("member");
     expect(await code(call(router.b1.read, { entity: "EmployeesInfo", query: {} }, m.staff))).toBe("FORBIDDEN");
     expect(await code(call(router.entities.rows, { entity: "EmployeesInfo", query: { select: [], filter: [], orderby: [] } }, m.staff))).toBe("FORBIDDEN");
     expect(await code(call(router.entities.one, { entity: "EmployeesInfo", key: 1 }, m.staff))).toBe("FORBIDDEN");
-    // A schema stays readable: field names are not the data.
-    expect((await call(router.b1.schema, { entity: "EmployeesInfo" }, m.staff)).keys).toEqual(["EmployeeID"]);
+    // A schema needs Read too (sap-permissions spec, call 3).
+    expect(await code(call(router.b1.schema, { entity: "EmployeesInfo" }, m.staff))).toBe("FORBIDDEN");
     const memberFound = await call(router.b1.find, { query: "e" }, m.staff);
     expect(memberFound.entities.map((e) => e.name)).not.toContain("EmployeesInfo");
 
     const a = await world("admin");
     expect((await call(router.b1.read, { entity: "EmployeesInfo", query: {} }, a.staff)).rows).toHaveLength(1);
     expect((await call(router.entities.rows, { entity: "EmployeesInfo", query: { select: [], filter: [], orderby: [] } }, a.staff)).rows).toHaveLength(1);
+    expect((await call(router.b1.schema, { entity: "EmployeesInfo" }, a.staff)).keys).toEqual(["EmployeeID"]);
     const adminFound = await call(router.b1.find, { query: "employ" }, a.staff);
     expect(adminFound.entities).toEqual([{ name: "EmployeesInfo", categories: ["hr"], writable: false, copyTo: [] }]);
     const orders = await call(router.b1.find, { category: "sales" }, a.staff);
     expect(orders.entities.find((e) => e.name === "Orders")).toMatchObject({ writable: true, copyTo: ["DeliveryNotes", "Invoices"] });
   });
 
-  test("a set switched off for the assistant: hidden from find, refused by the tools and the chat's reads; pages unaffected", async () => {
-    const w = await world("admin");
-    await call(router.assistant.saveSettings, { assistant: true, b1Off: ["Orders", "Orders"] }, w.staff);
-    expect((await call(router.assistant.settings, undefined, w.staff)).b1Off).toEqual(["Orders"]);
+  test("a set the member's preset closes: hidden from find, refused by the tools and the pages alike", async () => {
+    const w = await world("member");
+    await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Orders: "none" } });
     const found = await call(router.b1.find, { category: "sales" }, w.staff);
     expect(found.entities.map((e) => e.name)).not.toContain("Orders");
     expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).not.toContain("Orders");
     expect(await code(call(router.b1.read, { entity: "Orders", query: {} }, w.staff))).toBe("FORBIDDEN");
     expect(await code(call(router.b1.schema, { entity: "Orders" }, w.staff))).toBe("FORBIDDEN");
-    expect(await code(call(router.b1.write, { entity: "Orders", key: 5, data: { Comments: "x" } }, w.staff))).toBe("FORBIDDEN");
-    expect(await code(call(router.b1.copy, { sourceEntity: "Quotations", targetEntity: "Orders", docEntries: [1] }, w.staff))).toBe("FORBIDDEN");
     const q = { entity: "Orders", query: { select: [], filter: [], orderby: [] } };
-    // entities.rows is the pages' too: only the chat's (a thread in the context) and MCP's are refused.
-    expect((await call(router.entities.rows, q, w.staff)).rows).toHaveLength(1);
+    // One rule for the pages, the chat and MCP alike.
+    expect(await code(call(router.entities.rows, q, w.staff))).toBe("FORBIDDEN");
     expect(await code(call(router.entities.rows, q, { context: { headers: w.headers, assistantThreadId: crypto.randomUUID() } }))).toBe("FORBIDDEN");
-    await call(router.assistant.saveSettings, { assistant: true, b1Off: [] }, w.staff);
+    await storePreset(w.tenantId, "member", DEFAULT_PRESETS.member);
     expect((await call(router.b1.read, { entity: "Orders", query: {} }, w.staff)).rows).toHaveLength(1);
   });
 

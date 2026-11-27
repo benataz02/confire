@@ -11,7 +11,7 @@ import {
   appendMessages, blankThread, deleteThread, dehydrate, lastDrop, linkProject, listThreads, ownThread, setThread,
   threadFor, withThread, type Thread, withoutContext,
 } from "../../assistant/threads.ts";
-import { sapOff, userAutoWrite, workspaceAutoWrite } from "../../assistant/auto.ts";
+import { userAutoWrite, workspaceAutoWrite } from "../../assistant/auto.ts";
 import { assistantOn, MONTHLY_LIMIT_USD, monthUsage, offReason, rateLimit, usageReport } from "../../assistant/usage.ts";
 import { t as text } from "../../i18n/index.ts";
 import { mcpUrl } from "../../tenant.ts";
@@ -152,28 +152,25 @@ export const assistantRouter = {
    *  connector address the External AI switch opens (spec §4.10). */
   settings: adminProcedure.handler(async ({ context }) => ({
     assistant: await assistantOn(context.tenantId), b1AutoWrite: await workspaceAutoWrite(context.tenantId),
-    mcp: await mcpOn(context.tenantId), mcpUrl, available: available(), b1Off: [...await sapOff(context.tenantId)],
+    mcp: await mcpOn(context.tenantId), mcpUrl, available: available(),
   })),
 
   /** `b1AutoWrite` off stops auto mode at once for everyone: every write is read for it. */
   saveSettings: adminProcedure
     .input(z.object({
       assistant: z.boolean(), b1AutoWrite: z.boolean().optional(), mcp: z.boolean().optional(),
-      /** The SAP entity sets switched off for the assistant and MCP, whole. */
-      b1Off: z.array(z.string().min(1).max(200)).max(2000).optional(),
     }))
     .handler(async ({ input, context }) => {
       const set = {
         assistant: input.assistant,
         ...(input.b1AutoWrite !== undefined ? { b1AutoWrite: input.b1AutoWrite } : {}),
         ...(input.mcp !== undefined ? { mcp: input.mcp } : {}),
-        ...(input.b1Off !== undefined ? { b1Off: [...new Set(input.b1Off)].sort() } : {}),
       };
       await db.insert(assistantSettings).values({ tenantId: context.tenantId, ...set })
         .onConflictDoUpdate({ target: assistantSettings.tenantId, set: { ...set, updatedAt: new Date() } });
       return {
         assistant: input.assistant, b1AutoWrite: await workspaceAutoWrite(context.tenantId),
-        mcp: await mcpOn(context.tenantId), mcpUrl, available: available(), b1Off: [...await sapOff(context.tenantId)],
+        mcp: await mcpOn(context.tenantId), mcpUrl, available: available(),
       };
     }),
 

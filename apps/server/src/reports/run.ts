@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { B1Error, countOf, followPages, readPages, type B1EntitySchema, type B1Field, type B1Transport } from "@confire/b1";
-import type { Dataset, FilterCond, FilterValue, ReportDef } from "@confire/db";
+import { canRead, type Dataset, type FilterCond, type FilterValue, type ReportDef, type SapAccess } from "@confire/db";
 import { tenantConnector, tenantCurrency } from "../b1.ts";
 import { entityList, entitySchema } from "../entity-meta.ts";
 import { compileAggregate, compileLinesRows, compileList, flattenJoined, scalarFields } from "../entity-list.ts";
@@ -107,13 +107,13 @@ export function sapEntitiesOf(def: ReportDef): Set<string> {
   return entities;
 }
 
-export async function runWith(src: Sources, def: ReportDef, role: string, today: Date, values?: Record<string, FilterValue>): Promise<ReportResult> {
+export async function runWith(src: Sources, def: ReportDef, canRead: (entity: string) => boolean, today: Date, values?: Record<string, FilterValue>): Promise<ReportResult> {
   const entities = sapEntitiesOf(def);
   const b1 = src.b1;
   if (entities.size && !b1) throw new ReportInvalid(["SAP is not connected to this workspace: only Confire's Configurations can be reported on"]);
   const schemas = new Map<string, B1EntitySchema | null>();
   for (const e of entities) schemas.set(e, await src.schema(e));
-  const problems = checkReport(def, schemas, role);
+  const problems = checkReport(def, schemas, canRead);
   if (problems.length) throw new ReportInvalid(problems);
   const { bar, filters } = filterBar(def, schemas, values, today);
   const plan = planReads(def, today, bar);
@@ -296,7 +296,7 @@ function sortRows(rows: Rows, by: { field: string; dir: "asc" | "desc" }[]): voi
 }
 
 /** A run for the tenant: its agent (none paired = Confire-only), the cached schemas, Confire's rows. */
-export async function runReport(ctx: { tenantId: string; role: string }, def: ReportDef, values?: Record<string, FilterValue>, today = new Date()): Promise<ReportResult> {
+export async function runReport(ctx: { tenantId: string; access: SapAccess }, def: ReportDef, values?: Record<string, FilterValue>, today = new Date()): Promise<ReportResult> {
   const conn = await tenantConnector(ctx.tenantId).catch((e: unknown) => {
     if (e instanceof ORPCError && e.code === "SERVICE_UNAVAILABLE") return null;
     throw e;
@@ -312,5 +312,5 @@ export async function runReport(ctx: { tenantId: string; role: string }, def: Re
     },
     confire: (entity, filter, select, cap, orderby) => readConfire(ctx.tenantId, entity, filter, select, cap, orderby),
   };
-  return runWith(src, def, ctx.role, today, values);
+  return runWith(src, def, (e) => canRead(ctx.access, e), today, values);
 }
