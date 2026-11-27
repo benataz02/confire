@@ -20,7 +20,7 @@ const CHAT = { chat: "make it 200 wide" };
 const NO_QUERY = { select: [], filter: [], orderby: [] };
 
 test("registry: a configuration page configures; unknown routes are general", () => {
-  expect(pageFor("/$slug/configs/$id").kind).toBe("configure");
+  expect(pageFor("/$slug/configurations/$id").kind).toBe("configure");
   expect(pageFor("/$slug/models/$id").kind).toBe("model");
   expect(pageFor("/$slug/whatever").kind).toBe("general");
   expect(pageFor("/$slug/whatever")).toBe(GENERAL);

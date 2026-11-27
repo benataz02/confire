@@ -21,7 +21,7 @@ test("slugOf: the first path segment, when it is one lowercase label and not an 
 test("tenantPath: the path under the slug, `/` for the tenant's home", () => {
   expect(tenantPath("/acme")).toBe("/");
   expect(tenantPath("/acme/")).toBe("/");
-  expect(tenantPath("/acme/configs/1")).toBe("/configs/1");
+  expect(tenantPath("/acme/configurations/1")).toBe("/configurations/1");
 });
 
 test("origins: app.<domain> and portal.<domain> from either one; any other host is dev's two ports", () => {

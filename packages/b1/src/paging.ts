@@ -1,3 +1,4 @@
+import { B1Error } from "./errors.ts";
 import { nextLinkOf, rowsOf, type B1Response, type B1Transport, type QueryOptions } from "./types.ts";
 
 /** Follow @odata.nextLink up to `maxPages`. There is no `readAll`: `maxPages` has no default,
@@ -15,7 +16,7 @@ export async function readPages(
 /** Follow @odata.nextLink from a first page read elsewhere (an entity set, a crossjoin, a `$apply`),
  *  up to `maxPages` pages in all, page 1 included. `truncated`: B1 still had a next page. */
 export async function followPages(
-  t: B1Transport,
+  t: Pick<B1Transport, "readNext">,
   first: B1Response,
   opts: { pageSize?: number; maxPages: number },
 ): Promise<{ rows: Record<string, unknown>[]; truncated: boolean }> {
@@ -27,4 +28,21 @@ export async function followPages(
     next = nextLinkOf(res.data);
   }
   return { rows, truncated: !!next };
+}
+
+/** Runs a stored query, creating it the first time a company is asked. It needs no agent update: the
+ *  allowlist passes any GET and a POST to one segment. `maxPages` (default 1) follows its nextLinks. */
+export async function storedQueryRows(
+  t: Pick<B1Transport, "sqlQuery" | "createEntity" | "readNext">, q: { code: string; name: string; text: string },
+  o?: { maxPageSize?: number; maxPages?: number; params?: Record<string, string | number> },
+): Promise<Record<string, unknown>[]> {
+  const run = async () => (await followPages(t, await t.sqlQuery(q.code, o), { pageSize: o?.maxPageSize, maxPages: o?.maxPages ?? 1 })).rows;
+  try {
+    return await run();
+  } catch (e) {
+    // ponytail: unverified (spec §16): that a missing entry answers 404.
+    if (!(e instanceof B1Error && e.status === 404)) throw e;
+  }
+  await t.createEntity("SQLQueries", { SqlCode: q.code, SqlName: q.name, SqlText: q.text }, { prefer: "no-content" });
+  return run();
 }

@@ -209,8 +209,8 @@ describe("migration 0030: pipelines", () => {
     const names = cols.map((c: { column_name: string }) => c.column_name);
     expect(names).not.toContain("status");
     expect(names).not.toContain("quote_response");
-    const [t] = await sql`select to_regclass('config_project') as a, to_regclass('project_file') as b, to_regclass('project') as c`;
-    expect([t.a, t.b, t.c]).toEqual([null, null, "project"]);
+    const [t] = await sql`select to_regclass('config_project') as a, to_regclass('project_file') as b`;
+    expect([t.a, t.b]).toEqual([null, null]);
     const [b] = await sql`select column_default from information_schema.columns where table_name = 'sap_connection' and column_name = 'beas'`;
     expect(b.column_default).toBe("false");
   });

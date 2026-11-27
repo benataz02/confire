@@ -21,7 +21,7 @@ import { ENTITY_PROFILES } from "./entity-profiles.ts";
 import { canonicalJson } from "./canon.ts";
 import { quotationIn, tenantConnector, tenantCurrency, viaB1 } from "./b1.ts";
 import { lineOwners } from "./doc-chain.ts";
-import { liveEngine } from "./config-project.ts";
+import { blocksCalculation, liveEngine } from "./config-project.ts";
 import { assertWritable, enterFixed, inputsOf, staffVisible } from "./lifecycle.ts";
 import { staffEditable, stepsAt, tenantPipelines, type TenantPipelines } from "./pipeline-sql.ts";
 import { afterPost, type MailAnswer } from "./document-mail.ts";
@@ -206,7 +206,8 @@ export function buildQuoteSeed(
   const prop = propagate(model, lookups, project.entries, project.tables);
   if (prop.conflicts.length)
     throw new ORPCError("BAD_REQUEST", { message: prop.conflicts.map((c) => c.message).join("; ") });
-  const gaps = missingInputs(model, lookups, prop, project.tables);
+  // A required option parameter left open is the picked candidate's to fill (its assignment).
+  const gaps = blocksCalculation(missingInputs(model, lookups, prop, project.tables), prop);
   if (gaps.length)
     throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_INCOMPLETE", gaps.map((g) => g.message).join("; ")) });
   const selection = effectiveSelection(project);

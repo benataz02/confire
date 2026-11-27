@@ -10,8 +10,8 @@ import { percent } from "./runView.ts";
 
 // The cost rail beside every section of the process page, sticky under the title and anchor bar.
 // ObjectPage has no slot for side content (each child becomes an anchor), so the rail is portaled
-// into its content area and global.css reserves a quarter of that area for it; the content's offset
-// is where the sticky bars end. Every figure is the view's (config-engine costBreakdown). While an
+// into its content area and global.css reserves a quarter of that area for it; its sticky offset is
+// ObjectPage's own header height (global.css). Every figure is the view's (config-engine costBreakdown). While an
 // edit is out they are the last answer's: dimmed, not hidden.
 // ponytail: no fall-down below the sections on a narrow screen; the title's toggle hides the rail.
 
@@ -40,7 +40,7 @@ export function CostRail({ page, cost: c, rows, cur, busy, footerUp }: {
 
   return createPortal(
     <aside className="confire-rail" aria-label={t("CONFIG_COST_ELEMENTS")}>
-      <div style={{ top: content.offsetTop, maxHeight: `calc(${page.clientHeight - content.offsetTop}px - ${footerUp ? "4.5rem" : "1rem"})` }}>
+      <div style={{ maxHeight: `calc(${page.clientHeight}px - var(--_ui5wcr_ObjectPage_header_height) - ${footerUp ? "4.5rem" : "1rem"})` }}>
         {/* Read like a checkout: what the cost is made of, then the totals under a rule. */}
         <Card accessibleName={t("CONFIG_COST_ELEMENTS")} style={busy ? { opacity: 0.6 } : undefined}
           header={<CardHeader titleText={t("CONFIG_COST_ELEMENTS")} subtitleText={c ? t("CONFIG_COST_SUB", String(c.batchQty)) : undefined} />}>

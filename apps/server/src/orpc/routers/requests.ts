@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { db, configModel, configuration, portalCompany, project, user } from "@confire/db";
+import { db, configModel, configuration, portalCompany, user } from "@confire/db";
 import { userProcedure } from "../base.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
 import { staffOf } from "../../notifications.ts";
@@ -21,7 +21,6 @@ const fieldsFor = (userId: string, steps: ReturnType<typeof stepFields>): SqlFie
   cardName: { col: portalCompany.cardName, kind: "string" },
   cardCode: { col: portalCompany.cardCode, kind: "string" },
   modelName: { col: configModel.name, kind: "string" },
-  projectName: { col: project.name, kind: "string" },
   ...steps,
   assignee: { col: user.name, kind: "string" },
   mine: { col: sql<string>`case when ${configuration.assigneeId} = ${userId} then 'yes' else 'no' end`, kind: "enum" },
@@ -34,7 +33,7 @@ export const requestsRouter = {
   rows: userProcedure
     .meta(openapi({
       summary: "List the clients' requests",
-      description: "One page of the portal requests: clients' configurations from their first submit on. Fields: name, cardName and cardCode (the client company), modelName, projectName, pipeline (its id), step (the step's key: submitted, in_review, quoted, accepted…), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), assignee, mine (yes when the caller holds it), held (yes when someone holds it), value (the quoted value), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
+      description: "One page of the portal requests: clients' configurations from their first submit on. Fields: name, cardName and cardCode (the client company), modelName, pipeline (its id), step (the step's key: submitted, in_review, quoted, accepted…), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), assignee, mine (yes when the caller holds it), held (yes when someone holds it), value (the quoted value), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
     }))
     .input(ListPageZ).handler(async ({ input, context }) => {
     const pipelines = await tenantPipelines(context.tenantId);
@@ -43,7 +42,7 @@ export const requestsRouter = {
     const raw = await db
       .select({
         id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
-        stepAt: configuration.stepAt, inStep: steps.inStep.col, projectId: configuration.projectId, projectName: project.name,
+        stepAt: configuration.stepAt, inStep: steps.inStep.col,
         cardCode: portalCompany.cardCode, cardName: portalCompany.cardName, modelName: configModel.name,
         assignee: user.name, value: VALUE, updatedAt: configuration.updatedAt, _total: TOTAL,
       })
@@ -51,7 +50,6 @@ export const requestsRouter = {
       .innerJoin(portalCompany, and(eq(portalCompany.tenantId, configuration.tenantId), eq(portalCompany.cardCode, configuration.portalCardCode)))
       .innerJoin(configModel, eq(configModel.id, configuration.modelId))
       .leftJoin(user, eq(user.id, configuration.assigneeId))
-      .leftJoin(project, eq(project.id, configuration.projectId))
       // A client's own draft is private (rule 5): a request shows from its first submit, or once staff sent it back.
       .where(and(eq(configuration.tenantId, context.tenantId), isNotNull(configuration.portalCardCode), staffVisible, where))
       .orderBy(...orderBy, sql`${configuration.updatedAt} desc`, configuration.id)

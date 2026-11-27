@@ -1,5 +1,6 @@
 import { db, sapConnection } from "@confire/db";
 import { encryptSecret } from "../src/crypto.ts";
+import { CHAIN_CODE } from "../src/doc-chain.ts";
 
 // A stand-in for the on-prem agent: its wire (`POST /b1/request` with `{ method, path }`, `/print`,
 // `/health`) over a tiny in-memory B1. Real enough to exercise the whole cloud hop — DirectTransport
@@ -8,6 +9,18 @@ import { encryptSecret } from "../src/crypto.ts";
 // which is what the tests assert on.
 
 export type MockStore = Record<string, Record<string, unknown>[]>;
+
+const OBJ_TYPE: Record<string, string> = { Quotations: "23", Orders: "17", DeliveryNotes: "15", Invoices: "13" };
+/** doc-chain's stored query (CHAIN_SQL) answered off the documents the crossjoins read: one row per line
+ *  with its header, every document of the store — the filter ignored, as the crossjoin's is. */
+export function chainSqlRows(store: MockStore): Record<string, unknown>[] {
+  return Object.entries(OBJ_TYPE).flatMap(([set, ObjType]) => (store[set] ?? []).flatMap((d) =>
+    ((d.DocumentLines as Record<string, unknown>[] | undefined) ?? []).map((l) => ({
+      ObjType, DocEntry: d.DocEntry, LineNum: l.LineNum, BaseType: l.BaseType ?? -1, BaseEntry: l.BaseEntry ?? null,
+      BaseLine: l.BaseLine ?? null, U_CF_Config: l.U_CF_Config ?? null, ShipDate: l.ShipDate ?? null, DocNum: d.DocNum, DocDate: d.DocDate,
+      DocStatus: d.DocumentStatus === "bost_Close" ? "C" : "O", CardCode: d.CardCode, DocTotal: d.DocTotal,
+    }))));
+}
 
 const SECRET = "test-agent-secret";
 
@@ -239,7 +252,8 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
         case "/sql": {
           // Answers once the query exists (a POST to SQLQueries made it), from `SQLQueries#<code>`.
           if (!rows.some((r) => r.SqlCode === body.key)) return fail(404, -2028, "No matching records found");
-          return Response.json({ status: 200, data: page(store[`SQLQueries#${body.key}`] ?? [], body) });
+          const answer = store[`SQLQueries#${body.key}`] ?? (body.key === CHAIN_CODE ? chainSqlRows(store) : []);
+          return Response.json({ status: 200, data: page(answer, body) });
         }
         case "/print": {
           if (!["Quotations", "Orders", "DeliveryNotes", "Invoices"].includes(body.entity))

@@ -5,9 +5,9 @@ import { QuoteCreatePage } from "../../../components/configurator/QuoteCreatePag
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The quotation of one configuration (its page's Create quote) or of several of one customer (the
-// Configurations list's Copy to → Quotation): `?ids=<id>,<id>`. Not nested under /configs/$id, so the
+// Configurations list's Copy to → Quotation): `?ids=<id>,<id>`. Not nested under /configurations/$id, so the
 // quotation gets the whole page rather than a section of the configurator's ObjectPage.
-export const Route = createFileRoute("/$slug/configs/quote")({
+export const Route = createFileRoute("/$slug/configurations/quote")({
   validateSearch: (s: Record<string, unknown>): { ids: string[] } => ({
     ids: (Array.isArray(s.ids) ? s.ids.map(String) : String(s.ids ?? "").split(",")).filter((id) => UUID.test(id)),
   }),

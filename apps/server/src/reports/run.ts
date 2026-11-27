@@ -97,12 +97,18 @@ function filterBar(def: ReportDef, schemas: Map<string, B1EntitySchema | null>, 
 }
 
 /** `values`: the filter bar's, by field; none = each filter's default (a tile, the chat's set). */
-export async function runWith(src: Sources, def: ReportDef, role: string, today: Date, values?: Record<string, FilterValue>): Promise<ReportResult> {
+/** The SAP entity sets a definition reads: its datasets' sources and their lookups. */
+export function sapEntitiesOf(def: ReportDef): Set<string> {
   const entities = new Set<string>();
   for (const ds of Object.values(def.datasets)) {
     for (const s of ds.from) if (s.source === "b1") entities.add(s.entity);
     for (const l of ds.lookups) entities.add(l.entity);
   }
+  return entities;
+}
+
+export async function runWith(src: Sources, def: ReportDef, role: string, today: Date, values?: Record<string, FilterValue>): Promise<ReportResult> {
+  const entities = sapEntitiesOf(def);
   const b1 = src.b1;
   if (entities.size && !b1) throw new ReportInvalid(["SAP is not connected to this workspace: only Confire's Configurations can be reported on"]);
   const schemas = new Map<string, B1EntitySchema | null>();

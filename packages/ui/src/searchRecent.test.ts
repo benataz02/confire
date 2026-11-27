@@ -11,9 +11,9 @@ test("recent hits from a removed scope are dropped", () => {
     { text: "Cabinet", icon: "ai", to: "/assistant/t1", scope: "chats" },
     { text: "Quotation 12", icon: "sales-quote", to: "/b1/Quotations/12", scope: "b1" },
     { text: "Quotations", icon: "sales-quote", to: "/b1/Quotations", scope: "pages" },
-    { text: "Cabinet A", icon: "sales-quote", to: "/configs/c1", scope: "configs" },
+    { text: "Cabinet A", icon: "sales-quote", to: "/configurations/c1", scope: "configs" },
   ]);
-  expect(parseRecent(raw, SCOPES).map((r) => r.to)).toEqual(["/b1/Quotations", "/configs/c1"]);
+  expect(parseRecent(raw, SCOPES).map((r) => r.to)).toEqual(["/b1/Quotations", "/configurations/c1"]);
 });
 test("broken JSON or a broken entry reads as nothing", () => {
   expect(parseRecent("{", SCOPES)).toEqual([]);

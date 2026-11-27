@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Bar, BusyIndicator, Button, Card, CardHeader, Dialog, FlexBox, Link, MessageStrip, Table, TableCell, TableHeaderCell,
-  TableHeaderRow, TableRow, Text,
+  Bar, BusyIndicator, Button, Dialog, FlexBox, MessageStrip, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow,
+  TableRowAction, Text,
 } from "@ui5/webcomponents-react";
 import { ColumnsTab, type ColumnItem } from "@confire/ui/list-report/GridSettingsDialog.tsx";
 import { sameState } from "@confire/ui/views.ts";
@@ -10,6 +10,7 @@ import { toast } from "@confire/ui/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";
 import { b1Label } from "../../features/b1/localize.ts";
+import { Block } from "./Block.tsx";
 
 // Settings → Portal → Document fields (spec §13.1, D19): which SAP fields clients see on their
 // quotations, orders, deliveries and invoices. The options are the server's `pickable` list — the
@@ -27,11 +28,11 @@ export function PortalDocFields() {
   const i18n = useI18n();
   const settings = useQuery(orpc.portalSettings.get.queryOptions());
   return (
-    <Card header={<CardHeader titleText={i18n.getText("ADMIN_DOC_FIELDS")} subtitleText={i18n.getText("ADMIN_DOC_FIELDS_SUB")} />}>
+    <Block id="portal-doc-fields" title={i18n.getText("ADMIN_DOC_FIELDS")} subtitle={i18n.getText("ADMIN_DOC_FIELDS_SUB")}>
       {settings.data ? <DocFieldsForm current={settings.data} />
-        : settings.error ? <MessageStrip design="Negative" hideCloseButton style={{ margin: "1rem" }}>{settings.error.message}</MessageStrip>
-        : <BusyIndicator active style={{ margin: "1rem" }} />}
-    </Card>
+        : settings.error ? <MessageStrip design="Negative" hideCloseButton>{settings.error.message}</MessageStrip>
+        : <BusyIndicator active />}
+    </Block>
   );
 }
 
@@ -61,26 +62,32 @@ function DocFieldsForm({ current }: { current: Get }) {
   const entities = (Object.keys(current.options) as Entity[]).map((entity) => ({ entity, label: b1Label(entity, (k) => i18n.getText(k)) }));
 
   return (
-    <FlexBox direction="Column" style={{ padding: "1rem", gap: "1rem" }}>
+    <FlexBox direction="Column" style={{ gap: "1rem" }}>
       {save.error ? <MessageStrip design="Negative" hideCloseButton>{save.error.message}</MessageStrip> : null}
-      <Table accessibleName={i18n.getText("ADMIN_DOC_FIELDS")} headerRow={
-        <TableHeaderRow>
-          <TableHeaderCell>{i18n.getText("ADMIN_COL_DOCUMENT")}</TableHeaderCell>
-          <TableHeaderCell>{i18n.getText("ADMIN_COL_HEADER_FIELDS")}</TableHeaderCell>
-          <TableHeaderCell>{i18n.getText("ADMIN_COL_LINE_FIELDS")}</TableHeaderCell>
-          <TableHeaderCell width="6rem"><span /></TableHeaderCell>
-        </TableHeaderRow>
-      }>
+      {/* Reset is a row action, kept in place (invisible) on a row still on the defaults. */}
+      <Table accessibleName={i18n.getText("ADMIN_DOC_FIELDS")} overflowMode="Popin" rowActionCount={1}
+        onRowActionClick={(e) => reset((e.detail.row as unknown as { rowKey: Entity }).rowKey)}
+        headerRow={
+          <TableHeaderRow>
+            <TableHeaderCell minWidth="10rem">{i18n.getText("ADMIN_COL_DOCUMENT")}</TableHeaderCell>
+            <TableHeaderCell minWidth="10rem">{i18n.getText("ADMIN_COL_HEADER_FIELDS")}</TableHeaderCell>
+            <TableHeaderCell minWidth="10rem">{i18n.getText("ADMIN_COL_LINE_FIELDS")}</TableHeaderCell>
+          </TableHeaderRow>
+        }>
         {entities.map(({ entity, label }) => (
-          <TableRow key={entity} rowKey={entity}>
+          <TableRow key={entity} rowKey={entity}
+            actions={<TableRowAction icon="reset" text={i18n.getText("ADMIN_RESET")} invisible={!draft[entity]} />}>
             <TableCell><Text>{label}</Text></TableCell>
             {(["header", "lines"] as const).map((part) => (
               <TableCell key={part}>
-                <Text>{count(entity, part)}</Text>
-                <Link style={{ marginInlineStart: "0.5rem" }} onClick={() => setEditing({ entity, label, part })}>{i18n.getText("ADMIN_EDIT")}</Link>
+                <FlexBox alignItems="Center" style={{ gap: "0.25rem" }}>
+                  <Text style={draft[entity] ? undefined : { color: "var(--sapContent_LabelColor)" }}>{count(entity, part)}</Text>
+                  <Button design="Transparent" icon="edit" tooltip={i18n.getText("ADMIN_EDIT")}
+                    accessibleName={`${label}: ${i18n.getText(PART_KEY[part])} · ${i18n.getText("ADMIN_EDIT")}`}
+                    onClick={() => setEditing({ entity, label, part })} />
+                </FlexBox>
               </TableCell>
             ))}
-            <TableCell>{draft[entity] ? <Link onClick={() => reset(entity)}>{i18n.getText("ADMIN_RESET")}</Link> : null}</TableCell>
           </TableRow>
         ))}
       </Table>

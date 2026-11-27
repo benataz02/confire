@@ -203,6 +203,12 @@ export function missingOf(
   ];
 }
 
+/** What stops the calculation and the quote: everything missing but a required parameter the
+ *  enumerator fills (an option parameter in `open`). The candidates show what each open choice would
+ *  give, and the picked candidate's assignment is that parameter's value on the quotation. */
+export const blocksCalculation = (missing: Notice[], prop: Propagation) =>
+  missing.filter((n) => !(n.code === "param_required" && !!n.key && prop.open.includes(n.key)));
+
 /** An engine notice reworded in the request's language off its code and params; one the server
  *  has no words for keeps the engine's English. */
 function inLanguage(n: Notice): Notice {
@@ -252,12 +258,12 @@ export async function keepsCandidates(
   try {
     const prop = propagate(model.definition, lookups, entries, tables);
     if (!prop.conflicts.length) return false;
-    return missingOf(model.definition, lookups, prop, {
+    return blocksCalculation(missingOf(model.definition, lookups, prop, {
       name: over.name ?? row.name,
       customer: over.customer !== undefined ? over.customer : row.customer,
       batches: patch.batches ?? row.batches,
       tables,
-    }).length === 0;
+    }), prop).length === 0;
   } catch (e) {
     if (e instanceof DslError) return false;
     throw e;
@@ -272,9 +278,9 @@ const projectRow = (where: SQL) =>
 export type ProjectRow = NonNullable<Awaited<ReturnType<typeof projectRow>>>;
 
 /**
- * Recalculate a project from the row it was read as. Never enumerates while anything is missing or
- * a rule is broken. A failure is state, not an error: the inputs are kept, and it is not stored —
- * the next read of a complete project tries again, which picks up a fixed model or a refilled cache.
+ * Recalculate a project from the row it was read as. Never enumerates while anything it cannot
+ * fill itself is missing (`blocksCalculation`) or a rule is broken. A failure is state, not an
+ * error: the inputs are kept, and it is not stored — the next read of a complete project tries again, which picks up a fixed model or a refilled cache.
  *
  * The write is the calculation only (candidates, selection, calculatedAt), and only if the row is
  * still at the version it was read at. A patch that landed meanwhile wins: `lost` says the result
@@ -349,11 +355,12 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   let d = await derive(row);
   // Candidates may outlive a broken rule. That is not a current calculation: nothing is quoted off it.
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
-  const gateOpen = !d.missing.length && !d.prop.conflicts.length;
+  const blocking = blocksCalculation(d.missing, d.prop);
+  const gateOpen = !blocking.length && !d.prop.conflicts.length;
   const pipeline = await pipelineOf(db, tenantId, row.pipelineId);
   const writable = canEdit(pipeline.at(row.step), { step: row.step, portal: row.portalCardCode !== null }, side === "external" ? "client" : "staff");
   if (writable && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
-    const r = await recalculate(tenantId, row, model, d.lookups, { missing: d.missing, conflicts: d.prop.conflicts });
+    const r = await recalculate(tenantId, row, model, d.lookups, { missing: blocking, conflicts: d.prop.conflicts });
     row = await read();
     // Lost: the newer row is built once, as it is — no loop.
     if (r.lost) {

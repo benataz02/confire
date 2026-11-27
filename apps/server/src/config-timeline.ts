@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull, notInArray, or, sql, type SQL } from 
 import { db, configModel, configuration, configurationEvent, fixedTarget, pipeline, sapConnection, user, type ProjectEventPayload } from "@confire/db";
 import { tenantConnector, viaB1 } from "./b1.ts";
 import type { Connector } from "@confire/b1";
-import { furthestOf, lineChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
+import { dueOf, furthestOf, lineChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
 import { stepsAt, tenantPipelines } from "./pipeline-sql.ts";
 import { modelLabels } from "./config-project.ts";
 import { enterFixed, quotedEvent, staffVisible, type Actor } from "./lifecycle.ts";
@@ -160,10 +160,11 @@ export async function projectDocuments(tenantId: string, configId: string, actor
  *  runs longer. */
 export async function advanceSapSteps(
   tenantId: string, fence: SQL | undefined, credit: { userId: string; entity: ChainEntity } | null = null,
-): Promise<number> {
+): Promise<{ changed: number; due: Record<string, string> }> {
   const conn = await tenantConnector(tenantId);
   const { b1, companyDb } = conn;
-  if (!companyDb) return 0;
+  const due: Record<string, string> = {};
+  if (!companyDb) return { changed: 0, due };
   const pipelines = await tenantPipelines(tenantId);
   // Read Beas when the agent serves it and a pipeline holds a Beas step (spec §5.2).
   const withBeas = pipelines.some((p) => p.beas && p.all.some((s) => s.fixed === "in_production" || s.fixed === "reclamation"));
@@ -180,7 +181,7 @@ export async function advanceSapSteps(
         sql`coalesce(${configuration.sapStepAt}::timestamptz, ${configuration.quotedAt}) > now() - interval '12 months'`,
       ),
     ));
-  if (!open.length) return 0;
+  if (!open.length) return { changed: 0, due };
   // The configurations naming each quotation; the walk credits each only with its own lines.
   const byQuotation = new Map<number, string[]>();
   for (const p of open) byQuotation.set(p.docEntry!, [...(byQuotation.get(p.docEntry!) ?? []), p.id]);
@@ -190,7 +191,8 @@ export async function advanceSapSteps(
   let changed = 0;
   for (const p of open) {
     const steps = stepsAt(pipelines, p.pipelineId, p.step);
-    const { furthest, reclamation } = furthestOf(found.get(p.id)?.get(p.docEntry!) ?? []);
+    const docs = found.get(p.id)?.get(p.docEntry!) ?? [];
+    const { furthest, reclamation } = furthestOf(docs);
     const doc = furthest && { entity: furthest.entity, docEntry: furthest.docEntry, docNum: furthest.docNum, docDate: furthest.at, company: companyDb };
     const by = (entity: ChainEntity) => (credit && credit.entity === entity ? credit.userId : null);
     // The furthest document first (forward only; on a reclamation it waits), then the overlay — only on
@@ -210,14 +212,16 @@ export async function advanceSapSteps(
       moved = await enterFixed(tenantId, p.id, { dropTo: furthest!.step }, doc, null) || moved;
     }
     if (moved) changed++;
+    const day = dueOf(docs, step);
+    if (day) due[p.id] = day;
   }
-  return changed;
+  return { changed, due };
 }
 
 /** advanceSapSteps for the one configuration a page opens, fenced like its timeline (a client's own
  *  company; staff never a client's private draft). The page refetches it when it moved. */
 export async function projectProgress(tenantId: string, configId: string, actor: Actor): Promise<{ changed: boolean }> {
   await projectFor(tenantId, configId, actor);
-  const n = await advanceSapSteps(tenantId, eq(configuration.id, configId));
-  return { changed: n > 0 };
+  const { changed } = await advanceSapSteps(tenantId, eq(configuration.id, configId));
+  return { changed: changed > 0 };
 }

@@ -162,7 +162,7 @@ export function documentFeature(entity: string, o: {
         // neither sort nor filter on it.
         ...(entity === "Quotations" ? [{
           key: "ConfigName", label: "Configuration", sortable: false, filterable: false,
-          linkConfig: { route: "/configs", idField: "ConfigId" },
+          linkConfig: { route: "/configurations", idField: "ConfigId" },
         }] : []),
         { key: "DocumentStatus", width: 120, groupable: true },
         { key: "DocTotal", width: 150, unitField: "DocCurrency" },

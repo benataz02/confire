@@ -49,14 +49,10 @@ const GENERAL = new Set(["name_required", "customer_required", "batches_required
 // quote needs is filled. The server computes everything on the page (configs.get's view); this draws
 // it, sends what the user changed, and waits for the answer.
 // A client's request opens on its project page (RequestOverview: the timeline, Reassign, Attach); this
-// is its configuration, at /configs/<id>/configuration.
-// `new` (/configs/new) is the General form alone: there is no id yet, and nothing that reads one
+// is its configuration, at /configurations/<id>/configuration.
+// `new` (/configurations/new) is the General form alone: there is no id yet, and nothing that reads one
 // runs before the configuration exists.
-export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
-  id?: string; new?: boolean;
-  /** /configs/new?project=<id>: file the new configuration in that project */
-  projectId?: string;
-}) {
+export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string; new?: boolean }) {
   const i18n = useI18n();
   const ui = useUiI18n();
   // getText reads `this`; a bare pass into the pure helpers would lose it.
@@ -70,8 +66,8 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
     left: (to, msg) => {
       if (msg) toast(t(msg));
       void (to === "list"
-        ? navigate({ to: "/$slug/configs" })
-        : navigate({ to: "/$slug/configs/$id", params: { id: to.id }, replace: isNew }));
+        ? navigate({ to: "/$slug/configurations" })
+        : navigate({ to: "/$slug/configurations/$id", params: { id: to.id }, replace: isNew }));
     },
   });
   const { q, view, project, form, selection, queue } = proc;
@@ -121,7 +117,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
   const pipelines = useQuery({ ...orpc.pipelines.list.queryOptions(), enabled: isNew });
   const configPipelines = (pipelines.data ?? []).filter((p) => p.kind === "config");
   const pipelineId = fresh.pipelineId ?? configPipelines.find((p) => p.defaultFor === "internal")?.id;
-  const create = (next: Head) => proc.create.mutate({ ...next, ...(pipelineId ? { pipelineId } : {}), ...(projectId ? { projectId } : {}) });
+  const create = (next: Head) => proc.create.mutate({ ...next, ...(pipelineId ? { pipelineId } : {}) });
   const head: Head = project ?? fresh;
   const save = (patch: Partial<Pick<Head, "name" | "customer">>) => {
     if (!isNew) return proc.commit(patch);
@@ -175,7 +171,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
     return (
       <ObjectPage titleArea={
         <ObjectPageTitle header={<Title>{t("CONFIG_NEW")}</Title>}
-          breadcrumbs={<PageBreadcrumbs items={[{ text: t("NAV_CONFIGS"), to: "/configs" }]} current={t("CONFIG_NEW")} />}
+          breadcrumbs={<PageBreadcrumbs items={[{ text: t("NAV_CONFIGS"), to: "/configurations" }]} current={t("CONFIG_NEW")} />}
           actionsBar={
             <Toolbar design="Transparent">
               <ToolbarItem overflowPriority="NeverOverflow">
@@ -210,12 +206,12 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
   const candidates = view.candidates;
   // The configurator waits for General: the server lists what it still needs.
   const headReady = !view.missing.some((m) => GENERAL.has(m.code));
-  // Nothing missing, and not locked. The quote itself waits for a current calculation (below).
-  const ready = !locked && view.missing.length === 0;
+  // Nothing missing that a picked candidate does not fill, and not locked. The quote itself waits for
+  // a current calculation and a pick (below).
+  const ready = !locked && view.blocking.length === 0;
   // The moves staff may make from here (configs.get's, movesFor). The step right after this one, when it
   // is a custom step and staff's turn, is the footer's own button (Accept, on a request); reopening —
-  // out of quoted, back to the custom step before it — is the title's; the rest are Move to ▾. They
-  // finalize, so they live in the footer (Fiori) — never in the header toolbar.
+  // out of quoted, back to the custom step before it — is the title's, and so is Move to ▾ for the rest.
   const steps = view.pipeline.steps;
   const after = cur ? steps[cur.index + 1] : undefined;
   const nextMove = cur?.turn === "staff" && after && !after.fixed ? view.moves.find((m) => m.to === after.key) : undefined;
@@ -242,7 +238,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
   // An edit in flight does not drop it: the button waits, the bar does not bounce.
   const needsPick = candidates.rows.length > 1 && !view.selection.picks.length;
   const quoting = ready && view.calculation.state === "current" && candidates.rows.length > 0 && !needsPick && !queue.error;
-  const showFooter = quoting || !!nextMove || menuMoves.length > 0;
+  const showFooter = quoting || !!nextMove;
   if (showFooter && !footerUp) setFooterUp(true);
   // Focus first: focus entering the content is what sets the ObjectPage's scroll padding (the sticky
   // title and anchor bar), so the section lands below them rather than under.
@@ -251,7 +247,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: "start" });
   };
-  const finalize = () => void navigate({ to: "/$slug/configs/quote", search: { ids: [id] } });
+  const finalize = () => void navigate({ to: "/$slug/configurations/quote", search: { ids: [id] } });
 
   // Fills only empty params, never a read-only one, and an items-grid column (`<table>.<column>`)
   // in the grid row the past row matched (the first, or a new one, when none did); the server takes
@@ -322,10 +318,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
         onClick: finalize,
       } : null}
       // Not while an edit is still saving: a move may lock the configuration, and the edit with it.
-      next={nextMove ? { text: label(nextMove.to), disabled: deciding || queue.busy, onClick: () => moveTo(nextMove.to) } : null}
-      menu={menuMoves.length ? (
-        <MoveMenu moves={menuMoves} steps={steps} portal={!!request} disabled={deciding || queue.busy} onMove={moveTo} />
-      ) : null} />
+      next={nextMove ? { text: label(nextMove.to), disabled: deciding || queue.busy, onClick: () => moveTo(nextMove.to) } : null} />
   );
 
   return (
@@ -336,20 +329,14 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
         <ObjectPageTitle
           breadcrumbs={request
             ? <PageBreadcrumbs current={t("CONFIG_CONFIGURATION")}
-                items={[{ text: t("NAV_REQUESTS"), to: "/requests" }, { text: project.name.trim() || t("CONFIG_NEW"), to: `/configs/${id}` }]} />
-            : <PageBreadcrumbs items={[{ text: t("NAV_CONFIGS"), to: "/configs" }]} current={project.name.trim() || t("CONFIG_NEW")} />}
+                items={[{ text: t("NAV_REQUESTS"), to: "/requests" }, { text: project.name.trim() || t("CONFIG_NEW"), to: `/configurations/${id}` }]} />
+            : <PageBreadcrumbs items={[{ text: t("NAV_CONFIGS"), to: "/configurations" }]} current={project.name.trim() || t("CONFIG_NEW")} />}
           header={<Title>{project.name.trim() || t("CONFIG_NEW")}</Title>}
           subHeader={
             <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
               {request ? (
                 <Text>{t("CONFIG_REQUEST_SUB", request.cardName, request.assigneeName ? t("CONFIG_ASSIGNED", request.assigneeName) : t("CONFIG_NOT_ACCEPTED"))}</Text>
               ) : project.customer?.cardName ? <Text>{project.customer.cardName}</Text> : null}
-              {/* Its folder (pipelines spec §5.6), when it is filed in one. */}
-              {view.folder ? (
-                <Link icon="folder-blank" onClick={() => void navigate({ to: "/$slug/projects/$id", params: { id: view.folder!.id } })}>
-                  {view.folder.name}
-                </Link>
-              ) : null}
               {/* The step's "passed when" (pipelines spec §5.2): what moving on asks for. */}
               {cur?.criteria?.length ? (
                 <ul aria-label={t("CONFIG_CRITERIA")} style={{ margin: 0, paddingInlineStart: "1.25rem" }}>
@@ -358,9 +345,9 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
               ) : null}
             </div>
           }
-          navigationBar={
+          actionsBar={
             <Toolbar design="Transparent">
-              {/* A Toolbar only measures — and overflows — its own item types: the two plain
+              {/* A Toolbar only measures — and overflows — its own item types: the plain
                   controls are wrapped, everything else is a ToolbarButton. */}
               <ToolbarItem overflowPriority="NeverOverflow">
                 <PageMessages messages={messages} okText={t("CONFIG_OK")} openOn={refused}
@@ -370,36 +357,23 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
               {queue.error && !queue.error.refused ? (
                 <ToolbarButton icon="refresh" design="Transparent" text={t("CONFIG_RETRY")} onClick={queue.retry} />
               ) : null}
-              {/* A toggle, so the pressed state is announced — Fiori's trigger for side content. */}
-              <ToolbarItem overflowPriority="NeverOverflow">
-                <ToggleButton design="Transparent" disabled={locked} pressed={railShown}
-                  icon={railShown ? "close-command-field" : "open-command-field"}
-                  tooltip={locked ? t("CONFIG_READONLY_RAIL")
-                    : railShown ? t("CONFIG_HIDE_INSIGHTS") : t("CONFIG_SHOW_INSIGHTS")}
-                  onClick={() => setRailOpen((o) => !o)} />
-              </ToolbarItem>
-              <ToolbarButton icon="synchronize" design="Transparent" disabled={proc.sync.isPending}
-                tooltip={t("CONFIG_REFRESH_SAP")}
-                onClick={() => proc.sync.mutate({ id }, {
-                  onSuccess: (r) => toast(!r.tables ? t("CONFIG_TOAST_SYNC_NONE")
-                    : r.tables === 1 ? t("CONFIG_TOAST_SYNCED_ONE", String(r.count))
-                    : t("CONFIG_TOAST_SYNCED_MANY", String(r.count), String(r.tables))),
-                })} />
+              {menuMoves.length ? (
+                <ToolbarItem overflowPriority="NeverOverflow">
+                  <MoveMenu moves={menuMoves} steps={steps} portal={!!request} design="Transparent"
+                    disabled={deciding || queue.busy} onMove={moveTo} />
+                </ToolbarItem>
+              ) : null}
+              {/* Only from quoted (the server's rule too): past it SAP has an order a re-quote would not reach. */}
+              {reopenTo ? (
+                <ToolbarButton icon="edit" design="Transparent" disabled={deciding} tooltip={t("CONFIG_REOPEN_TIP")}
+                  text={t("CONFIG_REOPEN")} onClick={() => moveTo(reopenTo)} />
+              ) : null}
               {doc ? (
                 <ToolbarButton icon="document-text" design="Transparent" text={t(OPEN_DOCUMENT[doc.entity]!)}
                   onClick={() => navigate({
                     to: "/$slug/b1/$entity/$key",
                     params: { entity: doc.entity, key: String(doc.docEntry) },
                   })} />
-              ) : null}
-            </Toolbar>
-          }
-          actionsBar={
-            <Toolbar design="Transparent">
-              {/* Only from quoted (the server's rule too): past it SAP has an order a re-quote would not reach. */}
-              {reopenTo ? (
-                <ToolbarButton icon="edit" design="Transparent" disabled={deciding} tooltip={t("CONFIG_REOPEN_TIP")}
-                  text={t("CONFIG_REOPEN")} onClick={() => moveTo(reopenTo)} />
               ) : null}
               <ToolbarButton icon="copy" design="Transparent" disabled={queue.busy || proc.duplicate.isPending}
                 tooltip={queue.busy ? t("CONFIG_CALCULATING") : t("CONFIG_DUPLICATE_TIP")}
@@ -418,6 +392,21 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
                     actionText: t("CONFIG_DELETE"), destructive: true,
                   })) proc.remove.mutate({ ids: [id] });
                 }} />}
+              <ToolbarButton icon="synchronize" design="Transparent" disabled={proc.sync.isPending}
+                tooltip={t("CONFIG_REFRESH_SAP")}
+                onClick={() => proc.sync.mutate({ id }, {
+                  onSuccess: (r) => toast(!r.tables ? t("CONFIG_TOAST_SYNC_NONE")
+                    : r.tables === 1 ? t("CONFIG_TOAST_SYNCED_ONE", String(r.count))
+                    : t("CONFIG_TOAST_SYNCED_MANY", String(r.count), String(r.tables))),
+                })} />
+              {/* A toggle, so the pressed state is announced — Fiori's trigger for side content. */}
+              <ToolbarItem overflowPriority="NeverOverflow">
+                <ToggleButton design="Transparent" disabled={locked} pressed={railShown}
+                  icon={railShown ? "close-command-field" : "open-command-field"}
+                  tooltip={locked ? t("CONFIG_READONLY_RAIL")
+                    : railShown ? t("CONFIG_HIDE_INSIGHTS") : t("CONFIG_SHOW_INSIGHTS")}
+                  onClick={() => setRailOpen((o) => !o)} />
+              </ToolbarItem>
             </Toolbar>
           }>
           <StepTag step={view.stepView} style={{ alignSelf: "center" }} />
@@ -426,7 +415,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false, projectId }: {
       // A configuration's progress; a request's is its overview page's, one step back.
       headerArea={request ? undefined : (
         <ObjectPageHeader>
-          <div style={{ width: "100%", maxWidth: "60rem" }}>
+          <div style={{ width: "100%", maxWidth: "60rem", marginInline: "auto" }}>
             <JourneyBar side="internal" step={view.journey.step} next={view.journey.next} labels={view.journey.labels}
               dates={dates} {...journeyText(t, (k) => ui.getText(k), view.journey)} />
           </div>

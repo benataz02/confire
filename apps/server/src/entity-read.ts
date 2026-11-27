@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import {
-  andFilter, coerceKey, countOf, nextLinkOf, rowsOf,
+  andFilter, coerceKey, countOf, entitySetPath, nextLinkOf, rowsOf,
   type B1EntitySchema, type B1Transport, type Key,
 } from "@confire/b1";
 import type { AggSpec, ListQuery } from "@confire/db";
@@ -61,7 +61,18 @@ export type RowsArgs = {
   wholeRows?: boolean;
   /** totals instead of rows: `$apply` over the query's filter (reports spec §3.4); no `$count` */
   aggregate?: AggSpec;
+  /** a Beas entity set (BEAS_ENTITIES): compileList's Beas dialect, paged by `$skip` */
+  beas?: boolean;
 };
+
+/** Beas pads its char columns ("C161      ", an empty one " "), so its rows are trimmed on read. */
+const trimmed = (r: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
+
+/** Beas sends no nextLink: a full page's link with `$skip` moved on is the next one — ours, so the
+ *  `$skip` compileList always writes is there to move. A short page is the last. */
+const beasNext = (link: string, rows: number, size: number): string | undefined =>
+  rows < size ? undefined : link.replace(/([?&]\$skip=)(\d+)/, (_, p: string, n: string) => `${p}${Number(n) + size}`);
 
 /**
  * One page of rows for a list query. The query is compiled to OData here — the browser never
@@ -80,22 +91,24 @@ export async function readRows(
   extraFilter?: string,
 ) {
   let res;
+  let link: string;
   if (a.cursor) {
     // Continuing a list: the next page is wherever B1 said it is. Nothing is recomputed here, so
     // the filter/orderby/fence of page 1 cannot drift from page 2 — the link carries them.
-    const link = openCursor(entity, fence, a.cursor);
+    link = openCursor(entity, fence, a.cursor);
     res = await viaB1(() => b1.readNext(link, a.pageSize));
   } else {
     let q;
     try {
       q = a.aggregate
         ? compileAggregate(schema, a.query.filter, a.aggregate, { pageSize: a.pageSize, extraFilter })
-        : compileList(schema, a.query, { pageSize: a.pageSize, count: a.count });
+        : compileList(schema, a.query, { pageSize: a.pageSize, count: a.count, beas: a.beas });
     } catch (e) {
       return bad(e);
     }
     if (extraFilter && !a.aggregate) q.filter = andFilter(q.filter, extraFilter);
     if (a.wholeRows) delete q.select;
+    link = entitySetPath(entity, q);
     res = await viaB1(() => b1.readEntitySet(entity, q));
   }
 
@@ -104,10 +117,11 @@ export async function readRows(
   const drop = !a.wholeRows && !a.query.select.length
     ? new Set(schema.fields.filter((f) => f.kind === "collection").map((f) => f.name))
     : undefined;
+  const read = a.beas ? rowsOf(res.data).map(trimmed) : rowsOf(res.data);
   const rows = drop?.size
-    ? rowsOf(res.data).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !drop.has(k))))
-    : rowsOf(res.data);
-  const next = nextLinkOf(res.data);
+    ? read.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !drop.has(k))))
+    : read;
+  const next = a.beas ? beasNext(link, rows.length, a.pageSize) : nextLinkOf(res.data);
   return {
     rows,
     keys: schema.keys,
@@ -121,7 +135,7 @@ export async function readRows(
 
 /** One row, with its ETag — which is what makes a curated edit safe. The schema decides string
  *  vs integer quoting: a digit-looking ItemCode is not an Int32 key. */
-export async function readOne(b1: B1Transport, schema: B1EntitySchema, entity: string, raw: Key) {
+export async function readOne(b1: B1Transport, schema: B1EntitySchema, entity: string, raw: Key, beas?: boolean) {
   let key: Key;
   try {
     key = coerceKey(schema, raw);
@@ -129,5 +143,7 @@ export async function readOne(b1: B1Transport, schema: B1EntitySchema, entity: s
     return bad(e);
   }
   const res = await viaB1(() => b1.readEntity(entity, key));
+  // Beas wraps its one row in `value` (`Reclamation(116)` → `{ value: { id: 116, … } }`) and sends no ETag.
+  if (beas) return { row: trimmed((res.data as { value: Record<string, unknown> }).value), etag: null };
   return { row: res.data as Record<string, unknown>, etag: res.etag ?? null };
 }

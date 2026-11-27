@@ -46,9 +46,15 @@ const literal = (f: B1Field, value: string | number | boolean): string => {
   }
 };
 
-const condition = (cond: FilterCond, f: B1Field, path = f.name): string => {
-  if (cond.op === "contains" || cond.op === "startswith")
-    return `${cond.op}(${path},'${escapeLiteral(String(cond.value))}')`;
+/** `contains(f,'x')` / `startswith(f,'x')`; Beas knows neither ("A logic command is always [item]
+ *  [logical comand] [value]") but takes `like` (verified on hera's Beas, 2026-11-25). */
+const textMatch = (op: "contains" | "startswith", path: string, value: string, beas?: boolean): string => {
+  const v = escapeLiteral(value);
+  return beas ? `${path} like '${op === "contains" ? "%" : ""}${v}%'` : `${op}(${path},'${v}')`;
+};
+
+const condition = (cond: FilterCond, f: B1Field, path = f.name, beas?: boolean): string => {
+  if (cond.op === "contains" || cond.op === "startswith") return textMatch(cond.op, path, String(cond.value), beas);
   // B1's $filter has no reliable `in`; OR of eq is what search already emits, and andFilter
   // parenthesizes each clause so this cannot steal later ANDs.
   if (cond.op === "in") {
@@ -64,13 +70,13 @@ const condition = (cond: FilterCond, f: B1Field, path = f.name): string => {
  *  `path` what the Service Layer calls it (a crossjoin prefixes the set). A condition on a field
  *  that is not there is an error: dropping it would answer more than was asked. */
 export function compileFilter(
-  fields: Map<string, B1Field>, filter: FilterCond[], entity: string, path: (field: string) => string = (x) => x,
+  fields: Map<string, B1Field>, filter: FilterCond[], entity: string, path: (field: string) => string = (x) => x, beas?: boolean,
 ): string | undefined {
   let out: string | undefined;
   for (const cond of filter) {
     const f = fields.get(cond.field);
     if (!f) throw new Error(t("FILTER_FIELD_NOT_ON", cond.field, entity));
-    out = andFilter(out, condition(cond, f, path(cond.field)));
+    out = andFilter(out, condition(cond, f, path(cond.field), beas));
   }
   return out;
 }
@@ -88,11 +94,16 @@ export function compileFilter(
  *  - free-text search becomes contains() — or startswith(), for the value help's type-ahead — over
  *    string fields only, which is all B1 accepts. `searchFields` narrows it; naming a non-string
  *    field there is an error, like a filter.
+ *  - `beas`: Beas' dialect (BEAS_ENTITIES). `like` for contains/startswith; it ignores
+ *    `odata.maxpagesize` (all 96 of hera's reclamations in one answer), sends no nextLink and answers
+ *    `$count=true` with an empty body, so a page is `$top` + `$skip` — which Beas takes only with an
+ *    `$orderby` (query.ts) — and readRows makes the next page's link itself. No date literal passes its
+ *    `$filter` either ("Date times, Date or times current not supported"): declare no date filter.
  */
 export function compileList(
   schema: B1EntitySchema,
   query: ListQuery,
-  opts: { pageSize: number; count?: boolean },
+  opts: { pageSize: number; count?: boolean; beas?: boolean },
 ): QueryOptions {
   const fields = scalarFields(schema);
   const byName = new Map(fields.map((f) => [f.name, f]));
@@ -104,7 +115,7 @@ export function compileList(
     ? [...new Set([...schema.keys, ...query.select])].filter((n) => byName.has(n))
     : undefined;
 
-  let filter = compileFilter(byName, query.filter, schema.name);
+  let filter = compileFilter(byName, query.filter, schema.name, undefined, opts.beas);
 
   const q = query.search?.trim();
   if (q) {
@@ -114,11 +125,20 @@ export function compileList(
     const candidates = query.searchFields?.length ? fields
       : select ? fields.filter((f) => select.includes(f.name)) : fields;
     const ors = searchTargets(candidates.map((f) => [f.name, f] as [string, B1Field]), (f) => f.kind === "string", query.searchFields)
-      .map((f) => `${fn}(${f.name},'${escapeLiteral(q)}')`);
+      .map((f) => textMatch(fn, f.name, q, opts.beas));
     if (ors.length) filter = andFilter(filter, ors.join(" or "));
   }
 
   const ord = query.orderby.filter((o) => byName.has(o.field));
+  if (opts.beas) {
+    const by = ord.length ? ord : schema.keys.map((field) => ({ field, dir: "desc" as const }));
+    return {
+      ...(select?.length ? { select } : {}),
+      ...(filter ? { filter } : {}),
+      orderby: by.map((o) => `${o.field}${o.dir === "desc" ? " desc" : ""}`).join(","),
+      top: opts.pageSize, skip: 0,
+    };
+  }
   return {
     ...(select?.length ? { select } : {}),
     ...(filter ? { filter } : {}),

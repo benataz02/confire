@@ -5,7 +5,7 @@ import { db, configMasterdata, configModel, configuration } from "@confire/db";
 import { fill } from "../src/sap-cache.ts";
 import { itemsTable, type ModelDef } from "@confire/config-engine";
 import { liveEngine, liveProject, recalculate } from "../src/config-project.ts";
-import { buildQuoteLines } from "../src/config-quote.ts";
+import { buildQuoteLines, buildQuoteSeed } from "../src/config-quote.ts";
 import { router } from "../src/orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
 
@@ -100,7 +100,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     expect(await load(id)).toEqual(before);
   });
 
-  test("the gate: no candidates while anything mandatory is missing; the call that fills the last one has them", async () => {
+  test("the gate: no candidates while anything the enumerator cannot fill is missing; the call that fills the last one has them", async () => {
     const s = await setup();
     const id = await s.create("Box", null);
     let v = await call(router.configs.get, { id }, s.ctx);
@@ -117,6 +117,22 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     expect(v.candidates.rows).toEqual([]);
     v = await s.calc({ id, tables: { items: ITEMS } });
     expect([v.missing, v.calculation.state, v.candidates.rows.length, v.costs.length]).toEqual([[], "current", 1, 2]);
+    // A required option parameter left open does not hold the calculation: its options are the
+    // candidates. It is still missing, so nothing is quoted until it is chosen.
+    v = await s.calc({ id, unset: ["size"] });
+    expect([codes(v), v.calculation.state, v.candidates.rows.length]).toEqual([["param_required"], "current", 2]);
+    // ...and a picked candidate fills it: nothing blocks the quote, priced at the pick's size.
+    expect(v.blocking).toEqual([]);
+    const linesOf = async (candidateIdx: number) => {
+      await call(router.configs.select, { configId: id, selection: [{ candidateIdx, batchQty: 10 }] }, s.ctx);
+      const picked = await load(id);
+      const eng = await liveEngine(s.tenantId, picked);
+      return (buildQuoteSeed(picked, eng.model.definition, eng.lookups) as { DocumentLines: { UnitPrice: number }[] })
+        .DocumentLines.map((l) => l.UnitPrice);
+    };
+    expect(await linesOf(0)).not.toEqual(await linesOf(1));
+    v = await s.calc({ id, set: { size: "S" } });
+    expect(v.candidates.rows).toHaveLength(1);
 
     v = await s.calc({ id, batches: [] });
     expect([codes(v), v.candidates.rows]).toEqual([["batches_required"], []]);

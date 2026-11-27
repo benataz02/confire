@@ -20,7 +20,7 @@ export const notification = pgTable(
     /** a catalog id: `request.submitted` */
     type: text("type").notNull(),
     params: jsonb("params").$type<NotificationParams>().notNull(),
-    /** tenant-relative, in the recipient's app: `/configs/<id>`, `/projects/<id>` */
+    /** tenant-relative, in the recipient's app: `/configurations/<id>`, `/projects/<id>` */
     path: text("path").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),

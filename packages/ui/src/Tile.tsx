@@ -11,7 +11,7 @@ export type TileProps = {
   icon?: string;
   value?: string | number;
   state?: "Critical" | "Negative";
-  /** tenant-relative (`/configs`); no `to` = a figure, not a link */
+  /** tenant-relative (`/configurations`); no `to` = a figure, not a link */
   to?: string;
   search?: Record<string, string>;
   wide?: boolean;

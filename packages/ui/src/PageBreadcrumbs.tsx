@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Breadcrumbs, BreadcrumbsItem } from "@ui5/webcomponents-react";
 
-/** One step up: `to` is tenant-relative (`/configs`). `search` is that page's query, when the
+/** One step up: `to` is tenant-relative (`/configurations`). `search` is that page's query, when the
  *  trail has to reopen a tab rather than the page's first section. */
 export type Crumb = { text: string; to: string; search?: Record<string, unknown> };
 

@@ -3,14 +3,16 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Menu, MenuItem, type ButtonDomRef } from "@ui5/webcomponents-react";
-import { orpc } from "../../../orpc.ts";
+import { orpc, useCurrency } from "../../../orpc.ts";
 import { viewsQuery } from "@confire/ui/views.ts";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/useListView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
-import { listColumns, ListBoard } from "../../../components/board/listColumns.tsx";
-import { AddToProject } from "../../../components/board/AddToProject.tsx";
+import { listColumns } from "../../../components/board/listColumns.tsx";
+import { Board } from "../../../components/board/Board.tsx";
+import { useBoardView, ViewToggle } from "../../../components/board/ViewToggle.tsx";
 import { EntityLink } from "@confire/ui/EntityLink.tsx";
+import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
@@ -18,13 +20,13 @@ import { useI18n } from "../../../i18n.ts";
 import { copyToQuoteBlock } from "../../../components/configurator/copyToQuote.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
-export const Route = createFileRoute("/$slug/configs/")({
+export const Route = createFileRoute("/$slug/configurations/")({
   head: () => title(t("NAV_CONFIGS")),
   // A hovered link (a home tile, a row's link) warms the views the list waits on, never awaited.
   loader: ({ context }) => void context.queryClient.prefetchQuery(viewsQuery(orpc, "configs")),
-  // `?view=board` draws the board; the list's own filters are the rest of the URL (ListReport's).
+  // `?view=board` draws the board in the grid's place; the list's filters are the rest of the URL (ListReport's).
   validateSearch: (s: Record<string, unknown>) => s as { view?: string },
-  component: () => <ListBoard source="configs" list={<Configs />} />,
+  component: Configs,
 });
 
 const CELLS = {
@@ -54,7 +56,7 @@ function CopyToQuotation({ rows }: { rows: Row[] }) {
       </Button>
       {open ? (
         <Menu open opener={opener.current} onClose={() => setOpen(false)}
-          onItemClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: rows.map((r) => String(r.id)) } })}>
+          onItemClick={() => void navigate({ to: "/$slug/configurations/quote", search: { ids: rows.map((r) => String(r.id)) } })}>
           <MenuItem text={i18n.getText("CONFIG_COPY_TARGET_QUOTATION")} />
         </Menu>
       ) : null}
@@ -74,6 +76,7 @@ function Configs() {
   };
 
   const [query, setQuery] = useState<ListQuery | null>(null);
+  const board = useBoardView();
   const data = useListView(
     {
       ...orpc.configs.rows.infiniteOptions({
@@ -81,9 +84,9 @@ function Configs() {
         initialPageParam: undefined as number | undefined,
         getNextPageParam: (last) => last.nextSkip,
       }),
-      enabled: !!query,
+      enabled: !!query && !board,
     },
-    { route: "/configs", keyOf: (r) => r.id, create: "/configs/new" },
+    { route: "/configurations", keyOf: (r) => r.id, create: "/configurations/new" },
   );
 
   const remove = useMutation(orpc.configs.remove.mutationOptions({ onSuccess: invalidate }));
@@ -94,7 +97,7 @@ function Configs() {
       onSuccess: (r) => {
         invalidate();
         toast(t("CONFIG_TOAST_DUPLICATED"));
-        void navigate({ to: "/$slug/configs/$id", params: { id: r.id } });
+        void navigate({ to: "/$slug/configurations/$id", params: { id: r.id } });
       },
     }),
   );
@@ -136,7 +139,8 @@ function Configs() {
   const yes = t("ADMIN_YES");
   const no = t("ADMIN_NO");
   const pipelines = useQuery(orpc.pipelines.list.queryOptions());
-  const steps = useMemo(() => listColumns(t, (k) => ui.getText(k), pipelines.data ?? []), [i18n, ui, pipelines.data]);
+  const currency = useCurrency();
+  const steps = useMemo(() => listColumns(t, (k) => ui.getText(k), pipelines.data ?? [], "internal", currency), [i18n, ui, pipelines.data, currency]);
   const feature = useMemo<ListFeature>(() => ({
     // `customer` is jsonb; the server flattens it to customerName so it filters, sorts and searches
     // like any other column.
@@ -157,7 +161,8 @@ function Configs() {
       // The server computes it per caller: the home page's "My drafts" links here with ?mine=yes.
       { key: "mine", label: colMine, type: "enum", options: [{ value: "yes", label: yes }, { value: "no", label: no }], hidden: true },
     ],
-    filterFields: [{ key: "name" }, { key: "customerName" }, ...steps.filterFields, { key: "picked" }],
+    // The customer filters by its key through the BP value help, as the SAP document lists do.
+    filterFields: [{ key: "name" }, { key: "cardCode", label: colCustomer, cfl: { dialogConfig: cfl.customers() } }, ...steps.filterFields, { key: "picked" }],
   // The step words change with the language, as `title` does.
   }), [title, colName, colModel, colCardCode, colCustomer, colDocument, colUpdated, colMine, colPicked, yes, no, steps]);
 
@@ -168,7 +173,8 @@ function Configs() {
       onQuery={setQuery}
       keyOf={(r) => String(r.id)}
       cellTemplates={{ ...CELLS, ...steps.cells }}
-      headerActions={<ListBoard.Toggle />}
+      viewSwitch={<ViewToggle />}
+      content={board ? <Board source="configs" title={title} query={query} toggle={<ViewToggle />} /> : undefined}
       error={remove.error ?? duplicate.error}
       createDisabled={first ? undefined : t("CONFIG_NO_MODELS")}
       toolbarActions={({ rows: sel, clear }) => {
@@ -177,7 +183,6 @@ function Configs() {
         return (
           <>
             <CopyToQuotation rows={sel} />
-            <AddToProject rows={sel} onDone={clear} />
             <Button icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
               onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })}>
               {duplicate.isPending ? t("CONFIG_DUPLICATING") : t("CONFIG_DUPLICATE")}

@@ -169,12 +169,13 @@ describe("several configurations, one quotation", () => {
     const bLine = Number(linesOf(s.quotation(posted.docEntry)).find((l) => l[CONFIG_UDF] === b)!.LineNum);
     agent.store.Orders = [{
       DocEntry: 7002, DocNum: 7002, DocDate: "2026-11-16", CardCode: "C1",
-      DocumentLines: [{ LineNum: 0, BaseType: 23, BaseEntry: posted.docEntry, BaseLine: bLine }],
+      DocumentLines: [{ LineNum: 0, BaseType: 23, BaseEntry: posted.docEntry, BaseLine: bLine, ShipDate: "2026-12-03" }],
     }];
     try {
-      expect(await call(router.configs.progressMany, { ids: [a, b] }, s.staff)).toEqual({ changed: true });
+      // B ordered is due on its order line's ShipDate; A, still quoted, has no date.
+      expect(await call(router.configs.progressMany, { ids: [a, b] }, s.staff)).toEqual({ changed: true, due: { [b]: "2026-12-03" } });
       expect([(await s.row(a)).step, (await s.row(b)).step]).toEqual(["quoted", "ordered"]);
-      expect(await call(router.configs.progressMany, { ids: [a, b] }, s.staff)).toEqual({ changed: false });
+      expect(await call(router.configs.progressMany, { ids: [a, b] }, s.staff)).toEqual({ changed: false, due: { [b]: "2026-12-03" } });
     } finally {
       delete agent.store.Orders;
     }

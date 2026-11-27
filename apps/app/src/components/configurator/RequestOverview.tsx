@@ -16,7 +16,7 @@ import { journeyText } from "./journeyText.ts";
 
 // A client's request's page (client-project-page spec, "The project page"): where it stands on its
 // pipeline, the conversation and Reassign. The configuration, its costs and the moves on it (Accept,
-// Send back, Decline, quote) are the configuration page's (/configs/<id>/configuration), the title's
+// Send back, Decline, quote) are the configuration page's (/configurations/<id>/configuration), the title's
 // first action — Review inquiry while the request waits on staff.
 
 export function RequestOverview({ id }: { id: string }) {
@@ -81,7 +81,7 @@ export function RequestOverview({ id }: { id: string }) {
       actions={
         <>
           <ToolbarButton design="Emphasized" icon={review ? undefined : "edit"} text={t(review ? "CONFIG_REVIEW_INQUIRY" : "CONFIG_EDIT")}
-            onClick={() => void navigate({ to: "/$slug/configs/$id/configuration", params: { id } })} />
+            onClick={() => void navigate({ to: "/$slug/configurations/$id/configuration", params: { id } })} />
           {doc ? (
             <ToolbarButton icon="document-text" design="Transparent" text={t(OPEN_DOCUMENT[doc.entity]!)}
               onClick={() => void navigate({ to: "/$slug/b1/$entity/$key", params: { entity: doc.entity, key: String(doc.docEntry) } })} />

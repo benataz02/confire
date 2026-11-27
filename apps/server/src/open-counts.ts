@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { B1Error, COMPANY_CHANGED, rowsOf, type B1Transport } from "@confire/b1";
+import { B1Error, COMPANY_CHANGED, storedQueryRows, type B1Transport } from "@confire/b1";
 import { tenantConnector } from "./b1.ts";
 import { cached, entry } from "./sap-cache.ts";
 
@@ -33,22 +33,6 @@ export function countsOf(rows: Record<string, unknown>[]): Record<string, number
   const col = (r: Record<string, unknown>, name: string) => r[Object.keys(r).find((k) => k.toLowerCase() === name) ?? name];
   const byType = new Map(rows.map((r) => [String(col(r, "objtype")), Number(col(r, "cnt"))]));
   return Object.fromEntries(Object.entries(DOCS).map(([set, d]) => [set, byType.get(d.objType) ?? 0]));
-}
-
-/** Runs a stored query, creating it the first time a company is asked. It needs no agent update:
- *  the allowlist passes any GET and a POST to one segment. */
-export async function storedQueryRows(
-  b1: B1Transport, q: { code: string; name: string; text: string },
-  o?: { maxPageSize?: number; params?: Record<string, string | number> },
-): Promise<Record<string, unknown>[]> {
-  try {
-    return rowsOf((await b1.sqlQuery(q.code, o)).data);
-  } catch (e) {
-    // ponytail: unverified (spec §16): that a missing entry answers 404.
-    if (!(e instanceof B1Error && e.status === 404)) throw e;
-  }
-  await b1.createEntity("SQLQueries", { SqlCode: q.code, SqlName: q.name, SqlText: q.text }, { prefer: "no-content" });
-  return rowsOf((await b1.sqlQuery(q.code, o)).data);
 }
 
 const bySql = async (b1: B1Transport) =>

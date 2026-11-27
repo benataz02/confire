@@ -228,6 +228,25 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(orders.entities.find((e) => e.name === "Orders")).toMatchObject({ writable: true, copyTo: ["DeliveryNotes", "Invoices"] });
   });
 
+  test("a set switched off for the assistant: hidden from find, refused by the tools and the chat's reads; pages unaffected", async () => {
+    const w = await world("admin");
+    await call(router.assistant.saveSettings, { assistant: true, b1Off: ["Orders", "Orders"] }, w.staff);
+    expect((await call(router.assistant.settings, undefined, w.staff)).b1Off).toEqual(["Orders"]);
+    const found = await call(router.b1.find, { category: "sales" }, w.staff);
+    expect(found.entities.map((e) => e.name)).not.toContain("Orders");
+    expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).not.toContain("Orders");
+    expect(await code(call(router.b1.read, { entity: "Orders", query: {} }, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.b1.schema, { entity: "Orders" }, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.b1.write, { entity: "Orders", key: 5, data: { Comments: "x" } }, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.b1.copy, { sourceEntity: "Quotations", targetEntity: "Orders", docEntries: [1] }, w.staff))).toBe("FORBIDDEN");
+    const q = { entity: "Orders", query: { select: [], filter: [], orderby: [] } };
+    // entities.rows is the pages' too: only the chat's (a thread in the context) and MCP's are refused.
+    expect((await call(router.entities.rows, q, w.staff)).rows).toHaveLength(1);
+    expect(await code(call(router.entities.rows, q, { context: { headers: w.headers, assistantThreadId: crypto.randomUUID() } }))).toBe("FORBIDDEN");
+    await call(router.assistant.saveSettings, { assistant: true, b1Off: [] }, w.staff);
+    expect((await call(router.b1.read, { entity: "Orders", query: {} }, w.staff)).rows).toHaveLength(1);
+  });
+
   test("b1.schema is compact: keys, fields with enum values and required, collections by name", async () => {
     const w = await world();
     const s = await call(router.b1.schema, { entity: "Orders" }, w.staff);

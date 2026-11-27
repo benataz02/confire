@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
-import { B1Error, type CrossJoinSpec } from "@confire/b1";
-import { furthestOf, lineChain, lineOwners, type ChainDoc } from "../src/doc-chain.ts";
+import { B1Error } from "@confire/b1";
+import { dueOf, furthestOf, lineChain, lineOwners, sqlPairs, type ChainDoc } from "../src/doc-chain.ts";
+import { chainSqlRows } from "./mock-agent.ts";
 
 // The per-line walk: a quotation's lines say whose they are (U_CF_Config), and every later document
 // is credited to a configuration only through a line whose BaseType/BaseEntry/BaseLine points at a
 // line already credited to it.
 
-type Line = { LineNum: number; BaseType?: number; BaseEntry?: number; BaseLine?: number; U_CF_Config?: string | null };
+type Line = { LineNum: number; BaseType?: number; BaseEntry?: number; BaseLine?: number; U_CF_Config?: string | null; ShipDate?: string };
 const doc = (DocEntry: number, DocDate: string, lines: Line[]) => ({
   DocEntry, DocNum: DocEntry, DocDate, DocTotal: 0, DocumentStatus: "bost_Open", CardCode: "C1", DocumentLines: lines,
 });
@@ -32,18 +33,19 @@ const STORE: Record<string, ReturnType<typeof doc>[]> = {
   Invoices: [doc(30, "2026-10-07", [from(0, 15, 20, 0)]), doc(31, "2026-10-08", [from(0, 17, 11, 0)])],
 };
 
-/** Answers as mock-agent's /cross-join does: every document of the lead entity paired with each of its
- *  lines, the $filter ignored — so attribution, not the filter, has to keep strangers out. */
-const fake = (store = STORE) => {
-  let calls = 0;
+/** Answers as mock-agent does: the stored chain query every line of every document, the filter ignored, so
+ *  attribution, not the filter, has to keep strangers out. */
+const fake = (store = STORE, o: { refuse?: boolean } = {}) => {
+  let sqlCalls = 0;
   return {
-    get calls() { return calls; },
-    crossJoin: async (spec: CrossJoinSpec) => {
-      calls++;
-      const lead = spec.entities[0]!;
-      const value = (store[lead] ?? []).flatMap((d) => d.DocumentLines.map((l) => ({ [lead]: d, [`${lead}/DocumentLines`]: l })));
-      return { status: 200, data: { value } };
+    get sqlCalls() { return sqlCalls; },
+    sqlQuery: async (_code?: string, _o?: { params?: Record<string, string | number> }) => {
+      sqlCalls++;
+      if (o.refuse) throw new B1Error(400, -1, "Table 'RDR1' is not allowed");
+      return { status: 200, data: { value: chainSqlRows(store as never) } };
     },
+    createEntity: async () => ({ status: 204, data: null }),
+    readNext: async () => ({ status: 200, data: { value: [] } }),
   };
 };
 
@@ -79,13 +81,35 @@ test("furthestOf: the highest step, then the latest of it", () => {
 test("lineChain: no quotations, no SAP call", async () => {
   const b1 = fake();
   expect((await lineChain(b1, [])).size).toBe(0);
-  expect(b1.calls).toBe(0);
+  expect(b1.sqlCalls).toBe(0);
 });
 
-test("lineChain: four crossjoins for one chunk — the quotations' lines, orders, deliveries, invoices", async () => {
-  const b1 = fake();
-  await lineChain(b1, [{ docEntry: 1, projects: ["A"] }]);
-  expect(b1.calls).toBe(4);
+test("lineChain: the quotations ride in the stored query's parameters, 50 a call", async () => {
+  const b1 = fake({ Quotations: Array.from({ length: 60 }, (_, i) => doc(i + 1, "2026-09-01", [{ LineNum: 0, U_CF_Config: "A" }])) });
+  const asked: Record<string, string | number>[] = [];
+  const sql = b1.sqlQuery;
+  b1.sqlQuery = async (_code?: string, o?: { params?: Record<string, string | number> }) => { asked.push(o!.params!); return sql(); };
+  await lineChain(b1, Array.from({ length: 60 }, (_, i) => ({ docEntry: i + 1, projects: ["A"] })));
+  expect(b1.sqlCalls).toBe(2);
+  expect(Object.values(asked[0]!)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+  expect(Object.values(asked[1]!)).toEqual([...Array.from({ length: 10 }, (_, i) => i + 51), ...Array(40).fill(0)]);
+});
+
+test("lineChain: SAP refusing the query fails the walk — there is no other read", async () => {
+  await expect(lineChain(fake(STORE, { refuse: true }), [{ docEntry: 1, projects: ["A"] }])).rejects.toThrow("not allowed");
+});
+
+test("sqlPairs: HANA's upper-cased columns, SQL's compact dates, a hop newest first", () => {
+  const row = (DOCENTRY: number, DOCDATE: string) => ({
+    OBJTYPE: "17", DOCENTRY, LINENUM: 0, BASETYPE: 23, BASEENTRY: 1, BASELINE: 0, U_CF_CONFIG: null, SHIPDATE: "20261120",
+    DOCNUM: DOCENTRY, DOCDATE, DOCSTATUS: "C", CARDCODE: "C1 ", DOCTOTAL: "12.5",
+  });
+  const p = sqlPairs([row(10, "20261001"), row(11, "2026-10-03T00:00:00Z"), { ...row(12, "2026-10-02"), OBJTYPE: "202" }]);
+  expect(p.Orders.map((x) => x.Orders)).toEqual([
+    { DocEntry: 11, DocNum: 11, DocDate: "2026-10-03", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1" },
+    { DocEntry: 10, DocNum: 10, DocDate: "2026-10-01", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1" },
+  ]);
+  expect(p.Orders[0]!["Orders/DocumentLines"]).toEqual({ LineNum: 0, BaseType: 23, BaseEntry: 1, BaseLine: 0, U_CF_Config: null, ShipDate: "2026-11-20" });
 });
 
 test("lineChain: DocEntry is per document type — an unrelated delivery 10 never follows order 10", async () => {
@@ -105,33 +129,20 @@ test("lineChain: a line of the right document but another line number is not fol
   });
   const r = await lineChain(b1, [{ docEntry: 1, projects: ["A", "B"] }]);
   expect(names(r.get("A")?.get(1))).toEqual(["Orders:11"]);
-  expect(names(r.get("B")?.get(1))).toEqual(["Orders:10", "Orders:11", "DeliveryNotes:20"]);
+  // A hop newest first (sqlPairs).
+  expect(names(r.get("B")?.get(1))).toEqual(["Orders:11", "Orders:10", "DeliveryNotes:20"]);
 });
 
-test("lineChain: a company without the line UDF yet (B1 refuses the field) reads every line as untagged", async () => {
-  const b1 = fake({
-    Quotations: [doc(1, "2026-09-01", [{ LineNum: 0 }, { LineNum: 1 }])],
-    Orders: [doc(10, "2026-10-01", [from(0, 23, 1, 1)])],
-  });
-  const strict = {
-    crossJoin: async (spec: CrossJoinSpec) => {
-      if (spec.expand?.some((e) => e.select?.includes("U_CF_Config")))
-        throw new B1Error(400, -1000, "Property 'U_CF_Config' of 'DocumentLine' is invalid");
-      return b1.crossJoin(spec);
-    },
-  };
-  expect(names((await lineChain(strict, [{ docEntry: 1, projects: ["A"] }])).get("A")?.get(1))).toEqual(["Orders:10"]);
-});
-
-// Beas (pipelines spec §5.3): a work order position names its sales order by DocEntry (BaseType 'K') and
+// Beas (pipelines spec §5.3): a work order position names its sales order by DocNum (BaseType 'K') and
 // the order's LineNum in BaseLineNumber2; a reclamation names the order by DocEntry (baseObjType 'O') and
 // its LineNum. Read on the Beas transport, credited per line like SAP's.
 const BEAS = {
   WorkorderPos: [
-    { DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 10, BaseLineNumber: 3, BaseLineNumber2: 0 }, // order 10's line 0: A's
-    { DocEntry: 502, LineNumber: 10, BaseType: "K", BaseDocEntry: 10, BaseLineNumber: 0, BaseLineNumber2: 1 }, // order 10's line 1: B's
-    // another order whose DocNum is 10 (another series): never order 10's work order
-    { DocEntry: 504, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 0, BaseLineNumber2: 0 },
+    { DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 3, BaseLineNumber2: 0, DeliveryDate: "2026-12-04T00:00:00Z" }, // order 9010's line 0: A's
+    { DocEntry: 501, LineNumber: 20, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 3, BaseLineNumber2: 0, DeliveryDate: "2026-12-01T00:00:00Z" }, // its earlier position
+    { DocEntry: 502, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 0, BaseLineNumber2: 1, DeliveryDate: null }, // order 9010's line 1: B's
+    // another order, whose DocNum is 10 — our order's DocEntry: never our order's work order
+    { DocEntry: 504, LineNumber: 10, BaseType: "K", BaseDocEntry: 10, BaseLineNumber: 0, BaseLineNumber2: 0 },
     { DocEntry: 503, LineNumber: 10, BaseType: " ", BaseDocEntry: 0, BaseLineNumber: 0, BaseLineNumber2: 0 },
   ],
   Workorder: [
@@ -157,7 +168,7 @@ const fakeBeas = (store = BEAS) => {
 };
 const SAP_FOR_BEAS = {
   Quotations: [doc(1, "2026-09-01", [{ LineNum: 0, U_CF_Config: "A" }, { LineNum: 1, U_CF_Config: "B" }])],
-  Orders: [{ ...doc(10, "2026-10-01", [from(0, 23, 1, 0), from(1, 23, 1, 1)]), DocNum: 9010 }],
+  Orders: [{ ...doc(10, "2026-10-01", [{ ...from(0, 23, 1, 0), ShipDate: "2026-12-10" }, { ...from(1, 23, 1, 1), ShipDate: "2026-12-12" }]), DocNum: 9010 }],
 };
 
 test("lineChain with Beas: work orders and reclamations follow the order's lines — A's never move B", async () => {
@@ -168,8 +179,14 @@ test("lineChain with Beas: work orders and reclamations follow the order's lines
   const recl = r.get("A")!.get(1)!.filter((d) => d.entity === "Reclamation");
   expect(recl.map((d) => [d.docNum, d.docStatus, d.docDate.slice(0, 10)])).toEqual([[7, "open", "2026-10-20"], [8, "closed", "2026-10-10"]]);
   expect(r.get("B")!.get(1)!.find((d) => d.entity === "Workorder")?.docStatus).toBe("closed"); // a char flag
-  // Both name the order by its DocEntry; an order and a page size every time (Beas wants both).
-  expect(beas.reads[0]).toStartWith("WorkorderPos?BaseType eq 'K' and (BaseDocEntry eq 10)|DocEntry|");
+  // Each owner's own due: the earliest of its lines (A's two positions), B's order line, none on B's work order.
+  const dues = (p: string) => r.get(p)!.get(1)!.filter((d) => d.entity !== "Reclamation").map((d) => `${d.entity}:${d.due ?? "-"}`);
+  expect(dues("A")).toEqual(["Orders:2026-12-10", "Workorder:2026-12-01"]);
+  expect(dues("B")).toEqual(["Orders:2026-12-12", "Workorder:-"]);
+  expect([dueOf(r.get("A")!.get(1)!, "in_production"), dueOf(r.get("B")!.get(1)!, "in_production")]).toEqual(["2026-12-01", "2026-12-12"]);
+  expect([dueOf(r.get("A")!.get(1)!, "ordered"), dueOf(r.get("A")!.get(1)!, "delivered")]).toEqual(["2026-12-10", null]);
+  // A position names the order by its DocNum, a reclamation by its DocEntry; an order and a page size every time (Beas wants both).
+  expect(beas.reads[0]).toStartWith("WorkorderPos?BaseType eq 'K' and (BaseDocEntry eq 9010)|DocEntry|");
   expect(beas.reads.find((x) => x.startsWith("Reclamation"))).toStartWith("Reclamation?baseObjType eq 'O' and (baseDocEntry eq 10)|id|");
   expect(beas.reads.every((x) => x.endsWith("|0"))).toBe(true);
 });

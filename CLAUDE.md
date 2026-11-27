@@ -255,10 +255,9 @@ before the first fixed one, the actor's turn); a client's own draft is `client_p
 never see (`staffVisible`). Reopening is staff's move out of `quoted` back to a custom step: its next
 quote PATCHes the open quotation in place, and it keeps `b1DocEntry`, so `configs.remove` refuses it.
 `pipelines.ts` is the only writer of `pipeline` (every problem in one refusal; a step configurations sit
-on keeps what they stand on); `projects.ts` of `project`, a folder of configurations with an optional
-customer (a project with one takes only that customer's configurations). The fixed steps follow SAP on
+on keeps what they stand on). The fixed steps follow SAP on
 a copy (`postWrite`'s `stepAfterCopy`, any path: page, chat, MCP) and on a page's SAP read
-(`advanceSapSteps` behind `configs.progress`/`progressMany`, `projects.progress`, `home.progress`) —
+(`advanceSapSteps` behind `configs.progress`/`progressMany`, `home.progress`) —
 each configuration following **its own quotation lines** (`lineChain`, with the Beas hops on the Beas
 transport), so one quoted beside it moves only when its lines do.
 
@@ -279,7 +278,7 @@ moved by `Move to`) and on the existing process page. The timeline is `config-ti
 Postgres, SAP document chains as a separate live read. A client
 project opens, in both apps, on its progress and chaptered timeline (`@confire/ui/project/ProjectOverview.tsx`, a
 DynamicPage, `docs/superpowers/specs/2026-11-06-client-project-page-design.md`), its form at `…/configuration` (portal
-`/projects/<id>/configuration`, staff `/configs/<id>/configuration`, the title's first action); internal configurations
+`/projects/<id>/configuration`, staff `/configurations/<id>/configuration`, the title's first action); internal configurations
 are unchanged. The timeline is one entry per document (`mergeEntries`, `timeline/chapters.ts`): a quotation is its
 `quoted` event, a mailed document folds its `document_sent` in, and `revised` is not drawn.
 
@@ -502,7 +501,10 @@ only: the portal has no assistant.
   computed by SAP: `compileAggregate` (`entity-list.ts`) writes `$apply=filter(…)/groupby(…)` — the
   filter inside `$apply`, as OData runs `$filter` after it — so a total is never the model's own sum.
   Reads cover every entity set but `ADMIN_ONLY_READS`
-  (`entity-profiles.ts`, `assertReadable`, `entities.*` too). Writes are the curated entities with
+  (`entity-profiles.ts`, `assertReadable`, `entities.*` too). An admin switches entity sets off for the assistant and MCP in
+  Settings → Assistant (`assistant_settings.b1Off`, a denylist): `assertSapOn` (`auto.ts`) refuses them in
+  every `b1.*` procedure (`find` hides them) and `report_set`, and in `entities.rows` and masterdata's
+  `entities`/`fields`/`queryPage` only under `fromAi` (a thread or MCP user in the context) — pages are unaffected. Writes are the curated entities with
   every schema field (`entity-write.ts`' `schema` rule). **A write is a proposal** — `{ proposal }`,
   nothing posted, the run ends on it (`untilAsked`) and `B1WriteCard` shows it before → after with
   Post/Discard — unless auto mode is on (`assistant/auto.ts`): the workspace's
@@ -753,7 +755,10 @@ and self-signed certificates accepted on all three SAP services.
 
 Beas is not a second package: it is the same session on the agent with a different `basePath`/`auth`
 and the route `/beas/request`. Confire always builds its transport; an agent without Beas answers
-503, as `/print` does without printing.
+503, as `/print` does without printing. The entity pages read Beas' `BEAS_ENTITIES` (`entity-profiles.ts`,
+Reclamation) through the same `entities.*` (`sourceOf`), read-only, with Beas' dialect in
+`compileList` (`like`, `$top`+`$skip`+`$orderby`, no `$count`, no date filters); the shell shows them
+only while `me.beas`.
 
 ## Live queries are data, not paths
 
@@ -769,8 +774,11 @@ express nothing but paging.
 `runnerFor` returns one page per call and nothing else — the sync walks a table by following
 `nextSkip`, so no multi-page branch can hide an unbounded read.
 
-`doc-chain.ts` uses `$crossjoin`, not `$expand`: B1's `$filter` has no lambda operators, and the
-file records the three verified 400s that prove it. The `DocEntry` equality **is** the join. Its walk
+`doc-chain.ts` walks SAP's half in **one stored SQL query** and nothing else (`CHAIN_SQL`: the asked
+quotations as parameters, 50 a call — `Q.DocEntry IN (:q1 … :q50)`, keyed or not — and every
+order/delivery/invoice line descending from them; joins only, no `BETWEEN`, refused live). There is no
+`$crossjoin` fallback: a SAP that refuses the query fails the walk. Not OData: B1's `$filter` has no
+lambda operators, and the file records the three verified 400s that prove it. Its walk
 is **per line** (`lineChain`, the timeline's chain and `advanceSapSteps` alike): a quotation line names
 its configuration (`U_CF_Config`; an untagged one, posted before the tag, is the naming project's —
 `lineOwners`), and every later line is credited through its `BaseType`/`BaseEntry`/`BaseLine`, so a

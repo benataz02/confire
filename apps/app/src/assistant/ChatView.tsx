@@ -73,14 +73,18 @@ export function refusalText(i18n: ReturnType<typeof useI18n>, e: unknown): strin
   return e instanceof Error ? e.message : i18n.getText("ASSISTANT_FAILED");
 }
 
-/** A failed run as the chat says it: the route's coded refusal, Claude overloaded, else "failed". A
- *  stream's error carries the API's status as `code` and its body as `rawEvent` (the Anthropic adapter);
- *  overloaded is 529, or 503 with `overloaded_error`, or that type mid-stream with no status at all. */
-function failureKey(i18n: ReturnType<typeof useI18n>, refusal: Refusal, error: unknown): string {
-  if (refusal && i18n.getText(`ASSISTANT_ERR_${refusal.code}`) !== `ASSISTANT_ERR_${refusal.code}`) return `ASSISTANT_ERR_${refusal.code}`;
-  const e = error as { code?: string; rawEvent?: { error?: { type?: string } } } | undefined;
-  if (e?.code === "529" || e?.code === "503" || e?.rawEvent?.error?.type === "overloaded_error") return "ASSISTANT_ERR_OVERLOADED";
-  return "ASSISTANT_FAILED";
+/** A failed run as the chat says it: the route's coded refusal, Claude overloaded, else "failed" with
+ *  the API's own words (an invalid key, a bad request), so the cause is on screen and not only in the
+ *  server log. A stream's error carries the API's status as `code` and its body as `rawEvent` (the
+ *  Anthropic adapter); overloaded is 529, or 503 with `overloaded_error`, or that type mid-stream with
+ *  no status at all. */
+function failureText(i18n: ReturnType<typeof useI18n>, refusal: Refusal, error: unknown): string {
+  if (refusal && i18n.getText(`ASSISTANT_ERR_${refusal.code}`) !== `ASSISTANT_ERR_${refusal.code}`) return i18n.getText(`ASSISTANT_ERR_${refusal.code}`);
+  const e = error as { code?: string; message?: string; rawEvent?: { error?: { type?: string; message?: string } } } | undefined;
+  if (e?.code === "529" || e?.code === "503" || e?.rawEvent?.error?.type === "overloaded_error") return i18n.getText("ASSISTANT_ERR_OVERLOADED");
+  const detail = e?.rawEvent?.error?.message ?? e?.message;
+  const status = e?.code && e.code !== "undefined" ? `${e.code}: ` : "";
+  return detail ? `${i18n.getText("ASSISTANT_FAILED")} (${status}${detail})` : i18n.getText("ASSISTANT_FAILED");
 }
 
 /** A tool call paired with its result, as the card registry takes it. */
@@ -185,8 +189,8 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const configId = route.configId ?? threadProjectId;
   const view = useQuery({ ...orpc.configs.get.queryOptions({ input: { id: configId ?? "" } }), enabled: !!configId });
   // The form on screen, if any: elsewhere a card's "show me the field" leaves for the configuration's page.
-  // A client's request's `/configs/$id` is its project page, which draws no form.
-  const formHere = route.routeId === "/$slug/configs/$id" && view.data?.request ? null : route.configId;
+  // A client's request's `/configurations/$id` is its project page, which draws no form.
+  const formHere = route.routeId === "/$slug/configurations/$id" && view.data?.request ? null : route.configId;
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const input = useRef<TextAreaDomRef>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -391,7 +395,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   // Open configuration is a next action, unless its form is what the page shows (a client's request's
   // form is its own page).
   const openForm = useOpenForm();
-  const formRoute = view.data?.request ? "/$slug/configs/$id_/configuration" : "/$slug/configs/$id";
+  const formRoute = view.data?.request ? "/$slug/configurations/$id_/configuration" : "/$slug/configurations/$id";
   const offerForm = kind === "configure" && !!configId && !(route.configId === configId && route.routeId === formRoute);
   const questionKeys = questions.map((q) => q.key);
   const { setQuestionKeys } = shell;
@@ -423,7 +427,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   // The proposal card's Create opens the configuration's form.
   const onStarted = async (id: string) => {
     link(id);
-    await navigate({ to: "/$slug/configs/$id", params: { id } });
+    await navigate({ to: "/$slug/configurations/$id", params: { id } });
   };
   // A typed request has no proposal card: the chat creates the configuration itself (configs_create)
   // and goes on with it where the user is.
@@ -621,7 +625,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
             ) : null}
             {failed ? (
               <MessageStrip design="Negative" hideCloseButton>
-                {t(failureKey(i18n, refusal, chat.error))}
+                {failureText(i18n, refusal, chat.error)}
                 {" "}
                 {lastUser ? <Link onClick={() => send(textOf(lastUser))}>{t("ASSISTANT_RETRY")}</Link> : null}
               </MessageStrip>

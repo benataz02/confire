@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, Card, CardHeader, FileUploader, FlexBox, Form, FormGroup, FormItem, Input, Label, MessageStrip, Text,
+  BusyIndicator, Button, FileUploader, FlexBox, Form, FormGroup, FormItem, Input, Label, MessageStrip, Text,
 } from "@ui5/webcomponents-react";
 import { sameState } from "@confire/ui/views.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { logoUrl, uploadLogo } from "@confire/ui/files.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";
+import { Block } from "./Block.tsx";
 
 // Settings → Portal → Branding (spec D20): the name, accent colour and logo the portal and its client
 // mail wear, each falling back to the workspace's own. Postgres only (portalSettings.general), so
@@ -20,16 +21,16 @@ export function useGeneral() {
   return useQuery(orpc.portalSettings.general.queryOptions());
 }
 
-export function GeneralCard({ title, subtitle, children }: {
-  title: string; subtitle: string; children: (current: General) => ReactNode;
+export function GeneralCard({ id, title, subtitle, children }: {
+  id: string; title: string; subtitle: string; children: (current: General) => ReactNode;
 }) {
   const q = useGeneral();
   return (
-    <Card header={<CardHeader titleText={title} subtitleText={subtitle} />}>
+    <Block id={id} title={title} subtitle={subtitle}>
       {q.data ? children(q.data)
-        : q.error ? <MessageStrip design="Negative" hideCloseButton style={{ margin: "1rem" }}>{q.error.message}</MessageStrip>
-        : <BusyIndicator active style={{ margin: "1rem" }} />}
-    </Card>
+        : q.error ? <MessageStrip design="Negative" hideCloseButton>{q.error.message}</MessageStrip>
+        : <BusyIndicator active />}
+    </Block>
   );
 }
 
@@ -39,7 +40,7 @@ const HORIZON_BLUE = "#0a6ed1";
 export function PortalBranding() {
   const i18n = useI18n();
   return (
-    <GeneralCard title={i18n.getText("ADMIN_BRANDING")} subtitle={i18n.getText("ADMIN_BRANDING_SUB")}>
+    <GeneralCard id="portal-branding" title={i18n.getText("ADMIN_BRANDING")} subtitle={i18n.getText("ADMIN_BRANDING_SUB")}>
       {(current) => <BrandingForm current={current} />}
     </GeneralCard>
   );
@@ -83,7 +84,7 @@ function BrandingForm({ current }: { current: General }) {
   };
 
   return (
-    <FlexBox direction="Column" style={{ padding: "1rem", gap: "1rem" }}>
+    <FlexBox direction="Column" style={{ gap: "1rem" }}>
       {save.error ? <MessageStrip design="Negative" hideCloseButton>{save.error.message}</MessageStrip> : null}
       {/* One column, not FORM_LAYOUT: the accent row carries a picker, a field and a button, and a
           third of a column cannot hold them. */}

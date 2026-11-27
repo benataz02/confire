@@ -12,7 +12,7 @@ test("the list, another model, and a lookalike id are leaving", () => {
   expect(sameModelPath("/acme/models/abc", "/acme/models")).toBe(false);
   expect(sameModelPath("/acme/models/abc", "/acme/models/def")).toBe(false);
   expect(sameModelPath("/acme/models/new", "/acme/models/newish")).toBe(false);
-  expect(sameModelPath("/acme/models", "/acme/configs")).toBe(false);
+  expect(sameModelPath("/acme/models", "/acme/configurations")).toBe(false);
 });
 
 test("parameter search keeps a real key and integer placement", () => {

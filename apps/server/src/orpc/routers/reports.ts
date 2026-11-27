@@ -6,7 +6,8 @@ import { userProcedure } from "../base.ts";
 import { viaB1 } from "../../b1.ts";
 import { ownThread, withThread } from "../../assistant/threads.ts";
 import { summarize } from "../../reports/aggregate.ts";
-import { ReportInvalid, runReport } from "../../reports/run.ts";
+import { ReportInvalid, runReport, sapEntitiesOf } from "../../reports/run.ts";
+import { assertSapOn } from "../../assistant/auto.ts";
 import { adoptReport, deleteReport, getReport, reportRows, savedReports, setReport, storeResult, storeRun } from "../../reports/store.ts";
 import { ListPageZ } from "../../list-sql.ts";
 import type { KpiResult, ReportResult } from "../../reports/types.ts";
@@ -37,6 +38,9 @@ export const reportsRouter = {
       if (!context.assistantThreadId) throw new ORPCError("FORBIDDEN", { message: t("REPORT_CHAT_ONLY") });
       const thread = await ownThread(context.tenantId, context.userId, context.assistantThreadId);
       if (thread.configId) throw new ORPCError("FORBIDDEN", { message: t("REPORT_NOT_IN_CONFIG") });
+      // The chat writes the definition: it may name only sets the admin left on. The page's own run
+      // (`run`) reads for a person, so a report made before a switch-off still opens.
+      await assertSapOn(context.tenantId, ...sapEntitiesOf(input.definition));
       // Run first: a refused definition leaves a general chat general (no empty report behind it).
       const result = await run(context, input.definition);
       const reportId = thread.reportId ?? await adoptReport(context.tenantId, context.userId, thread.id);

@@ -30,13 +30,13 @@ export function callHeaders(): Record<string, string> {
 /** Whether a path segment can name a tenant: what the `$slug` routes accept. */
 export const isSlug = (s: string) => /^[a-z0-9-]+$/.test(s) && !RESERVED.has(s);
 
-/** `/acme/configs/1` → "acme"; `/`, `/login`, `/assets/x.js` → null. */
+/** `/acme/configurations/1` → "acme"; `/`, `/login`, `/assets/x.js` → null. */
 export function slugOf(pathname: string): string | null {
   const first = pathname.split("/")[1] ?? "";
   return isSlug(first) ? first : null;
 }
 
-/** `/acme/configs/1` → `/configs/1`: the path inside the tenant, which the shells' nav items name. */
+/** `/acme/configurations/1` → `/configurations/1`: the path inside the tenant, which the shells' nav items name. */
 export const tenantPath = (pathname: string) => pathname.replace(/^\/[^/]+/, "") || "/";
 
 /** This page's tenant, or null. `window` is read on call, never at import, so tests can import this. */

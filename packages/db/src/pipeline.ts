@@ -195,6 +195,22 @@ export function stepState(steps: PipelineStep[], c: Pick<ConfigState, "step" | "
   return s.turn === "client" ? "Critical" : "Information";
 }
 
+/** UI5's 20 indication colours (1–10 Set1, 11–20 Set2: dark red, red, yellow, green, blue, teal,
+ *  purple, pink, black/white, grey). A fixed step's is its own in every pipeline; the rest go to the
+ *  custom steps in pipeline order, so no two steps of one pipeline share one. */
+export type StepColor = number;
+const FIXED_COLOR: Record<FixedStepKey, StepColor> = { quoted: 5, ordered: 6, in_production: 7, delivered: 4, invoiced: 14, reclamation: 2 };
+const CUSTOM_COLORS: StepColor[] = [10, 15, 3, 8, 17, 16, 13, 18, 1, 9, 11, 12, 19, 20];
+
+/** A step's own colour (the tag's), apart from its state (whose turn, won or lost). */
+export function stepColor(steps: PipelineStep[], key: string): StepColor {
+  const s = steps.find((x) => x.key === key);
+  if (s?.fixed) return FIXED_COLOR[s.fixed];
+  // ponytail: a pipeline past 14 custom steps wraps and repeats colours; UI5 has no more.
+  const i = steps.filter((x) => !x.fixed).findIndex((x) => x.key === key);
+  return i < 0 ? 10 : CUSTOM_COLORS[i % CUSTOM_COLORS.length]!;
+}
+
 /** Where a request stands and whose move is next, for the portal home and both progress bars. */
 export type Next = "finish" | "changes" | "answer" | "review" | "progress" | "done" | "lost";
 

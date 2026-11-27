@@ -9,6 +9,7 @@ import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { localizedB1Feature } from "../../features/b1/localize.ts";
 import { useFieldConstraints } from "@confire/ui/metadata.ts";
+import { toIsoDay } from "@confire/ui/format.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 
@@ -26,6 +27,14 @@ import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 // only path with the U_CF_Key check-then-create, the status -> quoted transition and the
 // quotedValue/quotedCost write.
 
+/** Same day next month, clamped to its last day (Jan 31 → Feb 28, not Mar 3). */
+const inAMonth = () => {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  if (d.getDate() !== now.getDate()) d.setDate(0);
+  return d;
+};
+
 const LOCKED = ["DocumentLines"];
 /** A client's request is quoted to the client's own business partner (spec §10). */
 const LOCKED_REQUEST = ["DocumentLines", "CardCode"];
@@ -42,12 +51,15 @@ export function QuoteCreatePage({ configIds }: { configIds: string[] }) {
   const navigate = useNavigate({ from: "/$slug" });
   const meta = useFieldConstraints("Quotations");
   const draft = useQuery({ ...orpc.configs.quoteDraft.queryOptions({ input: { configIds } }), retry: false });
+  // The draft has no dates: today, valid for a month (B1 refuses a quotation without DocDueDate). The
+  // browser's day, not the server's UTC one. Memoized: a new object would reset the form.
+  const data = useMemo(() => ({ DocDate: toIsoDay(new Date()), DocDueDate: toIsoDay(inAMonth()), ...draft.data?.data }), [draft.data]);
   // One configuration: back to it (a client's request draws its configuration at /configuration; its
-  // /configs/$id is the project page). Several: back to the list they were picked in.
+  // /configurations/$id is the project page). Several: back to the list they were picked in.
   const one = configIds.length === 1 ? configIds[0]! : null;
   const backToConfig = () => one
-    ? navigate({ to: draft.data?.portal ? "/$slug/configs/$id/configuration" : "/$slug/configs/$id", params: { id: one } })
-    : navigate({ to: "/$slug/configs" });
+    ? navigate({ to: draft.data?.portal ? "/$slug/configurations/$id/configuration" : "/$slug/configurations/$id", params: { id: one } })
+    : navigate({ to: "/$slug/configurations" });
   // The lines' only editor: the configuration's items grid.
   const tableActions = {
     lines: () => (
@@ -95,7 +107,7 @@ export function QuoteCreatePage({ configIds }: { configIds: string[] }) {
       isNew
       entity="Quotations"
       constraints={meta.data}
-      data={d.data}
+      data={data}
       sections={quotations.detail.sections}
       header={{ ...quotations.detail.header, createTitle: d.replaces ? t("CONFIG_UPDATE_QUOTATION", replacedNum) : t("CONFIG_NEW_QUOTATION") }}
       noMessages={quotations.detail.noMessages}
@@ -114,9 +126,9 @@ export function QuoteCreatePage({ configIds }: { configIds: string[] }) {
       onLeave={backToConfig}
       // A client's request is reached from Requests, a configuration from Configurations.
       breadcrumbs={[
-        d.portal ? { text: t("NAV_REQUESTS"), to: "/requests" } : { text: t("NAV_CONFIGS"), to: "/configs" },
-        ...(one ? [{ text: d.projects[0]!.name.trim() || t("CONFIG_NEW"), to: `/configs/${one}` }] : []),
-        ...(one && d.portal ? [{ text: t("CONFIG_CONFIGURATION"), to: `/configs/${one}/configuration` }] : []),
+        d.portal ? { text: t("NAV_REQUESTS"), to: "/requests" } : { text: t("NAV_CONFIGS"), to: "/configurations" },
+        ...(one ? [{ text: d.projects[0]!.name.trim() || t("CONFIG_NEW"), to: `/configurations/${one}` }] : []),
+        ...(one && d.portal ? [{ text: t("CONFIG_CONFIGURATION"), to: `/configurations/${one}/configuration` }] : []),
       ]}
       // The draft carries the commandId it was built from, so the server refuses to post a
       // selection that moved between preview and Create rather than quoting something else.
@@ -136,7 +148,7 @@ export function QuoteCreatePage({ configIds }: { configIds: string[] }) {
         // A request goes back to the request: its status and timeline are what moved.
         if (d.portal) {
           toast(replaced ?? (r.mode === "updated" ? t("CONFIG_TOAST_QUOTE_UPDATED") : t("CONFIG_TOAST_QUOTE_SENT")));
-          void navigate({ to: "/$slug/configs/$id", params: { id: one! } });
+          void navigate({ to: "/$slug/configurations/$id", params: { id: one! } });
           return;
         }
         // SAP answers the POST with the whole document, which is exactly what entities.one reads —

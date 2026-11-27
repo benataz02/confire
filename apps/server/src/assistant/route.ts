@@ -245,7 +245,7 @@ export function assistantRoutes(): Hono {
         const { live, view } = await configView(tenantId, where).catch(() => ({ live: null, view: null }));
         if (live && view) { block = modelBlock(live.model.definition, view.form, live.lookups.tables); name = view.project.name; }
         // A client's request opens on its project page (the timeline); its form is /configuration.
-        if (live?.row.portalCardCode && props.route.routeId === "/$slug/configs/$id" && page.kind === "configure") page = CONFIGURE_CHAT;
+        if (live?.row.portalCardCode && props.route.routeId === "/$slug/configurations/$id" && page.kind === "configure") page = CONFIGURE_CHAT;
       }
     } catch (e) {
       await releaseLease(thread.id, lease);

@@ -99,11 +99,11 @@ describe("notifications", () => {
     expect(to(s.owner.email).map((x) => x.subject)).toEqual([`New request from Kunde GmbH: Kabel 1`]);
     // Internal mail is Confire's own, from notify@.
     expect(to(s.owner.email)[0]).toMatchObject({ from: `"Confire" <notify@${mailDomain}>` });
-    expect(to(s.owner.email)[0]!.text).toContain(`/configs/${id}`);
+    expect(to(s.owner.email)[0]!.text).toContain(`/configurations/${id}`);
     expect(to(s.rep.email)).toHaveLength(1);
     expect(to(s.admin.email)).toHaveLength(0);
     expect(await s.bell(s.owner)).toMatchObject([{
-      type: "request.moved", path: `/configs/${id}`, read: false,
+      type: "request.moved", path: `/configurations/${id}`, read: false,
       params: { projectName: "Kabel 1", companyName: "Kunde GmbH", actorName: s.buyer.email },
     }]);
     expect(await s.bell(s.rep)).toHaveLength(0);
@@ -270,7 +270,7 @@ describe("notifications", () => {
     let to = await mailSince(m);
     expect(to(s.rep.email).map((x) => x.subject)).toEqual([`${s.admin.email} assigned Kabel 1 (Kunde GmbH) to you`]);
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
-    expect((await s.bell(s.rep))[0]).toMatchObject({ type: "request.assigned", path: `/configs/${id}`, params: { actorName: s.admin.email } });
+    expect((await s.bell(s.rep))[0]).toMatchObject({ type: "request.assigned", path: `/configurations/${id}`, params: { actorName: s.admin.email } });
     // An internal event: the staff timeline has it, the client's doesn't.
     const staffTl = await call(router.timeline.list, { configId: id }, s.as(s.owner.cookie));
     expect(staffTl.events.find((e) => e.kind === "assigned")).toMatchObject({

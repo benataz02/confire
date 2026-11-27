@@ -101,7 +101,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
       ({ request }) => { system = JSON.stringify(request.systemPrompts); return { toolCalls: [{ name: "configs_get", input: { id } }] }; },
       { text: "It is a cable." },
     ]);
-    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/configs/$id", params: { id } }, text: "What is this?" });
+    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$id", params: { id } }, text: "What is this?" });
     await res.text();
     expect(system).toContain("# Model: Cable"); // the configure page sends the model block
     const t = await w.stored(pt.id);
@@ -109,7 +109,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     expect(JSON.stringify(t.messages[2])).toContain("ACME cable");
   });
 
-  test("a client's request: its /configs/$id (the project page) has no form, its /configuration has", async () => {
+  test("a client's request: its /configurations/$id (the project page) has no form, its /configuration has", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     const { id } = await call(router.configs.create, { modelId: m!.id, name: "ACME cable", customer: null }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
@@ -117,9 +117,9 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const pt = await threadFor(w.tenantId, w.u.userId, id);
     const lastNote = async () => JSON.stringify(note((await w.stored(pt.id)).messages.findLast((x) => x.role === "user")!));
     w.fake.setResponses([{ text: "a" }, { text: "b" }]);
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/configs/$id", params: { id } } })).text();
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$id", params: { id } } })).text();
     expect(await lastNote()).toContain("no form on screen");
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/configs/$id_/configuration", params: { id } } })).text();
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$id_/configuration", params: { id } } })).text();
     expect(await lastNote()).toContain("has its page open beside this chat");
   });
 

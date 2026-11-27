@@ -90,13 +90,13 @@ export function useScrollToField() {
 }
 
 /** Opens a configuration's form. A client's request draws it at /configuration; an internal one's is
- *  /configs/$id (whose /configuration would only redirect there). Unknown: /configuration, which serves both. */
+ *  /configurations/$id (whose /configuration would only redirect there). Unknown: /configuration, which serves both. */
 export function useOpenForm() {
   const navigate = useNavigate({ from: "/$slug" });
   const qc = useQueryClient();
   return (configId: string) => {
     const internal = qc.getQueryData<ConfigView>(orpc.configs.get.queryKey({ input: { id: configId } }))?.request === null;
-    return navigate({ to: internal ? "/$slug/configs/$id" : "/$slug/configs/$id/configuration", params: { id: configId } });
+    return navigate({ to: internal ? "/$slug/configurations/$id" : "/$slug/configurations/$id/configuration", params: { id: configId } });
   };
 }
 
@@ -136,7 +136,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
 
   switch (part.name) {
     case "configs_rows":
-      return list(t("ASSISTANT_CARD_CONFIGS"), configItems(out, t), openAllOf("/configs", input.query ?? { filter: [] }));
+      return list(t("ASSISTANT_CARD_CONFIGS"), configItems(out, t), openAllOf("/configurations", input.query ?? { filter: [] }));
     case "requests_rows":
       return list(t("ASSISTANT_CARD_REQUESTS"), requestItems(out, t), openAllOf("/requests", input.query ?? { filter: [] }));
     case "entities_rows": {
@@ -187,7 +187,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
     case "configs_create":
       return (
         <Text style={MUTED}>{t("ASSISTANT_TOOL_configs_create")}{" "}
-          <Link onClick={() => open({ to: `/configs/${out.id}` })}>{t("ASSISTANT_CARD_OPEN")}</Link>
+          <Link onClick={() => open({ to: `/configurations/${out.id}` })}>{t("ASSISTANT_CARD_OPEN")}</Link>
         </Text>
       );
     case "home_overview":
@@ -229,7 +229,7 @@ function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
   return (
     <ObjectCard title={p.name} subtitle={[p.customer?.cardName, view.model?.name].filter(Boolean).join(" · ") || undefined}
       status={{ text: stepLabel(view.stepView, t), state: view.stepView.state }}
-      onOpen={here ? undefined : () => open({ to: `/configs/${p.id}/configuration` })}
+      onOpen={here ? undefined : () => open({ to: `/configurations/${p.id}/configuration` })}
       facts={[
         {
           label: t("ASSISTANT_CARD_MISSING"),
@@ -245,9 +245,9 @@ function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
       ]}
       actions={
         <>
-          {here ? null : <Button onClick={() => open({ to: `/configs/${p.id}/configuration` })}>{t("ASSISTANT_CARD_OPEN")}</Button>}
+          {here ? null : <Button onClick={() => open({ to: `/configurations/${p.id}/configuration` })}>{t("ASSISTANT_CARD_OPEN")}</Button>}
           {picked && view.canEdit
-            ? <Button design="Emphasized" onClick={() => open({ to: "/configs/quote", search: { ids: p.id } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
+            ? <Button design="Emphasized" onClick={() => open({ to: "/configurations/quote", search: { ids: p.id } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
             : null}
         </>
       } />
@@ -301,7 +301,7 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
   );
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))", gap: "0.5rem" }} aria-label={t("ASSISTANT_CARD_MONTH")}>
-      {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/configs", search: { first: "yes", mine: "yes" } })}
+      {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/configurations", search: { first: "yes", mine: "yes" } })}
       {tile(t("HOME_MY_IN_REVIEW"), o.myInReview ?? 0, { to: "/requests", search: { ours: "yes", mine: "yes" } })}
       {tile(t("HOME_MY_QUOTED"), compact.format(o.myQuotedValue ?? 0), null, "None", currency)}
       {tile(t("ASSISTANT_CARD_NEW_REQUESTS"), o.newRequests ?? 0, { to: "/requests", search: { ours: "yes", held: "no" } }, (o.newRequests ?? 0) > 0 ? "Critical" : "None")}
@@ -319,7 +319,7 @@ function HistoryCard({ configId, out, here }: { configId: string; out: { events:
       <ProjectTimeline events={(out?.events ?? []).slice(-5)} side="internal" currency={currency} />
       {here ? null : (
         <div style={{ padding: "0.5rem 1rem 0.75rem" }}>
-          <Link onClick={() => open({ to: `/configs/${configId}` })}>{i18n.getText("ASSISTANT_CARD_OPEN_CONFIG")}</Link>
+          <Link onClick={() => open({ to: `/configurations/${configId}` })}>{i18n.getText("ASSISTANT_CARD_OPEN_CONFIG")}</Link>
         </div>
       )}
     </Card>

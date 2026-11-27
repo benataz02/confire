@@ -3,7 +3,7 @@ import {
   boolean, customType, date, doublePrecision, index, jsonb, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { Entries, ModelDef, Outputs, QuerySource, TableRows, Val } from "@confire/config-engine";
-import { pipeline, project } from "./pipeline.ts";
+import { pipeline } from "./pipeline.ts";
 
 // Configurator persistence: a mutable model, and one configuration document that carries its own
 // latest calculation. Spec: docs/superpowers/specs/2026-07-03-configurator-design.md.
@@ -138,8 +138,6 @@ export const configuration = pgTable(
     // first step itself — by creating it, or by undoing its submit. Staff never see one; a request staff
     // sent back there is not private ("Changes requested"). A column so lists filter it in SQL.
     clientPrivate: boolean("client_private").notNull().default(false),
-    // The folder it is filed in (projects.ts is the only writer). Deleting the folder leaves it unfiled.
-    projectId: uuid("project_id").references(() => project.id, { onDelete: "set null" }),
     // The portal fence (spec §6): a client's request. Null = an internal-only configuration. Every
     // portal read and write is fenced on it together with tenantId — a company is (tenant, CardCode).
     portalCardCode: text("portal_card_code"),
@@ -189,7 +187,6 @@ export const configuration = pgTable(
   (t) => [
     index("configuration_tenant_pipeline_step_idx").on(t.tenantId, t.pipelineId, t.step),
     index("configuration_portal_company_idx").on(t.tenantId, t.portalCardCode),
-    index("configuration_project_idx").on(t.projectId),
   ],
 );
 

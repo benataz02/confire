@@ -109,3 +109,7 @@ export const readableBy = (role: string) => (entity: string): boolean => isAdmin
  *  list is the boundary, enforced in the routers, not by which page drew a button. An entry
  *  here also needs a matching layout code in the agent's `apiGateway.layouts`. */
 export const PRINTABLE = new Set(["Quotations", "Orders", "DeliveryNotes", "Invoices"]);
+
+/** Beas entity sets the entity pages read (`entities.*`, read-only: no profile), on the Beas transport
+ *  with Beas' schema. Every other name is B1's. */
+export const BEAS_ENTITIES: ReadonlySet<string> = new Set(["Reclamation"]);

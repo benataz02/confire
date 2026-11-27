@@ -5,9 +5,9 @@ import { ListQueryZ } from "@confire/db";
 import { rowsOf } from "@confire/b1";
 import { userProcedure } from "../base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
-import { entitySchema, toConstraints } from "../../entity-meta.ts";
+import { beasSchemas, entitySchema, toConstraints } from "../../entity-meta.ts";
 import { compileList } from "../../entity-list.ts";
-import { assertReadable, profileOf, PRINTABLE } from "../../entity-profiles.ts";
+import { assertReadable, BEAS_ENTITIES, profileOf, PRINTABLE } from "../../entity-profiles.ts";
 import { buildCopy, draftConstraints, flowsFrom } from "../../doc-copy.ts";
 import { CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } from "../../entity-write.ts";
 import { printDocument } from "../../print.ts";
@@ -18,6 +18,7 @@ import { bad, readOne, readRows } from "../../entity-read.ts";
 import { DEFAULT_PAGE } from "../../lookups.ts";
 import { t } from "../../i18n/index.ts";
 import { salesPersonOf, withMine } from "../../ui-views.ts";
+import { assertSapOn, fromAi } from "../../assistant/auto.ts";
 
 // The B1 entity surface: read an entity's constraints, page rows, open one row — for any entity
 // set. Which entities a user can *browse* is the web's declared feature registry; this router does
@@ -30,6 +31,17 @@ import { salesPersonOf, withMine } from "../../ui-views.ts";
 // them — userProcedure refuses an external role. What may be written is still curated(), below.
 
 const b1Of = async (tenantId: string) => (await tenantConnector(tenantId)).b1;
+/** Where an entity page reads: a BEAS_ENTITIES set on the Beas transport with Beas' schema (read-only:
+ *  no profile, so no write procedure takes it), anything else on B1's. */
+async function sourceOf(tenantId: string, entity: string, refresh?: boolean) {
+  const c = await tenantConnector(tenantId);
+  if (!BEAS_ENTITIES.has(entity))
+    return { ...c, tr: c.b1, beas: false, schema: await viaB1(() => entitySchema(tenantId, c.b1, entity, refresh)).catch(bad) };
+  const schema = (await viaB1(() => beasSchemas(tenantId, c.beas, refresh))).find((s) => s.name === entity);
+  if (!schema) throw new ORPCError("NOT_FOUND", { message: t("ENTITY_SET_UNKNOWN", entity) });
+  return { ...c, tr: c.beas, beas: true, schema };
+}
+
 const writeCtx = async (tenantId: string, userId: string) => ({ tenantId, userId, ...(await tenantConnector(tenantId)) });
 
 export const entitiesRouter = {
@@ -42,8 +54,7 @@ export const entitiesRouter = {
   metadata: userProcedure
     .input(z.object({ entity: EntityZ, refresh: z.boolean().optional() }))
     .handler(async ({ input, context }) => {
-      const b1 = await b1Of(context.tenantId);
-      const schema = await viaB1(() => entitySchema(context.tenantId, b1, input.entity, input.refresh)).catch(bad);
+      const { schema } = await sourceOf(context.tenantId, input.entity, input.refresh);
       return {
         ...toConstraints(schema, profileOf(input.entity)),
         printable: PRINTABLE.has(input.entity),
@@ -75,13 +86,14 @@ export const entitiesRouter = {
     }))
     .handler(async ({ input, context }) => {
       assertReadable(input.entity, context.role);
-      const { b1, companyDb } = await tenantConnector(context.tenantId);
-      const schema = await viaB1(() => entitySchema(context.tenantId, b1, input.entity)).catch(bad);
+      // The chat's and MCP's `entities_rows` (readSap): the admin's switch for the assistant.
+      if (fromAi(context)) await assertSapOn(context.tenantId, input.entity);
+      const { tr, beas, schema, companyDb } = await sourceOf(context.tenantId, input.entity);
       // A list's "Assigned to me": `mine` is the caller's sales employee, read only when asked for.
       const query = input.query.filter.some((c) => c.field === "mine")
         ? withMine(input.query, await salesPersonOf(context.tenantId, context.userId))
         : input.query;
-      const page = await readRows(b1, schema, input.entity, { ...input, query, pageSize: DEFAULT_PAGE },
+      const page = await readRows(tr, schema, input.entity, { ...input, query, pageSize: DEFAULT_PAGE, beas },
         { tenantId: context.tenantId, key: "internal" });
       // A quotation's configuration is Confire's, not SAP's: `ConfigName`/`ConfigId` ride on the row.
       // ponytail: quotations only — an order or invoice would walk its chain per row
@@ -99,9 +111,8 @@ export const entitiesRouter = {
     .input(z.object({ entity: EntityZ, key: KeyZ }))
     .handler(async ({ input, context }) => {
       assertReadable(input.entity, context.role);
-      const b1 = await b1Of(context.tenantId);
-      const schema = await viaB1(() => entitySchema(context.tenantId, b1, input.entity)).catch(bad);
-      return readOne(b1, schema, input.entity, input.key);
+      const { tr, beas, schema } = await sourceOf(context.tenantId, input.entity);
+      return readOne(tr, schema, input.entity, input.key, beas);
     }),
 
   /** First/previous/next/last record, walking the single key field the way Beas' record navigation
@@ -111,8 +122,7 @@ export const entitiesRouter = {
     .input(z.object({ entity: EntityZ, key: KeyZ.optional(), dir: z.enum(["first", "prev", "next", "last"]) }))
     .handler(async ({ input, context }) => {
       assertReadable(input.entity, context.role);
-      const b1 = await b1Of(context.tenantId);
-      const schema = await viaB1(() => entitySchema(context.tenantId, b1, input.entity)).catch(bad);
+      const { tr, beas, schema } = await sourceOf(context.tenantId, input.entity);
       const [field] = schema.keys;
       if (!field || schema.keys.length !== 1) return { key: null };
       const back = input.dir === "prev" || input.dir === "last";
@@ -125,11 +135,11 @@ export const entitiesRouter = {
           select: [field],
           filter: from ? [{ field, op: back ? "lt" : "gt", value: input.key as string | number }] : [],
           orderby: [{ field, dir: back ? "desc" : "asc" }],
-        }, { pageSize: 1 });
+        }, { pageSize: 1, beas });
       } catch (e) {
         return bad(e);
       }
-      const res = await viaB1(() => b1.readEntitySet(input.entity, { ...q, top: 1 }));
+      const res = await viaB1(() => tr.readEntitySet(input.entity, { ...q, top: 1 }));
       const hit = rowsOf(res.data)[0]?.[field];
       return { key: hit === undefined || hit === null ? null : (hit as string | number) };
     }),

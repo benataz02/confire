@@ -84,7 +84,7 @@ test("staff may open /b1; a portal buyer or viewer may not", () => {
   expect(canOpenRoute("/b1/Quotations", "buyer")).toBe(false);
   expect(canOpenRoute("/b1/Quotations", "viewer")).toBe(false);
   expect(canOpenRoute("/b1/Quotations", undefined)).toBe(false);
-  expect(canOpenRoute("/configs", "buyer")).toBe(true);
+  expect(canOpenRoute("/configurations", "buyer")).toBe(true);
 });
 
 test("entityPath: <route>/<key>, trimmed; a composite key as JSON", () => {

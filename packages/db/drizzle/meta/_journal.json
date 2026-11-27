@@ -218,6 +218,13 @@
       "when": 1795466190927,
       "tag": "0030_pipelines",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795709830232,
+      "tag": "0031_assistant_sap_off",
+      "breakpoints": true
     }
   ]
 }

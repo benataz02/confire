@@ -100,6 +100,22 @@ const useExpandGroups = (hooks: ReactTableHooks) => {
   });
 };
 
+/** ui5 2.27's selection column (Multiple/Row) reads its width off the table's element, which the
+ *  first render has not attached yet: width, minWidth and maxWidth arrive `undefined`, override
+ *  react-table's defaults, and the header and the loading skeleton draw `width: NaN`. The same CSS
+ *  variable read off the root fills them in (our hooks run after ui5's). */
+const SELECTION_COLUMN = "__ui5wcr__internal_selection_column";
+const useSelectionColumnWidth = (hooks: ReactTableHooks) => {
+  hooks.columns.push((columns: AnalyticalTableColumnDefinition[]) =>
+    columns.map((c) => {
+      if (c.id !== SELECTION_COLUMN || c.width !== undefined) return c;
+      // ponytail: root's value, so a compact-density ancestor class is missed until ui5's own relayout
+      const w = parseInt(getComputedStyle(document.documentElement)
+        .getPropertyValue("--_ui5wcr-AnalyticalTableSelectionColumnWidth"), 10) || 44;
+      return { ...c, width: w, minWidth: w, maxWidth: w };
+    }));
+};
+
 /** The FormItem class that holds a table in a `FormGroup colSpan={layout}` (GridForm, and
  *  ConfiguratorForm's table groups): the Form lays a group's items in `column-count` columns, so the
  *  item breaks out with `column-span: all` (FormItem's columnSpan is deprecated since UI5 2.23 and
@@ -139,7 +155,7 @@ export function Grid({
   title, columns, state, onStateChange, rows, total, loading, hasMore, onLoadMore, loadAll, keyOf,
   selectionMode = "None", selectedIds, onSelectionChange, onRowClick, toolbarActions, cellTemplates,
   exportName, showSettings = true, fill = true, epoch, noDataText, expandGroups, statusRows,
-  visibleRows: visibleRowCount,
+  visibleRows: visibleRowCount, endActions, className,
 }: {
   title?: string;
   /** every column the view may show, resolved against metadata */
@@ -177,6 +193,10 @@ export function Grid({
   /** Fixed mode only: viewport size. The body still shrinks to fewer rows, so a list shorter
    *  than this does not scroll. Omitted, the grid shows its rows, at least 3 and at most 15. */
   visibleRows?: number;
+  /** the bar's last item, right of the settings gear (a list's List | Board switch) */
+  endActions?: ReactNode;
+  /** on the table itself, which ends at its last whole row (ListReport's Card) */
+  className?: string;
 }) {
   const canOpen = useCanOpen();
   const i18n = useUiI18n();
@@ -323,6 +343,7 @@ export function Grid({
         if (header?.id && Number.isFinite(width) && widths?.[header.id] !== width)
           change?.({ columnWidths: { ...widths, [header.id]: width } });
       }),
+      useSelectionColumnWidth,
       // Fixed for a grid's lifetime, so the plugin list (and react-table's hook order) never changes.
       ...(expandGroups ? [useExpandGroups] : []),
       ...(statusRows ? [(hooks: ReactTableHooks) => {
@@ -413,6 +434,8 @@ export function Grid({
             <Button icon="action-settings" design="Transparent" tooltip={i18n.getText("UI_VIEW_SETTINGS")} accessibleName={i18n.getText("UI_VIEW_SETTINGS")}
               onClick={() => setSettingsOpen(true)} />
           ) : null}
+          {/* In an element of ours for the same reason as the caller's actions above. */}
+          {endActions ? <div style={{ display: "flex", alignItems: "center" }}>{endActions}</div> : null}
         </>
       }
     />
@@ -428,6 +451,7 @@ export function Grid({
           reactTableOptions={reactTableOptions}
           tableHooks={tableHooks}
           style={tableStyle}
+          className={className}
           extension={toolbar}
           loading={loading}
           minRows={1}

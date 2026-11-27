@@ -5,9 +5,9 @@
 export type RouteContext = { routeId: string; params: Record<string, string>; configId: string | null };
 
 /** The routes whose `$id` is a configuration. */
-const CONFIGURATION = new Set(["/$slug/configs/$id", "/$slug/configs/$id_/configuration"]);
+const CONFIGURATION = new Set(["/$slug/configurations/$id", "/$slug/configurations/$id_/configuration"]);
 /** The quote page: a configuration's when it quotes one (`?ids=<id>`); several are no one's chat. */
-const QUOTE = "/$slug/configs/quote";
+const QUOTE = "/$slug/configurations/quote";
 
 export function routeContext(matches: { routeId: string; params: Record<string, string>; search?: Record<string, unknown> }[]): RouteContext {
   const deepest = matches.at(-1);

@@ -4,7 +4,7 @@ import {
   type ModelDef, type Notice, type Propagation, type Val,
 } from "@confire/config-engine";
 import type { ConfigCandidate } from "@confire/db";
-import { liveProject, type LiveProject } from "./config-project.ts";
+import { blocksCalculation, liveProject, type LiveProject } from "./config-project.ts";
 import { priceListOf, type PriceState } from "./price-list.ts";
 import type { RowCache } from "./lookups.ts";
 import { t } from "./i18n/index.ts";
@@ -119,7 +119,7 @@ export function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "pr
   return {
     project: {
       id: row.id, name: row.name, customer: row.customer, step: row.step, stepAt: row.stepAt, pipelineId: row.pipelineId,
-      modelId: row.modelId, projectId: row.projectId,
+      modelId: row.modelId,
       entries: row.entries, batches: row.batches, tables: row.tables, sources: row.sources, selection: row.selection,
       calculatedAt: row.calculatedAt, b1DocEntry: row.b1DocEntry, b1Company: row.b1Company,
       portalCardCode: row.portalCardCode, assigneeId: row.assigneeId,
@@ -127,6 +127,8 @@ export function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "pr
     },
     form: formState(model, lookups, prop, row.tables),
     missing: live.missing,
+    /** What `missing` still holds once a candidate is picked: the quote waits on these alone. */
+    blocking: blocksCalculation(live.missing, prop),
     calculation: live.calculation,
     candidates: {
       keys,

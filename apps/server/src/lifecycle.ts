@@ -11,7 +11,6 @@ import type { Val } from "@confire/config-engine";
 import { sameJson } from "./canon.ts";
 import { staffOf } from "./notifications.ts";
 import { notifyInBackground } from "./notify.ts";
-import { assertFilable } from "./projects.ts";
 import { seedPipelines } from "./pipelines.ts";
 import { stepText, t } from "./i18n/index.ts";
 
@@ -316,23 +315,22 @@ async function pipelineFor(q: DbOrTx, tenantId: string, origin: "portal" | "inte
 /**
  * A new configuration at its pipeline's first step, and its `created` event, in one transaction: the
  * portal's new request (the portal default, the client's private draft), staff's New configuration (a
- * pipeline and a project they may pick), the assistant and MCP (the internal default). `values` are the
+ * pipeline they may pick), the assistant and MCP (the internal default). `values` are the
  * rest of the row (a duplicate's inputs).
  */
 export async function createConfiguration(tenantId: string, actor: Actor, input: {
   modelId: string; name: string; batches: number[]; customer?: ProjectCustomer | null;
-  pipelineId?: string; projectId?: string | null;
+  pipelineId?: string;
   values?: Partial<Pick<typeof configuration.$inferInsert, "entries" | "margin" | "tables" | "sources">>;
 }, via?: "assistant" | "mcp"): Promise<{ id: string }> {
   const external = actor.side === "external";
-  if (external && (input.pipelineId || input.projectId)) throw new ORPCError("FORBIDDEN");
+  if (external && (input.pipelineId)) throw new ORPCError("FORBIDDEN");
   return db.transaction(async (tx) => {
     const p = await pipelineFor(tx, tenantId, external ? "portal" : "internal", input.pipelineId);
-    if (input.projectId) await assertFilable(tx, tenantId, input.projectId, [input.customer?.cardCode ?? null]);
     const [ins] = await tx.insert(configuration).values({
       tenantId, modelId: input.modelId, name: input.name, customer: input.customer ?? null, batches: input.batches,
       pipelineId: p.id, step: p.steps[0]!.key, clientPrivate: external,
-      portalCardCode: external ? actor.cardCode! : null, projectId: input.projectId ?? null,
+      portalCardCode: external ? actor.cardCode! : null,
       createdBy: actor.userId, ...input.values,
     }).returning({ id: configuration.id });
     await recordCreated(tx, tenantId, ins!.id, actor, via ? { via } : undefined);

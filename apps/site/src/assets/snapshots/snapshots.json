@@ -1,43 +1,43 @@
 {
   "ai-quoting": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:21:56.387Z",
     "commit": "53cc110"
   },
   "ai-quoting-1": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:21:58.911Z",
     "commit": "53cc110"
   },
   "ai-quoting-2": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:02.240Z",
     "commit": "53cc110"
   },
   "ai-quoting-3": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:04.774Z",
     "commit": "53cc110"
   },
   "configurator": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:08.161Z",
     "commit": "53cc110"
   },
   "configurator-1": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:11.576Z",
     "commit": "53cc110"
   },
   "configurator-2": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:14.936Z",
     "commit": "53cc110"
   },
@@ -49,25 +49,25 @@
   },
   "sap-quotations": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:20.671Z",
     "commit": "53cc110"
   },
   "sap-quotations-1": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:24.016Z",
     "commit": "53cc110"
   },
   "sap-quotations-2": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:26.157Z",
     "commit": "53cc110"
   },
   "sap-quotations-3": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:28.275Z",
     "commit": "53cc110"
   },
@@ -97,7 +97,7 @@
   },
   "project-tracking": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:39.031Z",
     "commit": "53cc110"
   },
@@ -115,7 +115,7 @@
   },
   "project-tracking-3": {
     "app": "staff",
-    "path": "/demo-conveyors/configs/:id",
+    "path": "/demo-conveyors/configurations/:id",
     "capturedAt": "2026-11-12T07:22:45.417Z",
     "commit": "53cc110"
   },

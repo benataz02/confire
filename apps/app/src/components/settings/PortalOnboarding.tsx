@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, Card, CardHeader, CheckBox, FlexBox, Label, MessageStrip, Option, Select, Table, TableCell,
+  BusyIndicator, Button, CheckBox, FlexBox, Form, FormGroup, FormItem, Label, MessageStrip, Option, Select, Table, TableCell,
   TableHeaderCell, TableHeaderRow, TableRow, TableRowAction, Text, Title, Toolbar, ToolbarButton, ToolbarSpacer,
 } from "@ui5/webcomponents-react";
+import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
 import { sameState } from "@confire/ui/views.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";
 import { FieldPicker } from "./PortalDocFields.tsx";
+import { Block } from "./Block.tsx";
 
 // Settings → Portal → New-client onboarding (spec §5.3, §10, D16, D17): the extra BusinessPartners
 // fields a new client fills in on the portal, each required or optional, and the numbering series
@@ -23,11 +25,11 @@ export function PortalOnboarding() {
   const i18n = useI18n();
   const settings = useQuery(orpc.portalSettings.get.queryOptions());
   return (
-    <Card header={<CardHeader titleText={i18n.getText("ADMIN_ONBOARDING")} subtitleText={i18n.getText("ADMIN_ONBOARDING_SUB")} />}>
+    <Block id="portal-onboarding" title={i18n.getText("ADMIN_ONBOARDING")} subtitle={i18n.getText("ADMIN_ONBOARDING_SUB")}>
       {settings.data ? <OnboardingForm current={settings.data} />
-        : settings.error ? <MessageStrip design="Negative" hideCloseButton style={{ margin: "1rem" }}>{settings.error.message}</MessageStrip>
-        : <BusyIndicator active style={{ margin: "1rem" }} />}
-    </Card>
+        : settings.error ? <MessageStrip design="Negative" hideCloseButton>{settings.error.message}</MessageStrip>
+        : <BusyIndicator active />}
+    </Block>
   );
 }
 
@@ -64,29 +66,32 @@ function OnboardingForm({ current }: { current: Get }) {
   const missing = draft.leadSeries !== null && !options.some((o) => o.series === draft.leadSeries);
 
   return (
-    <FlexBox direction="Column" style={{ padding: "1rem", gap: "1rem" }}>
+    <FlexBox direction="Column" style={{ gap: "1rem" }}>
       {save.error ? <MessageStrip design="Negative" hideCloseButton>{save.error.message}</MessageStrip> : null}
 
-      <FlexBox direction="Column" style={{ gap: "0.25rem" }}>
-        <Label for="lead-series" showColon>{i18n.getText("ADMIN_LEAD_SERIES")}</Label>
-        <Select id="lead-series" style={{ width: "min(24rem, 100%)" }} disabled={series.isPending}
-          value={draft.leadSeries === null ? "" : String(draft.leadSeries)}
-          onChange={(e) => {
-            const v = e.detail.selectedOption.value ?? "";
-            setDraft((d) => ({ ...d, leadSeries: v ? Number(v) : null }));
-          }}>
-          <Option value="">{i18n.getText("ADMIN_LEAD_SERIES_DEFAULT")}</Option>
-          {options.map((o) => <Option key={o.series} value={String(o.series)}>{o.name}</Option>)}
-          {missing ? <Option value={String(draft.leadSeries)}>{i18n.getText("ADMIN_SERIES_MISSING", String(draft.leadSeries))}</Option> : null}
-        </Select>
-        {series.error ? (
-          <MessageStrip design="Critical" hideCloseButton>{i18n.getText("ADMIN_LEAD_SERIES_ERROR", series.error.message)}</MessageStrip>
-        ) : null}
-      </FlexBox>
+      <Form layout={FORM_LAYOUT}>
+        <FormGroup>
+          <FormItem labelContent={<Label for="lead-series" showColon>{i18n.getText("ADMIN_LEAD_SERIES")}</Label>}>
+            <Select id="lead-series" disabled={series.isPending}
+              value={draft.leadSeries === null ? "" : String(draft.leadSeries)}
+              onChange={(e) => {
+                const v = e.detail.selectedOption.value ?? "";
+                setDraft((d) => ({ ...d, leadSeries: v ? Number(v) : null }));
+              }}>
+              <Option value="">{i18n.getText("ADMIN_LEAD_SERIES_DEFAULT")}</Option>
+              {options.map((o) => <Option key={o.series} value={String(o.series)}>{o.name}</Option>)}
+              {missing ? <Option value={String(draft.leadSeries)}>{i18n.getText("ADMIN_SERIES_MISSING", String(draft.leadSeries))}</Option> : null}
+            </Select>
+          </FormItem>
+        </FormGroup>
+      </Form>
+      {series.error ? (
+        <MessageStrip design="Critical" hideCloseButton>{i18n.getText("ADMIN_LEAD_SERIES_ERROR", series.error.message)}</MessageStrip>
+      ) : null}
 
       <FlexBox direction="Column">
-        <Toolbar design="Transparent">
-          <Title level="H6">{i18n.getText("ADMIN_EXTRA_FIELDS", draft.extraFields.length)}</Title>
+        <Toolbar design="Transparent" style={{ paddingInline: 0 }}>
+          <Title level="H5">{i18n.getText("ADMIN_EXTRA_FIELDS", draft.extraFields.length)}</Title>
           <ToolbarSpacer />
           <ToolbarButton design="Transparent" icon="action-settings" text={i18n.getText("ADMIN_CHOOSE_FIELDS")} onClick={() => setPicking(true)} />
         </Toolbar>

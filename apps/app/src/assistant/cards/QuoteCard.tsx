@@ -35,7 +35,7 @@ export function QuoteCard({ configId, d }: { configId: string; d: QuoteDraft }) 
       footer={
         <>
           <Text style={{ flex: 1, alignSelf: "center", fontWeight: "bold" }}>{t("ASSISTANT_QUOTE_TOTAL", money(d.totals.value, currency))}</Text>
-          <Button design="Emphasized" onClick={() => void navigate({ to: "/$slug/configs/quote", search: { ids: [configId] } })}>
+          <Button design="Emphasized" onClick={() => void navigate({ to: "/$slug/configurations/quote", search: { ids: [configId] } })}>
             {t("ASSISTANT_CARD_REVIEW")}
           </Button>
         </>

@@ -1,6 +1,6 @@
 import { and, eq, sql, type Column, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { db, configModel, configuration, pipeline, project, user, type FilterCond } from "@confire/db";
+import { db, configModel, configuration, pipeline, user, type FilterCond } from "@confire/db";
 import { compileQuery, TOTAL, type SqlFields } from "../list-sql.ts";
 import { staffVisible } from "../lifecycle.ts";
 
@@ -20,7 +20,6 @@ export const CONFIRE_FIELDS = {
     pipeline: { col: pipeline.name, kind: "string" },
     step: { col: configuration.step, kind: "enum" },
     stepAt: { col: configuration.stepAt, kind: "date" },
-    project: { col: project.name, kind: "string" },
     channel: { col: sql<string>`case when ${configuration.portalCardCode} is null then 'internal' else 'portal' end`, kind: "enum" },
     createdAt: { col: configuration.createdAt, kind: "date" },
     updatedAt: { col: configuration.updatedAt, kind: "date" },
@@ -49,7 +48,6 @@ export async function readConfire(
     .leftJoin(creator, eq(creator.id, configuration.createdBy))
     .leftJoin(assignee, eq(assignee.id, configuration.assigneeId))
     .innerJoin(pipeline, eq(pipeline.id, configuration.pipelineId))
-    .leftJoin(project, eq(project.id, configuration.projectId))
     .where(and(eq(configuration.tenantId, tenantId), staffVisible, where))
     .orderBy(...orderBy)
     .limit(cap);

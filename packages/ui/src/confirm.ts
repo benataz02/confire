@@ -33,6 +33,21 @@ export async function confirm({
   });
 }
 
+/** An error message box offering Retry: resolves true when the user picks it, false on Close/Escape.
+ *  Both are UI5's own actions, so UI5 localises them. */
+export function retryError({ title, message }: { title?: string; message: string }): Promise<boolean> {
+  return new Promise((resolve) => {
+    Modals.showMessageBox({
+      type: "Error",
+      titleText: title,
+      children: message,
+      actions: [MessageBoxAction.Retry, MessageBoxAction.Close],
+      emphasizedAction: MessageBoxAction.Retry,
+      onClose: (action) => resolve(action === MessageBoxAction.Retry),
+    });
+  });
+}
+
 /** confirm() with a note: the reason a decision carries onto the project timeline ("Send back",
  *  "Decline"). Resolves the trimmed note ("" when left empty), or null on Cancel/Escape. Same host
  *  as confirm — a .ts module, so the dialog is built with createElement rather than JSX. */

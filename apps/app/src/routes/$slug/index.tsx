@@ -8,7 +8,7 @@ import { useGreeting } from "@confire/ui/greeting.ts";
 import { meQuery, orpc, useCurrency, useIsAdmin } from "../../orpc.ts";
 import { formatLocale } from "@confire/ui/format.ts";
 import { useI18n } from "../../i18n.ts";
-import { B1_DOCUMENTS, B1_FEATURES } from "../../features/b1/index.ts";
+import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../../features/b1/index.ts";
 import { b1Label } from "../../features/b1/localize.ts";
 import { formatValue } from "../../reports/widgets.ts";
 
@@ -28,7 +28,8 @@ function Home() {
   const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
   const billingMissing = isAdmin && billing.data === null;
   const currency = useCurrency();
-  const { greeting, today } = useGreeting(useQuery(meQuery).data?.user);
+  const me = useQuery(meQuery).data;
+  const { greeting, today } = useGreeting(me?.user);
   const { data: o } = useQuery(orpc.home.overview.queryOptions());
   // The user's saved reports, each its last run's headline: no SAP call here (reports spec §6.1).
   const { data: reports } = useQuery(orpc.reports.tiles.queryOptions());
@@ -41,8 +42,8 @@ function Home() {
     {
       id: "actions", title: t("HOME_QUICK_ACTIONS"),
       tiles: [
-        { title: t("CONFIG_NEW"), icon: "add", to: "/configs/new" },
-        { title: t("HOME_MY_DRAFTS"), subtitle: t("HOME_MY_DRAFTS_SUB"), icon: "edit", value: o?.myDrafts, to: "/configs", search: { first: "yes", mine: "yes" } },
+        { title: t("CONFIG_NEW"), icon: "add", to: "/configurations/new" },
+        { title: t("HOME_MY_DRAFTS"), subtitle: t("HOME_MY_DRAFTS_SUB"), icon: "edit", value: o?.myDrafts, to: "/configurations", search: { first: "yes", mine: "yes" } },
         { title: t("HOME_MY_IN_REVIEW"), subtitle: t("HOME_MY_IN_REVIEW_SUB"), icon: "inbox", value: o?.myInReview, to: "/requests", search: { ours: "yes", mine: "yes" } },
         // A figure, not a link: the report tiles' compact money ("€12.3K"), on a 2×1 — a square's
         // number has no room for "123,5 mil €" beside the icon.
@@ -56,7 +57,7 @@ function Home() {
     {
       id: "configurator", title: t("NAV_CONFIGURATOR"),
       tiles: [
-        { title: t("NAV_CONFIGS"), subtitle: t("HOME_DRAFTS"), icon: "puzzle", value: o?.drafts, to: "/configs", search: { first: "yes" } },
+        { title: t("NAV_CONFIGS"), subtitle: t("HOME_DRAFTS"), icon: "puzzle", value: o?.drafts, to: "/configurations", search: { first: "yes" } },
         ...(isAdmin ? [
           { title: t("NAV_MODELS"), icon: "tree", value: o?.models, to: "/models" },
           { title: t("NAV_MASTERDATA"), subtitle: t("HOME_SYNC_ERRORS"), icon: "table-view", value: o?.syncErrors, state: flag(o?.syncErrors, "Negative"), to: "/masterdata" },
@@ -66,9 +67,10 @@ function Home() {
     {
       id: "reports", title: t("HOME_REPORTS"),
       tiles: [
-        // The 11rem square holds the title and the figure. The report's subtitle stays on its page.
+        // The 11rem square holds the title and the figure; a money figure ("450,1 mil €") gets the
+        // wide tile, as My quoted value does. The report's subtitle stays on its page.
         ...(reports ?? []).map((r): TileProps => ({
-          title: r.title || t("REPORT_UNTITLED"), icon: "business-objects-experience",
+          title: r.title || t("REPORT_UNTITLED"), icon: "business-objects-experience", wide: r.format === "money",
           value: r.value === null ? undefined : formatValue(r.value, r.format, r.currency, formatLocale()),
           to: `/reports/${r.id}`,
         })),
@@ -86,7 +88,7 @@ function Home() {
     // A document's tile counts its open ones and opens its list on them; master data has no to-do.
     {
       id: "sap", title: t("NAV_SAP"),
-      tiles: Object.values(B1_FEATURES).map((f) => ({
+      tiles: Object.values(B1_FEATURES).filter((f) => !BEAS_PAGES.has(f.entity) || me?.beas).map((f) => ({
         title: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}`,
         ...(B1_DOCUMENTS.has(f.entity) ? { subtitle: t("HOME_OPEN"), value: openCounts.data?.[f.entity], loading: openCounts.isPending, search: { DocumentStatus: "bost_Open" } } : {}),
       })),

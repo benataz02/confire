@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bar, BusyIndicator, Button, Label, MessageStrip, NotificationList, NotificationListItem, ResponsivePopover, Switch,
-  Table, TableCell, TableGroupRow, TableHeaderCell, TableHeaderRow, TableRow, Text, Title,
+  Table, TableCell, TableGroupRow, TableHeaderCell, TableHeaderRow, TableRow, Text,
 } from "@ui5/webcomponents-react";
 import { ago } from "../format.ts";
 import { useUiI18n } from "../i18n.ts";
@@ -145,7 +145,7 @@ export function NotificationsPopover({ api, opener, open, onClose, getText, onNa
 export function NotificationSettings({ api, getText, intro }: {
   api: Pick<NotificationsApi, "settings" | "setPreference">;
   getText: GetText;
-  /** what this side's page says above the table */
+  /** what this side's page says above the table; the page around it draws the title */
   intro: string;
 }) {
   const ui = useUiI18n();
@@ -168,8 +168,7 @@ export function NotificationSettings({ api, getText, intro }: {
   const groups = Map.groupBy(q.data ?? [], (t) => t.group);
 
   return (
-    <div style={{ padding: "1rem", maxWidth: 840, margin: "0 auto", display: "flex", flexDirection: "column", gap: "1rem" }}>
-      <Title level="H3">{ui.getText("UI_NOTIF_TITLE")}</Title>
+    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
       <Text>{intro}</Text>
       {q.error ? <MessageStrip design="Negative" hideCloseButton>{q.error.message}</MessageStrip> : null}
       <Table accessibleName={ui.getText("UI_NOTIF_TITLE")} overflowMode="Popin" loading={q.isPending}

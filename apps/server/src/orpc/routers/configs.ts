@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { db, configModel, configuration, configurationEvent, portalCompany, project, user, journeyOf, movesFor } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, portalCompany, user, journeyOf, movesFor } from "@confire/db";
 import { EntriesZ, historyFields, historyKey, referencedTables, syncTables, type Entries, type Val } from "@confire/config-engine";
 import { userProcedure } from "../base.ts";
 import { tenantCompany, tenantConnector } from "../../b1.ts";
@@ -119,7 +119,6 @@ const configFields = (userId: string, company: string | null, steps: ReturnType<
   modelName: { col: configModel.name, kind: "string" },
   cardCode: { col: CARD_CODE, kind: "string" },
   customerName: { col: CUSTOMER_NAME, kind: "string" },
-  projectName: { col: project.name, kind: "string" },
   docNum: { col: docNum(company), kind: "number" },
   ...steps,
   picked: { col: PICKED, kind: "enum" },
@@ -151,7 +150,7 @@ async function viewOf(tenantId: string, id: string) {
 /** viewOf plus what only a page load, a model switch or a move can change: the model, the option tables
  *  it names (value-help seeds, table-cell options; already resolved for this read), its pipeline with the
  *  caller's moves and rights (the pure rules, so the page offers only what the server takes), where it
- *  stands on the progress bar (journeyOf), its project, and for a client's request the company and the
+ *  stands on the progress bar (journeyOf), and for a client's request the company and the
  *  assignee's name. */
 async function fullView(tenantId: string, id: string) {
   const { live, ...view } = await viewOf(tenantId, id);
@@ -161,8 +160,6 @@ async function fullView(tenantId: string, id: string) {
   const { row, pipeline: p } = live;
   const steps = p.at(row.step);
   const state = await stateOf(db, row);
-  const [folder] = row.projectId
-    ? await db.select({ id: project.id, name: project.name }).from(project).where(eq(project.id, row.projectId)).limit(1) : [];
   return {
     ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables,
     pipeline: { id: p.id, name: p.name, steps: steps },
@@ -170,7 +167,6 @@ async function fullView(tenantId: string, id: string) {
     moves: movesFor(steps, state, "staff"),
     canEdit: live.writable,
     journey: journeyOf(steps, state),
-    folder: folder ?? null,
     request: await requestOf(tenantId, row),
   };
 }
@@ -195,11 +191,11 @@ const ProjectIdsZ = z.array(z.uuid()).min(1).max(20).describe("The configuration
 export const Customer = z.object({ cardCode: z.string().min(1), cardName: z.string() });
 
 /** A new configuration of a model at its pipeline's first step (lifecycle.ts createConfiguration). Staff
- *  may pick the pipeline (the internal default otherwise) and a project to file it in; the assistant's
+ *  may pick the pipeline (the internal default otherwise); the assistant's
  *  start passes `via` so the timeline says who made it. */
 export async function createProject(
   tenantId: string, userId: string,
-  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null; pipelineId?: string; projectId?: string | null },
+  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null; pipelineId?: string },
   via?: "assistant" | "mcp",
 ) {
   const model = await loadModel(tenantId, input.modelId);
@@ -225,7 +221,7 @@ export const configsRouter = {
   rows: userProcedure
     .meta(openapi({
       summary: "List the configurations",
-      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, projectName (its folder), docNum (the last SAP document's DocNum: the latest order, delivery or invoice off its lines, else the current quotation; docEntity and docEntry open it), pipeline (its id), step (the step's key: draft, quoted, ordered… or a custom step's), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), value (the quoted value), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
+      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, docNum (the last SAP document's DocNum: the latest order, delivery or invoice off its lines, else the current quotation; docEntity and docEntry open it), pipeline (its id), step (the step's key: draft, quoted, ordered… or a custom step's), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), value (the quoted value), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
     }))
     .input(ListPageZ).handler(async ({ input, context }) => {
     const company = await tenantCompany(context.tenantId);
@@ -236,14 +232,13 @@ export const configsRouter = {
     const raw = await db
       .select({
         id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
-        stepAt: configuration.stepAt, inStep: steps.inStep.col, projectId: configuration.projectId, projectName: project.name,
+        stepAt: configuration.stepAt, inStep: steps.inStep.col,
         cardCode: CARD_CODE, customerName: CUSTOMER_NAME, modelName: configModel.name, updatedAt: configuration.updatedAt, picked: PICKED,
         value: VALUE, docEntity: docEntity(company), docEntry: docEntry(company), docNum: docNum(company),
         _total: TOTAL,
       })
       .from(configuration)
       .innerJoin(configModel, eq(configModel.id, configuration.modelId))
-      .leftJoin(project, eq(project.id, configuration.projectId))
       .where(and(eq(configuration.tenantId, context.tenantId), isNull(configuration.portalCardCode), where))
       // Newest first is the list's identity, not a default sort the user can lose; a saved view's
       // orderby goes in front of it. `id` last: OFFSET paging over a non-unique sort silently
@@ -272,14 +267,13 @@ export const configsRouter = {
       summary: "Start a configuration",
       description: "Create a configuration of a model (see `configs.models`), named, optionally for a customer. Answers its id; read it with `configs.get`.",
     }))
-    // The new page collects these before insert. Name is required so a cancelled /configs/new
+    // The new page collects these before insert. Name is required so a cancelled /configurations/new
     // never leaves an unnamed row; customer can wait for the process page (needs a live B1).
     .input(z.object({
       modelId: z.uuid().describe("The model to configure"),
       name: z.string().trim().min(1).describe("The configuration's name"),
       customer: Customer.nullable().optional().describe("The SAP business partner the quotation will go to"),
       pipelineId: z.uuid().optional().describe("The pipeline it moves on (`pipelines.list`); absent = the workspace's default for its own configurations"),
-      projectId: z.uuid().nullable().optional().describe("The project (folder) to file it in"),
     }))
     .handler(({ input, context }) => createProject(context.tenantId, context.userId, input, context.mcpUserId ? "mcp" : undefined)),
 
@@ -371,10 +365,13 @@ export const configsRouter = {
     projectProgress(context.tenantId, input.id, staff(context.userId))),
 
   /** The same for the board's cards, in one walk: any configuration staff see, internal or a request.
+   *  `due`: id → when an ordered or in-production one is due (dueOf), read off the same walk.
    *  ponytail: 500, the board's cap. */
-  progressMany: userProcedure.input(z.object({ ids: z.array(z.uuid()).min(1).max(500) })).handler(async ({ input, context }) =>
+  progressMany: userProcedure.input(z.object({ ids: z.array(z.uuid()).min(1).max(500) })).handler(async ({ input, context }) => {
     // A read only finds SAP's documents: the viewer is never their actor (nor so left out of their notices).
-    ({ changed: await advanceSapSteps(context.tenantId, and(inArray(configuration.id, input.ids), staffVisible)) > 0 })),
+    const { changed, due } = await advanceSapSteps(context.tenantId, and(inArray(configuration.id, input.ids), staffVisible));
+    return { changed: changed > 0, due };
+  }),
 
   // One delete path: the object page passes its single id in the same array the list report's
   // bulk action passes. One statement either way, so a partial delete is not a state that exists.
@@ -483,15 +480,6 @@ export const configsRouter = {
       // The customer is the company (spec §7).
       if (p.portal && customer !== undefined)
         throw new ORPCError("BAD_REQUEST", { message: t("REQUEST_CUSTOMER_IS_CLIENTS") });
-      // A folder with a customer holds only that customer's configurations (projects.ts' rule).
-      // ponytail: checked before the write, not under the folder's lock — a customer set on the folder in
-      //           the same instant can slip by; a lock if that is ever seen.
-      if (customer?.cardCode) {
-        const [f] = await db.select({ cardCode: project.cardCode }).from(configuration)
-          .innerJoin(project, eq(project.id, configuration.projectId))
-          .where(and(eq(configuration.id, id), eq(configuration.tenantId, context.tenantId))).limit(1);
-        if (f?.cardCode && f.cardCode !== customer.cardCode) throw new ORPCError("BAD_REQUEST", { message: t("PROJECT_OTHER_CUSTOMER") });
-      }
       const engine = touchesEngine(patch) || margin !== undefined;
       // A broken rule, with nothing else missing, keeps the last calculation. The prices stay; the
       // rule is the message. Every other engine edit drops the candidates in this same write.

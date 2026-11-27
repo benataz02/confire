@@ -74,6 +74,14 @@ export async function tenantCompany(tenantId: string): Promise<string | null> {
   return row?.companyDb ?? null;
 }
 
+/** Whether the tenant's agent serves Beas (`sap_connection.beas`, from its /health): the shell shows
+ *  Beas' pages only then. */
+export async function tenantBeas(tenantId: string): Promise<boolean> {
+  const [row] = await db.select({ beas: sapConnection.beas }).from(sapConnection)
+    .where(eq(sapConnection.tenantId, tenantId)).limit(1);
+  return row?.beas ?? false;
+}
+
 /** The project's quotation is in this company: a DocEntry means nothing in another one. */
 export const quotationIn = (p: { b1DocEntry: number | null; b1Company: string | null }, companyDb: string | null) =>
   p.b1DocEntry !== null && p.b1Company === companyDb;

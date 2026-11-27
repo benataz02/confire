@@ -3,11 +3,11 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db, configuration, configurationEvent, journeyOf, rankOf } from "@confire/db";
-import { escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
+import { escapeLiteral, rowsOf, storedQueryRows, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
 import { ALWAYS, type DocEntity } from "../doc-fields.ts";
-import { DOCS, refused, storedQueryRows } from "../../open-counts.ts";
+import { DOCS, refused } from "../../open-counts.ts";
 import { advanceSapSteps } from "../../config-timeline.ts";
 import { getUserState, setUserState } from "../../ui-views.ts";
 import { figuresOf, FINISHED, nextSql, type Next } from "../journey.ts";
@@ -140,5 +140,5 @@ export const homeRouter = {
   /** How far SAP has taken the company's quoted projects (advanceSapSteps). The page refetches the
    *  overview when something changed. */
   progress: portalMemberProcedure.handler(async ({ context }) =>
-    ({ changed: await advanceSapSteps(context.tenantId, eq(configuration.portalCardCode, context.cardCode)) })),
+    ({ changed: (await advanceSapSteps(context.tenantId, eq(configuration.portalCardCode, context.cardCode))).changed })),
 };

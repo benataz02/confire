@@ -15,6 +15,7 @@ const TITLE: Record<string, string> = {
   Invoices: "NAV_INVOICES",
   BusinessPartners: "NAV_BP",
   Items: "NAV_ITEMS",
+  Reclamation: "NAV_RECLAMATIONS",
 };
 /** A B1 entity's list as the side nav names it — every page, title and setting that names one. */
 export const b1Label = (entity: string, t: (key: string) => string): string => (TITLE[entity] ? t(TITLE[entity]) : entity);

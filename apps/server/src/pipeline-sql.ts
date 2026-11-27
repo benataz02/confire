@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { canEdit, configuration, db, stepInfo, stepState, type PipelineStep, type StepState } from "@confire/db";
+import { canEdit, configuration, db, stepColor, stepInfo, stepState, type PipelineStep, type StepColor, type StepState } from "@confire/db";
 import { loadPipelines } from "./lifecycle.ts";
 
 // The SQL twin of a pure pipeline rule (@confire/db/pipeline): one CASE over (pipeline_id, step[, portal])
@@ -60,7 +60,9 @@ export function stepFields(pipelines: TenantPipelines) {
     outcome: { col: perStepSql(pipelines, outcomeOf), kind: "enum" as const },
     turn: { col: perStepSql(pipelines, turnOf), kind: "enum" as const },
     stalled: {
-      col: sql<string>`case when ${configuration.stepAt} + make_interval(days => ${days}) < now() then 'yes' else 'no' end`,
+      // `::int`: with no stallDays anywhere every branch is a bare null, which Postgres types as text —
+      // "function make_interval(days => text) does not exist".
+      col: sql<string>`case when ${configuration.stepAt} + make_interval(days => (${days})::int) < now() then 'yes' else 'no' end`,
       kind: "enum" as const,
     },
     inStep: { col: sql<number>`floor(extract(epoch from (now() - ${configuration.stepAt})) / 86400)::int`, kind: "number" as const },
@@ -77,7 +79,7 @@ export function stepFields(pipelines: TenantPipelines) {
   };
 }
 
-export type StepView = { key: string; label: string | null; state: StepState; stalled: boolean };
+export type StepView = { key: string; label: string | null; state: StepState; color: StepColor; stalled: boolean };
 
 /** A row's step as every list and card draws it: the admin's label (else the key, translated by the
  *  app), its colour, and whether it is stalled. */
@@ -87,6 +89,7 @@ export function stepViewOf(pipelines: TenantPipelines, r: { pipelineId: string; 
   const stall = s?.stallDays;
   return {
     key: r.step, label: s?.label ?? null, state: stepState(steps, { step: r.step, portal: r.portal }),
+    color: stepColor(steps, r.step),
     stalled: stall !== undefined && r.stepAt.getTime() + stall * 86_400_000 < Date.now(),
   };
 }

@@ -12,7 +12,7 @@ import { ImpersonationStrip } from "@confire/ui/ImpersonationStrip.tsx";
 import { initials } from "@confire/ui/format.ts";
 import { useEntityNav } from "@confire/ui/EntityLink.tsx";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
-import { B1_DOCUMENTS, B1_FEATURES } from "../features/b1/index.ts";
+import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../features/b1/index.ts";
 import { b1Label } from "../features/b1/localize.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/ShellSearch.tsx";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -59,7 +59,7 @@ function Shell() {
   const navigate = useNavigate({ from: "/$slug" });
   const openNotificationSettings = () => void navigate({ to: "/$slug/settings", search: { tab: "notifications" } });
   const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname) });
-  /** On the page `to` or one under it (`/configs/…`); home only on itself. */
+  /** On the page `to` or one under it (`/configurations/…`); home only on itself. */
   const at = (to: string) => pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const navLayoutRef = useRef<NavigationLayoutDomRef>(null);
@@ -113,15 +113,18 @@ function Shell() {
   // The side nav, which is also the search's pages: one list, the admin cut made once.
   const home: SearchHit = { text: t("NAV_HOME"), icon: "home", to: "/" };
   const settings: SearchHit = { text: t("NAV_SETTINGS"), icon: "action-settings", to: "/settings" };
-  const b1 = (docs: boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => B1_DOCUMENTS.has(f.entity) === docs)
+  const b1 = (on: (entity: string) => boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => on(f.entity))
     .map((f) => ({ text: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}` }));
+  // Beas' pages (Reclamations) only when the agent serves Beas.
+  const beas = (e: string) => BEAS_PAGES.has(e) && !!me.data?.beas;
   const groups: { text: string; items: SearchHit[] }[] = [
     { text: t("NAV_SALES"), items: [
-      { text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configs" }, { text: t("NAV_PROJECTS"), icon: "folder-blank", to: "/projects" }, ...b1(true),
+      { text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configurations" },
+      ...b1((e) => B1_DOCUMENTS.has(e)), ...b1(beas),
     ] },
     {
       text: t("NAV_MASTER_DATA"), items: [
-        ...b1(false),
+        ...b1((e) => !B1_DOCUMENTS.has(e) && !BEAS_PAGES.has(e)),
         ...(isAdmin ? [
           { text: t("NAV_MODELS"), icon: "tree", to: "/models" },
           { text: t("NAV_MASTERDATA"), icon: "table-view", to: "/masterdata" },
@@ -148,9 +151,9 @@ function Shell() {
   // What the search reads besides the pages: the workspace's own lists, models and master data for admins.
   const searchSources = (page: SearchPage): SearchSource[] => [
     { key: "configs", header: t("NAV_CONFIGS"), options: orpc.configs.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
-      ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configs/${r.id}` })) }) },
+      ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configurations/${r.id}` })) }) },
     { key: "requests", header: t("NAV_REQUESTS"), options: orpc.requests.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
-      ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configs/${r.id}` })) }) },
+      ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configurations/${r.id}` })) }) },
     ...(isAdmin ? [
       { key: "models", header: t("NAV_MODELS"), options: orpc.models.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, icon: "tree", to: `/models/${r.id}` })) }) },

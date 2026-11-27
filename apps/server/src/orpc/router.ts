@@ -14,9 +14,8 @@ import { assistantRouter } from "./routers/assistant.ts";
 import { documentMailRouter } from "./routers/document-mail.ts";
 import { billingRouter } from "./routers/billing.ts";
 import { pipelinesRouter } from "./routers/pipelines.ts";
-import { projectsRouter } from "./routers/projects.ts";
 import { sessionProcedure, membershipOf } from "./base.ts";
-import { tenantCurrency } from "../b1.ts";
+import { tenantBeas, tenantCurrency } from "../b1.ts";
 import { rememberActiveOrganization } from "../auth.ts";
 import { TENANT_HEADER } from "../tenant.ts";
 
@@ -35,6 +34,8 @@ export const router = {
     await rememberActiveOrganization(context.session, membership.tenantId);
     return {
       ...membership, user: context.user, currency: await tenantCurrency(membership.tenantId),
+      // The agent serves Beas: the side nav, search and home show Beas' pages (Reclamations).
+      beas: await tenantBeas(membership.tenantId),
       // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
       impersonating: !!context.session.impersonatedBy,
     };
@@ -45,7 +46,6 @@ export const router = {
   masterdata: masterdataRouter,
   configs: configsRouter,
   pipelines: pipelinesRouter,
-  projects: projectsRouter,
   entities: entitiesRouter,
   sap: sapRouter,
   // The assistant's SAP tools (b1-tools spec); `sap` is pairing and status.

@@ -1,0 +1,1 @@
+ALTER TABLE "assistant_settings" ADD COLUMN "b1_off" text[] DEFAULT '{}'::text[] NOT NULL;

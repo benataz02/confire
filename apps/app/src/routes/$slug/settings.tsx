@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { t, title } from "../../head.ts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  BusyIndicator, Card, CardHeader, Form, FormGroup, FormItem, Button, Label, MessageStrip, FlexBox, ObjectStatus,
-  SegmentedButton, SegmentedButtonItem, Tab, TabContainer, Text,
+  BusyIndicator, Form, FormGroup, FormItem, Button, Label, MessageStrip, FlexBox, ObjectPage, ObjectPageSection, ObjectStatus,
+  SegmentedButton, SegmentedButtonItem, Text,
 } from "@ui5/webcomponents-react";
 import { NotificationSettings } from "@confire/ui/notifications/Notifications.tsx";
 import { formatLocale } from "@confire/ui/format.ts";
@@ -12,6 +12,7 @@ import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
 import { useI18n } from "../../i18n.ts";
 import { notifications, orpc, useIsAdmin } from "../../orpc.ts";
 import { PairingCode } from "../../components/PairingCode.tsx";
+import { Block } from "../../components/settings/Block.tsx";
 import { PortalDocFields } from "../../components/settings/PortalDocFields.tsx";
 import { PortalOnboarding } from "../../components/settings/PortalOnboarding.tsx";
 import { PortalBranding } from "../../components/settings/PortalBranding.tsx";
@@ -41,63 +42,50 @@ export const Route = createFileRoute("/$slug/settings")({
   component: Settings,
 });
 
-const PAGE = { padding: "1rem", maxWidth: 720, margin: "0 auto", display: "flex", flexDirection: "column", gap: "1rem" } as const;
-
 /** Settings: how Confire reaches SAP and what the customer portal shows (spec §10), and one's own
- *  notifications. The tab is in the URL, so the bell can open Notifications from anywhere. */
+ *  notifications. A header-less ObjectPage in IconTabBar mode: one section per tab, which renders only
+ *  the selected one (the Portal tab reads four SAP schemas). The tab is in the URL, so the bell can
+ *  open Notifications from anywhere. */
 function Settings() {
   const i18n = useI18n();
   const isAdmin = useIsAdmin();
   const navigate = Route.useNavigate();
   const search = Route.useSearch();
   const tab = isAdmin ? (search.tab ?? "agent") : "notifications";
-  // A tab's content mounts only while it is selected: the Portal tab reads four SAP schemas.
+  // ObjectPage re-fires the change when handed `selectedSectionId` back: guarded, or a navigate per render.
+  const go = (next: string) => {
+    if (next !== tab) void navigate({ search: { tab: next as SettingsTab }, replace: true });
+  };
+  // Until the workspace has billing details (admin-panel spec §5.4), every admin tab says so.
+  const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
+  const section = (id: SettingsTab, text: string, content: ReactNode) => (
+    <ObjectPageSection key={id} id={id} titleText={text} hideTitleText>{content}</ObjectPageSection>
+  );
   return (
-    <>
-    {/* Until the workspace has billing details (admin-panel spec §5.4), every admin tab says so. */}
-    {isAdmin && tab !== "billing" ? (
-      <div style={{ ...PAGE, paddingBottom: 0 }}><BillingNotice onAdd={() => void navigate({ search: { tab: "billing" }, replace: true })} /></div>
-    ) : null}
-    <TabContainer contentBackgroundDesign="Transparent"
-      onTabSelect={(e) => void navigate({ search: { tab: (e.detail.tab as HTMLElement).dataset.key as SettingsTab }, replace: true })}>
-      {isAdmin ? (
-        <>
-          <Tab text={i18n.getText("ADMIN_TAB_SAP_AGENT")} data-key="agent" selected={tab === "agent"}>
-            {tab === "agent" ? <div style={PAGE}><AgentCard /></div> : null}
-          </Tab>
-          <Tab text={i18n.getText("NAV_PORTAL")} data-key="portal" selected={tab === "portal"}>
-            {/* Postgres-only cards first: the last two read SAP and may take a while. */}
-            {tab === "portal" ? (
-              <div style={PAGE}>
-                <PortalBranding /><PortalDocFields /><PortalOnboarding />
-              </div>
-            ) : null}
-          </Tab>
-          <Tab text={i18n.getText("PIPELINE_TAB")} data-key="pipelines" selected={tab === "pipelines"}>
-            {tab === "pipelines" ? <div style={{ ...PAGE, maxWidth: 960 }}><PipelinesTab /></div> : null}
-          </Tab>
-          <Tab text={i18n.getText("ASSISTANT_TAB")} data-key="assistant" selected={tab === "assistant"}>
-            {tab === "assistant" ? <div style={PAGE}><AssistantSettings /></div> : null}
-          </Tab>
-          <Tab text={i18n.getText("EMAIL_TAB")} data-key="email" selected={tab === "email"}>
-            {tab === "email" ? (
-              <div style={PAGE}>
-                <EmailSettings result={search.mail} onResultClose={() => void navigate({ search: { tab: "email" }, replace: true })} />
-              </div>
-            ) : null}
-          </Tab>
-          <Tab text={i18n.getText("BILLING_TAB")} data-key="billing" selected={tab === "billing"}>
-            {tab === "billing" ? <div style={PAGE}><BillingSettings /></div> : null}
-          </Tab>
-        </>
+    <FlexBox direction="Column" style={{ height: "100%" }}>
+      {isAdmin && tab !== "billing" && billing.data === null ? (
+        <div style={{ padding: "0.5rem 1rem 0" }}><BillingNotice onAdd={() => go("billing")} /></div>
       ) : null}
-      <Tab text={i18n.getText("NOTIF_MENU")} data-key="notifications" selected={tab === "notifications"}>
-        {tab === "notifications" ? (
-          <NotificationSettings api={notifications} getText={i18n.getText.bind(i18n)} intro={i18n.getText("NOTIF_PAGE_INTRO")} />
-        ) : null}
-      </Tab>
-    </TabContainer>
-    </>
+      <ObjectPage mode="IconTabBar" hidePinButton className="confire-tabs" style={{ flex: 1, minHeight: 0 }}
+        selectedSectionId={tab} onSelectedSectionChange={(e) => go(e.detail.selectedSectionId)}>
+        {[
+          ...(isAdmin ? [
+            section("agent", i18n.getText("ADMIN_TAB_SAP_AGENT"), <AgentBlocks />),
+            // Postgres-only blocks first: the last two read SAP and may take a while.
+            section("portal", i18n.getText("NAV_PORTAL"), <><PortalBranding /><PortalDocFields /><PortalOnboarding /></>),
+            section("pipelines", i18n.getText("PIPELINE_TAB"), <PipelinesTab />),
+            section("assistant", i18n.getText("ASSISTANT_TAB"), <AssistantSettings />),
+            section("email", i18n.getText("EMAIL_TAB"),
+              <EmailSettings result={search.mail} onResultClose={() => void navigate({ search: { tab: "email" }, replace: true })} />),
+            section("billing", i18n.getText("BILLING_TAB"), <BillingSettings />),
+          ] : []),
+          section("notifications", i18n.getText("NOTIF_MENU"),
+            <Block id="notifications-switches" title={i18n.getText("NOTIF_MENU")}>
+              <NotificationSettings api={notifications} getText={i18n.getText.bind(i18n)} intro={i18n.getText("NOTIF_PAGE_INTRO")} />
+            </Block>),
+        ]}
+      </ObjectPage>
+    </FlexBox>
   );
 }
 
@@ -105,7 +93,7 @@ function Settings() {
  *  version against the bundled build, what is configured on the box — and a new pairing code, which
  *  is how a server is replaced. SAP settings live on the SAP server; the one thing chosen here is
  *  which of the box's print engines Confire uses (print spec §5.1). */
-function AgentCard() {
+function AgentBlocks() {
   const i18n = useI18n();
   const code = useMutation(orpc.sap.pairingCode.mutationOptions());
   // Polls while a code is on screen, so the card turns green when the new server pairs.
@@ -127,10 +115,10 @@ function AgentCard() {
   const none = "—";
 
   return (
-    <Card header={<CardHeader titleText={i18n.getText("ADMIN_TAB_SAP_AGENT")} subtitleText={i18n.getText("ADMIN_AGENT_SUBTITLE")}
-      action={<Button design="Transparent" icon="refresh" disabled={status.isFetching} onClick={() => void status.refetch()}>
-        {i18n.getText("ADMIN_AGENT_CHECK")}</Button>} />}>
-      <FlexBox direction="Column" style={{ padding: "1rem", gap: "1rem" }}>
+    <>
+      <Block id="agent-connection" title={i18n.getText("ADMIN_AGENT_CONNECTION")} subtitle={i18n.getText("ADMIN_AGENT_SUBTITLE")}
+        actions={<Button design="Transparent" icon="refresh" disabled={status.isFetching} onClick={() => void status.refetch()}>
+          {i18n.getText("ADMIN_AGENT_CHECK")}</Button>}>
         {!s ? (status.error ? <MessageStrip design="Negative" hideCloseButton>{status.error.message}</MessageStrip> : <BusyIndicator active />)
           : !s.paired ? <MessageStrip design="Information" hideCloseButton>{i18n.getText("ADMIN_AGENT_NOT_PAIRED")}</MessageStrip>
           : (
@@ -178,6 +166,9 @@ function AgentCard() {
               </Form>
             </>
           )}
+        {engine.error ? <MessageStrip design="Negative" hideCloseButton>{engine.error.message}</MessageStrip> : null}
+      </Block>
+      <Block id="agent-pairing" title={i18n.getText("ADMIN_AGENT_PAIRING")}>
         {code.data || code.isPending ? (
           <>
             <MessageStrip design="Critical" hideCloseButton>{i18n.getText("ADMIN_AGENT_REPLACES")}</MessageStrip>
@@ -192,8 +183,7 @@ function AgentCard() {
           </Button>
         )}
         {code.error ? <MessageStrip design="Negative" hideCloseButton>{code.error.message}</MessageStrip> : null}
-        {engine.error ? <MessageStrip design="Negative" hideCloseButton>{engine.error.message}</MessageStrip> : null}
-      </FlexBox>
-    </Card>
+      </Block>
+    </>
   );
 }

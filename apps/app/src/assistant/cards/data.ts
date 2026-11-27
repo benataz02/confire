@@ -25,7 +25,7 @@ export function configItems(out: Page<ConfigRow>, t: T): ListCardData {
   return {
     items: out.rows.map((r) => ({
       id: r.id, title: r.name || "—", description: join(r.customerName, r.modelName),
-      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configs/${r.id}` },
+      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configurations/${r.id}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,
@@ -38,7 +38,7 @@ export function requestItems(out: Page<RequestRow>, t: T): ListCardData {
   return {
     items: out.rows.map((r) => ({
       id: r.id, title: r.name || "—", description: join(r.cardName, r.modelName),
-      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configs/${r.id}` },
+      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configurations/${r.id}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,

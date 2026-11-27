@@ -72,30 +72,30 @@ const REPORT = {
 
 export const SHOTS: Shot[] = [
   // AI auto-configuration: the configuration a customer's email filled, ✦ on each value read.
-  { name: "ai-quoting", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}` },
-  { name: "ai-quoting-1", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, clip: { x: 272, y: 220, width: 736, height: 330 } },
-  { name: "ai-quoting-2", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, prepare: scroll(420), clip: { x: 272, y: 52, width: 744, height: 460 } },
-  { name: "ai-quoting-3", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, clip: { x: 1016, y: 220, width: 264, height: 580 } },
+  { name: "ai-quoting", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}` },
+  { name: "ai-quoting-1", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, clip: { x: 272, y: 220, width: 736, height: 330 } },
+  { name: "ai-quoting-2", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(420), clip: { x: 272, y: 52, width: 744, height: 460 } },
+  { name: "ai-quoting-3", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, clip: { x: 1016, y: 220, width: 264, height: 580 } },
   // Configurator: the parameters, the candidates priced per quantity, the model builder.
-  { name: "configurator", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, prepare: scroll(420) },
-  { name: "configurator-1", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, prepare: scroll(820), clip: { x: 272, y: 52, width: 1008, height: 460 } },
-  { name: "configurator-2", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, prepare: scroll(1500), clip: { x: 272, y: 52, width: 1008, height: 560 } },
+  { name: "configurator", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(420) },
+  { name: "configurator-1", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(820), clip: { x: 272, y: 52, width: 1008, height: 460 } },
+  { name: "configurator-2", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(1500), clip: { x: 272, y: 52, width: 1008, height: 560 } },
   { name: "configurator-3", app: "staff", path: (d) => `/${d.slug}/models/${d.modelId}`, fixtures: { "entities/rows": { columns: [], rows: [] } } },
   // Quotations in SAP: the picks that become one quotation, the quoted request, its lines.
-  { name: "sap-quotations", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, prepare: scroll(1500) },
-  { name: "sap-quotations-1", app: "staff", path: (d) => `/${d.slug}/configs/${d.configId}`, prepare: scroll(1150), clip: { x: 272, y: 52, width: 1008, height: 460 } },
-  { name: "sap-quotations-2", app: "staff", path: (d) => `/${d.slug}/configs/${d.requestId}`, fixtures: { "timeline/documents": { quotations: [] }, "configs/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
-  { name: "sap-quotations-3", app: "staff", path: (d) => `/${d.slug}/configs/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "configs/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
+  { name: "sap-quotations", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(1500) },
+  { name: "sap-quotations-1", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(1150), clip: { x: 272, y: 52, width: 1008, height: 460 } },
+  { name: "sap-quotations-2", app: "staff", path: (d) => `/${d.slug}/configurations/${d.requestId}`, fixtures: { "timeline/documents": { quotations: [] }, "configs/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
+  { name: "sap-quotations-3", app: "staff", path: (d) => `/${d.slug}/configurations/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "configs/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
   // Customer portal: the client's home, a request's form, their projects; staff's request inbox.
   { name: "customer-portal", app: "portal", path: (d) => `/${d.slug}/`, fixtures: PORTAL_HOME },
   { name: "customer-portal-1", app: "portal", path: (d) => `/${d.slug}/projects/${d.requestId}/configuration`, fixtures: { "projects/quotation": null } },
   { name: "customer-portal-2", app: "portal", path: (d) => `/${d.slug}/projects` },
   { name: "customer-portal-3", app: "staff", path: (d) => `/${d.slug}/requests` },
   // Project follow-up: one timeline from request to invoice, the same in the portal.
-  { name: "project-tracking", app: "staff", path: (d) => `/${d.slug}/configs/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "configs/progress": { changed: false } } },
+  { name: "project-tracking", app: "staff", path: (d) => `/${d.slug}/configurations/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "configs/progress": { changed: false } } },
   { name: "project-tracking-1", app: "portal", path: (d) => `/${d.slug}/projects/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "projects/progress": { changed: false } } },
   { name: "project-tracking-2", app: "staff", path: (d) => `/${d.slug}/requests`, clip: { x: 272, y: 52, width: 1008, height: 420 } },
-  { name: "project-tracking-3", app: "staff", path: (d) => `/${d.slug}/configs/${d.requestId}`, fixtures: { "timeline/documents": { quotations: [] }, "configs/progress": { changed: false } } },
+  { name: "project-tracking-3", app: "staff", path: (d) => `/${d.slug}/configurations/${d.requestId}`, fixtures: { "timeline/documents": { quotations: [] }, "configs/progress": { changed: false } } },
   // Reports: the report, its figures, the chat that made it.
   { name: "reports", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT } },
   { name: "reports-1", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, clip: { x: 272, y: 52, width: 1008, height: 260 } },

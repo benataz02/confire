@@ -13,7 +13,7 @@ const run = (app: "app" | "portal", path: string) => {
 
 test("the ground paints only before an app", () => {
   for (const p of ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/onboarding", "/oauth/consent"]) expect([p, run("app", p)]).toEqual([p, true]);
-  for (const p of ["/acme/", "/acme/configs/1", "/acme/settings"]) expect([p, run("app", p)]).toEqual([p, false]);
+  for (const p of ["/acme/", "/acme/configurations/1", "/acme/settings"]) expect([p, run("app", p)]).toEqual([p, false]);
   for (const p of ["/acme/accept/x", "/acme/onboarding", "/acme/onboarding/x"]) expect([p, run("portal", p)]).toEqual([p, true]);
   for (const p of ["/acme/", "/acme/projects/1"]) expect([p, run("portal", p)]).toEqual([p, false]);
 });

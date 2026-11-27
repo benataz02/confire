@@ -3,7 +3,7 @@
 -- deploy. Nothing moves between rows: every configuration keeps its id, its events, its files, its links.
 -- Tested by apps/server/test/migrate-pipelines.test.ts over every old status and event kind.
 
--- 1. Renames: "project" now means a folder only.
+-- 1. Renames: a config project is a configuration.
 ALTER TABLE "config_project" RENAME TO "configuration";--> statement-breakpoint
 ALTER TABLE "configuration" RENAME CONSTRAINT "config_project_pkey" TO "configuration_pkey";--> statement-breakpoint
 ALTER INDEX "config_project_portal_company_idx" RENAME TO "configuration_portal_company_idx";--> statement-breakpoint
@@ -36,17 +36,6 @@ CREATE TABLE "pipeline" (
 );--> statement-breakpoint
 CREATE INDEX "pipeline_tenant_idx" ON "pipeline" USING btree ("tenant_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "pipeline_tenant_default_uq" ON "pipeline" USING btree ("tenant_id","default_for") WHERE "pipeline"."default_for" is not null;--> statement-breakpoint
-CREATE TABLE "project" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"tenant_id" text NOT NULL,
-	"name" text NOT NULL,
-	"card_code" text,
-	"card_name" text,
-	"created_by" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);--> statement-breakpoint
-CREATE INDEX "project_tenant_idx" ON "project" USING btree ("tenant_id");--> statement-breakpoint
 INSERT INTO "pipeline" ("tenant_id", "kind", "name", "steps", "default_for")
 SELECT o."id", 'config', s.name, s.steps, s.default_for FROM "organization" o CROSS JOIN (VALUES
   ('Requests', 'portal', '[{"key":"draft","turn":"client"},{"key":"submitted","turn":"staff","editable":false},{"key":"in_review","turn":"staff"},{"key":"quoted","fixed":"quoted"},{"key":"accepted","turn":"staff"},{"key":"ordered","fixed":"ordered"},{"key":"in_production","fixed":"in_production"},{"key":"delivered","fixed":"delivered"},{"key":"invoiced","fixed":"invoiced"},{"key":"reclamation","fixed":"reclamation"},{"key":"declined","turn":"staff","outcome":"lost"}]'::jsonb),
@@ -59,7 +48,6 @@ ALTER TABLE "configuration" ADD COLUMN "pipeline_id" uuid;--> statement-breakpoi
 ALTER TABLE "configuration" ADD COLUMN "step" text;--> statement-breakpoint
 ALTER TABLE "configuration" ADD COLUMN "step_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
 ALTER TABLE "configuration" ADD COLUMN "client_private" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "configuration" ADD COLUMN "project_id" uuid;--> statement-breakpoint
 UPDATE "configuration" c SET
   "pipeline_id" = (SELECT p."id" FROM "pipeline" p WHERE p."tenant_id" = c."tenant_id"
     AND p."default_for" = CASE WHEN c."portal_card_code" IS NULL THEN 'internal' ELSE 'portal' END),
@@ -87,9 +75,7 @@ END $$;--> statement-breakpoint
 ALTER TABLE "configuration" ALTER COLUMN "pipeline_id" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "configuration" ALTER COLUMN "step" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "configuration" ADD CONSTRAINT "configuration_pipeline_id_pipeline_id_fk" FOREIGN KEY ("pipeline_id") REFERENCES "public"."pipeline"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "configuration" ADD CONSTRAINT "configuration_project_id_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."project"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "configuration_tenant_pipeline_step_idx" ON "configuration" USING btree ("tenant_id","pipeline_id","step");--> statement-breakpoint
-CREATE INDEX "configuration_project_idx" ON "configuration" USING btree ("project_id");--> statement-breakpoint
 
 -- 4. Every status event is `moved`: where to (the step table above), from where (the previous one's
 --    `to`, else the first step) and who moved it. Payloads are kept.
@@ -175,6 +161,16 @@ ORDER BY v."tenant_id", v."table_id", v."created_at";--> statement-breakpoint
 UPDATE "assistant_report" SET "definition" = replace(replace(replace("definition"::text,
   '"status"', '"step"'), '"returned"', '"draft"'), '"claim"', '"in_review"')::jsonb
 WHERE "definition"::text LIKE '%"Configurations"%';--> statement-breakpoint
+-- The Configurations list's customer filter is `cardCode` through the BP value help now: a view that
+-- put `customerName` in its bar gets `cardCode` in its place (a key listed twice keeps its first
+-- place). Its typed text was a contains over the name, so it is dropped, never turned into keys.
+UPDATE "ui_view" SET "state" = jsonb_set("state", '{adaptFilterKeys}', (
+    SELECT coalesce(jsonb_agg(z.k ORDER BY z.o), '[]'::jsonb) FROM (
+      SELECT CASE x.k WHEN 'customerName' THEN 'cardCode' ELSE x.k END AS k, min(x.o) AS o
+      FROM jsonb_array_elements_text("state"->'adaptFilterKeys') WITH ORDINALITY AS x(k, o)
+      GROUP BY 1) z)) #- '{filterValues,customerName}'
+WHERE "table_id" = 'configs' AND jsonb_typeof("state"->'adaptFilterKeys') = 'array'
+  AND ("state"->'adaptFilterKeys' ? 'customerName' OR "state"->'filterValues' ? 'customerName');--> statement-breakpoint
 
 -- 7. The status is gone: the step replaced it, a quote's answer is a move.
 DROP INDEX "config_project_tenant_status_idx";--> statement-breakpoint

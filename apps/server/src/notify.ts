@@ -194,7 +194,7 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     });
   } else {
     // Internal mail is Confire's, from notify@mail.<domain>.
-    const path = `/configs/${e.configId}`;
+    const path = `/configurations/${e.configId}`;
     const kind: StaffEventKind = type === "reclamation.opened" ? "reclamation"
       : type === "request.assigned" ? "assigned"
       : move ? await staffMoveKind(e.configId, move, e.at, p.steps)

@@ -6,7 +6,7 @@ import { t, title } from "../../../head.ts";
 import { ConfigProcessPage } from "../../../components/configurator/ConfigProcessPage.tsx";
 import { RequestOverview } from "../../../components/configurator/RequestOverview.tsx";
 
-export const Route = createFileRoute("/$slug/configs/$id")({
+export const Route = createFileRoute("/$slug/configurations/$id")({
   // Warms the query the page reads (same key), so the tab can carry the name; a failed read stays the
   // page's own error, not the route's.
   loader: ({ context, params }) =>

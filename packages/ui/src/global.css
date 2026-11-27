@@ -33,15 +33,19 @@ body {
   inset-inline-end: 0;
   width: 25%;
   box-sizing: border-box;
-  padding-inline-end: 0.5rem;
 }
+/* `top` is ObjectPage's own height of its sticky title and anchor bar, which it moves on snap and on
+   the expand button in the same render as the bars, so the gap under them never changes. The inline
+   padding is room for the Card's shadow and rounded corners: the scroller clips both sides.
+   ponytail: private --_ui5wcr_ var, as above. */
 .confire-rail > div {
   position: sticky;
+  top: var(--_ui5wcr_ObjectPage_header_height);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding-block: 0.5rem;
+  padding: 0.5rem;
 }
 /* The total line of a checkout-style list: its text is in the item's shadow DOM, so only a part
    reaches it. */
@@ -292,24 +296,53 @@ ui5-shellbar-search.confire-shellbar-search {
   }
 }
 
-/* ListReport's grid frame: a Card's (Horizon: tile radius, Shadow0, no border) drawn by hand, not a
-   ui5-card — its host is inline-block and its content part has no height, so the Grid's height: 100%
-   would collapse and AutoWithEmptyRows count no rows. Full screen escapes the clip (the slot moves to
-   the top layer) and stays square. The background fills the pixels under the last whole row, where
-   the table's own closing line would cut across the bottom corners. */
+/* ListReport's frame: the leftover height, which Grid's slot hands AutoWithEmptyRows. The Card
+   (Horizon: tile radius, Shadow0, no border; drawn by hand, as a ui5-card's inline-block host and
+   heightless content part would collapse it) is the table itself, which ends at its last whole row so
+   no strip shows under it, or the frame when it draws the board. Only the top corners are rounded.
+   Full screen (Grid's slot as a popover) stays square. */
 .confire-list-frame {
   flex: 1;
   min-height: 0;
+}
+:not([popover]) > .confire-list-card {
   overflow: hidden;
-  border-radius: var(--sapTile_BorderCornerRadius);
+  border-radius: var(--sapTile_BorderCornerRadius) var(--sapTile_BorderCornerRadius) 0 0;
   box-shadow: var(--sapContent_Shadow0);
   background: var(--sapList_Background);
-}
-.confire-list-frame [data-component-name="AnalyticalTableContainer"]::after {
-  display: none;
 }
 /* A List Report's cells hold one line, not CELL_TEXT's two; the whole value is the cell's title. */
 .confire-list-frame .confire-cell-text {
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
+
+/* A board card (apps/app Board.tsx) is one clickable part, as an interactive CardHeader is: its title is
+   the button, stretched over the card by ::after (no button inside a button), and the Move menu sits
+   above that layer. Colours are an interactive tile's. */
+.confire-board-card {
+  position: relative;
+  padding: 0.875rem 1rem;
+  border-radius: var(--sapTile_BorderCornerRadius);
+}
+.confire-board-card:hover { background: var(--sapTile_Hover_Background); }
+.confire-board-card:active { background: var(--sapTile_Active_Background); }
+.confire-board-card-open {
+  all: unset;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-family: var(--sapFontBoldFamily);
+  font-size: var(--sapFontSize);
+  color: var(--sapTile_TitleTextColor);
+}
+.confire-board-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.confire-board-card-open:focus-visible::after {
+  outline: var(--sapContent_FocusWidth) var(--sapContent_FocusStyle) var(--sapContent_FocusColor);
+  outline-offset: -0.1875rem;
+}
+.confire-board-card-action { position: relative; z-index: 1; }

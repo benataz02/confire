@@ -12,18 +12,18 @@ test("the deepest match wins", () => {
 });
 
 test("a configuration's page, its form page and its quote page carry the configuration", () => {
-  expect(routeContext([m("/$slug"), m("/$slug/configs/$id", { id: "p1" })]).configId).toBe("p1");
-  expect(routeContext([m("/$slug"), m("/$slug/configs/$id_/configuration", { id: "p1" })]).configId).toBe("p1");
-  expect(routeContext([m("/$slug"), m("/$slug/configs/quote", {}, { ids: ["p1"] })]).configId).toBe("p1");
+  expect(routeContext([m("/$slug"), m("/$slug/configurations/$id", { id: "p1" })]).configId).toBe("p1");
+  expect(routeContext([m("/$slug"), m("/$slug/configurations/$id_/configuration", { id: "p1" })]).configId).toBe("p1");
+  expect(routeContext([m("/$slug"), m("/$slug/configurations/quote", {}, { ids: ["p1"] })]).configId).toBe("p1");
 });
 
 test("the quote page of several configurations carries none: no one configuration's chat", () => {
-  expect(routeContext([m("/$slug/configs/quote", {}, { ids: ["p1", "p2"] })]).configId).toBeNull();
-  expect(routeContext([m("/$slug/configs/quote", {}, {})]).configId).toBeNull();
+  expect(routeContext([m("/$slug/configurations/quote", {}, { ids: ["p1", "p2"] })]).configId).toBeNull();
+  expect(routeContext([m("/$slug/configurations/quote", {}, {})]).configId).toBeNull();
 });
 
 test("lists and the model builder carry none", () => {
-  expect(routeContext([m("/$slug/configs/")]).configId).toBeNull();
+  expect(routeContext([m("/$slug/configurations/")]).configId).toBeNull();
   expect(routeContext([m("/$slug/reports/$id", { id: "r1" })]).configId).toBeNull();
   expect(routeContext([m("/$slug/models/$id", { id: "m1" })]).configId).toBeNull();
   expect(routeContext([])).toEqual({ routeId: "/", params: {}, configId: null });

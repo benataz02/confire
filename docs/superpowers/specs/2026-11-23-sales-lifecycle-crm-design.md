@@ -4,6 +4,10 @@ Date: 2026-11-23. Status: **draft for the founder's review** (second draft: a co
 own step, a project is a folder, records link the way SAP documents do). Research behind it:
 `docs/superpowers/research/reports/AI prospecting enrichment and CRM 2026.md` (and its notes beside it).
 
+> **2026-11-25: project folders removed** before phase 1 shipped — no `project` table, no
+> `configuration.project_id`, no Projects page or *Add to project*. What this spec says about folders
+> (§5.1, §5.5, §5.6) is not built.
+
 ## 1. Intent
 
 The founder is starting sales: a handful of warm contacts from a consulting past and, mainly, **cold
@@ -211,7 +215,7 @@ type PipelineStep = {
 |---|---|---|---|
 | `quoted` | its quotation is posted (createQuote); the lines carry `U_CF_Config` | SAP | open — the client's turn on a client's request |
 | `ordered` | an order line's base is one of its quotation lines (BaseType 23) | SAP | won |
-| `in_production` | a Beas work order position's base (`WorkorderPos.BaseType` `'K'`, `BaseDocEntry` = the order's **DocEntry**, `BaseLineNumber2` = its LineNum) is one of its order lines | Beas | won |
+| `in_production` | a Beas work order position's base (`WorkorderPos.BaseType` `'K'`, `BaseDocEntry` = the order's **DocNum**, `BaseLineNumber2` = its LineNum) is one of its order lines | Beas | won |
 | `delivered` | a delivery line's base is one of its order lines (17) | SAP | won |
 | `invoiced` | an invoice line's base is one of its order (17) or delivery (15) lines | SAP | won |
 | `reclamation` | an **open** Beas reclamation's base (`baseObjType` `'O'`, `baseDocEntry` = the order's DocEntry, `baseLineNum` = its LineNum) is one of its **order** lines | Beas | won, drawn Critical |
@@ -298,7 +302,7 @@ order line              ← Reclamation (Beas)           baseObjType 'O', baseDo
 ```
 
 `lineChain` gains the two Beas hops, on the Beas transport, when §5.2 allows them: after the Orders hop,
-one read of `WorkorderPos` filtered on `BaseType` and an OR group of the credited orders' DocEntries,
+one read of `WorkorderPos` filtered on `BaseType` and an OR group of the credited orders' DocNums,
 then their `Workorder` headers (DocNum, DocDate, CardCode, status); after the Invoices hop, one read of
 `Reclamation` filtered on `baseObjType` and an OR group of the credited orders' DocEntries. Credit by line, exactly as the SAP hops do, so a reclamation on A's order line never moves
 B quoted beside it. No `$crossjoin` is needed: both Beas entities carry their base on the row.

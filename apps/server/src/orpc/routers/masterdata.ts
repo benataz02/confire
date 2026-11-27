@@ -17,6 +17,7 @@ import { masterdataRows } from "../../config-project.ts";
 import { forget, header } from "../../sap-cache.ts";
 import { t } from "../../i18n/index.ts";
 import { addModelVersion } from "../../model-versions.ts";
+import { assertSapOn, fromAi, sapOff } from "../../assistant/auto.ts";
 
 export { masterdataRows };
 
@@ -278,12 +279,15 @@ export const masterdataRouter = {
     const c = await tenantConnector(context.tenantId);
     const list = await viaB1(() =>
       input.target === "beas" ? beasSchemas(context.tenantId, c.beas) : entityList(context.tenantId, c.b1));
-    return list.map((e) => ({ name: e.name, label: e.label }));
+    // The model skill's masterdata_entities: no set the admin switched off for the assistant.
+    const off = input.target === "b1" && fromAi(context) ? await sapOff(context.tenantId) : new Set<string>();
+    return list.filter((e) => !off.has(e.name)).map((e) => ({ name: e.name, label: e.label }));
   }),
 
   fields: adminProcedure
     .input(z.object({ target: TargetZ, entitySet: ODataQueryZ.shape.entitySet }))
     .handler(async ({ input, context }) => {
+      if (input.target === "b1" && fromAi(context)) await assertSapOn(context.tenantId, input.entitySet);
       const c = await tenantConnector(context.tenantId);
       const schema = await viaB1(async () => input.target === "beas"
         ? (await beasSchemas(context.tenantId, c.beas)).find((s) => s.name === input.entitySet)
@@ -309,13 +313,14 @@ export const masterdataRouter = {
       /** one exact key: a value help's existence probe (the builder's Beas pickers) */
       match: z.object({ col: z.string(), value: z.union([z.string(), z.number()]) }).optional(),
     }))
-    .handler(async ({ input, context }) =>
-      fetchQueryTable(
+    .handler(async ({ input, context }) => {
+      if (input.target === "b1" && fromAi(context)) await assertSapOn(context.tenantId, input.query.entitySet);
+      return fetchQueryTable(
         runnerFor(await tenantConnector(context.tenantId)),
         input.target,
         withSearch(input.match ? withMatch(input.query, input.match) : input.query, input.searchCols ?? [], input.search ?? "", input.target),
         input.columns,
         { skip: input.cursor, top: input.top },
-      ),
-    ),
+      );
+    }),
 };

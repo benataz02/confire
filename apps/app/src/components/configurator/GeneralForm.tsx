@@ -30,7 +30,7 @@ export function GeneralForm({ locked, request, head, batches, modelName, models,
   /** a client's request: its model was the client's pick, and its customer is the company */
   request: boolean;
   head: { name: string; modelId: string; customer: Customer };
-  /** absent on /configs/new: a new configuration takes its model's defaults */
+  /** absent on /configurations/new: a new configuration takes its model's defaults */
   batches?: number[];
   modelName?: string;
   models: { id: string; name: string }[];

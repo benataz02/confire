@@ -14,14 +14,14 @@ test("configuration rows: step text and state, link, total", () => {
   const d = configItems({ rows: [row({ stepView: step("in_review") })] as never, total: 40, nextSkip: 20 }, words);
   expect(d.items[0]).toMatchObject({
     title: "ACME – Bracket", description: "ACME · Bracket", info: "In review",
-    infoState: "Information", link: { to: "/configs/p1" },
+    infoState: "Information", link: { to: "/configurations/p1" },
   });
   expect(d.total).toBe(40);
 });
 
 test("request rows open the configuration process page", () => {
   const d = requestItems({ rows: [{ id: "r1", name: "Kabel", stepView: step("submitted"), cardName: "Kunde", modelName: "Cable" }] as never, total: 1, nextSkip: undefined }, t);
-  expect(d.items[0]).toMatchObject({ title: "Kabel", description: "Kunde · Cable", link: { to: "/configs/r1" } });
+  expect(d.items[0]).toMatchObject({ title: "Kabel", description: "Kunde · Cable", link: { to: "/configurations/r1" } });
 });
 
 test("document items link only where the reader may open them", () => {
@@ -38,5 +38,5 @@ test("open all carries eq and in filters", () => {
     { field: "CardCode", op: "eq", value: "C1" }, { field: "DocumentStatus", op: "in", value: ["bost_Open"] },
     { field: "CardName", op: "contains", value: "AC" },
   ], orderby: [], select: [] })).toEqual({ to: "/b1/Quotations", search: { CardCode: "C1", DocumentStatus: "bost_Open" } });
-  expect(openAllOf("/configs", { filter: [], orderby: [], select: [], search: "acme" })).toEqual({ to: "/configs", search: { search: "acme" } });
+  expect(openAllOf("/configurations", { filter: [], orderby: [], select: [], search: "acme" })).toEqual({ to: "/configurations", search: { search: "acme" } });
 });
