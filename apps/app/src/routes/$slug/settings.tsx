@@ -20,8 +20,9 @@ import { AssistantSettings } from "../../components/settings/AssistantSettings.t
 import { EmailSettings } from "../../components/settings/EmailSettings.tsx";
 import { BillingNotice, BillingSettings } from "../../components/settings/BillingSettings.tsx";
 import { PipelinesTab } from "../../components/settings/PipelinesTab.tsx";
+import { UsersTab } from "../../components/settings/UsersTab.tsx";
 
-const TABS = ["agent", "portal", "pipelines", "assistant", "email", "billing", "notifications"] as const;
+const TABS = ["agent", "users", "portal", "pipelines", "assistant", "email", "billing", "notifications"] as const;
 type SettingsTab = (typeof TABS)[number];
 
 // Notifications is every member's own switches (notifications spec §10). The other tabs are
@@ -29,9 +30,11 @@ type SettingsTab = (typeof TABS)[number];
 export const Route = createFileRoute("/$slug/settings")({
   head: () => title(t("NAV_SETTINGS")),
   // `mail`: where Microsoft's connect flow landed (document-mail.ts), the Email tab's strip.
-  validateSearch: (s: Record<string, unknown>): { tab?: SettingsTab; mail?: string } => ({
+  // `who`: the Users tab's selection, `role:<role>` or a member id.
+  validateSearch: (s: Record<string, unknown>): { tab?: SettingsTab; mail?: string; who?: string } => ({
     tab: TABS.includes(s.tab as SettingsTab) ? (s.tab as SettingsTab) : undefined,
     ...(typeof s.mail === "string" ? { mail: s.mail } : {}),
+    ...(typeof s.who === "string" ? { who: s.who } : {}),
   }),
   beforeLoad: ({ context, params, search }) => {
     const admin = context.me.role === "admin" || context.me.role === "owner";
@@ -71,6 +74,8 @@ function Settings() {
         {[
           ...(isAdmin ? [
             section("agent", i18n.getText("ADMIN_TAB_SAP_AGENT"), <AgentBlocks />),
+            section("users", i18n.getText("ACCESS_TAB"),
+              <UsersTab who={search.who} onWho={(who) => void navigate({ search: { tab: "users", who }, replace: true })} />),
             // Postgres-only blocks first: the last two read SAP and may take a while.
             section("portal", i18n.getText("NAV_PORTAL"), <><PortalBranding /><PortalDocFields /><PortalOnboarding /></>),
             section("pipelines", i18n.getText("PIPELINE_TAB"), <PipelinesTab />),

@@ -1,0 +1,106 @@
+import { useMemo } from "react";
+import {
+  AnalyticalTable, Button, FlexBox, ObjectStatus, SegmentedButton, SegmentedButtonItem, Text,
+  type AnalyticalTableCellInstance, type AnalyticalTableColumnDefinition,
+} from "@ui5/webcomponents-react";
+import type { SapLevel } from "@confire/db/sap-access";
+import { useI18n } from "../../i18n.ts";
+import type { Row } from "./accessTree.ts";
+
+const LEVELS: readonly SapLevel[] = ["none", "read", "write"];
+const LEVEL_TEXT: Record<SapLevel, string> = { none: "ACCESS_NONE", read: "ACCESS_READ", write: "ACCESS_WRITE" };
+export const groupText = (g: string) => `SAP_GROUP_${g.replace(/-/g, "_").toUpperCase()}`;
+const muted = { color: "var(--sapContent_LabelColor)" };
+
+/** Settings → Users' matrix: SAP's entity sets in their groups, each with its None/Read/Write. A group
+ *  row's buttons set every entity under it (the ones a search left). `nonce` changes after every answer:
+ *  UI5 keeps the clicked item selected and React never rewrites an unchanged `selected`, so each
+ *  button is remounted then and draws what the server answered. */
+export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
+  tree: Row[]; userView: boolean; search: string; disabled: boolean; nonce: number;
+  onSet: (row: Row, level: SapLevel) => void;
+}) {
+  const i18n = useI18n();
+  const t = i18n.getText.bind(i18n);
+
+  const columns = useMemo<AnalyticalTableColumnDefinition[]>(() => [
+    {
+      id: "label", Header: t("ACCESS_COL_TYPE"), accessor: "label", minWidth: 160,
+      Cell: ({ row }: AnalyticalTableCellInstance) => {
+        const r = row.original as Row;
+        if (r.subRows) {
+          return <Text style={{ fontWeight: "bold" }}>{`${t(groupText(r.group!))} (${r.summary!.total})`}</Text>;
+        }
+        return (
+          <FlexBox alignItems="Center" style={{ gap: "0.5rem", minWidth: 0 }}>
+            <Text maxLines={1}>{r.label}</Text>
+            {r.changed ? <ObjectStatus state="Information">{t("ACCESS_CHANGED")}</ObjectStatus> : null}
+          </FlexBox>
+        );
+      },
+    },
+    {
+      // The first to go on a narrow table: the record type and its access are the matrix.
+      id: "name", Header: t("ACCESS_COL_NAME"), accessor: "name", minWidth: 160, responsiveMinWidth: 640,
+      Cell: ({ row }: AnalyticalTableCellInstance) => {
+        const r = row.original as Row;
+        const s = r.summary;
+        return <Text maxLines={1} style={muted}>{s ? t("ACCESS_SUMMARY", String(s.write), String(s.read), String(s.total - s.read - s.write)) : r.name}</Text>;
+      },
+    },
+    ...(userView ? [{
+      id: "base", Header: t("ACCESS_COL_ROLE"), accessor: "base", width: 110,
+      Cell: ({ row }: AnalyticalTableCellInstance) =>
+        (row.original as Row).base ? <Text style={muted}>{t(LEVEL_TEXT[(row.original as Row).base!])}</Text> : null,
+    }] : []),
+    {
+      id: "access", Header: t("ACCESS_COL_ACCESS"), width: 220, disableResizing: true,
+      Cell: ({ row }: AnalyticalTableCellInstance) => {
+        const r = row.original as Row;
+        const group = !!r.subRows;
+        const items = LEVELS.filter((l) => l !== "write" || r.writable);
+        return (
+          <FlexBox alignItems="Center" style={{ gap: "0.25rem" }}>
+            {/* A group: Multiple, so a mixed group shows no item selected; the clicked item is read off
+                its own click (Multiple toggles, which says nothing about what was clicked). */}
+            <SegmentedButton key={`${r.id}|${r.level}|${nonce}`} itemsFitContent
+              selectionMode={group ? "Multiple" : "Single"}
+              accessibleName={`${t("ACCESS_COL_ACCESS")}: ${group ? t(groupText(r.group!)) : r.label}`}
+              onSelectionChange={group ? undefined : (e) => {
+                const l = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.level as SapLevel | undefined;
+                if (l && l !== r.level) onSet(r, l);
+              }}>
+              {items.map((l) => (
+                <SegmentedButtonItem key={l} data-level={l} selected={r.level === l} disabled={disabled}
+                  onClick={group ? () => onSet(r, l) : undefined}>
+                  {t(LEVEL_TEXT[l])}
+                </SegmentedButtonItem>
+              ))}
+            </SegmentedButton>
+            {r.changed ? (
+              <Button design="Transparent" icon="reset" disabled={disabled} tooltip={t("ACCESS_RESET_ROW")}
+                accessibleName={t("ACCESS_RESET_ROW")} onClick={() => onSet(r, r.base!)} />
+            ) : null}
+          </FlexBox>
+        );
+      },
+    },
+  ], [i18n, userView, disabled, nonce, onSet]); // `t` is i18n's own getText
+
+  // A search opens the groups it hit; the table is keyed by the search, so this is its first state.
+  const hits = search ? tree.map((r) => r.id).join(",") : "";
+  const reactTableOptions = useMemo(() => ({
+    getRowId: (r: Row) => r.id,
+    autoResetExpanded: false, autoResetSortBy: false, autoResetFilters: false,
+    initialState: { expanded: Object.fromEntries(hits ? hits.split(",").map((id) => [id, true]) : []) },
+  }), [hits]);
+  const highlight = useMemo(() => (r: Record<string, unknown>) => ((r as Row).changed ? "Information" : "None"), []);
+
+  return (
+    <AnalyticalTable key={search ? `q:${search}` : "all"} data={tree} columns={columns}
+      isTreeTable subRowsKey="subRows" selectionMode="None" sortable={false}
+      visibleRowCountMode="AutoWithEmptyRows" reactTableOptions={reactTableOptions}
+      withRowHighlight={userView} highlightField={highlight}
+      noDataText={t("ACCESS_NO_MATCH")} style={{ height: "100%" }} />
+  );
+}
