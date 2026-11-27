@@ -88,7 +88,7 @@ test("configs.rows: outcome, turn and stalled resolve from each row's own pipeli
   expect(await names([{ field: "ours", op: "eq", value: "yes" }])).toEqual(["draft", "nego-new", "nego-old"]);
   const { rows } = await call(router.configs.rows, { query: NO_QUERY, top: 20 }, staff);
   const old5 = rows.find((r) => r.name === "nego-old")!;
-  expect(old5.stepView).toEqual({ key: "s_nego01", label: "Negotiation", state: "None", stalled: true });
+  expect(old5.stepView).toEqual({ key: "s_nego01", label: "Negotiation", state: "None", color: 10, stalled: true });
   expect(old5.inStep).toBe(5);
   expect(rows.find((r) => r.name === "lost")!.stepView.state).toBe("Negative");
 });
