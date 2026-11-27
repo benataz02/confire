@@ -24,6 +24,15 @@ test("member default is today's behaviour", () => {
   expect(canRead(m, "EmployeesInfo")).toBe(false);
   expect(canRead(m, "Activities")).toBe(true);
   expect(canWrite(m, "Activities")).toBe(false);
+  for (const e of [
+    "EmployeesInfo", "EmployeeImages", "EmployeeTransfers", "ProjectManagementTimeSheet", "Users", "UserPermissionTree",
+    "UserGroups", "QueryAuthGroups", "SingleUserConnections", "B1Sessions", "DataPrivacyProtection", "DataSensitiveStatus",
+  ]) expect(canRead(m, e)).toBe(false);
+});
+test("inherited object keys fall back", () => {
+  const a = { fallback: "none", levels: {} } as const;
+  expect(levelOf(a, "constructor")).toBe("none");
+  expect(canRead(a, "constructor")).toBe(false);
 });
 test("admin default is write on everything writable, read elsewhere", () => {
   const a = DEFAULT_PRESETS.admin;

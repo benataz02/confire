@@ -47,8 +47,10 @@ export function resolveAccess(role: string, preset: SapPreset, overrides: Record
   return { fallback: preset.fallback, levels: { ...preset.levels, ...overrides } };
 }
 
-/** The stored level, before the WRITABLE clamp. */
-export const levelOf = (a: SapAccess, entity: string): SapLevel => a.levels[entity] ?? a.fallback;
+/** The stored level, before the WRITABLE clamp. Own keys only: "constructor" or "toString" must
+ *  fall back, not resolve to an inherited function (this file is the security boundary). */
+export const levelOf = (a: SapAccess, entity: string): SapLevel =>
+  Object.hasOwn(a.levels, entity) ? a.levels[entity]! : a.fallback;
 
 export const canRead = (a: SapAccess, entity: string): boolean => levelOf(a, entity) !== "none";
 export const canWrite = (a: SapAccess, entity: string): boolean => levelOf(a, entity) === "write" && WRITABLE.has(entity);
