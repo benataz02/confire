@@ -1,6 +1,6 @@
 # Per-user SAP entity permissions
 
-Status: proposed, 2026-11-26.
+Status: built, 2026-11-27.
 
 ## Why
 
@@ -71,8 +71,8 @@ export type SapAccess = SapPreset; // a user's resolved access: same shape
 export function resolveAccess(role: string, preset: SapPreset, overrides: Record<string, SapLevel>): SapAccess;
 export function levelOf(a: SapAccess, entity: string): SapLevel;   // a.levels[entity] ?? a.fallback
 export const canRead = (a, e) => levelOf(a, e) !== "none";
-export const canWrite = (a, e) => levelOf(a, e) === "write" && WRITABLE.has(e);
-export const WRITABLE: ReadonlySet<string>; // ENTITY_PROFILES' four + DeliveryNotes, Invoices (copy targets)
+export const canWrite = (a, e) => levelOf(a, e) === "write";
+export const WRITABLE: ReadonlySet<string>; // only the Member default's write list: ENTITY_PROFILES' four + DeliveryNotes, Invoices
 export const DEFAULT_PRESETS: Record<"admin" | "member", SapPreset>;
 ```
 
@@ -81,9 +81,9 @@ export const DEFAULT_PRESETS: Record<"admin" | "member", SapPreset>;
   - **admin**: `{ fallback: "write" }`.
   - **member**: `{ fallback: "read" }`, the four curated entities + DeliveryNotes/Invoices `write`
     (today's behaviour), and today's `ADMIN_ONLY_READS` list `none`.
-- Write on a non-`WRITABLE` set is clamped to Read by `canWrite`, and refused on save.
+- Write is honoured on any set, as stored (user, 2026-11-27). Whether Confire writes a set at all is still the curated list (`curated()`/`entity-profiles.ts`), a separate fence this rule does not touch.
 - It lives in `@confire/db` beside `pipeline`, so the server and the app read one rule.
-- Tested (`sap-access.test.ts`): precedence, owner, fallback, the clamp.
+- Tested (`sap-access.test.ts`): precedence, owner, fallback, Write on any set.
 
 ### Data (`packages/db/src/schema/sap-access.ts`, one migration)
 
@@ -152,7 +152,7 @@ sap_access_user   member_id text PK → member.id ON DELETE CASCADE, tenant_id t
   `update-member-role` stays disabled), and keeps the member's SAP exceptions.
 - `access.resetUsers({ memberIds })` — clears exceptions (one user's "Reset to role", or the preset
   page's "Clear exceptions of N users"); same rules.
-- Each save validates every entry (known level, Write only on `WRITABLE`) and answers `access.get`.
+- Each save validates every entry (known level) and answers `access.get`.
 - `me` answers the caller's resolved `sap: SapAccess` (sessionProcedure resolves it itself).
 
 ### UI — Settings → Users (`?tab=users`, admin-only)
@@ -182,7 +182,7 @@ reset icon; header actions "Reset to role". Owner and (for an admin caller) admi
 - Left: UI5 `List` with two `ListItemGroup`s (Roles, Users); a user's description is their role, a
   counter their exception count.
 - Right: `AnalyticalTable` with `isTreeTable` (virtualized: ~360 B1 sets + UDTs/UDOs), group rows with
-  `subRows`; the Access cell a `SegmentedButton` (Write item only for `WRITABLE`); a group row's button
+  `subRows`; the Access cell a `SegmentedButton` (None / Read / Write on every row); a group row's button
   shows no selection when mixed and sets every child. Search filters the tree data itself (tree tables
   have no global filter).
 - Saves on change, like the other Settings blocks (one in flight, toast); each save sends the whole
@@ -214,7 +214,7 @@ Settings description), b1-tools spec pointer to this one.
 
 ## Calls made (not discussed — check these)
 
-1. Levels None/Read/Write; Write only where Confire can write.
+1. Levels None/Read/Write. Write can be set on any entity set from the screen (user, 2026-11-27); whether Confire writes a set at all is still the curated list.
 2. Member default keeps today's behaviour (read all, write the curated four + copy targets, HR/security none).
 3. A schema read needs Read (today HR schemas are readable to all).
 4. Copy to Orders creating items needs Orders write only, not Items write.

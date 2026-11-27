@@ -58,7 +58,6 @@ export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
       Cell: ({ row }: AnalyticalTableCellInstance) => {
         const r = row.original as Row;
         const group = !!r.subRows;
-        const items = LEVELS.filter((l) => l !== "write" || r.writable);
         return (
           <FlexBox alignItems="Center" style={{ gap: "0.25rem" }}>
             {/* A group: Multiple, so a mixed group shows no item selected; the clicked item is read off
@@ -70,7 +69,7 @@ export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
                 const l = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.level as SapLevel | undefined;
                 if (l && l !== r.level) onSet(r, l);
               }}>
-              {items.map((l) => (
+              {LEVELS.map((l) => (
                 <SegmentedButtonItem key={l} data-level={l} selected={r.level === l} disabled={disabled}
                   onClick={group ? () => onSet(r, l) : undefined}>
                   {t(LEVEL_TEXT[l])}

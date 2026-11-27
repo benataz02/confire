@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  db, EXTERNAL_ROLES, member, presetProblems, SAP_LEVELS, user, WRITABLE,
+  db, EXTERNAL_ROLES, member, presetProblems, SAP_LEVELS, user,
   type SapLevel, type SapPreset,
 } from "@confire/db";
 import { ENTITY_GROUPS, entityGroup, type EntityGroup } from "@confire/b1";
@@ -21,7 +21,7 @@ const LevelZ = z.enum(SAP_LEVELS as [SapLevel, ...SapLevel[]]);
 const LevelsZ = z.record(z.string(), LevelZ);
 const RoleZ = z.enum(["admin", "member"]);
 
-type Entry = { name: string; label: string; group: EntityGroup; writable: boolean };
+type Entry = { name: string; label: string; group: EntityGroup };
 
 const forbid = (key: "ACCESS_OWNER_ONLY" | "ACCESS_NOT_STAFF" | "ACCESS_OWNER_FIXED") =>
   new ORPCError("FORBIDDEN", { message: t(key) });
@@ -40,10 +40,10 @@ async function entitiesOf(tenantId: string): Promise<Entry[] | null> {
   if (!conn) return null;
   const list = await entityList(tenantId, conn.b1).catch(() => null);
   if (!list) return null;
-  const out: Entry[] = list.map((e) => ({ name: e.name, label: e.label, group: entityGroup(e), writable: WRITABLE.has(e.name) }));
+  const out: Entry[] = list.map((e) => ({ name: e.name, label: e.label, group: entityGroup(e) }));
   if (await tenantBeas(tenantId).catch(() => false)) {
     const beas = await beasSchemas(tenantId, conn.beas).catch(() => []);
-    for (const e of beas) out.push({ name: e.name, label: e.label, group: "beas", writable: false });
+    for (const e of beas) out.push({ name: e.name, label: e.label, group: "beas" });
   }
   const rank = (g: EntityGroup) => ENTITY_GROUPS.indexOf(g);
   return out.sort((a, b) => rank(a.group) - rank(b.group) || a.label.localeCompare(b.label));

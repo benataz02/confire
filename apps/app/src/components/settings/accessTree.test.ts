@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { changesOf, setLevel, treeOf, type Entity } from "./accessTree.ts";
 
 const E: Entity[] = [
-  { name: "Activities", label: "Activities", group: "crm", writable: false },
-  { name: "Orders", label: "Sales Orders", group: "sales", writable: true },
-  { name: "Quotations", label: "Sales Quotations", group: "sales", writable: true },
-  { name: "PurchaseOrders", label: "Purchase Orders", group: "purchasing", writable: false },
-  { name: "PurchaseQuotations", label: "Purchase Quotations", group: "purchasing", writable: false },
+  { name: "Activities", label: "Activities", group: "crm" },
+  { name: "Orders", label: "Sales Orders", group: "sales" },
+  { name: "Quotations", label: "Sales Quotations", group: "sales" },
+  { name: "PurchaseOrders", label: "Purchase Orders", group: "purchasing" },
+  { name: "PurchaseQuotations", label: "Purchase Quotations", group: "purchasing" },
 ];
 
 test("treeOf groups in ENTITY_GROUPS order, with group levels and summaries", () => {
@@ -15,16 +15,14 @@ test("treeOf groups in ENTITY_GROUPS order, with group levels and summaries", ()
   const [sales, purchasing] = tree;
   expect(sales!.level).toBe("mixed");
   expect(sales!.summary).toEqual({ read: 1, write: 1, total: 2 });
-  expect(sales!.writable).toBe(true);
   expect(purchasing!.level).toBe("read");
-  expect(purchasing!.writable).toBe(false);
   expect(purchasing!.subRows!.map((r) => r.name)).toEqual(["PurchaseOrders", "PurchaseQuotations"]);
 });
 
-test("Write off WRITABLE is drawn as Read", () => {
+test("a stored Write on any set is drawn as Write", () => {
   const [, , crm] = treeOf(E, { fallback: "write", levels: {} }, null, "");
-  expect(crm!.subRows![0]!.level).toBe("read");
-  expect(crm!.summary).toEqual({ read: 1, write: 0, total: 1 });
+  expect(crm!.subRows![0]!.level).toBe("write");
+  expect(crm!.summary).toEqual({ read: 0, write: 1, total: 1 });
 });
 
 test("user view: a level that differs from the preset is changed, with the preset's as base", () => {
@@ -37,11 +35,10 @@ test("user view: a level that differs from the preset is changed, with the prese
   expect(quotations).toMatchObject({ level: "read", base: "read", changed: false });
 });
 
-test("setLevel clamps Write off WRITABLE and drops what is inherited", () => {
-  expect(setLevel({}, ["Quotations", "Activities"], "write", () => "read")).toEqual({ Quotations: "write" });
+test("setLevel writes Write on any set and drops what is inherited", () => {
+  expect(setLevel({}, ["Quotations", "Activities"], "write", () => "read")).toEqual({ Quotations: "write", Activities: "write" });
   expect(setLevel({ Orders: "none" }, ["Orders"], "read", () => "read")).toEqual({});
-  // an inherited Write off WRITABLE is Read, so an explicit Read there is no change either
-  expect(setLevel({ Activities: "none" }, ["Activities"], "read", () => "write")).toEqual({});
+  expect(setLevel({ Activities: "none" }, ["Activities"], "write", () => "write")).toEqual({});
 });
 
 test("search keeps the matching rows of a group only", () => {

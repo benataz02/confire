@@ -156,6 +156,7 @@ const EDMX = `<?xml version="1.0" encoding="utf-8"?>
     <EntitySet Name="Orders" EntityType="SAPB1.Document"/>
     <EntitySet Name="Quotations" EntityType="SAPB1.Document"/>
     <EntitySet Name="BusinessPartners" EntityType="SAPB1.BusinessPartner"/>
+    <EntitySet Name="Activities" EntityType="SAPB1.Document"/>
   </EntityContainer>
 </Schema></edmx:DataServices></edmx:Edmx>`;
 
@@ -238,6 +239,13 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     const found = await call(router.b1.find, { category: "sales" }, w.staff);
     expect(found.entities.find((e) => e.name === "Orders")).toMatchObject({ writable: false });
     expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).not.toContain("Orders");
+  });
+
+  test("Write on a set Confire never writes is stored, but the curated fence stands: not writable", async () => {
+    const w = await world("member", { Activities: "write" });
+    expect((await call(router.entities.metadata, { entity: "Activities" }, w.staff)).writable).toBe(false);
+    const found = await call(router.b1.find, { query: "Activities" }, w.staff);
+    expect(found.entities.find((e) => e.name === "Activities")).toMatchObject({ writable: false });
   });
 
   test("BusinessPartners none: the customer help still reads, nothing wider does", async () => {
@@ -413,15 +421,15 @@ describe.skipIf(!process.env.DATABASE_URL)("the access router", () => {
     expect(await roleOf(w.member.memberId)).toBe("member");
   });
 
-  test("a bad preset is BAD_REQUEST naming every problem; a name SAP does not list is accepted", async () => {
+  test("a bad level is BAD_REQUEST; Write is accepted on any set; a name SAP does not list is accepted", async () => {
     const w = await team();
-    const e = await call(router.access.saveRole, { role: "member", fallback: "read", levels: { Activities: "write", Contacts: "write" } }, w.owner.as).catch((x) => x);
+    const e = await call(router.access.saveRole, { role: "member", fallback: "read", levels: { Orders: "maybe" as never } }, w.owner.as).catch((x) => x);
     expect(e.code).toBe("BAD_REQUEST");
-    expect(e.message).toContain("Activities");
-    expect(e.message).toContain("Contacts");
     expect((await presetsOf(w.tenantId)).member).toEqual(DEFAULT_PRESETS.member);
-    const u = await call(router.access.saveUser, { memberId: w.member.memberId, levels: { Activities: "write" } }, w.owner.as).catch((x) => x);
-    expect(u.code).toBe("BAD_REQUEST");
+    const ok = await call(router.access.saveRole, { role: "member", fallback: "read", levels: { Activities: "write" } }, w.owner.as);
+    expect(ok.presets.member.levels).toEqual({ Activities: "write" });
+    const u = await call(router.access.saveUser, { memberId: w.member.memberId, levels: { PurchaseOrders: "write" } }, w.owner.as);
+    expect(u.users.find((x) => x.memberId === w.member.memberId)?.levels).toEqual({ PurchaseOrders: "write" });
     const view = await call(router.access.saveRole, { role: "member", fallback: "read", levels: { U_GONE: "none" } }, w.owner.as);
     expect(view.presets.member.levels).toEqual({ U_GONE: "none" });
   });
@@ -471,8 +479,8 @@ describe.skipIf(!process.env.DATABASE_URL)("the access router", () => {
     try {
       const v = await call(router.access.get, {}, w.admin.as);
       expect(v.entities!.map((e) => e.name)).toEqual(expect.arrayContaining(["Orders", "Quotations", "BusinessPartners"]));
-      expect(v.entities!.find((e) => e.name === "Orders")).toMatchObject({ group: "sales", writable: true });
-      expect(v.entities!.find((e) => e.name === "Reclamation")).toMatchObject({ group: "beas", writable: false });
+      expect(v.entities!.find((e) => e.name === "Orders")).toMatchObject({ group: "sales" });
+      expect(v.entities!.find((e) => e.name === "Reclamation")).toMatchObject({ group: "beas" });
       const groups = v.entities!.map((e) => ENTITY_GROUPS.indexOf(e.group));
       expect(groups).toEqual([...groups].sort((a, b) => a - b));
     } finally { agent.stop(); }

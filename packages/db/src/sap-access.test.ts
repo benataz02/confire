@@ -12,11 +12,11 @@ test("owner is write on everything", () => {
   expect(canWrite(a, "Orders")).toBe(true);
   expect(canRead(a, "EmployeesInfo")).toBe(true);
 });
-test("write is clamped to read off WRITABLE", () => {
+test("Write is honoured on any set", () => {
   const a = { fallback: "write", levels: {} } as const;
-  expect(canWrite(a, "Activities")).toBe(false);
+  expect(canWrite(a, "Activities")).toBe(true);
   expect(canRead(a, "Activities")).toBe(true);
-  expect(canWrite(a, "Invoices")).toBe(true);
+  expect(canWrite({ fallback: "read", levels: { PurchaseOrders: "write" } }, "PurchaseOrders")).toBe(true);
 });
 test("member default is today's behaviour", () => {
   const m = DEFAULT_PRESETS.member;
@@ -34,11 +34,11 @@ test("inherited object keys fall back", () => {
   expect(levelOf(a, "constructor")).toBe("none");
   expect(canRead(a, "constructor")).toBe(false);
 });
-test("admin default is write on everything writable, read elsewhere", () => {
+test("admin default is write on everything", () => {
   const a = DEFAULT_PRESETS.admin;
   expect(canWrite(a, "Orders")).toBe(true);
   expect(canRead(a, "Users")).toBe(true);
-  expect(canWrite(a, "Users")).toBe(false);
+  expect(canWrite(a, "Users")).toBe(true);
 });
 test("sapRoleOf", () => {
   expect(sapRoleOf("admin")).toBe("admin");
@@ -47,7 +47,7 @@ test("sapRoleOf", () => {
 });
 test("presetProblems names every bad entry, never an unknown name", () => {
   expect(presetProblems({ fallback: "write", levels: { Activities: "write", Orders: "maybe", GoneUdt: "read" } }))
-    .toEqual([expect.stringContaining("Activities"), expect.stringContaining("Orders")]);
+    .toEqual([expect.stringContaining("Orders")]);
   expect(presetProblems({ fallback: "x" as never, levels: {} })).toHaveLength(1);
   expect(presetProblems({ levels: {} })).toEqual([]);
 });

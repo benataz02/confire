@@ -7,8 +7,8 @@ export type SapPreset = { fallback: SapLevel; levels: Record<string, SapLevel> }
 export type SapAccess = SapPreset;
 export type SapRole = "admin" | "member";
 
-/** The sets Confire can write at all (the curated entities + the copy targets). Write anywhere
- *  else is clamped to Read by `canWrite` and refused on save. */
+/** The Member default's write list (the curated entities + the copy targets). Only that: Write can be
+ *  stored on any set, and whether Confire writes a set at all is `curated()`'s fence, not this. */
 export const WRITABLE: ReadonlySet<string> = new Set([
   "Quotations", "Orders", "BusinessPartners", "Items", "DeliveryNotes", "Invoices",
 ]);
@@ -47,13 +47,13 @@ export function resolveAccess(role: string, preset: SapPreset, overrides: Record
   return { fallback: preset.fallback, levels: { ...preset.levels, ...overrides } };
 }
 
-/** The stored level, before the WRITABLE clamp. Own keys only: "constructor" or "toString" must
+/** The stored level. Own keys only: "constructor" or "toString" must
  *  fall back, not resolve to an inherited function (this file is the security boundary). */
 export const levelOf = (a: SapAccess, entity: string): SapLevel =>
   Object.hasOwn(a.levels, entity) ? a.levels[entity]! : a.fallback;
 
 export const canRead = (a: SapAccess, entity: string): boolean => levelOf(a, entity) !== "none";
-export const canWrite = (a: SapAccess, entity: string): boolean => levelOf(a, entity) === "write" && WRITABLE.has(entity);
+export const canWrite = (a: SapAccess, entity: string): boolean => levelOf(a, entity) === "write";
 
 // Never called for an owner (resolveAccess answers that first).
 export const sapRoleOf = (role: string): SapRole => (role === "admin" ? "admin" : "member");
@@ -65,7 +65,6 @@ export function presetProblems(p: { fallback?: SapLevel; levels: Record<string, 
   const out: string[] = [];
   for (const [entity, level] of Object.entries(p.levels)) {
     if (!known(level)) out.push(`${entity}: unknown level "${level}"`);
-    else if (level === "write" && !WRITABLE.has(entity)) out.push(`${entity}: Write is only possible on ${[...WRITABLE].join(", ")}`);
   }
   if (p.fallback !== undefined && !known(p.fallback)) out.push(`unknown fallback level "${p.fallback}"`);
   return out;
