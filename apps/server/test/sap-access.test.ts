@@ -7,6 +7,7 @@ import { router } from "../src/orpc/router.ts";
 import { blankThread, ownThread } from "../src/assistant/threads.ts";
 import { accessOf, assertSap, clearExceptions, exceptionsOf, isCustomerHelp, presetsOf, storeExceptions, storePreset } from "../src/sap-access.ts";
 import { call, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
+import { ENTITY_GROUPS } from "@confire/b1";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 async function staff(role: "member" | "admin" | "owner") {
@@ -337,5 +338,132 @@ describe.skipIf(!process.env.DATABASE_URL)("writes follow the user's access", ()
   test("the owner writes everything the preset would refuse", async () => {
     const w = await world("owner", { Orders: "read" });
     expect(await code(call(router.entities.update, { entity: "Orders", key: 5, etag: 'W/"1"', data: { Comments: "x" } }, w.staff))).toBe("ok");
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("the access router", () => {
+  /** One workspace with an owner, an admin and a member, each with a cookie. */
+  async function team() {
+    const { tenantId, slug } = await makeTenant();
+    const who = async (role: "member" | "admin" | "owner") => {
+      const u = await makeUser(role, tenantId);
+      const [m] = await db.select().from(member).where(and(eq(member.organizationId, tenantId), eq(member.userId, u.userId)));
+      return { memberId: m!.id, as: { context: { headers: tenantHeaders(slug, u.cookie) } } };
+    };
+    return { tenantId, slug, owner: await who("owner"), admin: await who("admin"), member: await who("member") };
+  }
+  const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code ?? String(e));
+  const roleOf = async (memberId: string) => (await db.select().from(member).where(eq(member.id, memberId)))[0]!.role;
+
+  test("an admin may not touch the Admin preset, an admin's exceptions (their own too) or any role", async () => {
+    const w = await team();
+    const other = await (async () => { const u = await makeUser("admin", w.tenantId); return (await db.select().from(member).where(eq(member.userId, u.userId)))[0]!.id; })();
+    expect(await code(call(router.access.saveRole, { role: "admin", fallback: "write", levels: {} }, w.admin.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.saveUser, { memberId: other, levels: { Orders: "write" } }, w.admin.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.saveUser, { memberId: w.admin.memberId, levels: { Users: "write" } }, w.admin.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.resetUsers, { memberIds: [other] }, w.admin.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.setRole, { memberId: w.member.memberId, role: "admin" }, w.admin.as))).toBe("FORBIDDEN");
+    expect((await exceptionsOf(w.tenantId)).size).toBe(0);
+    expect(await roleOf(w.member.memberId)).toBe("member");
+    // what an admin may do: the Member preset and a member's exceptions
+    expect(await code(call(router.access.saveRole, { role: "member", fallback: "read", levels: { Orders: "none" } }, w.admin.as))).toBe("ok");
+    expect(await code(call(router.access.saveUser, { memberId: w.member.memberId, levels: { Items: "none" } }, w.admin.as))).toBe("ok");
+  });
+
+  test("the owner may do all of it", async () => {
+    const w = await team();
+    expect(await code(call(router.access.saveRole, { role: "admin", fallback: "read", levels: {} }, w.owner.as))).toBe("ok");
+    expect(await code(call(router.access.saveUser, { memberId: w.admin.memberId, levels: { Orders: "read" } }, w.owner.as))).toBe("ok");
+    expect(await code(call(router.access.resetUsers, { memberIds: [w.admin.memberId] }, w.owner.as))).toBe("ok");
+    expect(await code(call(router.access.setRole, { memberId: w.member.memberId, role: "admin" }, w.owner.as))).toBe("ok");
+    expect(await roleOf(w.member.memberId)).toBe("admin");
+  });
+
+  test("the owner's row is fixed and a stranger is not staff", async () => {
+    const w = await team();
+    const x = await team();
+    expect(await code(call(router.access.saveUser, { memberId: w.owner.memberId, levels: { Orders: "none" } }, w.owner.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.setRole, { memberId: w.owner.memberId, role: "member" }, w.owner.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.resetUsers, { memberIds: [w.owner.memberId] }, w.owner.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.saveUser, { memberId: x.member.memberId, levels: { Orders: "none" } }, w.owner.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.setRole, { memberId: x.member.memberId, role: "admin" }, w.owner.as))).toBe("FORBIDDEN");
+    expect(await code(call(router.access.resetUsers, { memberIds: [w.member.memberId, x.member.memberId] }, w.owner.as))).toBe("FORBIDDEN");
+    expect(await roleOf(x.member.memberId)).toBe("member");
+    // a customer of the tenant is not staff either
+    const c = await makeUser("portal_buyer" as never, w.tenantId);
+    const [cm] = await db.select().from(member).where(eq(member.userId, c.userId));
+    expect(await code(call(router.access.saveUser, { memberId: cm!.id, levels: {} }, w.owner.as))).toBe("FORBIDDEN");
+    // "owner" is no target role
+    expect(await code(call(router.access.setRole, { memberId: w.member.memberId, role: "owner" as never }, w.owner.as))).not.toBe("ok");
+    expect(await roleOf(w.member.memberId)).toBe("member");
+  });
+
+  test("a bad preset is BAD_REQUEST naming every problem; a name SAP does not list is accepted", async () => {
+    const w = await team();
+    const e = await call(router.access.saveRole, { role: "member", fallback: "read", levels: { Activities: "write", Contacts: "write" } }, w.owner.as).catch((x) => x);
+    expect(e.code).toBe("BAD_REQUEST");
+    expect(e.message).toContain("Activities");
+    expect(e.message).toContain("Contacts");
+    expect((await presetsOf(w.tenantId)).member).toEqual(DEFAULT_PRESETS.member);
+    const u = await call(router.access.saveUser, { memberId: w.member.memberId, levels: { Activities: "write" } }, w.owner.as).catch((x) => x);
+    expect(u.code).toBe("BAD_REQUEST");
+    const view = await call(router.access.saveRole, { role: "member", fallback: "read", levels: { U_GONE: "none" } }, w.owner.as);
+    expect(view.presets.member.levels).toEqual({ U_GONE: "none" });
+  });
+
+  test("a demoted admin keeps their exceptions; get lists staff by name with them", async () => {
+    const w = await team();
+    await call(router.access.saveUser, { memberId: w.admin.memberId, levels: { Orders: "none" } }, w.owner.as);
+    const v = await call(router.access.setRole, { memberId: w.admin.memberId, role: "member" }, w.owner.as);
+    expect(v.users.find((u) => u.memberId === w.admin.memberId)).toMatchObject({ role: "member", levels: { Orders: "none" } });
+    expect(v.users.find((u) => u.memberId === w.member.memberId)!.levels).toEqual({});
+    expect(v.users).toHaveLength(3);
+    expect(v.me).toEqual({ memberId: w.owner.memberId, role: "owner" });
+    // and the exception now binds the demoted member
+    expect((await accessOf(w.tenantId, w.admin.memberId, "member")).levels.Orders).toBe("none");
+    // a member is no admin
+    expect(await code(call(router.access.get, {}, w.member.as))).toBe("FORBIDDEN");
+  });
+
+  test("resetUsers deletes the exceptions of every member named", async () => {
+    const w = await team();
+    await storeExceptions(w.tenantId, w.member.memberId, { Orders: "none" });
+    const v = await call(router.access.resetUsers, { memberIds: [w.member.memberId] }, w.admin.as);
+    expect(v.users.find((u) => u.memberId === w.member.memberId)!.levels).toEqual({});
+  });
+
+  test("get with the agent down and a cold cache: entities null, the rest answered", async () => {
+    const w = await team();
+    const down = startMockAgent();
+    await connectTenant(w.tenantId, down);
+    down.stop();
+    const v = await call(router.access.get, {}, w.admin.as);
+    expect(v.entities).toBeNull();
+    expect(v.presets).toEqual(DEFAULT_PRESETS);
+    expect(v.users).toHaveLength(3);
+    // a workspace with no SAP connection at all too
+    expect((await call(router.access.get, {}, (await team()).admin.as)).entities).toBeNull();
+  });
+
+  test("get lists SAP's sets by group and label, with Beas' as group beas", async () => {
+    const agent = startMockAgent();
+    agent.metadata.xml = EDMX;
+    agent.health.beas = true;
+    const w = await team();
+    await connectTenant(w.tenantId, agent);
+    try {
+      const v = await call(router.access.get, {}, w.admin.as);
+      expect(v.entities!.map((e) => e.name)).toEqual(expect.arrayContaining(["Orders", "Quotations", "BusinessPartners"]));
+      expect(v.entities!.find((e) => e.name === "Orders")).toMatchObject({ group: "sales", writable: true });
+      const groups = v.entities!.map((e) => ENTITY_GROUPS.indexOf(e.group));
+      expect(groups).toEqual([...groups].sort((a, b) => a - b));
+    } finally { agent.stop(); }
+  });
+
+  test("me.sap: a member with no rows has the default preset, the owner everything", async () => {
+    const w = await team();
+    expect((await call(router.me, {}, w.member.as)).sap).toEqual(DEFAULT_PRESETS.member);
+    expect((await call(router.me, {}, w.owner.as)).sap).toEqual(OWNER_ACCESS);
+    expect((await call(router.me, {}, w.admin.as)).sap).toEqual(DEFAULT_PRESETS.admin);
   });
 });

@@ -14,6 +14,8 @@ import { assistantRouter } from "./routers/assistant.ts";
 import { documentMailRouter } from "./routers/document-mail.ts";
 import { billingRouter } from "./routers/billing.ts";
 import { pipelinesRouter } from "./routers/pipelines.ts";
+import { accessRouter } from "./routers/access.ts";
+import { accessOf } from "../sap-access.ts";
 import { sessionProcedure, membershipOf } from "./base.ts";
 import { tenantBeas, tenantCurrency } from "../b1.ts";
 import { rememberActiveOrganization } from "../auth.ts";
@@ -38,10 +40,13 @@ export const router = {
       beas: await tenantBeas(membership.tenantId),
       // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
       impersonating: !!context.session.impersonatedBy,
+      // What this member may do in SAP: the app hides what the server would refuse.
+      sap: await accessOf(membership.tenantId, membership.memberId, membership.role),
     };
   }),
   views: viewsRouter,
   billing: billingRouter,
+  access: accessRouter,
   models: modelsRouter,
   masterdata: masterdataRouter,
   configs: configsRouter,
