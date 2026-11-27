@@ -11,14 +11,12 @@ import { assistantReport } from "./report.ts";
  *  chat route and the MCP route filter on them. `mcp` is *External AI (MCP)*: the users' own Claude or
  *  ChatGPT reaching this workspace (spec §4.10). `b1AutoWrite` is the workspace's half
  *  of the assistant's auto mode (b1-tools spec §5.3): off = every SAP write is a proposal the user
- *  posts with a click, whatever a user chose. `b1Off` names the SAP entity sets the assistant and MCP
- *  may not touch (read, schema, write, copy, report): a denylist, so a set SAP adds later is on. */
+ *  posts with a click, whatever a user chose. */
 export const assistantSettings = pgTable("assistant_settings", {
   tenantId: text("tenant_id").primaryKey(),
   assistant: boolean("assistant").notNull().default(false),
   b1AutoWrite: boolean("b1_auto_write").notNull().default(false),
   mcp: boolean("mcp").notNull().default(false),
-  b1Off: text("b1_off").array().notNull().default(sql`'{}'::text[]`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

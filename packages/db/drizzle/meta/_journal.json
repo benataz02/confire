@@ -225,6 +225,13 @@
       "when": 1795709830232,
       "tag": "0031_assistant_sap_off",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795769152493,
+      "tag": "0032_sap_access",
+      "breakpoints": true
     }
   ]
 }
