@@ -4,6 +4,8 @@ import { db, EXTERNAL_ROLES, member, organization, user } from "@confire/db";
 import { auth } from "../auth.ts";
 import { TENANT_HEADER, tenantSlug } from "../tenant.ts";
 import { t } from "../i18n/index.ts";
+import { accessOf, assertSap } from "../sap-access.ts";
+import type { SapAccess } from "@confire/db";
 
 // Initial context provided by the Hono adapter on every request.
 export interface InitialContext {
@@ -57,7 +59,7 @@ export async function membershipOf(slugValue: string | null | undefined, userId:
   const slug = tenantSlug(slugValue);
   if (!slug) throw new ORPCError("BAD_REQUEST", { message: t("NO_WORKSPACE") });
   const [row] = await db
-    .select({ tenantId: organization.id, slug: organization.slug, role: member.role })
+    .select({ tenantId: organization.id, slug: organization.slug, role: member.role, memberId: member.id })
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .where(and(eq(organization.slug, slug), eq(member.userId, userId), notInArray(member.role, EXTERNAL_ROLES)))
@@ -74,7 +76,10 @@ export async function membershipOf(slugValue: string | null | undefined, userId:
 export const userProcedure = base.use(requireUser).use(async ({ context, next }) => {
   const row = await membershipOf(context.headers.get(TENANT_HEADER), context.user.id);
   // The slug rides along for what is scoped by it rather than by id: a tenant visual's `tenants`.
-  return next({ context: { tenantId: row.tenantId, tenantSlug: row.slug, role: row.role, userId: context.user.id } });
+  // The SAP access is read at most once per call, and only by a procedure that asks (the closure holds the promise).
+  let access: Promise<SapAccess> | undefined;
+  const sapAccess = () => (access ??= accessOf(row.tenantId, row.memberId, row.role));
+  return next({ context: { tenantId: row.tenantId, tenantSlug: row.slug, role: row.role, userId: context.user.id, memberId: row.memberId, sapAccess } });
 });
 
 /** The admin check, named so a caller (the assistant's tool list) can tell an admin procedure. */
@@ -84,6 +89,13 @@ export const requireAdmin = base.$context<InitialContext & { role: string }>().m
   }
   return next({});
 });
+
+/** The SAP access check on one entity set: `.input(…).use(requireSap("read").adaptInput((i) => i.entity))`. */
+export const requireSap = (level: "read" | "write") =>
+  base.$context<InitialContext & { sapAccess: () => Promise<SapAccess> }>().middleware(async ({ context, next }, entity: string) => {
+    await assertSap(context, level, entity);
+    return next({});
+  });
 
 /** Like userProcedure, but only org admins/owners — gates Settings (not a member's own
  *  notifications), the model builder and portal invitations. The SAP pages are userProcedure. */

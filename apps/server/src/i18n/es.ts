@@ -129,6 +129,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   ENTITY_NOT_SETTABLE: "No se puede fijar en {0}: {1}",
   ENTITY_SET_UNKNOWN: "Conjunto de entidades desconocido: «{0}»",
   ENTITY_SET_NOT_IN_METADATA: "El conjunto de entidades «{0}» no está en los metadatos",
+  ENTITY_FORBIDDEN: "No tienes acceso a {0} en SAP (pídelo a un administrador: Ajustes → Usuarios)",
   ENTITY_ADMIN_ONLY: "Solo un administrador lee {0}",
   ENTITY_AI_OFF: "Un administrador ha desactivado {0} para el asistente (Ajustes → Asistente)",
   ENTITY_FIELDS_UNKNOWN: "No es un campo de {0}: {1}. Consulta sus campos con b1_schema",
