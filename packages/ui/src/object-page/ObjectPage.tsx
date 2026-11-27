@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Bar, Button, Dialog, Menu, MenuItem, MessageStrip, ObjectPage as Ui5ObjectPage, SplitButton, Tab, TabContainer,
+  Bar, Button, Dialog, Menu, MenuItem, ObjectPage as Ui5ObjectPage, SplitButton, Tab, TabContainer,
   ToolbarButton, ToolbarItem, type ObjectPageDomRef,
 } from "@ui5/webcomponents-react";
+import { errorBox } from "../confirm.ts";
 import { useUiI18n } from "../i18n.ts";
 import { ColumnsTab, type ColumnItem } from "../list-report/GridSettingsDialog.tsx";
 import { ViewMenu } from "../list-report/FilterHeader.tsx";
@@ -163,11 +164,12 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
     },
   };
 
-  // With the button gone, this is the only place a refusal that names no field can land.
-  const saveStrip = p.noMessages && r.saveError
-    ? <MessageStrip design="Negative" hideCloseButton>{r.saveError}</MessageStrip>
-    : null;
-  const banner = saveStrip ? <div style={{ marginBottom: "0.5rem" }}>{saveStrip}</div> : null;
+  // With the button gone, a refusal that names no field (a Service Layer error) is a message box,
+  // once per refused Save: `saving` clears saveError, so a set one here is this Save's.
+  useEffect(() => {
+    if (p.noMessages && r.saveError) void errorBox({ title: t("UI_SAVE_FAILED"), message: r.saveError });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.refused]);
 
   const layoutControl = p.localViews ? undefined : (
     <>
@@ -225,7 +227,7 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
           } />
         ) : undefined}
       >
-        {shown.map((s, i) => objectPageSection(s, { ...ctx, banner: i === 0 ? banner : undefined }))}
+        {shown.map((s) => objectPageSection(s, ctx))}
       </Ui5ObjectPage>
       {createMenu ? (
         <Menu open opener={menuId} onClose={() => setCreateMenu(false)}

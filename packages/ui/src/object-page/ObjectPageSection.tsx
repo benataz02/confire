@@ -44,8 +44,6 @@ export type SectionContext = FormContext & {
   templates: Templates;
   /** the anchor or tab title, its Negative messages counted in */
   titleOf: (s: Section) => string;
-  /** an informational strip, drawn at the top of the first section */
-  banner?: ReactNode;
 };
 
 const HELP = { marginInlineStart: "0.375rem", cursor: "help", color: "var(--sapContent_NonInteractiveIconColor)" } as const;
@@ -146,7 +144,6 @@ export function objectPageSection(s: Section, ctx: SectionContext): ReactElement
 
   return (
     <ObjectPageSection key={s.id} id={s.id} titleText={ctx.titleOf(s)}>
-      {ctx.banner}
       {tpl ? tpl({ ...ctx, content }) : content}
       {subsections}
     </ObjectPageSection>

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -24,12 +25,15 @@ import (
 //
 // Errors are { error: { status, code, message } }. Every Bearer call carries X-Confire-Company: a
 // call built for another company than agent.json's is refused with 409 COMPANY_CHANGED before it
-// touches SAP, so nothing in flight during a switch can land in the new company.
+// touches SAP, so nothing in flight during a switch can land in the new company. A /b1/request may
+// carry X-Confire-Language (a B1 language code): SAP's messages come back in it (b1In).
 
 type Agent struct {
 	cfg        *Config
 	secretHash [32]byte
 	b1, beas   *Session      // beas nil = not configured
+	langMu     sync.Mutex
+	b1Langs    map[string]*Session // b1 logged in another language, by B1 language code (b1In)
 	gateway    *Gateway      // nil = printing not configured
 	crystal    *crystalChild // nil = Direct printing not configured
 	tunnel     *atomic.Bool
@@ -140,8 +144,32 @@ func (a *Agent) health(w http.ResponseWriter, _ *http.Request) {
 	reply(w, out)
 }
 
+// b1In is the B1 session whose messages SAP writes in `lang`, the call's X-Confire-Language (a B1
+// language code, "23" Spanish). Service Layer takes the language at Login only, so each language is a
+// session of its own, made on first use (and a licence session while it lives); anything else is b1.
+func (a *Agent) b1In(lang string) *Session {
+	if lang == "" || len(lang) > 2 || strings.Trim(lang, "0123456789") != "" {
+		return a.b1
+	}
+	a.langMu.Lock()
+	defer a.langMu.Unlock()
+	s := a.b1Langs[lang]
+	if s == nil {
+		s = newSession("b1/"+lang, a.b1.Base, a.b1.loginPath, a.b1.logoutPath, a.cfg.B1.Auth, a.cfg.CompanyDb, a.cfg.B1.User, a.cfg.B1.Pass, a.log)
+		s.lang = lang
+		if a.b1Langs == nil {
+			a.b1Langs = map[string]*Session{}
+		}
+		a.b1Langs[lang] = s
+	}
+	return s
+}
+
 func (a *Agent) request(s *Session, what string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s == a.b1 {
+			s = a.b1In(r.Header.Get("X-Confire-Language"))
+		}
 		if s == nil {
 			fail(w, http.StatusServiceUnavailable, &SAPError{Status: 503, Message: what + " is not configured on the SAP server's agent. Add it in the agent's setup."})
 			return
@@ -271,7 +299,13 @@ func layoutOf(prefix, layout string) bool {
 }
 
 func (a *Agent) logout() {
-	for _, s := range []*Session{a.b1, a.beas} {
+	a.langMu.Lock()
+	sessions := []*Session{a.b1, a.beas}
+	for _, s := range a.b1Langs {
+		sessions = append(sessions, s)
+	}
+	a.langMu.Unlock()
+	for _, s := range sessions {
 		if s != nil {
 			s.Logout()
 		}

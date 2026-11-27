@@ -8,7 +8,7 @@ import {
 import { decryptSecret } from "./crypto.ts";
 import { cached, forget } from "./sap-cache.ts";
 import { DEFAULT_PAGE, type QueryRunner } from "./lookups.ts";
-import { t } from "./i18n/index.ts";
+import { lang, t } from "./i18n/index.ts";
 
 export type { Connector };
 
@@ -26,6 +26,8 @@ export async function agentTarget(tenantId: string): Promise<AgentTarget> {
     accessClientId: process.env.CF_ACCESS_CLIENT_ID || null,
     accessClientSecret: process.env.CF_ACCESS_CLIENT_SECRET || null,
     companyDb: row.companyDb,
+    // SAP's messages in the request's language; SAP has no Basque, so Basque reads Spanish.
+    language: lang() === "en" ? null : "23",
     onCompanyChanged: async (companyDb) => { await adoptCompany(tenantId, companyDb); },
   };
 }

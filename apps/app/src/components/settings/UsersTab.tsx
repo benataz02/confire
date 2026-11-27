@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, FlexBox, Icon, Input, Label, List, ListItemGroup, ListItemStandard, MessageStrip, Option,
-  SegmentedButton, SegmentedButtonItem, Select, Text, Title,
+  AnalyticalTable, BusyIndicator, Button, FlexBox, Icon, Input, Label, List, ListItemStandard, MessageStrip, Option, Panel,
+  ObjectStatus, SegmentedButton, SegmentedButtonItem, Select, Text, Title,
+  type AnalyticalTableCellInstance, type AnalyticalTableColumnDefinition, type AnalyticalTableInstance,
 } from "@ui5/webcomponents-react";
 import {
   levelOf, OWNER_ACCESS, resolveAccess, SAP_LEVELS, type SapLevel, type SapPreset,
@@ -24,12 +25,16 @@ import { SapMatrix } from "./SapMatrix.tsx";
 type AccessView = Awaited<ReturnType<typeof client.access.get>>;
 type Role = "owner" | "admin" | "member";
 type Preset = "admin" | "member";
+type UserFilter = "all" | Preset | "changed";
 
 const ROLE_TEXT: Record<Role, string> = { owner: "ACCESS_ROLE_OWNER", admin: "ACCESS_ROLE_ADMIN", member: "ACCESS_ROLE_MEMBER" };
 const LEVEL_TEXT: Record<SapLevel, string> = { none: "ACCESS_NONE", read: "ACCESS_READ", write: "ACCESS_WRITE" };
+const FILTER_TEXT: Record<UserFilter, string> = {
+  all: "ACCESS_FILTER_ALL", admin: "ACCESS_ROLE_ADMIN", member: "ACCESS_ROLE_MEMBER", changed: "ACCESS_FILTER_CHANGED",
+};
 const muted = { color: "var(--sapContent_LabelColor)" };
 
-// Below the desktop width the list becomes a Select above the matrix (the matrix needs the room).
+// Below the desktop width the picker folds into a panel above the matrix (the matrix needs the room).
 const NARROW = "(max-width: 1023px)";
 const subscribe = (cb: () => void) => {
   const m = matchMedia(NARROW);
@@ -46,7 +51,12 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
   const q = useQuery(orpc.access.get.queryOptions());
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  // Bumped after every answer: remounts the segmented buttons so they draw what the server kept.
+  // The table follows the search a beat behind the field, so typing never waits on it.
+  const query = useDeferredValue(search);
+  const [userSearch, setUserSearch] = useState("");
+  const [userFilter, setUserFilter] = useState<UserFilter>("all");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // Bumped after a refusal: remounts the segmented buttons so they draw what the server kept.
   const [nonce, setNonce] = useState(0);
 
   const done = (data: AccessView) => {
@@ -55,8 +65,8 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
   };
   const common = {
     onMutate: () => setError(null),
-    onError: (e: Error) => setError(e.message),
-    onSettled: () => setNonce((n) => n + 1),
+    // Only a refusal: a kept change redraws the rows it moved by itself (their keys hold the level).
+    onError: (e: Error) => { setError(e.message); setNonce((n) => n + 1); },
   };
   const saveRole = useMutation(orpc.access.saveRole.mutationOptions({
     ...common,
@@ -105,8 +115,17 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
   }, [q.data, who, saveRole.isPending, saveRole.variables, saveUser.isPending, saveUser.variables,
     reset.isPending, reset.variables, setRole.isPending, setRole.variables]);
 
-  const tree = useMemo(() => (view?.data.entities ? treeOf(view.data.entities, view.doc, view.base, search) : []),
-    [view?.data.entities, view?.doc, view?.base, search]);
+  const tree = useMemo(() => (view?.data.entities ? treeOf(view.data.entities, view.doc, view.base, query) : []),
+    [view?.data.entities, view?.doc, view?.base, query]);
+
+  // The people, searched by name or email and filtered by role or by having exceptions. Memoized: the
+  // table's data must keep its identity, or it rebuilds every row on each render of this page.
+  const found = useMemo(() => {
+    const uq = userSearch.trim().toLowerCase();
+    return (view?.users ?? []).filter((u) =>
+      (userFilter === "all" || (userFilter === "changed" ? u.changes > 0 : u.role === userFilter))
+      && (!uq || u.name.toLowerCase().includes(uq) || u.email.toLowerCase().includes(uq)));
+  }, [view?.users, userSearch, userFilter]);
 
   const onSet = useCallback((row: Row, level: SapLevel) => {
     // The level it already shows (a group's selected item clicked off): only draw it again.
@@ -126,7 +145,7 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
   }, [view, busy, mutateUser, mutateRole]);
 
   const block = (content: ReactNode) => (
-    <Block id="users-access" title={t("ACCESS_TITLE")} subtitle={t("ACCESS_SUBTITLE")}>
+    <Block id="users-access" title={t("ACCESS_TITLE")} subtitle={t("ACCESS_SUBTITLE")} fill>
       {error ? <MessageStrip design="Negative" onClose={() => setError(null)}>{error}</MessageStrip> : null}
       {content}
     </Block>
@@ -140,41 +159,42 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
   const presetTitle = (r: Role) => (r === "owner" ? roleName(r) : t("ACCESS_PRESET", roleName(r)));
   const countText = (n: number, one: string, many: string) => (n === 1 ? t(one) : t(many, String(n)));
   const roleCount = (r: Role) => users.filter((u) => u.role === r).length;
-  const pickFrom = (e: { detail: { selectedItems?: unknown[]; selectedOption?: unknown } }) => {
-    const el = (e.detail.selectedItems?.[0] ?? e.detail.selectedOption) as HTMLElement | undefined;
-    if (el?.dataset.who && el.dataset.who !== selected) onWho(el.dataset.who);
+  const pickFrom = (e: { detail: { selectedItems: unknown[] } }) => {
+    const el = e.detail.selectedItems[0] as HTMLElement | undefined;
+    if (el?.dataset.who && el.dataset.who !== selected) {
+      onWho(el.dataset.who);
+      setPickerOpen(false);
+    }
   };
 
-  const picker = narrow ? (
-    <Select accessibleName={t("ACCESS_PICK")} onChange={pickFrom} style={{ width: "100%" }}>
-      {(["owner", "admin", "member"] as const).map((r) => (
-        <Option key={r} data-who={`role:${r}`} selected={selected === `role:${r}`}>{presetTitle(r)}</Option>
-      ))}
-      {users.map((u) => (
-        <Option key={u.memberId} data-who={u.memberId} selected={selected === u.memberId}>
-          {t("ACCESS_PICK_USER", u.name, roleName(u.role))}
-        </Option>
-      ))}
-    </Select>
-  ) : (
-    <List selectionMode="Single" separators="Inner" accessibleName={t("ACCESS_PICK")} onSelectionChange={pickFrom}>
-      <ListItemGroup headerText={t("ACCESS_ROLES")}>
-        <ListItemStandard data-who="role:owner" icon="locked" text={roleName("owner")} description={t("ACCESS_OWNER_DESC")}
+
+  const picker = (
+    <FlexBox direction="Column" style={{ gap: "0.5rem", height: "100%", minHeight: 0 }}>
+      <List selectionMode="Single" separators="Inner" headerText={t("ACCESS_ROLES")} accessibleName={t("ACCESS_ROLES")}
+        onSelectionChange={pickFrom} style={{ flexShrink: 0 }}>
+        {/* One line each: the people table below gets the height. */}
+        <ListItemStandard data-who="role:owner" icon="locked" text={roleName("owner")} additionalText={t("ACCESS_OWNER_DESC")}
           selected={selected === "role:owner"} />
         {(["admin", "member"] as const).map((r) => (
           <ListItemStandard key={r} data-who={`role:${r}`} text={roleName(r)}
-            description={countText(roleCount(r), "ACCESS_USER_COUNT_ONE", "ACCESS_USER_COUNT")} selected={selected === `role:${r}`} />
+            additionalText={countText(roleCount(r), "ACCESS_USER_COUNT_ONE", "ACCESS_USER_COUNT")} selected={selected === `role:${r}`} />
         ))}
-      </ListItemGroup>
-      <ListItemGroup headerText={t("ACCESS_USERS")}>
-        {users.map((u) => (
-          <ListItemStandard key={u.memberId} data-who={u.memberId} text={u.name} description={roleName(u.role)}
-            icon={u.role === "owner" ? "locked" : undefined}
-            additionalText={u.changes ? countText(u.changes, "ACCESS_CHANGES_ONE", "ACCESS_CHANGES") : undefined}
-            additionalTextState="Information" selected={selected === u.memberId} />
+      </List>
+      <Title level="H6" style={{ padding: "0.25rem 1rem 0" }}>{t("ACCESS_USERS")}</Title>
+      <Input type="Search" showClearIcon icon={<Icon name="search" />} value={userSearch} placeholder={t("ACCESS_USER_SEARCH")}
+        accessibleName={t("ACCESS_USER_SEARCH")} style={{ width: "100%", flexShrink: 0 }}
+        onInput={(e) => setUserSearch(e.target.value)} />
+      <Select accessibleName={t("ACCESS_USER_FILTER")} style={{ width: "100%", flexShrink: 0 }}
+        onChange={(e) => setUserFilter((e.detail.selectedOption as HTMLElement).dataset.filter as UserFilter)}>
+        {(["all", "admin", "member", "changed"] as const).map((f) => (
+          <Option key={f} data-filter={f} selected={userFilter === f}>{t(FILTER_TEXT[f])}</Option>
         ))}
-      </ListItemGroup>
-    </List>
+      </Select>
+      {/* The table draws only the rows in sight, so a workspace of hundreds costs what a page does. */}
+      <div style={{ flex: 1, minHeight: "10rem" }}>
+        <UserTable users={found} selected={selected} onPick={(id) => { onWho(id); setPickerOpen(false); }} />
+      </div>
+    </FlexBox>
   );
 
   const levelButtons = (current: SapLevel, onPick: (l: SapLevel) => void, label: string) => (
@@ -252,21 +272,83 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
         : readOnly ? <MessageStrip design="Information" hideCloseButton>{t("ACCESS_ADMIN_READONLY")}</MessageStrip> : null}
       {data.entities ? (
         <div style={{ flex: 1, minHeight: "16rem" }}>
-          <SapMatrix tree={tree} userView={!!personal} search={search.trim()} disabled={busy || readOnly} nonce={nonce} onSet={onSet} />
+          <SapMatrix tree={tree} userView={!!personal} search={query.trim()} disabled={busy || readOnly} nonce={nonce} onSet={onSet} />
         </div>
       ) : role === "owner" ? null : <MessageStrip design="Information" hideCloseButton>{t("ACCESS_NO_ENTITIES")}</MessageStrip>}
     </FlexBox>
   );
 
-  // The table fills what is left of the window under the shell, the tab bar and this block's header
-  // (AutoWithEmptyRows needs a parent of fixed height).
-  const height = "max(28rem, calc(100vh - 16rem))";
+  // The split takes what the page leaves under the block's header (the section fits the page): the
+  // tables' AutoWithEmptyRows needs a box of fixed height, and the page then has no scroll of its own.
+  const fill = { flex: 1, minHeight: "28rem" };
   return block(narrow ? (
-    <FlexBox direction="Column" style={{ gap: "0.75rem", height }}>{picker}{detail}</FlexBox>
+    // The people fold away above the matrix, which needs the room; the header says whose access it is.
+    // Open, they take the matrix's place until one is picked.
+    <FlexBox direction="Column" style={{ gap: "0.75rem", ...fill }}>
+      <Panel collapsed={!pickerOpen} onToggle={(e) => setPickerOpen(!e.target.collapsed)} style={{ flexShrink: 0 }}
+        headerText={`${t("ACCESS_PICK")}: ${user ? user.name : presetTitle(role)}`}>
+        {pickerOpen ? <div style={{ height: "min(32rem, 50vh)" }}>{picker}</div> : null}
+      </Panel>
+      {pickerOpen ? null : <div style={{ flex: 1, minHeight: 0 }}>{detail}</div>}
+    </FlexBox>
   ) : (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(15rem, 18rem) 1fr", height }}>
-      <div style={{ overflow: "auto", borderInlineEnd: "1px solid var(--sapList_BorderColor)", paddingInlineEnd: "0.5rem" }}>{picker}</div>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(18rem, 22rem) 1fr", ...fill }}>
+      <div style={{ minHeight: 0, borderInlineEnd: "1px solid var(--sapList_BorderColor)", paddingInlineEnd: "0.5rem" }}>{picker}</div>
       <div style={{ paddingInlineStart: "1rem", minWidth: 0, minHeight: 0 }}>{detail}</div>
     </div>
   ));
+}
+
+type UserRow = AccessView["users"][number] & { changes: number };
+
+/** Settings → Users' people: name and email, their role, and how many exceptions they carry. One click
+ *  shows their access; clicking the shown one again keeps it shown (a pick, not a toggle). */
+function UserTable({ users, selected, onPick }: { users: UserRow[]; selected: string; onPick: (memberId: string) => void }) {
+  const i18n = useI18n();
+  const t = i18n.getText.bind(i18n);
+  const table = useRef<AnalyticalTableInstance>(null);
+  const columns = useMemo<AnalyticalTableColumnDefinition[]>(() => [
+    {
+      id: "name", Header: t("ACCESS_USERS"), accessor: "name",
+      Cell: ({ row }: AnalyticalTableCellInstance) => {
+        const u = row.original as UserRow;
+        return (
+          <FlexBox direction="Column" style={{ minWidth: 0 }}>
+            <Text maxLines={1}>{u.name}</Text>
+            <Text maxLines={1} style={{ ...muted, fontSize: "var(--sapFontSmallSize)" }}>{u.email}</Text>
+          </FlexBox>
+        );
+      },
+    },
+    {
+      id: "role", Header: t("ACCESS_ROLE"), accessor: "role", width: 112,
+      Cell: ({ row }: AnalyticalTableCellInstance) => {
+        const u = row.original as UserRow;
+        return (
+          <FlexBox direction="Column" style={{ minWidth: 0 }}>
+            <Text maxLines={1}>{t(ROLE_TEXT[u.role])}</Text>
+            {u.changes ? (
+              <ObjectStatus state="Information">
+                {u.changes === 1 ? t("ACCESS_CHANGES_ONE") : t("ACCESS_CHANGES", String(u.changes))}
+              </ObjectStatus>
+            ) : null}
+          </FlexBox>
+        );
+      },
+    },
+  ], [i18n]); // `t` is i18n's own getText
+  const selectedRowIds = useMemo(() => ({ [selected]: true }), [selected]);
+  const reactTableOptions = useMemo(() => ({ getRowId: (u: UserRow) => u.memberId }), []);
+  return (
+    <AnalyticalTable data={users} columns={columns} tableInstance={table} reactTableOptions={reactTableOptions}
+      selectionMode="Single" selectionBehavior="RowOnly" selectedRowIds={selectedRowIds}
+      onRowSelect={(e) => {
+        const id = e.detail.row?.id;
+        if (!id) return;
+        if (e.detail.isSelected) onPick(id);
+        else table.current?.toggleRowSelected?.(id, true);
+      }}
+      visibleRowCountMode="AutoWithEmptyRows" rowHeight={52} headerRowHeight={36}
+      noDataText={t("ACCESS_NO_USER")} accessibleName={t("ACCESS_USERS")} style={{ height: "100%" }} />
+  );
 }

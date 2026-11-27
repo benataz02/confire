@@ -67,9 +67,11 @@ export function configMessages(a: {
   const candidates = { section: "candidates", group: t("CONFIG_SECTION_CANDIDATES") };
 
   if (a.locked) out.push({ id: "locked", type: "Information", ...lockOf(t, a.locked.step, a.locked.request), ...configure });
+  // Read-only: nobody can act on what the form is missing or breaks, so only this page's own calls speak.
+  const form = !a.locked;
 
   // What the calculation and the quote wait on. Critical, not Negative: nothing is wrong yet.
-  a.missing.forEach((m, i) => {
+  if (form) a.missing.forEach((m, i) => {
     const { text, detail, anchor } = missingText(t, m);
     out.push({
       id: `missing:${i}`, type: "Critical", text, detail, ...configure,
@@ -79,7 +81,7 @@ export function configMessages(a: {
 
   // A conflict names the parameters it involves; ConfiguratorForm tags each visible one with
   // `data-param` and marks it inline, so the jump goes to the first one actually drawn.
-  (a.form?.conflicts ?? []).forEach((c, i) => {
+  if (form) (a.form?.conflicts ?? []).forEach((c, i) => {
     const key = c.params.find((k) => a.form!.fields[k]?.visible);
     out.push({
       id: `conflict:${i}`, type: "Negative", text: c.message,
@@ -90,7 +92,7 @@ export function configMessages(a: {
 
   // A failure is titled with what failed, in this page's words; why is the server's message (in the
   // user's language too), the description.
-  if (a.calculation?.state === "failed")
+  if (form && a.calculation?.state === "failed")
     out.push({ id: "calculation", type: "Negative", text: t("CONFIG_CALC_FAILED"), detail: a.calculation.message, ...configure });
 
   if (a.writeError)
@@ -106,7 +108,7 @@ export function configMessages(a: {
     out.push({ id: "sync", type: "Negative", text: t("CONFIG_SYNC_ERROR"), detail: a.syncError.message, ...configure });
 
   const list = a.model?.pricing?.priceList;
-  for (const m of a.issues) {
+  for (const m of form ? a.issues : []) {
     const [p0 = "", p1 = "", p2 = ""] = m.params;
     const id = `${m.code}:${m.key ?? ""}:${p0}`;
     switch (m.code) {

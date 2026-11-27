@@ -48,6 +48,19 @@ export function retryError({ title, message }: { title?: string; message: string
   });
 }
 
+/** An error message box with Close only (UI5's own action, so UI5 localises it). Resolves on close. */
+export function errorBox({ title, message }: { title?: string; message: string }): Promise<void> {
+  return new Promise((resolve) => {
+    Modals.showMessageBox({
+      type: "Error",
+      titleText: title,
+      children: message,
+      actions: [MessageBoxAction.Close],
+      onClose: () => resolve(),
+    });
+  });
+}
+
 /** confirm() with a note: the reason a decision carries onto the project timeline ("Send back",
  *  "Decline"). Resolves the trimmed note ("" when left empty), or null on Cancel/Escape. Same host
  *  as confirm — a .ts module, so the dialog is built with createElement rather than JSX. */

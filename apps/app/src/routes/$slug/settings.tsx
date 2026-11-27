@@ -61,8 +61,10 @@ function Settings() {
   };
   // Until the workspace has billing details (admin-panel spec §5.4), every admin tab says so.
   const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
+  // Users fits the page: its matrix fills the window, and the ObjectPage's own spacer below a section
+  // (room to scroll the last one up) would add a scroll with nothing in it.
   const section = (id: SettingsTab, text: string, content: ReactNode) => (
-    <ObjectPageSection key={id} id={id} titleText={text} hideTitleText>{content}</ObjectPageSection>
+    <ObjectPageSection key={id} id={id} titleText={text} hideTitleText fitContent={id === "users"}>{content}</ObjectPageSection>
   );
   return (
     <FlexBox direction="Column" style={{ height: "100%" }}>

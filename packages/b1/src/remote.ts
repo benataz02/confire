@@ -15,6 +15,9 @@ export type AgentTarget = {
   /** The company this call is built against, sent as X-Confire-Company: an agent serving another one
    *  answers 409 COMPANY_CHANGED before it touches SAP. */
   companyDb?: string | null;
+  /** B1 language code SAP writes its messages in ("23" Spanish), sent as X-Confire-Language; absent =
+   *  the service user's own. An older agent ignores it. */
+  language?: string | null;
   /** Told the agent's company when it answered COMPANY_CHANGED, before the call fails. */
   onCompanyChanged?: (companyDb: string) => Promise<void>;
   /** Bound on the cloud -> agent hop, independent of the agent -> SL bound. */
@@ -55,6 +58,7 @@ export async function agentPost(o: AgentTarget, route: string, body?: unknown): 
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         Authorization: `Bearer ${o.secret}`,
         ...(o.companyDb ? { "X-Confire-Company": o.companyDb } : {}),
+        ...(o.language ? { "X-Confire-Language": o.language } : {}),
         ...(o.accessClientId && o.accessClientSecret
           ? { "CF-Access-Client-Id": o.accessClientId, "CF-Access-Client-Secret": o.accessClientSecret }
           : {}),

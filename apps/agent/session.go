@@ -91,6 +91,7 @@ type Session struct {
 	bearer     bool // Beas: { User, Pwd } in, its beas-sessionid back as a bearer token
 	company    string
 	user, pass string
+	lang       string // Service Layer's Login `Language`, a B1 language code ("23" Spanish); "" = the user's own
 	log        *log.Logger
 	verbose    bool // every call's steps logged, not only a login's: the wizard's tests
 
@@ -176,6 +177,9 @@ func (s *Session) login() (_ *http.Client, err error) {
 		}
 	}()
 	creds := map[string]string{"CompanyDB": s.company, "UserName": s.user, "Password": s.pass}
+	if s.lang != "" {
+		creds["Language"] = s.lang // SAP writes its messages in the login's language
+	}
 	if s.bearer {
 		creds = map[string]string{"User": s.user, "Pwd": s.pass}
 	}

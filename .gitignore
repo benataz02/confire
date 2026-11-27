@@ -28,3 +28,6 @@ apps/site/.astro/
 # impeccable scratch (screenshots, drafts)
 .impeccable/tmp/
 .impeccable/review/
+
+# Local exports of customer data (models, dumps): never in the public repo
+/backup/

@@ -82,7 +82,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // create that did not go through. Never an edit on its way, never a warning.
   const refused = useRefusals(
     queue.error?.refused ? queue.error : null,
-    view?.calculation.state === "failed" ? `calc:${view.calculation.message ?? ""}` : null,
+    view?.canEdit && view.calculation.state === "failed" ? `calc:${view.calculation.message ?? ""}` : null,
     proc.create.error,
   );
 

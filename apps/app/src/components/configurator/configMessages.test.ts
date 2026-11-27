@@ -168,3 +168,13 @@ test("every failed change is its own message, so an old one cannot hide a newer 
   const msgs = configMessages({ ...base, configErrors: [new Error("rename"), null, new Error("delete")] });
   expect(msgs.map((m) => m.detail)).toEqual(["rename", "delete"]);
 });
+
+test("a read-only configuration says only why: nothing the form is missing or breaks", () => {
+  const msgs = configMessages({
+    ...base, locked: { step: stepInfo(SEEDED_PIPELINES.requests.steps, "quoted", false)!, request: false },
+    missing: [notice("name_required", [], "__name")], issues: [notice("unpriced", ["A1"])],
+    form: formOf([{ message: "Too heavy", params: [] }], {}), calculation: { state: "failed", message: "x" },
+    syncError: new Error("sap down"),
+  });
+  expect(msgs.map((m) => m.id)).toEqual(["locked", "sync"]);
+});
