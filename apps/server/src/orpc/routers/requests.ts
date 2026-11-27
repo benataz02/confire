@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { db, configModel, configuration, portalCompany, user } from "@confire/db";
+import { canRead, db, configModel, configuration, portalCompany, user } from "@confire/db";
 import { userProcedure } from "../base.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
 import { staffOf } from "../../notifications.ts";
@@ -81,8 +81,13 @@ export const timelineRouter = {
 
   /** Live SAP: the quotations and what they became. Separate from `list` so a down agent costs
    *  these rows only. */
-  documents: userProcedure.input(z.object({ configId: z.uuid() })).handler(({ input, context }) =>
-    projectDocuments(context.tenantId, input.configId, { userId: context.userId, side: "internal" })),
+  documents: userProcedure.input(z.object({ configId: z.uuid() })).handler(async ({ input, context }) => {
+    const a = await context.sapAccess();
+    const docs = await projectDocuments(context.tenantId, input.configId, { userId: context.userId, side: "internal" });
+    // A live SAP read like entities.*: only the sets the user may read (the portal's fence is CardCode).
+    if (!canRead(a, "Quotations")) return { quotations: [] };
+    return { quotations: docs.quotations.map((q) => ({ ...q, chain: q.chain.filter((d) => canRead(a, d.entity)) })) };
+  }),
 
   comment: userProcedure
     .input(z.object({ configId: z.uuid(), note: z.string().trim().min(1).max(4000), internalOnly: z.boolean().default(false) }))

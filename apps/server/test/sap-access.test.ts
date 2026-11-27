@@ -9,6 +9,8 @@ import { accessOf, assertSap, clearExceptions, exceptionsOf, isCustomerHelp, pre
 import { call, makeTenant, makeUser, seedCache, tenantHeaders } from "./harness.ts";
 import { ENTITY_GROUPS } from "@confire/b1";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
+import { sapRead } from "../src/assistant/tools.ts";
+import { DEFAULT_PAGE } from "../src/lookups.ts";
 
 async function staff(role: "member" | "admin" | "owner") {
   const { tenantId, slug } = await makeTenant();
@@ -187,7 +189,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     const reportId = (await ownThread(tenantId, u.userId, thread.id)).reportId!;
     await call(router.reports.save, { id: reportId, saved: true }, { context: { headers } });
     await storePreset(tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, ...levels } });
-    return { tenantId, reportId, staff: { context: { headers } } };
+    return { tenantId, slug, reportId, staff: { context: { headers } } };
   }
   const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code ?? String(e));
 
@@ -259,6 +261,42 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     expect(await code(rows({ ...HELP_DIALOG, filter: [] }))).toBe("FORBIDDEN");
     expect(await code(call(router.entities.one, { entity: "BusinessPartners", key: "C1" }, w.staff))).toBe("FORBIDDEN");
   });
+
+  test("BusinessPartners none: a wide cursor replayed beside a help-shaped query is refused; the help's own pages", async () => {
+    const w = await world("member", { BusinessPartners: "none" });
+    // More than a page, so every first read has a next cursor.
+    agent.store.BusinessPartners = Array.from({ length: DEFAULT_PAGE + 50 }, (_, i) =>
+      ({ CardCode: `C${i}`, CardName: `BP ${i}`, City: "Bilbao", CardType: "cCustomer", Balance: i }));
+    const admin = await makeUser("admin", w.tenantId);
+    const wide = await call(router.entities.rows, { entity: "BusinessPartners", query: { select: [], filter: [], orderby: [] } },
+      { context: { headers: tenantHeaders(w.slug, admin.cookie) } });
+    expect(wide.nextCursor).toBeString();
+    const help = (cursor?: string) => call(router.entities.rows, { entity: "BusinessPartners", query: HELP_DIALOG, cursor }, w.staff);
+    expect(await code(help(wide.nextCursor))).toBe("BAD_REQUEST");
+    const first = await help();
+    expect((await help(first.nextCursor)).rows).toHaveLength(50);
+  });
+
+  test("the chat's customer lookup (sapRead) is the customer help: it reads without BusinessPartners Read", async () => {
+    const q = sapRead("BusinessPartners", { select: [], filter: [], orderby: [] });
+    expect(isCustomerHelp(q.entity, q.query)).toBe(true);
+    expect(isCustomerHelp("BusinessPartners", sapRead("BusinessPartners", { select: ["Balance"], filter: [], orderby: [] }).query)).toBe(false);
+    const w = await world("member", { BusinessPartners: "none" });
+    expect(await code(call(router.entities.rows, q, w.staff))).toBe("ok");
+  });
+
+  test("masterdata: saving a query is a read of its set, B1's and Beas' alike, for a restricted admin too", async () => {
+    const { tenantId, slug } = await makeTenant();
+    const admin = await makeUser("admin", tenantId);
+    const as = { context: { headers: tenantHeaders(slug, admin.cookie) } };
+    await storePreset(tenantId, "admin", { fallback: "write", levels: { EmployeesInfo: "none", Workorder: "none" } });
+    const save = (target: "b1" | "beas", entitySet: string) => call(router.masterdata.save,
+      { kind: "query", name: `md-${entitySet}`, query: { target, query: { entitySet }, columns: ["Code"] } }, as);
+    expect(await code(save("b1", "EmployeesInfo"))).toBe("FORBIDDEN");
+    expect(await code(save("beas", "Workorder"))).toBe("FORBIDDEN");
+    expect(await code(save("b1", "Items"))).toBe("ok");
+    expect(await code(call(router.masterdata.queryPage, { target: "beas", query: { entitySet: "Workorder" } }, as))).toBe("FORBIDDEN");
+  });
 });
 
 describe.skipIf(!process.env.DATABASE_URL)("writes follow the user's access", () => {
@@ -315,7 +353,7 @@ describe.skipIf(!process.env.DATABASE_URL)("writes follow the user's access", ()
     expect(writes(from)).toEqual([]);
   });
 
-  test("Quotations read: the quote procedures and Close are refused; copyDraft needs Read on both ends", async () => {
+  test("Quotations read: the quote procedures and Close are refused", async () => {
     const w = await world("member", { Quotations: "read" });
     const quoteInput = { configIds: [crypto.randomUUID()] };
     expect(await code(call(router.configs.quoteDraft, quoteInput, w.staff))).toBe("FORBIDDEN");

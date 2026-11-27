@@ -89,14 +89,17 @@ export const entitiesRouter = {
     }))
     .handler(async ({ input, context }) => {
       // Every staff member may pick a customer (spec call 5): the help's own narrow query needs no Read.
-      if (!isCustomerHelp(input.entity, input.query)) await assertSap(context, "read", input.entity);
+      const help = isCustomerHelp(input.entity, input.query);
+      if (!help) await assertSap(context, "read", input.entity);
       const { tr, beas, schema, companyDb } = await sourceOf(context.tenantId, input.entity);
       // A list's "Assigned to me": `mine` is the caller's sales employee, read only when asked for.
       const query = input.query.filter.some((c) => c.field === "mine")
         ? withMine(input.query, await salesPersonOf(context.tenantId, context.userId))
         : input.query;
       const page = await readRows(tr, schema, input.entity, { ...input, query, pageSize: DEFAULT_PAGE, beas },
-        { tenantId: context.tenantId, key: "internal" });
+        // readRows follows a cursor and ignores the query, so the help's cursors are sealed apart:
+        // a wide BusinessPartners cursor replayed beside a help-shaped query is CURSOR_OTHER_LIST.
+        { tenantId: context.tenantId, key: help ? "customer-help" : "internal" });
       // A quotation's configuration is Confire's, not SAP's: `ConfigName`/`ConfigId` ride on the row.
       // ponytail: quotations only — an order or invoice would walk its chain per row
       // (quotationsBehind); add it when a later document's list needs it.

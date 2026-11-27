@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configuration, configurationEvent, documentMail } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, DEFAULT_PRESETS, documentMail } from "@confire/db";
 import { encryptSecret } from "../src/crypto.ts";
 import { notificationsSettled } from "../src/notify.ts";
 import { router } from "../src/orpc/router.ts";
 import { CONFIG_UDF } from "../src/config-quote.ts";
 import { quotedEvent } from "../src/lifecycle.ts";
+import { storePreset } from "../src/sap-access.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, asRequest } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
@@ -156,6 +157,30 @@ describe("several configurations, one quotation", () => {
       const chain = async (id: string) => (await call(router.timeline.documents, { configId: id }, s.staff)).quotations[0]!.chain.map((d) => d.docEntry);
       expect(await chain(a)).toEqual([7001]);
       expect(await chain(b)).toEqual([]);
+    } finally {
+      delete agent.store.Orders;
+    }
+  });
+
+  test("the timeline's documents follow the reader's SAP access: Orders none hides the order, Quotations none all", async () => {
+    const s = await setup();
+    const a = await s.config("Kabel A");
+    const { posted } = await s.quote([a]);
+    agent.store.Orders = [{
+      DocEntry: 7003, DocNum: 7003, DocDate: "2026-11-16", CardCode: "C1",
+      DocumentLines: [{ LineNum: 0, BaseType: 23, BaseEntry: posted.docEntry, BaseLine: 0 }],
+    }];
+    try {
+      const m = await makeUser("member", s.tenantId);
+      const member = { context: { headers: tenantHeaders(s.slug, m.cookie) } };
+      const docs = () => call(router.timeline.documents, { configId: a }, member);
+      expect((await docs()).quotations[0]!.chain.map((d) => d.entity)).toEqual(["Orders"]);
+      await storePreset(s.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Orders: "none" } });
+      const [q] = (await docs()).quotations;
+      expect(q!.quotation.docEntry).toBe(posted.docEntry);
+      expect(q!.chain).toEqual([]);
+      await storePreset(s.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
+      expect((await docs()).quotations).toEqual([]);
     } finally {
       delete agent.store.Orders;
     }

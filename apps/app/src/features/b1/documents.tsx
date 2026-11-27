@@ -114,7 +114,7 @@ function DocumentActions({ entity, ctx }: { entity: string; ctx: HeaderActionCon
         <PrintActions entity={entity} docEntry={docEntry} disabled={ctx.isEditMode} />
       ) : null}
       <CopyTo entity={entity} flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={ctx.isEditMode} />
-      {entity === "Quotations" ? <CloseQuotations rows={[ctx.formData]} disabled={ctx.isEditMode} /> : null}
+      {entity === "Quotations" && ctx.constraints?.writable ? <CloseQuotations rows={[ctx.formData]} disabled={ctx.isEditMode} /> : null}
     </>
   );
 }

@@ -144,6 +144,9 @@ export const masterdataRouter = {
   ),
 
   save: adminProcedure.input(SaveZ).handler(async ({ input, context }) => {
+    // A query masterdata is a standing read of its set (sync reads it for everyone after), so the
+    // admin saving it must be allowed to read that set. `sync` stays exempt: it re-runs a saved one.
+    if (input.kind === "query") await assertSap(context, "read", input.query.query.entitySet);
     // The kind's own fields are written and the other kind's are reset. A save also forgets the
     // cache entry: its rows answer the query as it was, so an edited entity set or filter must
     // re-sync before anything reads them rather than serve the old answer.
@@ -279,15 +282,15 @@ export const masterdataRouter = {
     const c = await tenantConnector(context.tenantId);
     const list = await viaB1(() =>
       input.target === "beas" ? beasSchemas(context.tenantId, c.beas) : entityList(context.tenantId, c.b1));
-    // A B1 set the user may not read is not offered (Beas' sets are not under SAP access).
-    const access = input.target === "b1" ? await context.sapAccess() : null;
-    return list.filter((e) => !access || canRead(access, e.name)).map((e) => ({ name: e.name, label: e.label }));
+    // A set the user may not read is not offered (B1's and Beas' alike: access names them by name).
+    const access = await context.sapAccess();
+    return list.filter((e) => canRead(access, e.name)).map((e) => ({ name: e.name, label: e.label }));
   }),
 
   fields: adminProcedure
     .input(z.object({ target: TargetZ, entitySet: ODataQueryZ.shape.entitySet }))
     .handler(async ({ input, context }) => {
-      if (input.target === "b1") await assertSap(context, "read", input.entitySet);
+      await assertSap(context, "read", input.entitySet);
       const c = await tenantConnector(context.tenantId);
       const schema = await viaB1(async () => input.target === "beas"
         ? (await beasSchemas(context.tenantId, c.beas)).find((s) => s.name === input.entitySet)
@@ -314,7 +317,7 @@ export const masterdataRouter = {
       match: z.object({ col: z.string(), value: z.union([z.string(), z.number()]) }).optional(),
     }))
     .handler(async ({ input, context }) => {
-      if (input.target === "b1") await assertSap(context, "read", input.query.entitySet);
+      await assertSap(context, "read", input.query.entitySet);
       return fetchQueryTable(
         runnerFor(await tenantConnector(context.tenantId)),
         input.target,

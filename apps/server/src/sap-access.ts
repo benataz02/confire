@@ -67,8 +67,9 @@ export async function assertSap(c: { sapAccess: () => Promise<SapAccess> }, leve
   if (hit.length) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", hit.join(", ")) });
 }
 
-/** What the customer value help reads (spec call 5: every staff member may pick a customer). */
-const HELP_FIELDS: ReadonlySet<string> = new Set(["CardCode", "CardName", "City"]);
+/** What the customer value help reads (spec call 5: every staff member may pick a customer). CardType
+ *  is in: the help pins it to cCustomer, and the chat's lookup (`sapRead`) always selects it. */
+const HELP_FIELDS: ReadonlySet<string> = new Set(["CardCode", "CardName", "City", "CardType"]);
 
 /** The customer help's own query, which passes `entities.rows` without BusinessPartners Read: the
  *  `CardType eq cCustomer` filter, a select naming only HELP_FIELDS (an empty one is every field), and
@@ -80,5 +81,5 @@ export function isCustomerHelp(entity: string, q: ListQuery): boolean {
   // A search without its fields runs over every string field.
   if (q.search?.trim() && !q.searchFields?.length) return false;
   const named = [...q.filter.map((c) => c.field), ...q.orderby.map((o) => o.field), ...(q.search?.trim() ? q.searchFields ?? [] : [])];
-  return named.every((f) => f === "CardType" || HELP_FIELDS.has(f));
+  return named.every((f) => HELP_FIELDS.has(f));
 }

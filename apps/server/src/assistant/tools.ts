@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { call, ORPCError, type AnyProcedure } from "@orpc/server";
 import { getOpenAPIMeta } from "@orpc/openapi";
 import { toolDefinition, type AnyServerTool } from "@tanstack/ai";
-import { configuration, ListQueryZ } from "@confire/db";
+import { configuration, ListQueryZ, type ListQuery } from "@confire/db";
 import { SourcesZ } from "../config-patch.ts";
 import { LIST_CAP } from "../entity-read.ts";
 import { configView } from "../config-view.ts";
@@ -172,13 +172,15 @@ export const readSap = (ctx: CtxOf): AnyServerTool =>
       entity: z.enum(Object.keys(CARD_FIELDS) as [SapEntity, ...SapEntity[]]).describe("Which SAP records. BusinessPartners are customers only (CardType cCustomer), whatever the filter says"),
       query: ListQueryZ.describe("Fields, filters, sort and search, with SAP's field names"),
     }),
-    prepare: (i) => {
-      const entity = i.entity as SapEntity;
-      const q = i.query as z.infer<typeof ListQueryZ>;
-      const filter = entity === "BusinessPartners" ? [...q.filter, CUSTOMERS_ONLY] : q.filter;
-      return { entity, query: { ...q, filter, select: [...new Set([...q.select, ...CARD_FIELDS[entity]])] }, count: true };
-    },
+    prepare: (i) => sapRead(i.entity as SapEntity, i.query as ListQuery),
   });
+
+/** What `readSap` sends `entities.rows`: the card's fields in, business partners customers only — so a
+ *  customer lookup that selects nothing more is the customer help, which needs no BusinessPartners Read. */
+export function sapRead(entity: SapEntity, q: ListQuery) {
+  const filter = entity === "BusinessPartners" ? [...q.filter, CUSTOMERS_ONLY] : q.filter;
+  return { entity, query: { ...q, filter, select: [...new Set([...q.select, ...CARD_FIELDS[entity]])] }, count: true };
+}
 
 /** The two steps over the thread's last drop: propose a configuration for it (read_request, the card
  *  the configure skill starts from) and read its values into one (extract_values, also the panel's

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   AnalyticalTable, Button, FlexBox, ObjectStatus, SegmentedButton, SegmentedButtonItem, Text,
   type AnalyticalTableCellInstance, type AnalyticalTableColumnDefinition,
@@ -15,13 +15,23 @@ const muted = { color: "var(--sapContent_LabelColor)" };
 /** Settings → Users' matrix: SAP's entity sets in their groups, each with its None/Read/Write. A group
  *  row's buttons set every entity under it (the ones a search left). `nonce` changes after every answer:
  *  UI5 keeps the clicked item selected and React never rewrites an unchanged `selected`, so each
- *  button is remounted then and draws what the server answered. */
+ *  button is remounted then and draws what the server answered — which drops the keyboard's focus, so
+ *  the row last set gets it back (a keyboard user sets one row after another). */
 export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
   tree: Row[]; userView: boolean; search: string; disabled: boolean; nonce: number;
   onSet: (row: Row, level: SapLevel) => void;
 }) {
   const i18n = useI18n();
   const t = i18n.getText.bind(i18n);
+  // The row whose buttons were last used; after the answer's remount, focus returns to its buttons.
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    const id = last.current;
+    // Only when the remount dropped it: focus the user moved elsewhere stays where it went.
+    if (!id || (document.activeElement && document.activeElement !== document.body)) return;
+    const seg = document.querySelector(`[data-access-row="${CSS.escape(id)}"]`);
+    (seg?.querySelector<HTMLElement>("[selected]") ?? seg?.querySelector<HTMLElement>("[data-level]"))?.focus();
+  }, [nonce]);
 
   const columns = useMemo<AnalyticalTableColumnDefinition[]>(() => [
     {
@@ -67,12 +77,13 @@ export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
                 when mixed, else r.level), so the picked item is the selected one that is not r.level —
                 read off selection-change, which Enter/Space fire too (an item's click is the mouse's
                 only). None of them: the drawn level was clicked off, and onSet with it only redraws. */}
-            <SegmentedButton key={`${r.id}|${r.level}|${nonce}`} itemsFitContent
+            <SegmentedButton key={`${r.id}|${r.level}|${nonce}`} data-access-row={r.id} itemsFitContent
               selectionMode={group ? "Multiple" : "Single"}
               accessibleName={`${t("ACCESS_COL_ACCESS")}: ${group ? t(groupText(r.group!)) : r.label}`}
               onSelectionChange={(e) => {
                 const levels = e.detail.selectedItems.map((i) => (i as HTMLElement).dataset.level as SapLevel);
                 const l = levels.find((x) => x !== r.level);
+                last.current = r.id;
                 if (l) onSet(r, l);
                 else if (group && r.level !== "mixed") onSet(r, r.level);
               }}>
@@ -84,7 +95,7 @@ export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
             </SegmentedButton>
             {r.changed ? (
               <Button design="Transparent" icon="reset" disabled={disabled} tooltip={t("ACCESS_RESET_ROW")}
-                accessibleName={t("ACCESS_RESET_ROW")} onClick={() => onSet(r, r.base!)} />
+                accessibleName={t("ACCESS_RESET_ROW")} onClick={() => { last.current = r.id; onSet(r, r.base!); }} />
             ) : null}
           </FlexBox>
         );

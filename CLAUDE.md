@@ -522,7 +522,7 @@ only: the portal has no assistant.
   set on any set; `WRITABLE` — Quotations, Orders, BusinessPartners, Items, DeliveryNotes, Invoices — is only
   the Member default's write list; the owner is Write on everything and never editable). Access is
   **who may**, not **what Confire posts**: `curated()` (`entity-write.ts`: Quotations, Orders,
-  BusinessPartners, Items, plus the copy targets) still decides which sets Confire writes at all, so Write
+  BusinessPartners, Items) plus the copy flows (`findFlow`) still decides which sets Confire writes at all, so Write
   elsewhere is a stored level that posts nothing. A user's access is their role's **live preset** (`admin` and
   `member`, in `sap_access_role`; no row = `DEFAULT_PRESETS`, so a new workspace and a new SAP entity set need
   no backfill: members read everything but the twelve HR/security sets and write the six) with per-user

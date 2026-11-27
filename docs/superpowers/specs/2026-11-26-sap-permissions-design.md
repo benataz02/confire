@@ -153,6 +153,8 @@ sap_access_user   member_id text PK → member.id ON DELETE CASCADE, tenant_id t
 - `access.resetUsers({ memberIds })` — clears exceptions (one user's "Reset to role", or the preset
   page's "Clear exceptions of N users"); same rules.
 - Each save validates every entry (known level) and answers `access.get`.
+- An admin may edit the Member preset beyond their own access: admins own the Member preset, so this is
+  deliberate — the owner restricts admins, not what admins hand members.
 - `me` answers the caller's resolved `sap: SapAccess` (sessionProcedure resolves it itself).
 
 ### UI — Settings → Users (`?tab=users`, admin-only)
