@@ -314,8 +314,13 @@ describe.skipIf(!process.env.DATABASE_URL)("writes follow the user's access", ()
     const from = agent.calls.length;
     expect(await code(call(router.entities.close, { entity: "Quotations", key: 7 }, w.staff))).toBe("FORBIDDEN");
     expect(writes(from)).toEqual([]);
-    const none = await world("member", { Orders: "none" });
-    expect(await code(call(router.entities.copyDraft, COPY, none.staff))).toBe("FORBIDDEN");
+  });
+
+  test("copyDraft: read source + write target (Orders read refuses, Orders write passes)", async () => {
+    const ro = await world("member", { Orders: "read" });
+    expect(await code(call(router.entities.copyDraft, COPY, ro.staff))).toBe("FORBIDDEN");
+    const rw = await world("member", { Orders: "write" });
+    expect(await code(call(router.entities.copyDraft, COPY, rw.staff))).toBe("ok");
   });
 
   test("Items none, Orders write: a copy that makes an item proceeds", async () => {

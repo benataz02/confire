@@ -9,7 +9,7 @@ import { beasSchemas, entitySchema, toConstraints } from "../../entity-meta.ts";
 import { compileList } from "../../entity-list.ts";
 import { BEAS_ENTITIES, profileOf, PRINTABLE } from "../../entity-profiles.ts";
 import { buildCopy, draftConstraints, flowsFrom } from "../../doc-copy.ts";
-import { CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } from "../../entity-write.ts";
+import { assertCopyAccess, CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } from "../../entity-write.ts";
 import { printDocument } from "../../print.ts";
 import { quotationsBehind } from "../../doc-chain.ts";
 import { afterPost, configsOfQuotations, projectsOfQuotations } from "../../document-mail.ts";
@@ -186,7 +186,7 @@ export const entitiesRouter = {
   copyDraft: userProcedure
     .input(CopyZ)
     .handler(async ({ input, context }) => {
-      await assertSap(context, "read", input.sourceEntity, input.targetEntity);
+      assertCopyAccess(await context.sapAccess(), input);
       const b1 = await b1Of(context.tenantId);
       const { flow, sources, make } = await planCopy(b1, input);
       const schema = await viaB1(() => entitySchema(context.tenantId, b1, flow.target)).catch(bad);

@@ -186,6 +186,13 @@ export type Prepared =
 
 const schemaOf = (ctx: WriteCtx, entity: string) => viaB1(() => entitySchema(ctx.tenantId, ctx.b1, entity)).catch(bad);
 
+/** A copy reads its source and writes its target (spec enforcement table): both refusals in one throw.
+ *  The draft page needs the same, so its form is never drawn for a target the user cannot post. */
+export function assertCopyAccess(access: SapAccess, c: { sourceEntity: string; targetEntity: string }): void {
+  const refused = [...(canRead(access, c.sourceEntity) ? [] : [c.sourceEntity]), ...(canWrite(access, c.targetEntity) ? [] : [c.targetEntity])];
+  if (refused.length) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", refused.join(", ")) });
+}
+
 /**
  * Check a write and gather what posting it needs. `readBefore`: read the record now (an update),
  * for its changes and its ETag — the model's `etag`, when given, must still be the current one, so a
@@ -194,10 +201,8 @@ const schemaOf = (ctx: WriteCtx, entity: string) => viaB1(() => entitySchema(ctx
 export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteRequest, o: { readBefore?: boolean } = {}): Promise<Prepared> {
   // The one SAP-access check of every write (pages, tools, MCP, a proposal's Post), before any SAP read —
   // readBefore's included, so no Read-less member sees a before-image. Every refused set in one throw.
-  const refused = w.op === "copy"
-    ? [...(canRead(ctx.access, w.input.sourceEntity) ? [] : [w.input.sourceEntity]), ...(canWrite(ctx.access, w.input.targetEntity) ? [] : [w.input.targetEntity])]
-    : canWrite(ctx.access, w.entity) ? [] : [w.entity];
-  if (refused.length) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", refused.join(", ")) });
+  if (w.op === "copy") assertCopyAccess(ctx.access, w.input);
+  else if (!canWrite(ctx.access, w.entity)) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", w.entity) });
   if (w.op === "copy") {
     // A copy keeps its header allowlist (CopyHeaderZ) under either rule: its targets include
     // DeliveryNotes and Invoices, which are not curated.
