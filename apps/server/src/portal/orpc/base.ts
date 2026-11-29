@@ -17,7 +17,24 @@ export interface PortalContext {
   headers: Headers;
 }
 
-export const portalBase = os.$context<PortalContext>();
+// A customer never sees why SAP is out of reach (the agent's URL, a Cloudflare tunnel page, an unpaired
+// agent, the service login): an outage reads as the plain words for its code. The raw error stays the
+// cause, for the server log and Sentry.
+const OUTAGE = {
+  BAD_GATEWAY: "CODE_BAD_GATEWAY", SERVICE_UNAVAILABLE: "CODE_SERVICE_UNAVAILABLE", GATEWAY_TIMEOUT: "CODE_GATEWAY_TIMEOUT",
+} as const;
+export function hideOutage(e: unknown): unknown {
+  if (!(e instanceof ORPCError) || !Object.hasOwn(OUTAGE, e.code)) return e;
+  return new ORPCError(e.code, { message: t(OUTAGE[e.code as keyof typeof OUTAGE]), cause: e });
+}
+
+export const portalBase = os.$context<PortalContext>().use(async ({ next }) => {
+  try {
+    return await next();
+  } catch (e) {
+    throw hideOutage(e);
+  }
+});
 
 /** Signed in — the one session staff and customers share, read live (no cookie cache). Signed in is
  *  not a seat: every tenant-scoped builder below joins one. */

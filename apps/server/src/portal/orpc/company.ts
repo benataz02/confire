@@ -31,7 +31,9 @@ export const companyRouter = {
       const row = data as Record<string, unknown>;
       summary = Object.fromEntries(SUMMARY_FIELDS.map((f) => [f, row[f] ?? null]));
     } catch (e) {
-      summaryError = e instanceof Error ? e.message : String(e);
+      // The page only says "unreachable"; the raw text (agent URL, tunnel page) stays in the log.
+      console.warn(`[portal company] ${context.tenantId}:`, e instanceof Error ? e.message : e);
+      summaryError = t("CODE_BAD_GATEWAY");
     }
     let { cardName, cardType } = context;
     if (summary) {
