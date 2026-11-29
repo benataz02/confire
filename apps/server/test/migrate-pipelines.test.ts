@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { SEEDED_PIPELINES } from "@confire/db/pipeline";
+import { LIFECYCLES } from "@confire/db/lifecycle";
 
 // Migration 0030 (pipelines spec §5.5) over a database at 0029 holding every old status, event kind, a file,
 // a quotation two configurations share, opt-outs, a saved view and a report on `status`. It runs through
@@ -118,12 +118,14 @@ afterAll(async () => {
 });
 
 describe("migration 0030: pipelines", () => {
-  test("the seeded pipelines are SEEDED_PIPELINES, one default per origin", async () => {
+  test("the seeded pipelines hold the lifecycles' steps, one default per origin", async () => {
     const rows = await sql`select name, kind, default_for, steps from pipeline where tenant_id = ${T} order by name`;
     expect(rows.map((r: { name: string }) => r.name)).toEqual(["Quotes", "Requests"]);
     const byName = Object.fromEntries(rows.map((r: { name: string; steps: unknown; default_for: string }) => [r.name, r]));
-    expect(byName.Requests.steps).toEqual(SEEDED_PIPELINES.requests.steps);
-    expect(byName.Quotes.steps).toEqual(SEEDED_PIPELINES.quotes.steps);
+    // 0033 dropped the table for LIFECYCLES (code); the keys 0030 seeded are the ones rows still carry.
+    const keys = (steps: { key: string }[]) => steps.map((s) => s.key);
+    expect(keys(byName.Requests.steps)).toEqual(LIFECYCLES.request.map((s) => s.key));
+    expect(keys(byName.Quotes.steps)).toEqual(LIFECYCLES.internal.map((s) => s.key));
     expect(byName.Requests.default_for).toBe("portal");
     expect(byName.Quotes.default_for).toBe("internal");
   });

@@ -232,6 +232,13 @@
       "when": 1795769152493,
       "tag": "0032_sap_access",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795972753036,
+      "tag": "0033_hardcoded_lifecycle",
+      "breakpoints": true
     }
   ]
 }

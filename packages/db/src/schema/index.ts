@@ -1,6 +1,5 @@
 export * from "./auth.ts";
 export * from "./variant.ts";
-export * from "./pipeline.ts";
 export * from "./configurator.ts";
 export * from "./sap.ts";
 export * from "./portal.ts";

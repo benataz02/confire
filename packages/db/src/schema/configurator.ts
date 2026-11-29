@@ -3,7 +3,6 @@ import {
   boolean, customType, date, doublePrecision, index, jsonb, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { Entries, ModelDef, Outputs, QuerySource, TableRows, Val } from "@confire/config-engine";
-import { pipeline } from "./pipeline.ts";
 
 // Configurator persistence: a mutable model, and one configuration document that carries its own
 // latest calculation. Spec: docs/superpowers/specs/2026-07-03-configurator-design.md.
@@ -113,7 +112,7 @@ export type ConfigCandidate = { assignment: Entries; perBatch: { batchQty: numbe
 export type ConfigSelection = { candidateIdx: number; batchQty: number };
 
 // A configuration: customer + model + entries + batches, plus the single calculation those entries
-// produced, and where it stands on its pipeline (spec 2026-11-23 §5.5). There is no run history and no id but this one — a recalculate overwrites
+// produced, and where it stands on its lifecycle (spec 2026-11-29). There is no run history and no id but this one — a recalculate overwrites
 // `candidates` in place.
 //
 // `candidates` are the entries in this same row, enumerated: there is no second copy of `entries`
@@ -129,12 +128,11 @@ export const configuration = pgTable(
     modelId: uuid("model_id").notNull(),
     name: text("name").notNull(),
     customer: jsonb("customer").$type<ProjectCustomer>(),
-    // Its pipeline and where it stands on it. lifecycle.ts is the only writer of `step` (move,
-    // enterFixed); the pipeline never changes after create (spec §2: no moving to another pipeline).
-    pipelineId: uuid("pipeline_id").notNull().references(() => pipeline.id),
+    // Where it stands on its lifecycle (@confire/db/lifecycle: a request's when it has a portal company,
+    // else an internal one's). lifecycle.ts is the only writer of `step` (move, enterFixed).
     step: text("step").notNull(),
     stepAt: timestamp("step_at", { withTimezone: true }).notNull().defaultNow(),
-    // The client's own draft (spec §5.4 rule 5): a portal configuration the client put on its pipeline's
+    // The client's own draft (spec §5.4 rule 5): a portal configuration the client put on its lifecycle's
     // first step itself — by creating it, or by undoing its submit. Staff never see one; a request staff
     // sent back there is not private ("Changes requested"). A column so lists filter it in SQL.
     clientPrivate: boolean("client_private").notNull().default(false),
@@ -185,7 +183,7 @@ export const configuration = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index("configuration_tenant_pipeline_step_idx").on(t.tenantId, t.pipelineId, t.step),
+    index("configuration_tenant_step_idx").on(t.tenantId, t.step),
     index("configuration_portal_company_idx").on(t.tenantId, t.portalCardCode),
   ],
 );
