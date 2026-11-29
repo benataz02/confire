@@ -29,6 +29,8 @@ export type UiSource = {
   useRole: () => string | undefined;
   /** The tenant's B1 local currency for every money figure, undefined until SAP has said. A hook. */
   useCurrency: () => string | undefined;
+  /** The app's home shows pinned tiles (homeLayout.ts), so its lists offer Save as Tile. */
+  homeTiles?: boolean;
 };
 
 const Ctx = createContext<UiSource | null>(null);

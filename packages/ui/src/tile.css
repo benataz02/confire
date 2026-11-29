@@ -24,3 +24,13 @@ a.cf-tile:focus-visible {
 .cf-tile-num { margin-inline-start: auto; font-family: var(--sapFontLightFamily); font-size: 2.25rem; line-height: 1; }
 .cf-tile-num.Critical { color: var(--sapCriticalTextColor); }
 .cf-tile-num.Negative { color: var(--sapNegativeTextColor); }
+/* The home's Edit mode (B1 Web Client's Edit Home Page): a tile is dragged by its wrapper, and its
+   Hide / Show / Remove button sits in the corner. A hidden tile stays, dimmed, to be shown again. */
+.cf-tile-edit { position: relative; cursor: grab; border-radius: var(--sapTile_BorderCornerRadius); }
+.cf-tile-edit:focus-visible {
+  outline: var(--sapContent_FocusWidth) var(--sapContent_FocusStyle) var(--sapContent_FocusColor);
+  outline-offset: 0.125rem;
+}
+.cf-tile-edit > .cf-tile { padding-inline-end: 2.75rem; }
+.cf-tile-off > .cf-tile { opacity: 0.4; }
+.cf-tile-edit-btn { position: absolute; top: 0.25rem; inset-inline-end: 0.25rem; }

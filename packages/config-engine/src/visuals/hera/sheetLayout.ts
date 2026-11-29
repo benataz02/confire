@@ -195,7 +195,7 @@ const mm = (label: string) => ({ type: "number" as const, label });
 
 export const sheetLayout: VisualCalc = {
   kind: "hera.sheetLayout",
-  tenants: ["hera"],
+  tenants: ["hera", "confire"],
   label: "Piezas en formato",
   inputs: {
     sheetLength: mm("Largo formato"), sheetWidth: mm("Ancho formato"),

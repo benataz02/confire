@@ -1,10 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { t, title } from "../../head.ts";
-import { useQuery } from "@tanstack/react-query";
-import { ObjectPage, ObjectPageHeader, ObjectPageSection, ObjectPageTitle, Text, Title } from "@ui5/webcomponents-react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import {
+  Button, ObjectPage, ObjectPageHeader, ObjectPageSection, ObjectPageTitle, Text, Title, Toolbar, ToolbarButton,
+} from "@ui5/webcomponents-react";
 import { BillingNotice } from "../../components/settings/BillingSettings.tsx";
 import { Tile, type TileProps } from "@confire/ui/Tile.tsx";
 import { useGreeting } from "@confire/ui/greeting.ts";
+import { HOME_KEY, type HomeLayout, type PinnedTile } from "@confire/ui/homeLayout.ts";
+import { useUiI18n } from "@confire/ui/i18n.ts";
+import { toast } from "@confire/ui/toast.ts";
+import type { ListQuery } from "@confire/ui/types.ts";
 import { meQuery, orpc, useCurrency, useIsAdmin } from "../../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../../roleAreas.ts";
@@ -17,16 +24,37 @@ import { formatValue } from "../../reports/widgets.ts";
 // The workspace home, the portal home's layout: the caller's own figures first, then the side nav's
 // groups, each a section of launchpad tiles. A tile's count is a to-do, and the tile opens its list
 // filtered to exactly those rows (the list reads its filters off the URL), so the number and the list
-// never disagree.
+// never disagree. Each user edits their own home (B1 Web Client's Edit Home Page): the tiles pinned
+// from a list (Save as Tile), which built-in ones show, and the order (homeLayout.ts).
 export const Route = createFileRoute("/$slug/")({ head: () => title(t("NAV_HOME")), component: Home });
 
 const flag = (n: number | undefined, state: "Critical" | "Negative") => (n ? state : undefined);
 
+type HomeTile = TileProps & { id?: string };
+const idOf = (tile: HomeTile) => tile.id ?? `${tile.to}${tile.search ? `?${new URLSearchParams(tile.search)}` : ""}`;
+
+/** A pinned tile's count: its list's own read (the same fence), one row, the total. */
+const COUNTS: Record<string, (query: ListQuery) => object> = {
+  "/configurations": (query) => orpc.configs.rows.queryOptions({ input: { query, top: 1 } }),
+  "/requests": (query) => orpc.requests.rows.queryOptions({ input: { query, top: 1 } }),
+  "/models": (query) => orpc.models.rows.queryOptions({ input: { query, top: 1 } }),
+  "/reports": (query) => orpc.reports.rows.queryOptions({ input: { query, top: 1 } }),
+  "/masterdata": (query) => orpc.masterdata.rows.queryOptions({ input: { query, top: 1 } }),
+  "/portal/invitations": (query) => orpc.portalInvitations.rows.queryOptions({ input: { query, top: 1 } }),
+};
+const countQuery = (p: PinnedTile): object | null => {
+  const entity = /^\/b1\/([^/]+)$/.exec(p.to)?.[1];
+  if (entity) return orpc.entities.rows.queryOptions({ input: { entity, query: p.query, count: true } });
+  return COUNTS[p.to]?.(p.query) ?? null;
+};
+
 function Home() {
   const i18n = useI18n();
+  const ui = useUiI18n();
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   const isAdmin = useIsAdmin();
   const navigate = useNavigate({ from: "/$slug" });
+  const qc = useQueryClient();
   const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
   const billingMissing = isAdmin && billing.data === null;
   const currency = useCurrency();
@@ -40,7 +68,40 @@ function Home() {
   // coming back home nor refocusing the window reads it again (sign-out clears the cache), and the
   // server shares one SAP read across the workspace for ten minutes.
   const openCounts = useQuery({ ...orpc.home.openCounts.queryOptions(), staleTime: Infinity, gcTime: Infinity, retry: false });
-  const groups: { id: string; title: string; tiles: TileProps[] }[] = [
+
+  const homeOpts = orpc.views.getState.queryOptions({ input: { key: HOME_KEY } });
+  const saved = useQuery(homeOpts);
+  // Edit Home Page works on a draft; Save writes it whole, Cancel drops it.
+  const [draft, setDraft] = useState<HomeLayout | null>(null);
+  const editing = draft !== null;
+  const layout: HomeLayout = draft ?? (saved.data as HomeLayout | null) ?? {};
+  const save = useMutation({
+    ...orpc.views.setState.mutationOptions(),
+    onSuccess: (_r, v) => { qc.setQueryData(homeOpts.queryKey, v.value as never); setDraft(null); },
+    // The draft stays, so nothing edited is lost; Save again or Cancel.
+    onError: (e) => toast(`${ui.getText("UI_SAVE_FAILED")}: ${e.message}`),
+  });
+  const edit = (f: (l: HomeLayout) => HomeLayout) => setDraft((d) => f(d ?? layout));
+
+  // Each pinned tile counts once per sign-in, as the open counts do: an SAP list's count is a read
+  // through the agent. A list it cannot count (gone, or no longer readable) leaves it a link.
+  const pinned = layout.pinned ?? [];
+  const counts = useQueries({
+    queries: pinned.map((p) => {
+      const q = countQuery(p);
+      return { ...(q ?? { queryKey: ["home-pinned", p.id], queryFn: () => null }), enabled: !!q,
+        select: (d: { total?: number } | null) => d?.total, staleTime: Infinity, gcTime: Infinity, retry: false };
+    }) as never[],
+  }) as { data?: number; isLoading: boolean }[];
+
+  const groups: { id: string; title: string; tiles: HomeTile[] }[] = [
+    {
+      id: "pinned", title: t("HOME_PINNED"),
+      tiles: pinned.map((p, i) => ({
+        id: p.id, title: p.title, subtitle: p.subtitle, icon: "add-favorite", to: p.to, search: p.search,
+        value: counts[i]?.data, loading: counts[i]?.isLoading,
+      })),
+    },
     {
       id: "actions", title: t("HOME_QUICK_ACTIONS"),
       tiles: [
@@ -50,7 +111,7 @@ function Home() {
         // A figure, not a link: the report tiles' compact money ("€12.3K"), on a 2×1 — a square's
         // number has no room for "123,5 mil €" beside the icon.
         {
-          title: t("HOME_MY_QUOTED"), icon: "sales-document", wide: true,
+          id: "myQuoted", title: t("HOME_MY_QUOTED"), icon: "sales-document", wide: true,
           subtitle: o && t(o.myQuoted === 1 ? "HOME_QUOTATIONS_ONE" : "HOME_QUOTATIONS_MANY", String(o.myQuoted)),
           value: o && formatValue(o.myQuotedValue, "money", currency ?? null, formatLocale()),
         },
@@ -95,19 +156,81 @@ function Home() {
     },
   ];
 
-  // A section with no tiles (Reports, before a report is saved) is left out.
-  const shown = groups.filter((g) => g.tiles.length);
+  // The user's order, a tile it does not list keeping its place after the listed ones; hidden tiles
+  // only while editing, to show them again. A section with no tiles (Reports, before a report is
+  // saved) is left out.
+  const hidden = new Set(layout.hidden ?? []);
+  const rank = (tile: HomeTile) => {
+    const i = layout.order?.indexOf(idOf(tile)) ?? -1;
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const shown = groups
+    .map((g) => ({ ...g, tiles: [...g.tiles].sort((a, b) => rank(a) - rank(b)).filter((tile) => editing || !hidden.has(idOf(tile))) }))
+    .filter((g) => g.tiles.length);
+
+  // Within its section: the section's ids go to the end of `order` in their new order.
+  const move = (ids: string[], id: string, to: number) => {
+    if (to < 0 || to >= ids.length) return;
+    const next = ids.filter((x) => x !== id);
+    next.splice(to, 0, id);
+    edit((l) => ({ ...l, order: [...(l.order ?? []).filter((x) => !ids.includes(x)), ...next] }));
+  };
+  // A pinned tile is removed; a built-in one is hidden, and can be shown again.
+  const toggle = (section: string, id: string) => edit((l) => section === "pinned"
+    ? { ...l, pinned: l.pinned?.filter((p) => p.id !== id), order: l.order?.filter((x) => x !== id) }
+    : { ...l, hidden: l.hidden?.includes(id) ? l.hidden.filter((x) => x !== id) : [...(l.hidden ?? []), id] });
+  const drag = useRef<string | null>(null);
+
   return (
-    <ObjectPage hidePinButton titleArea={<ObjectPageTitle header={<Title>{greeting}</Title>} subHeader={<Text>{today}</Text>} />}
+    <ObjectPage hidePinButton
+      titleArea={
+        <ObjectPageTitle header={<Title>{greeting}</Title>} subHeader={<Text>{today}</Text>}
+          actionsBar={
+            <Toolbar design="Transparent">
+              {editing ? (
+                <>
+                  <ToolbarButton design="Emphasized" text={ui.getText("UI_SAVE")} disabled={save.isPending}
+                    onClick={() => save.mutate({ key: HOME_KEY, value: draft })} />
+                  <ToolbarButton design="Transparent" text={ui.getText("UI_CANCEL")} onClick={() => setDraft(null)} />
+                </>
+              ) : (
+                <ToolbarButton design="Transparent" icon="edit" tooltip={t("HOME_EDIT")} accessibleName={t("HOME_EDIT")} onClick={() => setDraft(layout)} />
+              )}
+            </Toolbar>
+          } />
+      }
       // Admins, until the workspace has billing details (admin-panel spec §5.4).
       headerArea={billingMissing ? <ObjectPageHeader><BillingNotice onAdd={() => void navigate({ to: "/$slug/settings", search: { tab: "billing" } })} /></ObjectPageHeader> : undefined}>
-      {shown.map((g) => (
-        <ObjectPageSection key={g.id} id={g.id} titleText={g.title}>
-          <div className="cf-tiles">
-            {g.tiles.map((tile) => <Tile key={tile.to ?? tile.title} {...tile} />)}
-          </div>
-        </ObjectPageSection>
-      ))}
+      {shown.map((g) => {
+        const ids = g.tiles.map(idOf);
+        return (
+          <ObjectPageSection key={g.id} id={g.id} titleText={g.title}>
+            <div className="cf-tiles">
+              {g.tiles.map((tile, i) => {
+                const id = ids[i]!;
+                if (!editing) return <Tile key={id} {...tile} />;
+                const off = hidden.has(id);
+                const action = off ? "HOME_TILE_SHOW" : g.id === "pinned" ? "HOME_TILE_REMOVE" : "HOME_TILE_HIDE";
+                return (
+                  <div key={id} className={off ? "cf-tile-edit cf-tile-off" : "cf-tile-edit"} tabIndex={0} draggable
+                    title={t("HOME_TILE_MOVE")} aria-label={`${tile.title}. ${t("HOME_TILE_MOVE")}`}
+                    onDragStart={() => { drag.current = id; }}
+                    onDragOver={(e) => { if (drag.current && ids.includes(drag.current)) e.preventDefault(); }}
+                    onDrop={() => { if (drag.current) move(ids, drag.current, i); drag.current = null; }}
+                    onKeyDown={(e) => {
+                      const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+                      if (e.ctrlKey && step) { e.preventDefault(); move(ids, id, i + step); }
+                    }}>
+                    <Tile {...tile} to={undefined} />
+                    <Button className="cf-tile-edit-btn" design="Transparent" icon={off ? "add" : "decline"}
+                      tooltip={t(action)} accessibleName={`${t(action)}: ${tile.title}`} onClick={() => toggle(g.id, id)} />
+                  </div>
+                );
+              })}
+            </div>
+          </ObjectPageSection>
+        );
+      })}
     </ObjectPage>
   );
 }

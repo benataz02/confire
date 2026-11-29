@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Bar, Button, CheckBox, DateRangePicker, Dialog, FilterBar, FilterGroupItem, Input, Label, List, ListItemStandard,
@@ -29,7 +29,7 @@ const viewIdOf = (v: unknown): string | undefined =>
 /** The view selector as the page title (Beas `beas-view-filters type="title"`): Save, Save As,
  *  Manage; Restore for a dirty system view lives on the filter bar. A local list has system
  *  views only and no save chrome; a table with nothing to choose is a plain title. */
-export const ViewTitle = memo(function ViewTitle({ slot, title, views, size }: {
+export const ViewTitle = memo(function ViewTitle({ slot, title, views, size, style }: {
   /** filled in by DynamicPageTitle's slot handling — forward it or the element is never slotted */
   slot?: string;
   title: string;
@@ -37,6 +37,7 @@ export const ViewTitle = memo(function ViewTitle({ slot, title, views, size }: {
   views: ViewsApi<any>;
   /** the object page's layout selector is a small one */
   size?: "H4" | "H5" | "H6";
+  style?: CSSProperties;
 }) {
   const i18n = useUiI18n();
   const items = useMemo(
@@ -50,10 +51,11 @@ export const ViewTitle = memo(function ViewTitle({ slot, title, views, size }: {
       )),
     [views.views, views.active, i18n],
   );
-  if (views.local && views.views.length < 2) return <Title slot={slot} level="H4">{title}</Title>;
+  if (views.local && views.views.length < 2) return <Title slot={slot} style={style} level="H4">{title}</Title>;
   return (
     <VariantManagement
       slot={slot}
+      style={style}
       size={size}
       closeOnItemSelect
       dirtyState={views.dirty}

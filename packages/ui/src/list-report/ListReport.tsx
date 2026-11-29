@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { Button, DynamicPage, DynamicPageHeader, DynamicPageTitle, MessageStrip } from "@ui5/webcomponents-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Button, DynamicPage, DynamicPageHeader, DynamicPageTitle, MessageStrip, Toolbar, ToolbarButton,
+} from "@ui5/webcomponents-react";
 import { resolveColumns, resolveFilters, udfColumns, type Constraints } from "../metadata.ts";
 import {
-  buildPool, decodeFilters, encodeFilters, resolveListState, toQuery, useViews,
+  buildPool, decodeFilters, encodeFilters, resolveListState, toQuery, useViews, viewLabel,
 } from "../views.ts";
+import { useUiSource } from "../source.tsx";
+import { HOME_KEY, type HomeLayout } from "../homeLayout.ts";
+import { toast } from "../toast.ts";
 import type { ListData } from "../useListView.ts";
 import { FilterHeader, ViewTitle, type FilterTemplate } from "./FilterHeader.tsx";
 import { Grid, type CellTemplate, type GridState, type Selection } from "./Grid.tsx";
@@ -27,6 +33,11 @@ const titleStyle = {
     "var(--_ui5-compact-size, var(--sapElement_Compact_LineHeight)) var(--_ui5-cozy-size, var(--sapElement_LineHeight))",
   "--_ui5_dynamic_page_title_heading_padding_top": "0",
 } as CSSProperties;
+// The heading sits at the top of a box as tall as the toolbar: give it that height and centre it
+// (align-items for the view selector, a flex row; align-content for a plain title, a block).
+const headingStyle: CSSProperties = {
+  minHeight: "var(--_ui5_dynamic_page_title_min_height)", alignItems: "center", alignContent: "center",
+};
 
 export function ListReport({
   feature, constraints, data, onQuery, keyOf, toolbarActions, headerActions, readOnly, createDisabled, localViews,
@@ -40,8 +51,8 @@ export function ListReport({
   onQuery: (q: ListQuery) => void;
   keyOf?: (row: Row) => string;
   toolbarActions?: (selection: Selection) => ReactNode;
-  /** title bar buttons — a Toolbar, so they overflow */
-  headerActions?: ReactElement;
+  /** title bar ToolbarButtons, before Save as Tile — a Toolbar, so they overflow */
+  headerActions?: ReactNode;
   /** hides Create */
   readOnly?: boolean;
   /** Create stays but is off, and this says why (its tooltip) */
@@ -117,17 +128,52 @@ export function ListReport({
   );
 
   const restore = views.dirty && views.active?.visibility === "system" ? views.restore : undefined;
-  const err = data.error ?? views.error ?? error;
+
+  // Save as Tile: the view's name, its applied filters (the URL's, so the tile opens the list on
+  // them) and its query (the home counts with it), appended to the home's pinned tiles.
+  const source = useUiSource();
+  const qc = useQueryClient();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const homeOpts = source.orpc.views.getState.queryOptions({ input: { key: HOME_KEY } });
+  const pin = useMutation({
+    mutationFn: async () => {
+      if (!state || !views.active) return;
+      const home = ((await qc.fetchQuery({ ...homeOpts, staleTime: 0 })) ?? {}) as HomeLayout;
+      const search = Object.fromEntries(Object.entries(encodeFilters(state, pool)).map(([k, v]) => [k, String(v)]));
+      const next: HomeLayout = {
+        ...home,
+        pinned: [...(home.pinned ?? []), {
+          id: crypto.randomUUID(), title: viewLabel(views.active, (k) => i18n.getText(k)), subtitle: feature.title,
+          // the path under the tenant: `/<slug>/b1/Orders` → `/b1/Orders`
+          to: pathname.replace(/^\/[^/]+/, ""), search, query: toQuery(state, pool),
+        }],
+      };
+      await source.orpc.views.setState.call({ key: HOME_KEY, value: next });
+      qc.setQueryData(homeOpts.queryKey, next as never);
+    },
+    onSuccess: () => toast(i18n.getText("UI_TILE_SAVED")),
+  });
+
+  const err = data.error ?? views.error ?? pin.error ?? error;
 
   return (
     <DynamicPage
       hidePinButton
       titleArea={
         <DynamicPageTitle
-          heading={<ViewTitle title={feature.title} views={views} />}
-          snappedHeading={<ViewTitle title={feature.title} views={views} />}
+          heading={<ViewTitle title={feature.title} views={views} style={headingStyle} />}
+          snappedHeading={<ViewTitle title={feature.title} views={views} style={headingStyle} />}
           style={titleStyle}
-          actionsBar={headerActions}
+          actionsBar={headerActions || source.homeTiles ? (
+            <Toolbar design="Transparent">
+              {headerActions}
+              {source.homeTiles ? (
+                <ToolbarButton design="Transparent" icon="add-favorite"
+                  tooltip={i18n.getText("UI_SAVE_AS_TILE")} accessibleName={i18n.getText("UI_SAVE_AS_TILE")}
+                  disabled={!state || pin.isPending} onClick={() => pin.mutate()} />
+              ) : null}
+            </Toolbar>
+          ) : undefined}
         />
       }
       headerArea={state ? (

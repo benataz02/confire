@@ -255,8 +255,11 @@ Sign-in link derives from it (`https://app.confire.ai/login`). In dev, it's the 
 
 - `en` at the root (`/`), `es` at `/es/`, `eu` at `/eu/` (Astro `prefixDefaultLocale: false`).
   `x-default` is English. **`/` never redirects by `Accept-Language`**, because crawlers would only
-  ever see one language. A visitor switches languages from the menu, which keeps them on the same
-  page.
+  ever see one language. Instead (2026-11-29) `public/lang.js`, a blocking script in `<head>`, sends
+  an English page to its `es`/`eu` alternate when `navigator.languages` prefers one; crawlers see
+  the HTML as served (Googlebot renders in English). A visitor switches languages from the menu,
+  which keeps them on the same page; that pick (any `<a hreflang>`) is kept in `localStorage` and
+  wins over the browser. `/es/` and `/eu/` URLs never redirect.
 - Each page links its alternates with `<link rel="alternate" hreflang>` (written in the layout:
   Astro doesn't generate them), and the sitemap carries them too. `og:locale` is `en_GB` / `es_ES` /
   `eu_ES`, plus `og:locale:alternate`.

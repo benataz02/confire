@@ -40,7 +40,7 @@ const router = createRouter({
 
 // What the List Report / Object Page / value-help shells in @confire/ui read and write: this app's
 // own router, so their query keys are the ones the rest of the app seeds and invalidates.
-const uiSource: UiSource = { client, orpc, useRole: () => useQuery(meQuery).data?.role, useCurrency };
+const uiSource: UiSource = { client, orpc, useRole: () => useQuery(meQuery).data?.role, useCurrency, homeTiles: true };
 
 declare module "@tanstack/react-router" {
   interface Register {

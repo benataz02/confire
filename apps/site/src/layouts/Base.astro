@@ -43,6 +43,8 @@ const consent = Boolean(SITE.metaPixelId || SITE.linkedinPartnerId);
   {noindex && <meta name="robots" content="noindex">}
   <link rel="canonical" href={abs(localePath(lang, path))}>
   {!noindex && alternates(path, langs).map((a) => <link rel="alternate" hreflang={a.lang} href={abs(a.href)}>)}
+  {/* After the alternates: it reads them to redirect to the browser's language (public/lang.js). */}
+  <script is:inline src="/lang.js"></script>
   <link rel="icon" href="/confire-logo.png" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/72-Regular.woff2" as="font" type="font/woff2" crossorigin>

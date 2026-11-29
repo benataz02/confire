@@ -72,6 +72,9 @@ function Shell() {
   // Read the real collapsed state off the ref so the first click is correct on any screen size.
   const toggleNav = () => {
     const next = navLayoutRef.current?.isSideCollapsed() ? "Expanded" : "Collapsed";
+    // On small screens an item click collapses the layout itself (its own `mode`), leaving our state
+    // at "Expanded": setting the same state again would change nothing, so write the element too.
+    if (navLayoutRef.current) navLayoutRef.current.mode = next;
     localStorage.setItem("navMode", next);
     setNavMode(next);
   };

@@ -256,6 +256,11 @@ ui5-navigation-layout > :not([slot]),
 ui5-shellbar-search.confire-shellbar-search {
   background-image: none;
 }
+/* The Confire mark beside its title (staff and admin shells). ShellBarBranding centres the boxes,
+   but the "C" sits low in its PNG and "Confire" has no descenders, so the ink reads ~1.25px low. */
+ui5-shellbar-branding > img[src="/confire-logo.png"] {
+  translate: 0 -1px;
+}
 /* The price chart (PriceAnalysis): each row one pill, its parts split by a hairline. BarChart passes
    no `radius` or `shape` on to recharts' <Bar>, so the rounding is a clip: every part is inset 1px a
    side (the gap), the first part's left end and the last part's right end round — a 999px radius

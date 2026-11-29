@@ -1,4 +1,4 @@
-// A configuration's lifecycle (spec 2026-11-29-hardcoded-lifecycle-design.md): two lists of statuses fixed
+// A configuration's lifecycle (spec 2026-11-23-sales-lifecycle-crm-design.md §5.2): two lists of statuses fixed
 // in code — a client's request and an internal configuration — and the moves between them. No drizzle
 // import, on purpose: the server, @confire/ui and both SPAs import this file (`@confire/db/lifecycle`), so
 // the page and the server judge a move by the same code. The server's lifecycle.ts is the only writer;

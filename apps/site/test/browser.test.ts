@@ -152,3 +152,21 @@ t("choosing another ERP shows the honest note; the form still submits", async ()
   expect(await page.locator("#demo button[type=submit]").isEnabled()).toBe(true);
   await page.close();
 });
+
+t("an English page follows the browser's language until a language is picked", async () => {
+  const context = await browser.newContext({ locale: "eu-ES" });
+  const page = await context.newPage();
+  await page.goto(`${origin}/privacy/?x=1#top`);
+  expect(page.url()).toBe(`${origin}/eu/privacy/?x=1#top`);
+  await page.goto(`${origin}/es/`); // a language's own URL is never redirected
+  expect(page.url()).toBe(`${origin}/es/`);
+  await page.locator('footer a[hreflang="en"]').click();
+  await page.waitForURL(`${origin}/`);
+  await page.goto(`${origin}/product/security/`); // the pick is remembered over the browser
+  expect(page.url()).toBe(`${origin}/product/security/`);
+  await context.close();
+  const english = await browser.newPage({ locale: "fr-FR" }); // no Confire language: English stays
+  await english.goto(`${origin}/`);
+  expect(english.url()).toBe(`${origin}/`);
+  await english.close();
+});

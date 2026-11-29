@@ -26,7 +26,7 @@ import (
 // The Windows service. A plain exe registered with sc.exe is killed by the Service Control Manager
 // after ~30 s (error 1053) because it never answers it; x/sys/windows/svc does.
 
-const serviceName = "ConfireAgent"
+var serviceName = "ConfireAgent" + instance
 
 const canInstall = true
 
@@ -38,8 +38,8 @@ const canInstall = true
 //go:embed all:bin
 var bundled embed.FS
 
-func installDir() string        { return filepath.Join(os.Getenv("ProgramFiles"), "Confire", "Agent") }
-func dataDir() string           { return filepath.Join(os.Getenv("ProgramData"), "Confire") }
+func installDir() string        { return filepath.Join(os.Getenv("ProgramFiles"), "Confire", "Agent"+instance) }
+func dataDir() string           { return filepath.Join(os.Getenv("ProgramData"), "Confire"+instance) }
 func logDir() string            { return filepath.Join(dataDir(), "logs") }
 func defaultConfigPath() string { return filepath.Join(dataDir(), "agent.json") }
 
@@ -201,7 +201,7 @@ func install() error {
 		}
 		if s == nil {
 			s, err = m.CreateService(serviceName, exe, mgr.Config{
-				DisplayName: "Confire agent",
+				DisplayName: strings.TrimSpace("Confire agent " + instance),
 				Description: "Connects SAP Business One to Confire. Settings: confire-agent setup.",
 				StartType:   mgr.StartAutomatic,
 			})

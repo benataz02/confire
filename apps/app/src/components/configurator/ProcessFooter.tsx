@@ -11,9 +11,8 @@ export function ProcessFooter({ shown, onGone, quote, next }: {
   /** the move into the step right after this one, when it is a custom one */
   next: null | { text: string; disabled: boolean; onClick: () => void };
 }) {
-  // One control is not a toolbar (Bar's own rule); two are.
   return (
-    <Bar design="FloatingFooter" accessibleRole={quote && next ? "Toolbar" : "None"}
+    <Bar design="FloatingFooter"
       className={shown ? "confire-footer-in" : "confire-footer-out"}
       onAnimationEnd={(e) => { if (e.animationName === "confire-footer-out") onGone(); }}
       endContent={

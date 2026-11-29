@@ -81,9 +81,8 @@ const lookupCache = new Map<string, { version: string; at: number; lookups: Prom
 /** The model's canonical lookups, memoized.
  *
  *  Reads Postgres and nothing else, so unlike its predecessor it has no failure mode worth
- *  wrapping — there is no agent on this path to be unreachable and no BAD_GATEWAY to report. A
- *  query table whose cache is empty resolves to an empty table, the form still renders, and
- *  `ensureFresh` fills it in behind the request.
+ *  wrapping — a first sync's failure is parked on its entry, never thrown. A query table never
+ *  synced is synced first; one whose first sync failed resolves empty and the form still renders.
  *
  *  Keyed by the model, versioned by the rows it reads, and nothing else. A configuration's entries
  *  stay out of the key deliberately: they are unbounded user input, and a key that grew with them would
@@ -101,11 +100,10 @@ function canonicalLookups(
   ].join();
   const hit = lookupCache.get(key);
   if (hit?.version === version && Date.now() - hit.at < CACHE_TTL_MS) return hit.lookups;
-  // Fire the frequency-driven refresh for the tables and the price list this model reads, off the
-  // request path.
-  ensureFresh(tenantId, named);
+  // Fire the frequency-driven refresh for the tables and the price list this model reads; only a
+  // table never synced is waited for (ensureFresh).
   ensurePriceList(tenantId, priceListOf(model.definition));
-  const p = resolveLookups(model.definition, md, cache ?? rowCache(tenantId));
+  const p = ensureFresh(tenantId, named).then(() => resolveLookups(model.definition, md, cache ?? rowCache(tenantId)));
   p.catch(() => lookupCache.delete(key));
   lookupCache.set(key, { version, at: Date.now(), lookups: p });
   return p;
@@ -151,7 +149,7 @@ export async function queryTablePage(tenantId: string, input: z.infer<typeof Que
   } catch (e) {
     throw new ORPCError("BAD_REQUEST", { message: e instanceof Error ? e.message : String(e) });
   }
-  ensureFresh(tenantId, [src.row]);
+  await ensureFresh(tenantId, [src.row]);
   const page = await pageRows(tenantId, src.row.id, src.q);
   return {
     ...toResolvedTable(page.rows, src.row.query.columns),

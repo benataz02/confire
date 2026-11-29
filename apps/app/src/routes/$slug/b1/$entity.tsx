@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, notFound, redirect, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BusyIndicator, MessageStrip, Toolbar, ToolbarButton } from "@ui5/webcomponents-react";
+import { BusyIndicator, MessageStrip, ToolbarButton } from "@ui5/webcomponents-react";
 import { client, orpc, useIsAdmin } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
 import { canRead } from "@confire/db/sap-access";
@@ -111,14 +111,14 @@ function EntityList({ feature }: { feature: EntityFeature }) {
         readOnly={!meta.data.writable}
         error={refresh.error}
         headerActions={
-          <Toolbar design="Transparent">
+          <>
             {/* A new client, no CardCode yet (spec §5.1). The invitation itself is admin-only. */}
             {entity === "BusinessPartners" && isAdmin ? (
               <ToolbarButton design="Transparent" icon="paper-plane" text={i18n.getText("ADMIN_INVITE_NEW_CLIENT")} onClick={() => setInviting(true)} />
             ) : null}
             <ToolbarButton design="Transparent" icon="refresh" tooltip={i18n.getText("ADMIN_REFRESH_SAP_FIELDS")} accessibleName={i18n.getText("ADMIN_REFRESH_SAP_FIELDS")}
               disabled={refresh.isPending} onClick={() => refresh.mutate()} />
-          </Toolbar>
+          </>
         }
         toolbarActions={printable ? ({ rows, clear }) => {
           const docEntry = rows.length === 1 ? Number((rows[0] as Row).DocEntry) : NaN;

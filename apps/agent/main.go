@@ -33,6 +33,10 @@ var version = "dev"
 // build`) sets it to dev's: -X main.defaultServer=$CONFIRE_SERVER, else http://localhost:3000.
 var defaultServer = "https://app.confire.ai"
 
+// instance suffixes the Windows service and its folders, so a dev agent (the dev build sets "Dev")
+// installs beside the production one on the same SAP server instead of replacing it.
+var instance = ""
+
 func main() {
 	if isWindowsService() {
 		runService()

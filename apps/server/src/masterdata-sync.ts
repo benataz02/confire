@@ -44,27 +44,32 @@ export const isStale = (r: MasterdataRow): boolean => {
 // same per-process ceiling, as config-project.ts' lookupCache.
 const inFlight = new Map<string, Promise<unknown>>();
 
-/** Refresh every stale row, off the request path. Never throws and never blocks: a cold cache
- *  serves empty and fills in behind, which is what keeps a slow first sync from hanging a page
- *  load. The failure lands on the entry's `error` (`syncError` to the UI). */
-export function ensureFresh(tenantId: string, rows: MasterdataRow[]): void {
-  const due = rows.filter((r): r is MasterdataQueryRow => isStale(r) && !!r.query);
-  if (!due.length) return;
-  for (const md of due) {
+/** Refresh every stale row. Never throws. A table that was synced before refreshes off the request
+ *  path (it serves its last rows meanwhile); one never synced is awaited, since serving it empty
+ *  leaves the page empty until someone presses Sync. Once its first attempt has failed it goes back
+ *  to the background, so a down agent costs one wait, not one per page load. The failure lands on
+ *  the entry's `error` (`syncError` to the UI). */
+export function ensureFresh(tenantId: string, rows: MasterdataRow[]): Promise<void> {
+  const cold: Promise<unknown>[] = [];
+  for (const md of rows.filter((r): r is MasterdataQueryRow => isStale(r) && !!r.query)) {
     const key = `${tenantId}:${md.id}`;
-    if (inFlight.has(key)) continue;
-    const since = new Date();
-    const p = (async () => {
-      const conn = await tenantConnector(tenantId);
-      await syncMasterdata(tenantId, md, runnerFor(conn), conn.companyDb);
-    })()
-      // Recorded here as well as inside the fill, because the most common failure — no
-      // sap_connection row, or an unreachable agent — happens before the walk even starts, and a
-      // table stuck on "never synced" with no reason given is the worst version of this.
-      .catch((e) => fail(tenantId, "masterdata", md.id, null, e, since))
-      .finally(() => inFlight.delete(key));
-    inFlight.set(key, p);
+    let p = inFlight.get(key);
+    if (!p) {
+      const since = new Date();
+      p = (async () => {
+        const conn = await tenantConnector(tenantId);
+        await syncMasterdata(tenantId, md, runnerFor(conn), conn.companyDb);
+      })()
+        // Recorded here as well as inside the fill, because the most common failure — no
+        // sap_connection row, or an unreachable agent — happens before the walk even starts, and a
+        // table stuck on "never synced" with no reason given is the worst version of this.
+        .catch((e) => fail(tenantId, "masterdata", md.id, null, e, since))
+        .finally(() => inFlight.delete(key));
+      inFlight.set(key, p);
+    }
+    if (!md.syncedAt && !md.syncError) cold.push(p);
   }
+  return Promise.all(cold).then(() => {});
 }
 
 /** Sync now, reporting failure to the caller. The manual button's entry point. */

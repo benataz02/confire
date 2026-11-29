@@ -2,7 +2,6 @@ import { useMemo, useRef, useState, type CSSProperties, type ReactElement } from
 import {
   Input, List, ResponsivePopover, SuggestionItem, SuggestionItemCustom, TextArea, type TextAreaDomRef,
 } from "@ui5/webcomponents-react";
-import generateHighlightedMarkup from "@ui5/webcomponents-base/dist/util/generateHighlightedMarkup.js";
 import { DslError, parse, type Issue, type ModelDef } from "@confire/config-engine";
 import { useI18n } from "../../i18n.ts";
 import { ExprHelp } from "./ExprGuide.tsx";
@@ -152,11 +151,11 @@ export function ExprInput({
             onMouseDown={(e) => e.preventDefault()}>
             {sugg.map((s, i) => (
               // `selected`/`focused`/`markupText` are the item state Input sets itself (the
-              // highlight, the keyboard focus ring, the typed part in bold); the wrapper passes them on.
+              // highlight, the keyboard focus ring, the typed text it bolds itself); the wrapper passes them on.
               <SuggestionItem key={s.text} text={s.text} additionalText={s.label} onClick={() => pick(s)}
                 {...{
                   selected: i === at, focused: i === at,
-                  markupText: generateHighlightedMarkup(s.text, trailingIdent(text)),
+                  markupText: trailingIdent(text),
                 }} />
             ))}
           </List>

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, setSystemTime, test } from "bun:test";
 import { and, asc, eq } from "drizzle-orm";
 import { db, configMasterdata, sapCache } from "@confire/db";
-import { pageRows, rowCache, syncMasterdata } from "../src/masterdata-sync.ts";
+import { ensureFresh, pageRows, rowCache, syncMasterdata } from "../src/masterdata-sync.ts";
 import { entry, forget, type RowsHeader } from "../src/sap-cache.ts";
 import type { MasterdataQueryRow, QueryRunner } from "../src/lookups.ts";
 
@@ -108,6 +108,14 @@ describe.skipIf(!process.env.DATABASE_URL)("syncMasterdata", () => {
     expect(count).toBe(0);
     expect(await cached(md.id)).toEqual([]);
     expect((await state(md.id)).syncError).toBeNull();
+  });
+
+  test("ensureFresh waits for a table never synced, instead of serving it empty", async () => {
+    const md = await seed("cold");
+    // No sap_connection for this tenant, so the attempt fails; resolving after its error is parked
+    // is what proves the read path waited for it.
+    await ensureFresh(tenantId, [md]);
+    expect((await state(md.id)).syncError).not.toBeNull();
   });
 });
 

@@ -277,7 +277,7 @@ export const modelsRouter = {
     .input(z.object({ definition: ModelDefZ }))
     .handler(async ({ input, context }) => {
       const rows = await masterdataRows(context.tenantId);
-      ensureFresh(context.tenantId, rows.filter((r) => syncTables(input.definition).has(r.name)));
+      await ensureFresh(context.tenantId, rows.filter((r) => syncTables(input.definition).has(r.name)));
       return resolveLookups(input.definition, rows, rowCache(context.tenantId));
     }),
 };
