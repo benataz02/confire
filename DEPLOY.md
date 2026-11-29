@@ -155,7 +155,6 @@ Never edit a tracked file in the VM: the next push refuses a dirty checkout. VM-
 |---|---|
 | A new environment variable | Name it in `docker-compose.yml`'s `environment:` (`server`'s block is `portal`'s too), and put the value in `.env` before committing |
 | A changed `.env` value | `docker compose up -d` |
-| `Caddyfile` | `docker compose up -d --force-recreate caddy`: the file is bind-mounted, and the running Caddy keeps the old copy |
 | Better Auth's configuration | `bun run auth:generate`, then it is a schema change ([§4](#4-the-database)) |
 
 **Rolling back:** `git revert <sha>` and commit; that deploys like any change. A commit that carries a

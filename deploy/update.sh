@@ -31,6 +31,9 @@ docker compose run --rm -T server bun --cwd packages/db drizzle-kit migrate
 # source is created by Docker as root, and the site's deploys could never write to it.
 mkdir -p ../site
 docker compose up -d
+# Caddy bind-mounts the Caddyfile, and a pushed file is a new inode the running container never sees.
+docker compose exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - Caddyfile ||
+  docker compose up -d --no-deps --force-recreate caddy
 # shortcut: only dangling images go; the build cache grows until `docker builder prune` (disk is 40 GB).
 docker image prune -f > /dev/null
 echo "$sha" > ~/deployed
