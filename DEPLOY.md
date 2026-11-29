@@ -1,209 +1,93 @@
 # Deploying Confire
 
-The runbook for production: `app.confire.ai` (staff), `portal.confire.ai` (customers), `confire.ai` (the
-marketing site), one Hetzner VPS,
-Cloudflare for DNS, tunnels and backups, Resend for mail, GitHub Actions for builds.
-
-| You want to… | Read |
-|---|---|
-| Stand up production on a new server, or rebuild a lost one | [Part 1](#part-1-first-deploy), §1–§8, top to bottom |
-| Ship a feature or a fix to the running app | [Part 2](#part-2-shipping-changes), §9–§10 |
-| Change the schema, back up, restore, or look inside the database | [Part 3](#part-3-the-database), §11–§14 |
-| Check on things | [§15](#15-day-to-day) |
-| Launch, ship or roll back the marketing site (`confire.ai`) | [Part 4](#part-4-the-marketing-site), §16 |
+`confire.ai` is a **demo and testing deployment**, not production: one VM on the founder's laptop,
+switched on when needed. `app.confire.ai` (staff), `portal.confire.ai` (customers), `mcp.` and `admin.`,
+and the marketing site on the apex all run in it.
 
 ```
- app.confire.ai    ─┐   Cloudflare DNS only (grey cloud)
- portal.confire.ai ─┼─▶ Hetzner VPS: Caddy :443 (Let's Encrypt) ─┬─▶ server :3000  staff app + sign-in
- confire.ai        ─┘                                            ├─▶ portal :3001  customer portal + the site's demo form
-                                                                 └─▶ ~/site/current  the marketing site's files
-                        Postgres (both servers) ─▶ backup ─▶ Cloudflare R2, nightly
+ confire.ai, app., portal., mcp., admin., www.
+   ─▶ Cloudflare (proxied CNAMEs, TLS) ─▶ Tunnel confire-demo-vm ─▶ VM: cloudflared ─▶ Caddy :80
+        ├─▶ server :3000 (staff app, sign-in, MCP)  :3002 (admin)
+        ├─▶ portal :3001 (customer portal, the site's demo form)
+        └─▶ ~/site/current (the marketing site's files)
+      Postgres (both processes)
 
- git push main ─▶ GitHub Actions: build image ─▶ ghcr.io/benataz02/confire ─▶ ssh: deploy/update.sh
- site workflow ─▶ GitHub Actions: build apps/site ─▶ ssh: deploy/site.sh (no image, no restart)
-
- server ─HTTPS─▶ <label>.confire.app ─▶ Cloudflare Access ─▶ Tunnel ─▶ confire-agent (customer's Windows box) ─▶ SAP B1
+ git commit on main ─▶ hook: deploy/vm.sh deploy ─▶ git push into the VM ─▶ update.sh builds the image there
+ server ─HTTPS─▶ <label>.confire.app ─▶ Cloudflare Access ─▶ Tunnel ─▶ confire-agent (customer's box) ─▶ SAP B1
 ```
 
-Everything on the VPS is `docker-compose.yml` with `COMPOSE_PROFILES=full`. The whole deployment is
-configured by one `.env` file. Nothing in the code changes between dev and prod: `DOMAIN=confire.ai`
-does it (`apps/server/src/tenant.ts`).
-
-**This deployment:**
+Everything in the VM is `docker-compose.yml` with `COMPOSE_PROFILES=full,tunnel`, configured by one
+`.env`. Nothing in the code changes between dev and the VM: `DOMAIN=confire.ai` does it
+(`apps/server/src/tenant.ts`).
 
 | | |
 |---|---|
-| Server | Hetzner `confire-prod-hel1` (CX23, Helsinki), `5.222.3.181` / `2a01:4f9:c01d:350b::1` |
-| Login | `ssh deploy@5.222.3.181` (SSH keys only). The stack lives in `~/confire` |
-| Image | `ghcr.io/benataz02/confire`, tagged `:latest` and `:<commit sha>` |
-| Secrets | `~/confire/.env` on the server. Your password manager holds the only other copy |
+| VM | `~/vms/confire` (qcow2 over Ubuntu 26.04's cloud image, 4 vCPU, 6 GB, 40 GB) |
+| Tool | `deploy/vm.sh`: `create`, `start`, `stop`, `status`, `deploy`, `site`, `ssh` |
+| Login | `deploy/vm.sh ssh` (user `deploy`, the stack in `~/confire`; Claude Code installed) or `deploy/vm.sh ssh ubuntu` (sudo). SSH listens on `127.0.0.1:2222` only |
+| Image | `confire:latest`, built in the VM from the commit it runs (no registry, no CI) |
+| Deploy log | `~/vms/confire/deploy.log` on the laptop, plus a desktop notification per deploy |
+| Secrets | `~/confire/.env` in the VM. Your password manager holds the only other copy |
+
+| You want to… | Read |
+|---|---|
+| Switch it on or off, rebuild it | [§1](#1-the-vm) |
+| Ship a change | [§2](#2-shipping-a-change) |
+| Ship the marketing site | [§3](#3-the-marketing-site) |
+| Migrations, backups, restore, psql | [§4](#4-the-database) |
+| Cloudflare, mail, OAuth | [§5](#5-outside-services) |
+| Connect a customer's SAP | [§6](#6-sap-agents) |
+| Check on things | [§7](#7-day-to-day) |
 
 ---
 
-# Part 1: First deploy
-
-**You will collect these secrets.** Keep each in your password manager as you go: `BETTER_AUTH_SECRET`,
-`POSTGRES_PASSWORD`, the two Resend keys, the R2 keys, the OAuth client secrets, and the Cloudflare
-Access service token and API token ([§8](#8-connecting-a-customers-sap-agent)). Agent secrets are
-generated at pairing and never shown to anyone.
-
-Rebuilding a lost server is the same path: §1, the same `.env` from your password manager, §6–§7, then
-restore the latest dump ([§13](#13-restore)). Update the DNS records if the IP changed.
-
-## 1. The server (Hetzner)
-
-1. Hetzner Cloud Console → *Add server*:
-   - **Location:** Helsinki, Nuremberg or Falkenstein.
-   - **Image:** Ubuntu 24.04 or newer.
-   - **Type:** the cheapest shared x86 plan with **2 GB RAM**. The image is built by GitHub Actions,
-     not here.
-   - **SSH key:** add yours. Without one, Hetzner mails a root password that is expired on arrival.
-     Until it is changed, even key logins are refused.
-   - **Firewall:** create one with inbound **TCP 22, 80, 443** (plus ICMP) and attach it. Do not use ufw:
-     Docker's published ports bypass it. The database port is bound to 127.0.0.1 for that reason.
-   - Write down the **IPv4 and IPv6 addresses**.
-2. Prepare the box (as root, once):
-
-   ```bash
-   ssh root@<IP>
-   apt update && apt upgrade -y
-   apt install -y unattended-upgrades git        # security patches install themselves
-   apt install -y docker.io docker-compose-v2     # Docker Engine + compose plugin, patched by the above
-
-   # Keys only. 00- sorts before cloud-init's 50-cloud-init.conf, and sshd keeps the first value it reads.
-   cat > /etc/ssh/sshd_config.d/00-confire.conf <<'EOF'
-   PasswordAuthentication no
-   KbdInteractiveAuthentication no
-   PermitRootLogin prohibit-password
-   EOF
-   systemctl reload ssh
-
-   # Swap: insurance for the memory peaks of two Bun processes + Postgres on 2 GB
-   fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-   echo '/swapfile none swap sw 0 0' >> /etc/fstab
-
-   # Container logs rotate instead of filling the disk
-   cat > /etc/docker/daemon.json <<'EOF'
-   { "log-driver": "local", "log-opts": { "max-size": "20m", "max-file": "5" } }
-   EOF
-   systemctl restart docker
-
-   # A non-root user that runs the stack
-   adduser --disabled-password --gecos "" deploy
-   usermod -aG docker deploy
-   mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/
-   chown -R deploy:deploy /home/deploy/.ssh
-   ```
-
-3. Clone the repository. It is public, and the server only ever pulls:
-
-   ```bash
-   ssh deploy@<IP>
-   git clone https://github.com/benataz02/confire.git ~/confire
-   ```
-
-   If the repository goes private, give the server a read-only GitHub *deploy key* and clone over SSH.
-   The GHCR package then needs a `docker login ghcr.io` with a `read:packages` token as well.
-
-## 2. DNS (Cloudflare)
-
-Cloudflare dashboard → `confire.ai` → **DNS → Records**. Every record is **Proxy status: DNS only
-(grey cloud)**:
-
-| Type | Name | Content |
-|---|---|---|
-| A | `@`, `app`, `portal`, `mcp`, `admin` (five records) | `<IPv4>` |
-| AAAA | `@`, `app`, `portal`, `mcp`, `admin` (five records) | `<IPv6>` |
-| CAA | `@` | `0 issue "letsencrypt.org"` |
-| A / AAAA (optional) | `www` | `<IPv4>` / `<IPv6>`: Caddy redirects it to the apex ([§16](#16-the-marketing-site)) |
-
-The records are grey because with the proxy off, Caddy gets its own Let's Encrypt certificates over
-HTTP. It also sees each visitor's real IP, which Better Auth's sign-in rate limiting is keyed on. With
-the proxy on, every visitor would share Cloudflare's IPs, and both would need extra configuration.
-
-Cloudflare adds its own certificate authorities to the CAA set. That does no harm, as long as
-`letsencrypt.org` stays in it.
-
-`mcp` is the MCP connector address ([§15](#external-ai-mcp)), this stack's own staff process behind
-Caddy. `admin` is the platform admin panel ([§15](#platform-admin)), the staff process's second listener.
-
-**No wildcard record (`*`), ever.** Every `*.confire.ai` host receives the session cookie. The only
-other names under `confire.ai` are the mail records ([§3](#3-mail-resend)) and the optional `www`, which
-only redirects. Customer agents live on
-the separate domain `confire.app` ([§8](#8-connecting-a-customers-sap-agent)), and Confire writes their
-DNS records there itself.
-
-## 3. Mail (Resend)
-
-Sign-up verification, password resets and staff notifications go out from
-`notify@mail.confire.ai`; a tenant's client mail (invitations, project updates) from
-`<slug>@mail.confire.ai` under its own name. Without a key, the app prints mail to the log and nobody can verify an
-account. You need the key before the first sign-in.
-
-1. resend.com → *Domains → Add domain* → `mail.confire.ai`. Set the **region to EU (Ireland)**. The
-   region cannot be changed later.
-2. Add the DNS records Resend shows (DKIM, MX and SPF, set to **DNS only**), then click *Verify*.
-3. Add DMARC yourself: a `TXT` record named `_dmarc` with content `v=DMARC1; p=none`.
-4. *API Keys → Create* → **Sending access** for `mail.confire.ai`. This is `RESEND_API_KEY`.
-
-## 4. Backups bucket (Cloudflare R2)
-
-This step can wait. Until it is done, the `backup` container restart-loops, and the manual dump in
-[§12](#12-backups) is your only backup.
-
-1. Cloudflare dashboard → **R2** (enable it once; the free tier is plenty) → *Create bucket*: name
-   `confire-backups`, location **Jurisdiction: European Union**.
-2. Bucket → *Settings → Object lifecycle rules → Add rule*: delete objects **30 days** after upload.
-   Retention lives here; the backup job never deletes anything.
-3. R2 → *Manage API tokens → Create API token*:
-   - Permission **Object Read & Write**, applied to **only** `confire-backups`.
-   - Copy the **Access Key ID**, the **Secret Access Key** and the **EU jurisdiction S3 endpoint**
-     (`https://<account-id>.eu.r2.cloudflarestorage.com`).
-4. Optional, recommended: a free check at healthchecks.io (period 1 day, grace 2 hours). Its ping URL
-   is `BACKUP_PING_URL`. You get an email the first night a backup does not happen.
-
-## 5. Configure
-
-On the server, as `deploy`:
+## 1. The VM
 
 ```bash
-cd ~/confire
-openssl rand -base64 32    # → BETTER_AUTH_SECRET
-openssl rand -hex 32       # → POSTGRES_PASSWORD
-nano .env
+deploy/vm.sh start     # the stack comes up by itself; the hosts answer ~45 s later
+deploy/vm.sh stop      # a clean shutdown; meanwhile every host shows Cloudflare's tunnel error page
+deploy/vm.sh status
 ```
 
+Needs `qemu-base` and `libisoburn` (pacman) and KVM. The VM opens nothing to the network: Cloudflare
+reaches it through the tunnel the `cloudflared` container dials out, so it works behind any router and
+never clashes with dev's ports.
+
+**Building it from scratch** (a lost disk, a new laptop):
+
+1. `deploy/vm.sh create`: downloads the image, writes the cloud-init seed (users `ubuntu` with sudo and
+   `deploy` in the `docker` group, both with your `~/.ssh/id_ed25519.pub`; Docker, unattended upgrades,
+   rotated container logs; the repository cloned to `~deploy/confire`; Claude Code), boots it and waits
+   for cloud-init.
+2. Put the `.env` (below) in place: `scp -P 2222 env deploy@127.0.0.1:confire/.env`, then `chmod 600` it.
+3. `deploy/vm.sh deploy`: pushes `main`, builds the image (the first build takes a while), creates the
+   schema, starts everything, and ships the site.
+4. Restore the latest dump ([§4](#restore)).
+
+**`.env`:**
+
 ```ini
-COMPOSE_PROFILES=full
+COMPOSE_PROFILES=full,tunnel
 DOMAIN=confire.ai
+SITE_SCHEME=http                 # Caddy serves plain HTTP: Cloudflare terminates TLS
+TUNNEL_TOKEN=...                 # the tunnel's token (§5)
 
-BETTER_AUTH_SECRET=<base64 from above>
-POSTGRES_PASSWORD=<hex from above>
-RESEND_API_KEY=re_...
-# The marketing site's demo requests are mailed here (§16). Unset = every request gets the site's
-# error page, and the request is only in the portal's log
-DEMO_INBOX=
+BETTER_AUTH_SECRET=...           # openssl rand -base64 32
+POSTGRES_PASSWORD=...            # openssl rand -hex 32
+RESEND_API_KEY=re_...            # unset = mail goes to the server log, and nobody can verify an account
+DEMO_INBOX=                      # the site's demo requests; unset = the form shows its error page
+SENTRY_DSN=                      # unset = no error reporting
 
-# Server errors to Sentry (project confire-server → Settings → Client Keys). Unset = none sent
-SENTRY_DSN=https://...@....ingest.de.sentry.io/...
-
-# Optional: Google / Microsoft sign-in. Unset leaves that button dead (Better Auth logs a warning at boot).
-# The Microsoft pair is also the app workspaces connect their Microsoft 365 mailbox through (Settings →
-# Email, document mail): without it, Settings → Email says no mailbox can be connected
+# Sign-in buttons; Microsoft is also Settings → Email's mailbox connection (§5)
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 MICROSOFT_CLIENT_ID=...
 MICROSOFT_CLIENT_SECRET=...
 
-# The platform admin panel's operators (§15 Platform admin), comma-separated: the only way to become
-# one, applied at every server start. They sign in there with Google Workspace only (GOOGLE_* above)
-ADMIN_EMAILS=
+ADMIN_EMAILS=                    # admin.confire.ai's operators (§7); read at every start
+TICKETBAI_ENV=                   # unset = Gipuzkoa's pre-production (§7)
 
-# TicketBAI invoicing (§15 Platform admin → Invoicing). Unset = Gipuzkoa's pre-production: every invoice
-# is a TEST, numbered apart and never shown to a workspace. `prod` once the production licence exists
-TICKETBAI_ENV=
-
-# §8: SAP agents. Unset CF_API_TOKEN refuses every pairing (DOMAIN is set)
+# SAP agents (§6). Unset CF_API_TOKEN refuses every pairing
 AGENT_DOMAIN=confire.app
 CF_API_TOKEN=...
 CF_ACCOUNT_ID=...
@@ -211,616 +95,257 @@ CF_ZONE_ID=...
 CF_ACCESS_CLIENT_ID=....access
 CF_ACCESS_CLIENT_SECRET=...
 
-# The assistant: Claude (console.anthropic.com → API Keys). Unset = off for every workspace; each
-# workspace is also off until its admin turns it on in Settings → Assistant. Optional, with defaults:
-# ASSISTANT_MODEL (claude-sonnet-5-5: the chat and the reading), ASSISTANT_INTAKE_MODEL
-# (claude-haiku-5-5: sorting a drop), ASSISTANT_EFFORT (high: the chat's; scripts/assistant-chat-eval.ts
-# measures the others) and ASSISTANT_MONTHLY_LIMIT_USD (25, per workspace, per month)
+# The assistant. Unset = off everywhere. Optional: ASSISTANT_MODEL, ASSISTANT_INTAKE_MODEL,
+# ASSISTANT_EFFORT, ASSISTANT_MONTHLY_LIMIT_USD (25 per workspace per month)
 ANTHROPIC_API_KEY=sk-ant-...
 
-# §4; until these are set the backup container restart-loops
-R2_ENDPOINT=https://<account-id>.eu.r2.cloudflarestorage.com
-R2_BUCKET=confire-backups
-R2_ACCESS_KEY_ID=...
-R2_SECRET_ACCESS_KEY=...
-BACKUP_PING_URL=https://hc-ping.com/...
+# Nightly dumps to R2 (§4). Unset = the backup container restart-loops, harmlessly
+R2_ENDPOINT=
+R2_BUCKET=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+BACKUP_PING_URL=
 ```
+
+**Two secrets can never change:** `BETTER_AUTH_SECRET` signs sessions and encrypts every tenant's SAP
+agent secret and Microsoft 365 token (`apps/server/src/crypto.ts`). If you lose it, every agent pairs
+again and every mailbox reconnects. `POSTGRES_PASSWORD` is read once, when the volume is created; to
+change it, `ALTER USER confire PASSWORD '…'` first, then `.env`, then `docker compose up -d`. A dump
+does not contain `.env`.
+
+## 2. Shipping a change
+
+**Commit to `main`; that is the deploy.** The hook (`deploy/hooks/post-commit`, also `post-merge`) runs
+`deploy/vm.sh deploy` in the background after every commit or merge on `main`:
+
+1. VM off → nothing now. `deploy/vm.sh start` runs the same deploy once it boots, so whatever `main`
+   gained meanwhile ships then, all at once.
+2. VM on, `main` already live (`~/deployed` in the VM) → nothing.
+3. Otherwise: `git push --force` of `main` into the VM's checkout (`receive.denyCurrentBranch
+   updateInstead`), then `deploy/update.sh` there: build the image (`confire:next`), refuse it if the
+   schema changed without a migration, tag it `latest`, `drizzle-kit migrate` (a failure rolls back
+   whole and the old version keeps serving), restart what changed, record `~/deployed`.
+4. The site ships too when `apps/site` changed since its live build ([§3](#3-the-marketing-site)).
+
+Deploys queue (one at a time; a later one ships the newest `main`). Each ends in a desktop notification,
+*deployed* or *FAILED*, and its output is in `~/vms/confire/deploy.log`. After a failure, fix and commit
+again, or rerun `deploy/vm.sh deploy`. It ships the **commit**, never uncommitted work, and only `main`:
+work on a branch ships when it merges.
+
+The hook is enabled once per clone: `git config core.hooksPath deploy/hooks`.
+
+**Run the gates before committing**; the build checks neither types nor tests (it is only `vite build`):
 
 ```bash
-chmod 600 .env
+for p in packages/{b1,config-engine,db,ui} apps/{server,app,portal,admin}; do
+  bunx tsc -p $p/tsconfig.json --noEmit || echo "FAIL $p"
+done
+bun test
 ```
 
-Each OAuth client gets one sign-in redirect URI, on the sign-in host. The portal signs in there too:
+**Check it:** `curl -fsS https://app.confire.ai/api/auth/ok`, open the feature, and
+`deploy/vm.sh ssh deploy 'cd confire && docker compose logs --since 10m server portal'`.
 
-- **Google** (Cloud Console → Credentials → OAuth client, *Web application*):
-  `https://app.confire.ai/api/auth/callback/google`.
-- **Microsoft** (Entra → App registrations, multi-tenant):
-  `https://app.confire.ai/api/auth/callback/microsoft`. Also add the optional `xms_edov` claim to the ID
-  token. Without it, a Microsoft address never counts as verified.
+Never edit a tracked file in the VM: the next push refuses a dirty checkout. VM-only settings belong in
+`.env`.
 
-For dev, add `http://localhost:5173/api/auth/callback/…` to the same clients.
+**What a deploy does not apply:**
 
-**Document mail** (`docs/superpowers/specs/2026-11-06-document-mail-design.md`): the same Microsoft app
-sends a workspace's quotations, orders, deliveries and invoices from its own Microsoft 365 mailbox.
-In the app registration:
-
-- **Redirect URIs** (Web): `https://app.confire.ai/api/mail/microsoft/callback`, and for dev
-  `http://localhost:5173/api/mail/microsoft/callback`.
-- **API permissions** → Microsoft Graph → *Delegated*: `offline_access`, `openid`, `User.Read`,
-  `Mail.Send`, `Mail.Send.Shared`. No application permissions, and nothing that reads mail. Sign-in
-  keeps asking for what it asks for today: the mail scopes are requested only by Settings → Email's
-  Connect.
-- **Publisher verification** (Branding & properties → link a verified Microsoft Partner Network ID).
-  Most customers' tenants only let users consent to verified apps, and most IT departments only
-  approve one.
-
-What a customer's IT approves: Confire, *on behalf of the signed-in mailbox*, may sign in, read that
-user's basic profile and send mail as them (and as the shared mailboxes they hold *Send As* on). It
-cannot read any mail. Settings → Email shows the admin-consent link to send them
-(`login.microsoftonline.com/organizations/adminconsent?client_id=…`). To cut a workspace off, its admin
-disconnects in Settings → Email and removes Confire under the account's My Apps; Microsoft cannot
-revoke one refresh token alone. Tokens are stored encrypted with `BETTER_AUTH_SECRET`, like the agent
-secret below.
-
-**Two secrets can never change:**
-
-- `BETTER_AUTH_SECRET` signs every session and also **encrypts each tenant's SAP agent secret and
-  Microsoft 365 mailbox token in the database** (`apps/server/src/crypto.ts`). If you lose it, every
-  SAP agent must be paired again and every mailbox reconnected.
-- `POSTGRES_PASSWORD` is read once, when the database volume is first created. Changing it later goes
-  through [§14](#14-access-and-housekeeping).
-
-The database backups do **not** contain `.env`. Your password manager is the only other copy.
-
-## 6. The CI deploy key
-
-Actions reaches the server with its own key. `authorized_keys` forces that key to run `update.sh` and
-nothing else (`restrict`: no shell, no forwarding):
-
-```bash
-ssh-keygen -t ed25519 -N "" -C github-deploy -f ci_key        # on your machine
-# on the server, appended to /home/deploy/.ssh/authorized_keys:
-command="/home/deploy/confire/deploy/update.sh",restrict ssh-ed25519 AAAA… github-deploy
-```
-
-Then set these on GitHub (*Settings → Secrets and variables → Actions*), and delete `ci_key` afterwards:
-
-| Kind | Name | Value |
-|---|---|---|
-| Secret | `DEPLOY_SSH_KEY` | the contents of `ci_key` |
-| Secret | `DEPLOY_KNOWN_HOSTS` | the output of `ssh-keyscan -t ed25519 <IP>` |
-| Variable | `DEPLOY_HOST` | `<IP>` |
-
-**The site's key** is a second one, forced to `deploy/site.sh` the same way. The marketing site deploys
-on its own ([§16](#16-the-marketing-site)), and this key can do nothing but that:
-
-```bash
-ssh-keygen -t ed25519 -N "" -C github-site -f site_key       # on your machine
-# appended to /home/deploy/.ssh/authorized_keys:
-command="/home/deploy/confire/deploy/site.sh",restrict ssh-ed25519 AAAA… github-site
-```
-
-On GitHub, add the secret `SITE_SSH_KEY` (the contents of `site_key`); the workflow reuses
-`DEPLOY_KNOWN_HOSTS` and `DEPLOY_HOST`. Delete `site_key` afterwards.
-
-The GHCR package needs no login. The image's `org.opencontainers.image.source` label links it to the
-repository, and the package inherits the repository's public visibility.
-
-## 7. First start and smoke test
-
-Run the workflow once: GitHub → *Actions → deploy → Run workflow*, or `gh workflow run deploy`. It
-builds and pushes the image, then runs `update.sh` on the server. That pulls the image, creates the
-schema on the empty database (`drizzle-kit migrate`), and starts db, server, portal, caddy and backup.
-If the Deploy step fails (for example, the key is not set up yet), the image is still pushed. Run
-`~/confire/deploy/update.sh` on the server by hand.
-
-```bash
-docker compose ps              # all "running"; backup may say "restarting" only if an R2_* is missing
-docker compose logs -f caddy   # watch for "certificate obtained successfully" for app. and portal.
-```
-
-Then:
-
-1. `https://confire.ai` redirects to `https://app.confire.ai/login`.
-2. `https://portal.confire.ai/` loads.
-3. Sign up at `https://app.confire.ai/signup`. The verification mail arrives (check spam on the first
-   try) and signs you in.
-4. Workspace setup asks for a company name and a URL slug, which becomes `app.confire.ai/<slug>/`.
-   Then it shows the SAP agent's download link and a pairing code ([§8](#8-connecting-a-customers-sap-agent));
-   *Not now — Sign out* leaves that for later.
-5. Once R2 is set up, run one backup by hand and check that it appears in the bucket:
-   `docker compose run --rm backup now`.
-
-## 8. Connecting a customer's SAP agent
-
-Each workspace reaches its customer's SAP B1 through `confire-agent`, a Windows service on the
-customer's SAP server (`apps/agent`, Go; design in `docs/superpowers/specs/2026-10-21-agent-autosetup-design.md`).
-The cloud calls it at `https://<label>.confire.app`, a Cloudflare Tunnel hostname: the tunnel dials out
-from the customer's side, so their firewall needs no inbound rule. Confire creates the tunnel, its
-route and its DNS name itself, when the agent pairs. Nobody opens the Cloudflare dashboard per customer,
-and nobody copies a secret.
-
-**Agent hostnames live on `confire.app`, a separate registrable domain**, so the `confire.ai` session
-cookie can never reach a customer machine, whatever happens to Access. Never point a `confire.ai`
-name at a customer, and never serve anything that sets a cookie under `confire.app`. In front of every
-`confire.app` name sits one wildcard Access application, which admits Confire's service token and
-nothing else. Labels are random (`k3x9q2m7ab.confire.app`), so DNS does not list the customers.
-
-### One-time: Cloudflare
-
-1. **Zero Trust** (free plan; pick any team name). Then *Access → Service credentials → Service
-   Tokens → Create*: name `confire-cloud`. Copy the **Client ID** and **Client Secret** into `.env` as
-   `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET`. The secret is shown only once. If you give the
-   token an expiry, put its renewal in your calendar: once it expires, every agent call fails.
-2. *Access → Applications → Add → Self-hosted*: name `Confire agents`, public hostname
-   **`*.confire.app`** (subdomain `*`, domain `confire.app`). Add one policy, action **Service Auth**,
-   including **Service Token = `confire-cloud`**, and nothing else. This is the guard. It exists before
-   any agent hostname does, so there is no per-customer step to get wrong.
-3. *My Profile → API Tokens → Create Token → Custom*:
-   - Account › **Cloudflare Tunnel** › Edit
-   - Zone `confire.app` › **DNS** › Edit
-
-   Nothing else. In particular **no Access permission**: the server cannot weaken the guard, so a
-   compromised server cannot open customer machines to the world. Put it in `.env` as `CF_API_TOKEN`.
-4. Add to `.env`: `AGENT_DOMAIN=confire.app`, `CF_ACCOUNT_ID` (any zone's overview page, right
-   column), and `CF_ZONE_ID` (the `confire.app` zone's overview). Then `docker compose up -d` so the
-   server reads them. Check: a pairing code typed into an agent pairs, rather than failing with
-   "cannot pair agents yet".
-
-ponytail: 1,000 tunnels per Cloudflare account. Past that: *Tunnels for Platforms*, or a second account.
-
-### Per customer
-
-**In Confire:** workspace setup's last step, or *Settings → SAP agent → New pairing code*, shows the
-download link `https://app.confire.ai/download/confire-agent.exe` and a code such as `K7QM-2XPA`. The
-code is valid for 60 minutes and works once; *New code* replaces it.
-
-**On the customer's Windows server**, the one that reaches the Service Layer (Windows Server 2012 R2
-or later; on 2012 R2 the Universal C Runtime, KB2999226, which cloudflared needs):
-
-1. Download the agent (the link above, typed in a browser there) and double-click it. It asks for
-   administrator rights. It is unsigned, so Windows SmartScreen warns on first run: *More info → Run
-   anyway*.
-2. Answer its questions. Each section is tested with a real login before it is kept:
-   - **SAP B1 Service Layer**: URL (`https://localhost:50000`), company database, user, password.
-   - **Beas**: optional. Its URL including its path, bearer (its own `Login`, the default) or basic sign-in, user, password.
-   - **Printing** (SAP API Gateway): optional. URL (`https://<SL host>:60020`), user, password. Each
-     document prints with its default layout in SAP B1 (Report and Layout Manager; a customer's own
-     default wins), which must be a Crystal layout: Confire refuses a PLD default and names it. Agents
-     before this asked for a layout per document type; Confire now ignores those, so check each
-     company's defaults for quotations, orders, deliveries and invoices when it updates.
-   - **Direct printing** (Crystal, SQL Server): optional, for a B1 whose API Gateway cannot print or
-     prints slowly. It needs the **SAP Crystal Reports runtime for .NET, 64-bit**, installed on this
-     server (Control Panel lists it, e.g. 13.0.31.4010) and a SQL Server login that reads the company
-     database: server (default: the Service Layer's host), user, password. The test signs in, reads
-     the layouts (`RDOC`) and loads the runtime, and prints the runtime's version. Then switch the
-     workspace in *Settings → SAP agent → Print with → Direct*; the API Gateway stays the default.
-   - **The pairing code**, last, so a long SAP section cannot use up its hour.
-3. It installs itself: `C:\Program Files\Confire\Agent\` (with `cloudflared` and `confire-print.exe` embedded), the service
-   `ConfireAgent` (automatic start, restarts on failure), and `C:\ProgramData\Confire\agent.json`
-   (Administrators and SYSTEM only). Logs go to `C:\ProgramData\Confire\logs\`. When it prints
-   *Tunnel… ✓ connected*, Confire's page turns green by itself.
-
-The SAP credentials stay in `agent.json` and never reach the cloud; pairing sends the company's name
-and nothing else. The agent listens on `127.0.0.1` only. Port 4000, or a free port if 4000 is taken.
-
-**Check** (the first time, and whenever something looks off):
-
-- Confire: *Settings → SAP agent* says *Connected*, with the agent version, Beas and printing as
-  configured. A B1 list (e.g. Business Partners) loads.
-- From anywhere, `curl -i https://<label>.confire.app/health` is **refused by Access**. That proves the
-  guard works. The label is the agent URL in the server log, or `select agent_url from sap_connection`.
-- With the token headers, it answers:
-
-  ```bash
-  curl -H "CF-Access-Client-Id: <id>" -H "CF-Access-Client-Secret: <secret>" https://<label>.confire.app/health
-  ```
-
-### Later, on the SAP server
-
-Run the exe again (double-click, or `confire-agent setup` in an elevated prompt). It offers:
-
-- **Change company**: re-tests SAP B1, Beas, printing and direct printing against the new company, asking for
-  credentials only where the old ones fail, then restarts the service. Confire follows by itself: its
-  next call learns the new company, drops the old company's cached data and refills. Hand-editing
-  `companyDb` in `agent.json` and restarting the `ConfireAgent` service does the same. **Portal clients
-  then see the documents of their CardCode in the new company.** Between copies of one company (test ↔
-  production) that is the same partner; in an unrelated company it may be someone else.
-- **Change SAP B1 / Beas / printing / direct printing**: credentials, URLs. No new code needed. A print layout is
-  changed in SAP B1 itself (the document type's default); Confire picks it up within 2 hours.
-- **Pair again**: needs a new code. Use it to move a workspace to another server: pairing the new one
-  retires the old tunnel and replaces the agent secret, so a forgotten old server stops serving.
-- **Update**: offered when the exe you run is newer than the installed one. It keeps its settings.
-  *Settings → SAP agent* says when an update is available. Updates are never pushed: that would let
-  Confire put code onto customers' SAP servers.
-- **Uninstall** (also `confire-agent uninstall`): the service, its files and its settings.
-
-One SAP-side precondition: the `U_CF_Key` user-defined field must exist in the customer's company
-database, or quote write-back refuses to run. That is by design: the field is what stops a quotation
-being posted twice.
-
----
-
-# Part 2: Shipping changes
-
-## 9. Updating
-
-**`main` is production.** Every push to it deploys (`.github/workflows/deploy.yml`):
-
-1. Build the image on GitHub's runner.
-2. Refuse it if the schema changed without a migration.
-3. Push it to GHCR.
-4. Run `deploy/update.sh` on the server: `git pull`, pull the image, `drizzle-kit migrate`, restart
-   what changed, prune old images.
-
-The run takes a few minutes, and each restart means a few seconds of downtime. Never force-push
-`main`: the server's `git pull --ff-only` refuses a rewritten history and stops the deploy.
-
-### A feature, start to finish
-
-1. **Branch from `main`**, or merge `main` into the branch you already have. That brings the
-   committed migrations in `packages/db/drizzle/`.
-2. **Build it in dev** (`bun run dev`). For a schema change, follow [§11](#11-schema-migrations):
-   `db:push` while you iterate, then `db:generate` once the schema has settled.
-3. **Run the gates CI does not run.** The image build is only `vite build`, which does not typecheck
-   and runs no tests. A type error in the server, or a failing test, ships unless you catch it here:
-
-   ```bash
-   for p in packages/{b1,config-engine,db,ui} apps/{agent,server,app,portal}; do
-     bunx tsc -p $p/tsconfig.json --noEmit || echo "FAIL $p"
-   done
-   bun run test:engine && bun run test:ui && bun run test:app && bun run test:server   # server: needs the dev db
-   ```
-
-4. **Merge to `main`** with a PR or a push. That is the deploy.
-5. **Watch it:** `gh run watch`, or the Actions tab. When a step fails:
-
-   | Step | Usually means | Fix |
-   |---|---|---|
-   | build (`docker build`) | `bun install --frozen-lockfile` or a Vite build failed | Run `bun install` and commit `bun.lock`; `bun run build:app` / `build:portal` locally |
-   | Schema changes have a migration | The schema changed but nothing was generated | `bun run db:generate`, commit `packages/db/drizzle/`, push |
-   | Deploy | `git pull` refused, the pull failed, or a migration failed. The server's output is in the log | Fix, then *Re-run jobs*, or `ssh deploy@5.222.3.181 ~/confire/deploy/update.sh` |
-
-   Nothing after a failed step runs. A failed migration is rolled back whole, and the old version
-   keeps serving.
-6. **Check it:**
-   - `curl -fsS https://app.confire.ai/api/auth/ok https://portal.confire.ai/api/auth/ok`
-   - Open the feature.
-   - On the server: `docker compose logs --since 10m server portal`.
-   - Sentry, project `confire-server`: new issues under `release:<sha>` are this deploy's.
-   - `git -C ~/confire log -1 --oneline` is the commit that is running.
-
-### Rolling back
-
-- **The normal way:** `git revert <sha>` and push. The previous code then deploys like any change.
-  This does not work for a commit that carries a migration: its schema is already in the database.
-  Write a new migration that undoes it instead ([§11](#11-schema-migrations)).
-- **The fast way**, while you work out the fix: in the server's `.env`, set
-  `CONFIRE_TAG=<full sha of the last good commit>`, then run `docker compose up -d server portal`.
-  Every commit `main` has built is on GHCR under its sha. Delete the line once the fix is out:
-  until then, every deploy keeps starting that old image.
-
-## 10. Changes a push does not apply
-
-| Change | Also do |
+| Change | Also do (in the VM's `~/confire`) |
 |---|---|
-| A new environment variable the code reads | Add it to `docker-compose.yml`. A container receives only the variables named in its `environment:` block, and `server`'s block is `portal`'s too. Put the value in the server's `.env` **before** you push. |
-| A changed `.env` value (rotated key, OAuth credentials, `BACKUP_AT`) | `docker compose up -d`. It recreates only the containers whose settings changed. |
-| `Caddyfile` (all three hosts, the apex's site included) | After the deploy, run `docker compose up -d --force-recreate caddy`. The file is bind-mounted, and `git pull` swaps in a new file, so the running Caddy keeps the old one. `up -d` does not notice the change, and `caddy reload` would re-read the stale copy. |
-| Better Auth configuration (plugins, extra fields in `auth.ts`) | `bun run auth:generate`. It is then a schema change ([§11](#11-schema-migrations)). |
-| The Postgres version | [§14](#14-access-and-housekeeping). |
+| A new environment variable | Name it in `docker-compose.yml`'s `environment:` (`server`'s block is `portal`'s too), and put the value in `.env` before committing |
+| A changed `.env` value | `docker compose up -d` |
+| `Caddyfile` | `docker compose up -d --force-recreate caddy`: the file is bind-mounted, and the running Caddy keeps the old copy |
+| Better Auth's configuration | `bun run auth:generate`, then it is a schema change ([§4](#4-the-database)) |
 
-Never edit a tracked file on the server. `git pull --ff-only` then refuses, and every later deploy
-stops at its first line. Server-only settings belong in `.env`, which git ignores.
+**Rolling back:** `git revert <sha>` and commit; that deploys like any change. A commit that carries a
+migration needs a new migration that undoes it instead.
 
----
+## 3. The marketing site
 
-# Part 3: The database
-
-Postgres 17, the compose service `db`, data in the Docker volume `confire_pgdata`. The database holds
-everything except `.env`, uploaded project files included (`project_file`).
-
-## 11. Schema migrations
-
-Dev and production change the schema differently:
-
-- **Dev** syncs with `bun run db:push`. It is fast, it prompts, and it is fine to throw away.
-- **Production** only ever runs committed migrations. `update.sh` runs `drizzle-kit migrate` before the
-  new code starts, and it never prompts. `0000_init` is the baseline, and every later file in
-  `packages/db/drizzle/` is one change.
-
-**Making one:**
-
-1. Change `packages/db/src/schema/`. A new schema file must be re-exported from `schema/index.ts`.
-2. `bun run db:push` while you iterate.
-3. `bun run db:generate --name <what_it_does>` once the schema has settled. Any question (is this a
-   rename, or a drop plus an add?) is asked here, in dev. Answer it carefully: a wrong "drop" is data
-   loss in production.
-4. **Read the generated SQL.** It is exactly what production will run. Then commit the `.sql` file,
-   `meta/_journal.json` and the snapshot, all together with the schema change.
-
-**What to look for in the SQL.** While a migration runs, the old code is still serving. Shape changes
-so both versions can live with the schema:
-
-- **Adding a `NOT NULL` column to a table with rows** needs a `DEFAULT`, or the migration fails.
-- **Dropping or renaming a column or table takes two deploys.** First ship code that no longer uses it,
-  then ship the migration that drops it.
-- **Moving or backfilling data** needs a custom migration. `bun run db:generate --custom --name
-  backfill_x` writes an empty `.sql` file for you to fill in. Separate statements with
-  `--> statement-breakpoint`.
-
-**How `migrate` behaves:**
-
-- It applies every pending file **in one transaction**. If one statement fails, nothing is applied,
-  the deploy stops, and the old version keeps running. Fix it with a new commit. A migration that has
-  run in production is never edited or deleted; you undo it with another migration.
-- It decides what is pending by the `when` timestamp in `meta/_journal.json`, compared with the
-  newest applied one. **A file stamped older than the last applied migration is skipped silently.**
-  This can happen when two branches each generate a migration. Whichever merges second must delete
-  its own generated file and journal entry, merge `main`, and run `db:generate` again.
-- Applied migrations are listed in `drizzle.__drizzle_migrations`.
-
-**Rehearse a risky migration** against a copy of production, on your machine:
+`confire.ai` is `apps/site`, static files Caddy serves from `~/site/current`, so a restarting app never
+takes it down. Its one dynamic part, the demo form, goes to the portal process, which mails `DEMO_INBOX`.
 
 ```bash
-ssh deploy@5.222.3.181 'cd confire && docker compose exec -T db pg_dump -U confire -Fc confire' > prod.dump
-docker compose exec -T db createdb -U confire rehearsal
-docker compose exec -T db pg_restore -U confire -d rehearsal < prod.dump
-DATABASE_URL=postgres://confire:confire@localhost:5432/rehearsal bun --cwd packages/db drizzle-kit migrate
-docker compose exec -T db dropdb -U confire rehearsal && rm prod.dump   # customer data: don't keep it
+bun run test:site       # the dist tests need build:site first; the browser ones CHROME=<chromium>
+deploy/vm.sh site       # by hand: build here, upload, switch ~/site/current in one rename (deploy/site.sh)
 ```
 
-## 12. Backups
+A commit on `main` that changes `apps/site` ships it by itself ([§2](#2-shipping-a-change)), built from
+this working tree, so only while that matches `main`'s `apps/site` (otherwise the log says it skipped).
+No image and no restart: a copy fix touches nothing else. The last five builds stay in
+`~/site/releases`; to roll back, `cd ~/site && ln -sfn releases/<sha> current.tmp && mv -T current.tmp current`.
 
-**Nightly, once R2 is set up ([§4](#4-backups-bucket-cloudflare-r2)).** The `backup` service dumps the
-whole database every night at 02:00 UTC to `confire-backups/confire-<timestamp>.dump`. R2 keeps each
-dump for 30 days. To change the time, set `BACKUP_AT=HH:MM` (UTC) in `.env` and run
-`docker compose up -d backup`. To take one now, run `docker compose run --rm backup now`.
+Before real launch: verify the domain in Google Search Console and Bing (DNS TXT) and submit
+`/sitemap-index.xml`; Plausible and the ad pixel IDs go in `apps/site/src/site.config.ts`; check link
+previews (LinkedIn Post Inspector, Meta Sharing Debugger); Lighthouse on `/`, `/es/`, `/eu/` (Performance
+≥ 95, 100 elsewhere); the open items are each `[TO COMPLETE: …]` in `apps/site/src/content/legal/` and
+`contactEmail`.
 
-**By hand, to your machine.** Do this before a risky migration or a restore, and as the only backup
-until R2 exists:
+## 4. The database
+
+Postgres 17, compose service `db`, volume `confire_pgdata`. It holds everything but `.env`, uploads
+included. Every command below runs in the VM's `~/confire` (`deploy/vm.sh ssh`).
+
+### Migrations
+
+Dev syncs with `bun run db:push`; the VM only ever runs committed migrations (`update.sh`, never a
+prompt). To make one: change `packages/db/src/schema/` (re-export a new file from `schema/index.ts`),
+`db:push` while iterating, then `bun run db:generate --name <what_it_does>`, answering its rename
+questions carefully (a wrong "drop" is data loss). **Read the SQL**, and commit it with the journal and
+snapshot. While it runs, the old code is still serving, so:
+
+- a `NOT NULL` column on a table with rows needs a `DEFAULT`;
+- dropping or renaming takes two updates: first code that stops using it, then the drop;
+- data moves are `db:generate --custom`, statements separated by `--> statement-breakpoint`.
+
+`migrate` applies everything pending in one transaction. A file stamped older than the last applied
+migration (two branches each generating one) is **skipped silently**: whichever merges second deletes
+its file and journal entry, merges `main`, and generates again. Never edit an applied migration.
+
+### Backups
 
 ```bash
-ssh deploy@5.222.3.181 'cd confire && docker compose exec -T db pg_dump -U confire -Fc confire' > confire-$(date -u +%Y%m%dT%H%MZ).dump
+deploy/vm.sh ssh deploy 'cd confire && docker compose exec -T db pg_dump -U confire -Fc confire' > confire-$(date -u +%Y%m%dT%H%MZ).dump
 ```
 
-`-T` matters: without it Docker allocates a terminal, which corrupts the binary dump. A dump holds
-customer data and every user's password hash, so store it like a secret.
+`-T` matters (a terminal corrupts the binary dump). A dump holds customer data and password hashes:
+store it like a secret. With `R2_*` set, the `backup` service also dumps nightly at `BACKUP_AT` (UTC,
+default 02:00) to the bucket, whose lifecycle rule keeps 30 days; `docker compose run --rm backup now`
+takes one at once. It only runs while the VM is on.
 
-## 13. Restore
+### Restore
 
-First take a dump of the current state ([§12](#12-backups)), in case the restore is the mistake. Then,
-on the server, with the `.dump` file copied there (`scp file.dump deploy@5.222.3.181:`):
+Take a dump first, in case the restore is the mistake. Then, with the file copied in
+(`scp -P 2222 x.dump deploy@127.0.0.1:`):
 
 ```bash
-cd ~/confire
 docker compose stop server portal
 docker compose exec -T db dropdb -U confire --force confire
 docker compose exec -T db createdb -U confire confire
-docker compose exec -T db pg_restore -U confire -d confire < ~/confire-<timestamp>.dump
-docker compose run --rm -T server bun --cwd packages/db drizzle-kit migrate   # if the dump predates a migration
+docker compose exec -T db pg_restore -U confire -d confire --no-owner < ~/x.dump
+docker compose run --rm -T server bun --cwd packages/db drizzle-kit migrate
 docker compose start server portal
 ```
 
-The restore drops the whole database rather than using `pg_restore --clean`. `--clean` would leave
-behind tables created after the dump, and the next `migrate` would then fail on them. Test a restore
-once, early, while nothing depends on it. The rehearsal in [§11](#11-schema-migrations) is one.
+Drop and recreate, never `pg_restore --clean`: that leaves newer tables behind and the next `migrate`
+fails on them.
 
-## 14. Access and housekeeping
+### psql
 
-**psql on the server:** `docker compose exec db psql -U confire`. Inside the container, no password is
-needed.
+`docker compose exec db psql -U confire`. A live edit; never `db:push` against it. A major Postgres
+upgrade (17 → 18) is dump, new volume, restore, and `postgres:17` moves in both `docker-compose.yml` and
+`deploy/backup.Dockerfile`.
 
-**From your machine**, through an SSH tunnel, since the port is bound to the server's loopback only:
+## 5. Outside services
 
-```bash
-ssh -N -L 5433:127.0.0.1:5432 deploy@5.222.3.181        # leave it running
-psql postgres://confire:<POSTGRES_PASSWORD>@localhost:5433/confire
-DATABASE_URL=postgres://confire:<POSTGRES_PASSWORD>@localhost:5433/confire bun --cwd packages/db drizzle-kit studio
-```
+**Cloudflare, `confire.ai`:** the tunnel `confire-demo-vm` (Zero Trust → Networks → Tunnels,
+remote-managed) routes each of `confire.ai`, `www`, `app`, `portal`, `mcp`, `admin` to
+`http://caddy:80`; its token is `TUNNEL_TOKEN`. Each name is a **proxied** CNAME to
+`<tunnel id>.cfargotunnel.com`, and *Always Use HTTPS* is on. **No wildcard record, ever**: every
+`*.confire.ai` host receives the session cookie, so a name pointing elsewhere could collect sessions.
+Behind the tunnel every visitor reaches the server from cloudflared's address, so per-IP limits (the
+demo form's) are shared; fine for demos.
 
-Anything you change there is a live production edit. **Never run `db:push` or `migrate` against the
-tunnel.** The schema changes only through `update.sh`. A `push` would change it without a migration
-file, and the next `migrate` would then fail on it.
+**Mail (Resend):** `mail.confire.ai`, EU region (fixed at creation), its DKIM/MX/SPF records DNS-only,
+`_dmarc` = `v=DMARC1; p=none`; a *Sending access* key is `RESEND_API_KEY`. Account mail comes from
+`notify@`, a tenant's client mail from `<slug>@`.
 
-**Useful queries:**
+**OAuth:** one redirect URI per provider on the sign-in host, `https://app.confire.ai/api/auth/callback/{google,microsoft}`
+(dev adds `http://localhost:5173/…`). Microsoft also needs the optional `xms_edov` ID-token claim, or a
+Microsoft address never counts as verified.
 
-```sql
-select pg_size_pretty(pg_database_size('confire'));
-select relname, pg_size_pretty(pg_total_relation_size(relid)) from pg_stat_user_tables
-  order by pg_total_relation_size(relid) desc limit 10;   -- project_file (uploads) and sap_cache (the SAP cache) grow
-select id, created_at from drizzle.__drizzle_migrations order by id;
-```
+**Document mail** (a workspace's documents from its own Microsoft 365 mailbox,
+`docs/superpowers/specs/2026-11-06-document-mail-design.md`) uses the same Microsoft app: redirect URI
+`https://app.confire.ai/api/mail/microsoft/callback` (and dev's), delegated Graph permissions
+`offline_access`, `openid`, `User.Read`, `Mail.Send`, `Mail.Send.Shared` and nothing that reads mail, and
+publisher verification, without which most customers' tenants refuse consent.
 
-Nothing needs scheduling. Autovacuum handles the churn of the masterdata cache's delete-and-refill.
+**R2 backups (optional):** a bucket `confire-backups` in the EU jurisdiction with a 30-day lifecycle
+rule, and an *Object Read & Write* token scoped to it alone; its keys and EU endpoint go in `R2_*`.
 
-**Changing `POSTGRES_PASSWORD`.** The variable only takes effect when the volume is first created, so
-change the password in the database first, then in `.env`:
+## 6. SAP agents
 
-```bash
-docker compose exec db psql -U confire -c "ALTER USER confire PASSWORD '<openssl rand -hex 32>'"
-nano .env                      # POSTGRES_PASSWORD=<the same value>
-docker compose up -d
-```
+Each workspace reaches its customer's SAP B1 through `confire-agent`, a Windows service on the
+customer's SAP server (`apps/agent`; `docs/superpowers/specs/2026-10-21-agent-autosetup-design.md`). The
+server calls it at `https://<label>.confire.app`, a tunnel that dials out from the customer's side, so
+their firewall needs no inbound rule; Confire creates the tunnel, its route and its DNS name itself at
+pairing. **Agents live on `confire.app`, a separate registrable domain**, so the `confire.ai` cookie can
+never reach a customer machine: never point a `confire.ai` name at a customer, and never serve anything
+that sets a cookie under `confire.app`.
 
-**A major Postgres upgrade** (17 → 18) cannot reuse the volume. The procedure is: dump, then a new
-volume, then restore. `postgres:17` appears in `docker-compose.yml` and `deploy/backup.Dockerfile`, and
-the two must move together. 17 is supported until November 2029; plan the upgrade as its own
-maintenance window.
+**One-time, Cloudflare:**
 
----
+1. Zero Trust → *Access → Service credentials → Service Tokens → Create* `confire-cloud`: its Client ID
+   and Secret are `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET` (an expiry means every agent call fails
+   on that day).
+2. *Access → Applications → Self-hosted* `Confire agents` on **`*.confire.app`**, one policy: **Service
+   Auth**, Service Token = `confire-cloud`. This is the guard, and it exists before any agent does.
+3. An API token with Account › Cloudflare Tunnel › Edit and Zone `confire.app` › DNS › Edit, **nothing
+   else** (no Access permission, so a compromised server cannot lower the guard): `CF_API_TOKEN`. Plus
+   `AGENT_DOMAIN=confire.app`, `CF_ACCOUNT_ID`, `CF_ZONE_ID` (confire.app's), then `docker compose up -d`.
 
-## 15. Day to day
+ponytail: 1,000 tunnels per Cloudflare account; past that, Tunnels for Platforms or a second account.
 
-| What | Command (in `~/confire`) |
+**Per customer:** workspace setup's last step, or *Settings → SAP agent → New pairing code*, shows the
+download link (`https://app.confire.ai/download/confire-agent.exe`) and a one-use code valid for 60
+minutes. On the customer's server (Windows Server 2012 R2 or later; on 2012 R2 the Universal C Runtime,
+KB2999226) run the exe as administrator (unsigned: SmartScreen → *More info → Run anyway*). It asks, and
+tests with a real login:
+
+- **SAP B1 Service Layer**: URL (`https://localhost:50000`), company, user, password.
+- **Beas** (optional): URL with its path, bearer or basic, user, password.
+- **Printing** (optional, SAP API Gateway `https://<host>:60020`): each document prints with its type's
+  default layout in SAP, which must be Crystal (a PLD default is refused and named).
+- **Direct printing** (optional, Crystal over SQL Server, for a slow or broken API Gateway): needs the SAP
+  Crystal Reports runtime for .NET, 64-bit, and a SQL login that reads the company database. Then
+  *Settings → SAP agent → Print with → Direct*.
+- **The pairing code**, last.
+
+It installs to `C:\Program Files\Confire\Agent\` as the service `ConfireAgent`, settings in
+`C:\ProgramData\Confire\agent.json` (Administrators and SYSTEM only), logs beside it. SAP credentials
+never leave that file. A dev build (`bun --cwd apps/agent build`) installs beside it as
+`ConfireAgentDev` (`…\Confire\AgentDev\`, `C:\ProgramData\ConfireDev\`), so both run at once. *Settings → SAP agent* turns *Connected* by itself. Check the guard once:
+`curl -i https://<label>.confire.app/health` must be **refused by Access**
+(`select agent_url from sap_connection` names the label).
+
+**Later, run the exe again:** *Change company* (re-tests everything; Confire follows by itself and drops
+the old company's cache — portal clients then see their CardCode's documents in the new company), *Change
+SAP B1 / Beas / printing*, *Pair again* (moves a workspace to another server and retires the old
+tunnel), *Update* (offered when the exe is newer; never pushed), *Uninstall*. Quote write-back needs the
+`U_CF_*` user-defined fields, which Confire installs itself once the agent connects.
+
+## 7. Day to day
+
+| What | Command |
 |---|---|
-| Status | `docker compose ps` |
-| Logs | `docker compose logs -f --tail=200 server` (or `portal`, `caddy`, `backup`) |
-| Running version | `git log -1 --oneline` |
-| Restart one | `docker compose restart server` |
-| Deploy by hand | `./deploy/update.sh` |
-| Backup now | `docker compose run --rm backup now` (R2) or [§12](#12-backups)'s manual dump |
-| psql | `docker compose exec db psql -U confire` |
-| Disk | `df -h /` and `docker system df` |
-| Memory | `free -h` and `docker stats --no-stream` |
-| OS updates | Automatic (`unattended-upgrades`). Reboot now and then (`ssh root@5.222.3.181 reboot`); the stack comes back by itself |
+| On / off / state | `deploy/vm.sh start` / `stop` / `status` |
+| Deploys | `tail ~/vms/confire/deploy.log`; live commit: `deploy/vm.sh ssh deploy cat deployed` |
+| Status, logs | `deploy/vm.sh ssh`, then in `~/confire`: `docker compose ps`, `docker compose logs -f --tail=200 server` |
+| Disk, memory | `df -h /`, `docker system df`, `free -h`, `docker stats --no-stream` |
+| OS updates | automatic; reboot with `deploy/vm.sh ssh ubuntu sudo reboot` |
 
-Certificates renew themselves (Caddy). Old images are pruned on every deploy. Nothing else is
-scheduled.
+**Assistant spend:** one `ai_usage` row per model call. Across workspaces:
+`select tenant_id, sum(cost) from ai_usage where at >= date_trunc('month', now()) group by 1`. A
+workspace at `ASSISTANT_MONTHLY_LIMIT_USD` is refused until the month turns. Assistant writes to SAP are
+proposals a person posts, unless a workspace admin allows auto mode (Settings → Assistant) and the user
+switches it on; a chat holding client content and a copy to an invoice still ask.
 
-### Assistant spend
+**External AI (MCP):** `https://mcp.confire.ai` is one connector for every workspace; users add it to
+Claude or ChatGPT and sign in, and a workspace admin turns it on in Settings → Assistant (off answers
+`MCP_OFF`). No SAP write over MCP happens without the user confirming in their AI. Who connected:
+`select k.reference_id, c.name, count(distinct k.user_id), max(k.updated_at) from oauth_consent k join oauth_client c on c.client_id = k.client_id group by 1, 2`.
+The signing keys are in the `jwks` table, so a restore brings them back.
 
-Every model call is a row in `ai_usage` (cost in USD, from the token counts and the price table in
-`apps/server/src/assistant/usage.ts`). A workspace's admin sees its own month in Settings → Assistant;
-across workspaces, on the server:
+**Platform admin:** `https://admin.confire.ai` opens only for an address in `ADMIN_EMAILS`, signed in with
+Google Workspace on that address's domain (enforce its 2-Step Verification in the Workspace console).
+Change operators by editing `ADMIN_EMAILS` and `docker compose up -d server`. *Sign in as* lasts an hour,
+and what happens meanwhile is that user's.
 
-```bash
-docker compose exec db psql -U confire -c "select tenant_id, sum(cost) from ai_usage where at >= date_trunc('month', now()) group by 1"
-```
-
-`assistant-eval` in `tenant_id` is Confire's own eval runs (`scripts/assistant-eval.ts`). A workspace
-at `ASSISTANT_MONTHLY_LIMIT_USD` is refused until the month turns; raising the limit is an `.env`
-change plus `docker compose up -d`.
-
-### Assistant writes to SAP
-
-The assistant can create, change and copy SAP records (Quotations, Orders, BusinessPartners, Items,
-and the document copies), as the agent's one SAP user — every write in SAP's own log is that user's,
-whoever asked. By default each write is a proposal a person posts with a click in the chat. A
-workspace's admin may allow **auto mode** (Settings → Assistant), after which each user may switch it on
-for themselves beside the chat box; even then a chat holding a client's files and a copy to an invoice
-still ask. To see who has it on:
-
-```bash
-docker compose exec db psql -U confire -c "select s.tenant_id, s.b1_auto_write, count(u.user_id) as users_on from assistant_settings s left join ui_user_state u on u.tenant_id = s.tenant_id and u.key = 'assistant:autoWrite' group by 1, 2"
-```
-
-Turning the workspace switch off stops auto mode at once for everyone in it.
-
-### External AI (MCP)
-
-`https://mcp.confire.ai` is one connector address for every workspace (assistant spec §4.10). A user adds
-it to Claude or ChatGPT as a custom connector and signs in with their Confire account; the consent says
-which workspace (their one staff membership), and the token carries it. A workspace's admin turns it on in
-Settings → Assistant → *External AI (MCP)*, which is off by default; off, every call answers 403 `MCP_OFF`.
-Over MCP no SAP write is ever automatic: each one asks the user to confirm in their AI first. Clients
-register themselves (open dynamic client registration); access tokens are JWTs and never stored, so the
-consents are the record of who connected what, per workspace:
-
-```bash
-docker compose exec db psql -U confire -c "select k.reference_id as tenant_id, c.name, count(distinct k.user_id) as users, max(k.updated_at) as last_consent from oauth_consent k join oauth_client c on c.client_id = k.client_id group by 1, 2 order by 4 desc"
-```
-
-The signing keys are in the `jwks` table (the JWT plugin creates them on first use), so a restore brings
-them back with everything else and nothing is in `.env`. To try it on a dev machine, Claude Code is the
-client: `claude mcp add --transport http confire http://mcp.localhost` (`bun run dev` forwards port 80;
-it needs `net.ipv4.ip_unprivileged_port_start=80` once, which `dev:mcp` prints).
-
-### Platform admin
-
-`https://admin.confire.ai` is Confire's own panel (spec `docs/superpowers/specs/2026-11-16-admin-panel-design.md`):
-every workspace with who is online and its AI spend, every user account (ban, password, sessions, sign
-in as them). It opens only for an address in `ADMIN_EMAILS` (§5), signed in **with Google Workspace on
-that address's own domain** — a password sign-in of the same account gets "Sign in with Google
-Workspace". Its second factor is the Workspace's 2-Step Verification, which code cannot check: enforce it
-for the operator's account in the Google Workspace admin console (a passkey or security key preferably)
-before the first use.
-
-- Adding or removing an operator: edit `ADMIN_EMAILS`, then `docker compose up -d server` (read at
-  start; the server makes exactly those verified accounts operators and every other one a user).
-- *Sign in as* swaps the operator's session for the user's for an hour; the user's app shows a strip
-  with *Back to admin*. What is done meanwhile is that user's, assistant spend included.
-- Deleting a user is permanent.
-
-#### Invoicing (TicketBAI, Gipuzkoa)
-
-The panel issues Confire's invoices to workspaces (spec §5.5): typed by hand, signed and sent to Gipuzkoa
-by Confire's own TicketBAI code, mailed as a PDF from `facturacion@mail.<DOMAIN>`, marked paid by hand.
-A workspace gives its billing details in onboarding (or Settings → Billing; older workspaces see a notice).
-
-- **First time** (pre-production): in the panel's Settings fill in the issuer (legal details, IBAN, the
-  software block) with Gipuzkoa's **test** licence, and upload the certificate (.p12/.pfx and its
-  password, stored encrypted; the panel shows only whom it names and until when). Then, on a machine
-  with the same certificate, run the real check — it posts to Gipuzkoa's pre-production and fails on any
-  rejection or warning:
-  `bun scripts/tbai-prep.ts --p12 cert.p12 --password '…' --license TBAIGIPRE… --nif <Confire's NIF> --name '<legal name>' --annul`
-- **Switching to production**: once the software is registered and the production licence issued, put
-  it in Settings, set `TICKETBAI_ENV=prod` in `.env`, `docker compose up -d server`. Numbering and the
-  chain are per environment, so production starts at `F<year>-1`; test invoices stay badged TEST.
-- **Renewing the certificate** is an upload in Settings, not a deploy; the panel warns 30 days before
-  it expires, and refuses to issue once it has.
-- **A stuck invoice**: while one is *not received* (Gipuzkoa down, network) nothing else can be issued —
-  *Resend* posts the same file again. *Rejected* means fix the cause (its lines, the workspace's billing
-  details, the issuer) and *Re-issue* (same number, current date). Warnings 008/010/012 mean the
-  TicketBAI code itself is wrong: stop and check before issuing more.
-- **Wrong amount** → *Corrective invoice* (series `R<year>`, by differences). **Should never have
-  existed** → *Annul* (open, unpaid invoices only).
-
----
-
-# Part 4: The marketing site
-
-## 16. The marketing site
-
-`confire.ai` is `apps/site`: static HTML that Caddy serves from `~/site/current` itself, so a
-restarting app never takes it down. Its only dynamic part is the demo form, `POST /api/demo-request`,
-which Caddy sends to the `portal` process. That mails `DEMO_INBOX`, Reply-To the requester. The design
-record is `docs/superpowers/specs/2026-10-30-marketing-site-design.md`.
-
-**It deploys on its own.** The *site* workflow (`.github/workflows/site.yml`, *Run workflow* in the
-Actions tab) builds `apps/site` and runs its gates. It then streams `dist` over the site's key
-([§6](#6-the-ci-deploy-key)) to `deploy/site.sh`. That script unpacks the build into
-`~/site/releases/<sha>` and switches the `current` link in one rename, with no image and no restart.
-The `Caddyfile`, the compose mount and the demo route are app changes, and they ship with an app
-release ([§9](#9-updating)).
-
-### First launch
-
-1. Set `DEMO_INBOX` in `.env` (§5). It must be an address that receives mail.
-2. Deploy the app release that carries the site's `Caddyfile`, compose mount and demo route (§9).
-   `update.sh` creates `~/site` as `deploy` (Docker would create a missing mount source as root).
-3. Run the *site* workflow once. It prints `site <sha> live`.
-4. `docker compose up -d --force-recreate caddy` (§10). If Caddy refuses the file,
-   `docker compose logs caddy` names the line. The new `Caddyfile` was never validated against a live
-   Caddy before this step.
-5. Check it:
-   ```bash
-   curl -sI https://confire.ai/ | grep -i -e '^HTTP' -e content-security -e cache-control   # 200, CSP, no-cache
-   curl -sI https://confire.ai/es/nope/ | head -1                                           # 404 (the Spanish 404 page)
-   curl -sI https://www.confire.ai/ | grep -i location                                      # https://confire.ai/
-   ```
-   Then send a test request from the form and check that it arrives in `DEMO_INBOX`.
-
-### Shipping a change
-
-Edit `apps/site`, check it locally (`bun run dev:site`, then `bun run build:site && bun run test:site`),
-merge, and run the *site* workflow. A copy fix takes a few minutes and touches nothing else.
-
-### Rolling back
-
-The last five builds stay in `~/site/releases`, listed oldest first in `~/site/deploys`. Re-running the
-workflow for an older commit switches straight back to its build. By hand, on the server:
-
-```bash
-cd ~/site && ln -sfn releases/<old sha> current.tmp && mv -T current.tmp current
-```
-
-### Once, at launch
-
-- **Search engines:** verify `confire.ai` in Google Search Console and Bing Webmaster Tools with a DNS
-  TXT record (§2's records page), then submit `https://confire.ai/sitemap-index.xml` in both.
-  ChatGPT's search leans on Bing, so don't skip Bing.
-- **Plausible:** add `confire.ai`, put its script URL in `apps/site/src/site.config.ts`
-  (`plausibleScript`), and add a goal *Demo request*: a pageview of `/*thanks/`. If you proxy the
-  script through Caddy instead, the CSP's `plausible.io` entries become `'self'`.
-- **Ad pixels:** the Meta Pixel ID and the LinkedIn partner and conversion IDs also go in
-  `site.config.ts`. Nothing loads until a visitor accepts.
-- **Link previews:** paste `https://confire.ai/`, `/es/` and `/eu/` into LinkedIn Post Inspector and
-  Meta Sharing Debugger before the first ad.
-- **The release check, each time the page changes a lot:**
-  `bunx lighthouse https://confire.ai/ --form-factor=mobile --only-categories=performance,accessibility,best-practices,seo`
-  for `/`, `/es/` and `/eu/`. The bar is Performance ≥ 95, and 100 in the other three.
-- **Still open before launch** (spec §15): the public contact address (`contactEmail` in
-  `site.config.ts`; `confire.ai` has no MX yet), the legal notice's company data (each
-  `[TO COMPLETE: …]` in `apps/site/src/content/legal/`), and the final copy, Basque reviewed by a
-  native speaker.
+**Invoicing (TicketBAI, Gipuzkoa):** in the panel's Settings, the issuer (with Gipuzkoa's test licence)
+and the certificate (.p12, stored encrypted). Check against pre-production with
+`bun scripts/tbai-prep.ts --p12 cert.p12 --password '…' --license TBAIGIPRE… --nif <NIF> --name '<legal name>' --annul`.
+Production is a licence in Settings plus `TICKETBAI_ENV=prod`; numbering and the chain are per
+environment. While an invoice is *not received*, nothing else issues (*Resend* posts it again);
+*Rejected* → fix and *Re-issue*; warnings 008/010/012 mean the code is wrong, stop. A wrong amount is a
+*Corrective invoice*; an invoice that should never have existed is *Annul*.

@@ -10,7 +10,7 @@
  *   administrator prompt:  confire-agent.exe setup --server https://<the trycloudflare.com URL>
  *
  * Stop both once the wizard says "Tunnel… ✓ connected". The dev server needs the CF_* env of
- * DEPLOY.md §8, or it pairs the box with a localhost URL it cannot use.
+ * DEPLOY.md §6, or it pairs the box with a localhost URL it cannot use.
  */
 const OPEN = new Set(["POST /api/agent/pair", "GET /download/confire-agent.exe"]);
 

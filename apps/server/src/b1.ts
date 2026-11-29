@@ -15,7 +15,7 @@ export type { Connector };
 /** The tenant's agent, as plain config. One PK select — nothing here is worth caching. Printing
  *  needs this without a transport, so the row->config mapping lives here rather than inline.
  *
- *  The Access service token is one for every tenant (DEPLOY.md §8): the `*.<AGENT_DOMAIN>` Access
+ *  The Access service token is one for every tenant (DEPLOY.md §6): the `*.<AGENT_DOMAIN>` Access
  *  application lets it through and nothing else. Unset in dev, where nothing stands in front. */
 export async function agentTarget(tenantId: string): Promise<AgentTarget> {
   const [row] = await db.select().from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);

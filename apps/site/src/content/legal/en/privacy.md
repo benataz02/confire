@@ -15,7 +15,7 @@ description: How Confire handles the personal data of this website's visitors an
 
 ## Who receives it
 
-Our email provider (Resend) delivers the demo request to us. The site runs on servers in the EU (Hetzner). If you accept advertising cookies, Meta Platforms Ireland and LinkedIn Ireland receive data about your visit under their own policies. [TO COMPLETE: confirm the processors and their data processing agreements.]
+Our email provider (Resend) delivers the demo request to us. The site runs on our own server in the EU, served through Cloudflare. If you accept advertising cookies, Meta Platforms Ireland and LinkedIn Ireland receive data about your visit under their own policies. [TO COMPLETE: confirm the processors and their data processing agreements.]
 
 ## How long we keep it
 

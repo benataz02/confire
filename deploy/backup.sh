@@ -1,5 +1,5 @@
 #!/bin/sh
-# Nightly pg_dump of the whole database to Cloudflare R2 (DEPLOY.md, "Backups").
+# Nightly pg_dump of the whole database to Cloudflare R2 (DEPLOY.md §4).
 #   (no argument)  wait for BACKUP_AT (UTC, default 02:00), dump, upload, repeat — the compose service
 #   now           one dump right away, then exit:  docker compose run --rm backup now
 # Retention is an R2 lifecycle rule on the bucket, not code here, so the token never needs delete.

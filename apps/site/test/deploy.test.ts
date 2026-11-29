@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// deploy/site.sh, the forced command of the site's deploy key (spec 2026-10-30 §11.2): a sha as the
+// deploy/site.sh (spec 2026-10-30 §11.2; `deploy/vm.sh site` runs it): a sha as the
 // command, a gzipped tar of dist on stdin, an atomic switch of ~/site/current, five releases kept.
 
 const SCRIPT = new URL("../../../deploy/site.sh", import.meta.url).pathname;

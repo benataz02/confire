@@ -1,6 +1,6 @@
 # Dev:  docker compose up -d db          (just Postgres; run server/app with bun)
-# Prod: docker compose --profile full up  (Postgres + both processes + Caddy + backup); the server's
-#       .env sets COMPOSE_PROFILES=full so plain `docker compose …` means that. DEPLOY.md is the runbook,
+# The VM: docker compose up (Postgres + both processes + Caddy + backup + the tunnel); its .env sets
+#       COMPOSE_PROFILES=full,tunnel so plain `docker compose …` means that. DEPLOY.md is the runbook,
 #       deploy/update.sh ships a new version.
 #
 # A real domain is .env only, no code change and no rebuild:
@@ -41,10 +41,11 @@ services:
       retries: 10
 
   server: &app
-    # Built only by CI (.github/workflows/deploy.yml, apps/server/Dockerfile) and pulled by
-    # deploy/update.sh: the 2 GB server can OOM on the two UI5 builds. No `build:` on purpose — with
-    # one, a failed pull silently falls back to building here. CONFIRE_TAG=<sha> in .env pins a version.
-    image: ghcr.io/benataz02/confire:${CONFIRE_TAG:-latest}
+    # Built on the box by deploy/update.sh (apps/server/Dockerfile), which tags it only once it passed the
+    # schema check; no `build:` here, so nothing else can start an unchecked build. `never`: a bare name
+    # like this one would otherwise be looked up on Docker Hub, where it is somebody else's.
+    image: confire:latest
+    pull_policy: never
     restart: unless-stopped
     environment: &app-env
       DATABASE_URL: postgres://confire:${POSTGRES_PASSWORD:-confire}@db:5432/confire
@@ -64,7 +65,7 @@ services:
       DEMO_INBOX: ${DEMO_INBOX:-}
       # Errors and traces from both processes to Sentry (apps/server/src/instrument.ts). Unset = none sent.
       SENTRY_DSN: ${SENTRY_DSN:-}
-      # SAP agents (DEPLOY.md §8): pairing creates each tenant's tunnel and its name under AGENT_DOMAIN
+      # SAP agents (DEPLOY.md §6): pairing creates each tenant's tunnel and its name under AGENT_DOMAIN
       # through the Cloudflare API; every call to an agent carries the one Access service token.
       # CF_API_TOKEN unset with DOMAIN set refuses to pair, so production never stores a localhost URL.
       AGENT_DOMAIN: ${AGENT_DOMAIN:-}
@@ -114,6 +115,7 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:-}
+      SITE_SCHEME: ${SITE_SCHEME:-https}
     ports:
       - "80:80"
       - "443:443"
@@ -121,7 +123,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile
       - caddy_data:/data
       # The marketing site (apps/site): /home/deploy/site beside the checkout, filled by its own
-      # workflow (.github/workflows/site.yml -> deploy/site.sh). Read-only: Caddy only serves it.
+      # deploy (deploy/vm.sh site -> deploy/site.sh). Read-only: Caddy only serves it.
       - ../site:/srv/site:ro
     depends_on:
       - server
@@ -147,6 +149,19 @@ services:
       db:
         condition: service_healthy
     profiles: ["full"]
+
+  # The demo VM (deploy/vm.sh) has no public IP: Cloudflare reaches Caddy through this tunnel, whose
+  # hostnames point at http://caddy:80 (so .env there also sets SITE_SCHEME=http for the Caddyfile).
+  # Enabled by COMPOSE_PROFILES=full,tunnel.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - caddy
+    profiles: ["tunnel"]
 
 volumes:
   pgdata:

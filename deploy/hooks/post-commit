@@ -1,0 +1,10 @@
+#!/bin/sh
+# A commit or merge on main ships to the demo VM if it is on (DEPLOY.md §2); if it is off, the next
+# `deploy/vm.sh start` ships it. In the background, since a build takes minutes: the log is
+# ~/vms/confire/deploy.log and a desktop notification says how it ended.
+# Enabled once per clone: git config core.hooksPath deploy/hooks
+[ "$(git symbolic-ref --short HEAD 2>/dev/null)" = main ] || exit 0
+[ -x deploy/vm.sh ] || exit 0
+log=${CONFIRE_VM_DIR:-$HOME/vms/confire}/deploy.log
+[ -d "$(dirname "$log")" ] || exit 0
+nohup deploy/vm.sh deploy >> "$log" 2>&1 < /dev/null &

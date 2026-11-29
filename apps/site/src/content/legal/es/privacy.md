@@ -15,7 +15,7 @@ description: Cómo trata Confire los datos personales de quienes visitan este si
 
 ## Destinatarios
 
-Nuestro proveedor de correo (Resend) nos entrega la solicitud de demo. El sitio funciona en servidores de la UE (Hetzner). Si acepta las cookies publicitarias, Meta Platforms Ireland y LinkedIn Ireland reciben datos de su visita según sus propias políticas. [TO COMPLETE: confirmar los encargados del tratamiento y sus contratos.]
+Nuestro proveedor de correo (Resend) nos entrega la solicitud de demo. El sitio funciona en nuestro propio servidor en la UE, servido a través de Cloudflare. Si acepta las cookies publicitarias, Meta Platforms Ireland y LinkedIn Ireland reciben datos de su visita según sus propias políticas. [TO COMPLETE: confirmar los encargados del tratamiento y sus contratos.]
 
 ## Conservación
 

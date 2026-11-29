@@ -4,7 +4,7 @@ import { createHmac, randomBytes } from "node:crypto";
 // tenant, created through the API so nobody opens the dashboard per customer. What guards those
 // names is not created here: the one wildcard Access application on `*.<AGENT_DOMAIN>` exists before
 // any hostname does, and CF_API_TOKEN has no Access permission — so this module, or whoever owns
-// the server, cannot open a customer machine to the world (DEPLOY.md §8).
+// the server, cannot open a customer machine to the world (DEPLOY.md §6).
 //
 // Unset CF_API_TOKEN is dev, the same seam as mail: `cloudflareConfig()` is null and pairing answers
 // with a localhost URL instead.
@@ -15,7 +15,7 @@ export function cloudflareConfig(env = process.env): CloudflareConfig | null {
   if (!env.CF_API_TOKEN) return null;
   const need = (k: string) => {
     const v = env[k];
-    if (!v) throw new Error(`${k} is required when CF_API_TOKEN is set (DEPLOY.md §8)`);
+    if (!v) throw new Error(`${k} is required when CF_API_TOKEN is set (DEPLOY.md §6)`);
     return v;
   };
   return { token: env.CF_API_TOKEN, accountId: need("CF_ACCOUNT_ID"), zoneId: need("CF_ZONE_ID"), agentDomain: need("AGENT_DOMAIN") };

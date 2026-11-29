@@ -15,7 +15,7 @@ description: Nola tratatzen dituen Confirek webgune honetako bisitarien eta demo
 
 ## Hartzaileak
 
-Gure posta-hornitzaileak (Resend) demo-eskaera helarazten digu. Webgunea EBko zerbitzarietan dabil (Hetzner). Publizitate-cookieak onartzen badituzu, Meta Platforms Irelandek eta LinkedIn Irelandek zure bisitaren datuak jasotzen dituzte, beren politiken arabera. [TO COMPLETE: tratamendu-eragileak eta haien kontratuak berretsi.]
+Gure posta-hornitzaileak (Resend) demo-eskaera helarazten digu. Webgunea EBko gure zerbitzari propioan dabil, Cloudflareren bidez. Publizitate-cookieak onartzen badituzu, Meta Platforms Irelandek eta LinkedIn Irelandek zure bisitaren datuak jasotzen dituzte, beren politiken arabera. [TO COMPLETE: tratamendu-eragileak eta haien kontratuak berretsi.]
 
 ## Zenbat denboran gordetzen ditugun
 

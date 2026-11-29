@@ -1,7 +1,7 @@
 #!/bin/sh
-# Ship a marketing-site build (spec 2026-10-30 §11.2; DEPLOY.md, "The marketing site"). The forced
-# command of the site's own deploy key, so it never runs anything else:
-#   tar -C apps/site/dist -czf - . | ssh deploy@<host> <commit sha>
+# Ship a marketing-site build (spec 2026-10-30 §11.2; DEPLOY.md §3). `deploy/vm.sh site` runs it as
+#   tar -C apps/site/dist -czf - . | ssh deploy@<vm> "SSH_ORIGINAL_COMMAND=<sha> sh confire/deploy/site.sh"
+# (the variable's name is from when it was a deploy key's forced command; the sha is still the only input).
 # The build lands in ~/site/releases/<sha>, then ~/site/current switches to it in one rename, which
 # Caddy serves read-only. A copy fix is never an app release: no image, no restart.
 set -eu
