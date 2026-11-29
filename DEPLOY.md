@@ -76,6 +76,7 @@ BETTER_AUTH_SECRET=...           # openssl rand -base64 32
 POSTGRES_PASSWORD=...            # openssl rand -hex 32
 RESEND_API_KEY=re_...            # unset = mail goes to the server log, and nobody can verify an account
 DEMO_INBOX=                      # the site's demo requests; unset = the form shows its error page
+SALES_WORKSPACE=                 # the slug whose CRM is on; demo requests land there too. unset = no CRM
 SENTRY_DSN=                      # unset = no error reporting
 
 # Sign-in buttons; Microsoft is also Settings → Email's mailbox connection (§5)

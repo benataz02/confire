@@ -15,8 +15,10 @@ import { documentMailRouter } from "./routers/document-mail.ts";
 import { billingRouter } from "./routers/billing.ts";
 import { accessRouter } from "./routers/access.ts";
 import { invitationsRouter } from "./routers/invitations.ts";
+import { crmRouter } from "./routers/crm.ts";
 import { accessOf } from "../sap-access.ts";
-import { sessionProcedure, membershipOf } from "./base.ts";
+import { crmEnabled, sessionProcedure, membershipOf } from "./base.ts";
+import { sapOptionalOf } from "../sap-optional.ts";
 import { tenantBeas, tenantCurrency } from "../b1.ts";
 import { rememberActiveOrganization } from "../auth.ts";
 import { TENANT_HEADER } from "../tenant.ts";
@@ -42,6 +44,10 @@ export const router = {
       impersonating: !!context.session.impersonatedBy,
       // What this member may do in SAP: the app hides what the server would refuse.
       sap: await accessOf(membership.tenantId, membership.memberId, membership.role),
+      // A workspace that runs without SAP (CRM spec §5.3): the shell leaves out the B1 pages and the model builder.
+      sapOptional: await sapOptionalOf(membership.tenantId),
+      // The CRM is on here (crmEnabled): the side navigation shows it.
+      crm: crmEnabled(membership.slug),
     };
   }),
   views: viewsRouter,
@@ -65,6 +71,7 @@ export const router = {
   assistant: assistantRouter,
   reports: reportsRouter,
   documentMail: documentMailRouter,
+  crm: crmRouter,
 };
 
 export type AppRouter = typeof router;

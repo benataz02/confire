@@ -63,6 +63,9 @@ services:
       # Where the marketing site's demo requests are mailed (portal process, demo-request.ts), Reply-To
       # the requester. Unset = every request is refused with the site's error page and logged in full.
       DEMO_INBOX: ${DEMO_INBOX:-}
+      # The workspace (a slug) whose CRM is on and where demo requests land as a company, a person and a
+      # call task (CRM spec 2026-11-23 §5.3). Unset = no workspace has the CRM.
+      SALES_WORKSPACE: ${SALES_WORKSPACE:-}
       # Errors and traces from both processes to Sentry (apps/server/src/instrument.ts). Unset = none sent.
       SENTRY_DSN: ${SENTRY_DSN:-}
       # SAP agents (DEPLOY.md §6): pairing creates each tenant's tunnel and its name under AGENT_DOMAIN

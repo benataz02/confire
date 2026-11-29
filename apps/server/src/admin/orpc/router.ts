@@ -4,6 +4,7 @@ import { BillingProfileZ } from "@confire/db";
 import { operatorDenial } from "../../auth.ts";
 import { usageReport } from "../../assistant/usage.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../monitor.ts";
+import { sapOptionalOf, setSapOptional } from "../../sap-optional.ts";
 import {
   annulInvoice, createCorrective, createDraft, deleteDraft, getInvoice, issueInvoice, issuerStatus, listInvoices, mailInvoice, markPaid,
   profileOf, reissueInvoice, resendInvoice, saveIssuer, saveProfile, updateDraft, uploadCertificate,
@@ -46,7 +47,12 @@ export const adminRouter = {
     get: operatorProcedure.input(IdZ).handler(async ({ input }) => {
       const detail = await workspaceDetail(input.id);
       if (!detail) throw new ORPCError("NOT_FOUND");
-      return detail;
+      return { ...detail, sapOptional: await sapOptionalOf(input.id) };
+    }),
+    /** A workspace that runs without SAP (CRM spec 2026-11-23 §5.3): no pairing, no B1 pages, no quoting. */
+    setSapOptional: operatorProcedure.input(IdZ.extend({ on: z.boolean() })).handler(async ({ input }) => {
+      await setSapOptional(input.id, input.on);
+      return { sapOptional: input.on };
     }),
     /** The workspace's own AI usage report (its /usage page), for any workspace. */
     usage: operatorProcedure.input(IdZ).handler(({ input }) => usageReport(input.id)),

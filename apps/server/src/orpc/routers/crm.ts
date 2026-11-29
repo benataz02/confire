@@ -1,0 +1,239 @@
+import { z } from "zod";
+import { and, eq, sql } from "drizzle-orm";
+import { activity, company, db, deal, person, pipeline, user } from "@confire/db";
+import { CALL_OUTCOMES, EMPLOYEE_BANDS } from "@confire/db/crm";
+import { crmAdminProcedure, crmProcedure } from "../base.ts";
+import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
+import {
+  companyDetail, completeTask, createCompany, createPerson, dealDetail, deskQueue, linkableConfigurations, logActivity, logCall,
+  recordNotice, recordObjection, removeCompany, removePerson, setPermission, updateCompany, updatePerson,
+} from "../../crm.ts";
+import { createDeal, linkConfiguration, moveDeal, newDealConfiguration, removeDeal, unlinkConfiguration, updateDeal } from "../../deals.ts";
+import { listPipelines, pipelineOf, PipelineInputZ, removePipeline, savePipeline } from "../../pipelines.ts";
+
+// The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3), staff of the one workspace SALES_WORKSPACE
+// names (crmProcedure); pipelines its admins (crmAdminProcedure). The writers are crm.ts, deals.ts and
+// pipelines.ts; the lists are here, compiled by list-sql like every other Postgres list. Not an assistant
+// or MCP tool (tools.ts lists its procedures by name).
+
+const Id = z.object({ id: z.uuid() });
+const text = (max: number) => z.string().max(max).nullable().optional();
+const Day = z.coerce.date();
+
+const CompanyFields = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  cardCode: text(50),
+  domain: text(253),
+  website: text(500),
+  phone: text(40),
+  country: z.string().regex(/^[A-Za-z]{2}$/).nullable().optional().or(z.literal("")),
+  region: text(100),
+  cnae: text(10),
+  employees: z.enum(EMPLOYEE_BANDS).nullable().optional().or(z.literal("")),
+  ownerId: z.string().max(100).nullable().optional(),
+  recontactAt: Day.nullable().optional(),
+  exclusionChecked: z.boolean().optional(),
+  facts: z.array(z.object({ key: z.string().max(80), value: z.string().max(2000) })).max(100).optional(),
+});
+const PersonFields = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  title: text(200),
+  email: z.email().max(254).nullable().optional().or(z.literal("")),
+  phone: text(40),
+  linkedinUrl: z.url().max(500).nullable().optional().or(z.literal("")),
+  howWeKnow: text(1000),
+  exclusionChecked: z.boolean().optional(),
+});
+
+const yesNo = (cond: ReturnType<typeof sql>) => sql<string>`case when ${cond} then 'yes' else 'no' end`;
+
+// --- companies -----------------------------------------------------------------------------------------
+
+const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; };
+const nextTask = sql<Date | null>`(select min(a.due_at) from ${activity} a where a.company_id = ${company.id} and a.due_at is not null and a.done_at is null)`;
+const lastActivity = sql<Date | null>`(select max(a.created_at) from ${activity} a where a.company_id = ${company.id} and a.kind in ('call','meeting','email','note'))`;
+const companyFields = (userId: string): SqlFields => ({
+  name: { col: company.name, kind: "string" },
+  domain: { col: company.domain, kind: "string" },
+  cardCode: { col: company.cardCode, kind: "string" },
+  phone: { col: company.phone, kind: "string" },
+  country: { col: company.country, kind: "enum" },
+  region: { col: company.region, kind: "string" },
+  employees: { col: company.employees, kind: "enum" },
+  owner: { col: user.name, kind: "string" },
+  mine: { col: yesNo(sql`${company.ownerId} = ${userId}`), kind: "enum" },
+  parked: { col: yesNo(sql`${company.recontactAt} is not null and ${company.recontactAt} > now()`), kind: "enum" },
+  due: { col: yesNo(sql`${nextTask} <= ${endOfToday()}`), kind: "enum" },
+  nextTask: { col: nextTask, kind: "date" },
+  lastActivity: { col: lastActivity, kind: "date" },
+  recontactAt: { col: company.recontactAt, kind: "date" },
+  createdAt: { col: company.createdAt, kind: "date" },
+});
+
+// --- people --------------------------------------------------------------------------------------------
+
+const peopleFields: SqlFields = {
+  name: { col: person.name, kind: "string" },
+  title: { col: person.title, kind: "string" },
+  companyName: { col: company.name, kind: "string" },
+  email: { col: person.email, kind: "string" },
+  phone: { col: person.phone, kind: "string" },
+  source: { col: sql<string>`${person.source}->>'kind'`, kind: "enum" },
+  objected: { col: yesNo(sql`${person.objectedAt} is not null`), kind: "enum" },
+  noticed: { col: yesNo(sql`${person.noticeSentAt} is not null`), kind: "enum" },
+  createdAt: { col: person.createdAt, kind: "date" },
+};
+
+// --- deals ---------------------------------------------------------------------------------------------
+
+/** The deal's step as its pipeline defines it — the SQL mirror of @confire/db/crm's outcomeOf/isStalled,
+ *  so the Stalled view filters in SQL. */
+const stepDef = (field: string) => sql`(select s->>${field} from jsonb_array_elements(${pipeline.steps}) s where s->>'key' = ${deal.step} limit 1)`;
+const dealOutcome = sql<string>`coalesce(${stepDef("outcome")}, 'open')`;
+const stalled = yesNo(sql`${dealOutcome} = 'open' and ${stepDef("stallDays")} is not null
+  and ${deal.stepAt} + (${stepDef("stallDays")})::int * interval '1 day' < now()`);
+const inStep = sql<number>`floor(extract(epoch from now() - ${deal.stepAt}) / 86400)::int`;
+const DEAL_VALUE = sql<number | null>`${deal.value}::float8`;
+const dealFields = (userId: string): SqlFields => ({
+  name: { col: deal.name, kind: "string" },
+  companyName: { col: company.name, kind: "string" },
+  pipelineId: { col: sql<string>`${deal.pipelineId}::text`, kind: "enum" },
+  pipelineName: { col: pipeline.name, kind: "string" },
+  step: { col: deal.step, kind: "enum" },
+  outcome: { col: dealOutcome, kind: "enum" },
+  stalled: { col: stalled, kind: "enum" },
+  inStep: { col: inStep, kind: "number" },
+  value: { col: DEAL_VALUE, kind: "number" },
+  assignee: { col: user.name, kind: "string" },
+  mine: { col: yesNo(sql`${deal.assigneeId} = ${userId}`), kind: "enum" },
+  updatedAt: { col: deal.updatedAt, kind: "date" },
+  createdAt: { col: deal.createdAt, kind: "date" },
+});
+
+export const crmRouter = {
+  /** Today's calls, ranked (§5.3). */
+  desk: crmProcedure.handler(({ context }) => deskQueue(context.tenantId)),
+
+  /** One call logged from the desk; its outcome sets the next step. */
+  logCall: crmProcedure.input(z.object({
+    companyId: z.uuid(),
+    personId: z.uuid().nullable().optional(),
+    outcome: z.enum(CALL_OUTCOMES),
+    note: z.string().max(4000).nullable().optional(),
+    at: Day.nullable().optional(),
+    emailRequested: z.boolean().optional(),
+    noticeGiven: z.boolean().optional(),
+  })).handler(({ input, context }) => logCall(context.tenantId, context.userId, input)),
+
+  companies: {
+    rows: crmProcedure.input(ListPageZ).handler(async ({ input, context }) => {
+      const { where, orderBy } = compileQuery(companyFields(context.userId), input.query);
+      const raw = await db.select({
+        id: company.id, name: company.name, domain: company.domain, cardCode: company.cardCode, phone: company.phone,
+        country: company.country, region: company.region, employees: company.employees, owner: user.name,
+        recontactAt: company.recontactAt, nextTask, lastActivity, createdAt: company.createdAt, _total: TOTAL,
+      }).from(company).leftJoin(user, eq(user.id, company.ownerId))
+        .where(and(eq(company.tenantId, context.tenantId), where))
+        .orderBy(...orderBy, sql`${company.createdAt} desc`, company.id)
+        .limit(input.top).offset(input.skip ?? 0);
+      return listPage(raw, input.top, input.skip);
+    }),
+    get: crmProcedure.input(Id).handler(({ input, context }) => companyDetail(context.tenantId, input.id)),
+    create: crmProcedure.input(CompanyFields.extend({ name: z.string().trim().min(1).max(200) }))
+      .handler(({ input, context }) => createCompany(context.tenantId, context.userId, normalize(input))),
+    update: crmProcedure.input(CompanyFields.extend(Id.shape))
+      .handler(async ({ input: { id, ...patch }, context }) => { await updateCompany(context.tenantId, context.userId, id, normalize(patch)); return { ok: true }; }),
+    remove: crmProcedure.input(Id).handler(async ({ input, context }) => { await removeCompany(context.tenantId, input.id); return { ok: true }; }),
+  },
+
+  people: {
+    rows: crmProcedure.input(ListPageZ).handler(async ({ input, context }) => {
+      const { where, orderBy } = compileQuery(peopleFields, input.query);
+      const raw = await db.select({
+        id: person.id, companyId: person.companyId, name: person.name, title: person.title, companyName: company.name,
+        email: person.email, phone: person.phone, source: sql<string>`${person.source}->>'kind'`,
+        objected: peopleFields.objected!.col as ReturnType<typeof yesNo>, noticed: peopleFields.noticed!.col as ReturnType<typeof yesNo>,
+        createdAt: person.createdAt, _total: TOTAL,
+      }).from(person).innerJoin(company, eq(company.id, person.companyId))
+        .where(and(eq(person.tenantId, context.tenantId), where))
+        .orderBy(...orderBy, sql`${person.createdAt} desc`, person.id)
+        .limit(input.top).offset(input.skip ?? 0);
+      return listPage(raw, input.top, input.skip);
+    }),
+    create: crmProcedure.input(PersonFields.extend({ companyId: z.uuid(), name: z.string().trim().min(1).max(200) }))
+      .handler(({ input: { companyId, ...p }, context }) => createPerson(context.tenantId, companyId, normalize(p))),
+    update: crmProcedure.input(PersonFields.extend(Id.shape))
+      .handler(async ({ input: { id, ...p }, context }) => { await updatePerson(context.tenantId, id, normalize(p)); return { ok: true }; }),
+    remove: crmProcedure.input(Id).handler(async ({ input, context }) => { await removePerson(context.tenantId, input.id); return { ok: true }; }),
+    permission: crmProcedure.input(z.object({
+      id: z.uuid(), channel: z.enum(["email", "phone", "whatsapp"]),
+      state: z.enum(["allowed", "objected"]), basis: z.enum(["consent", "customer", "legitimate_interest"]),
+      evidence: z.string().trim().min(1).max(1000),
+    })).handler(async ({ input: { id, channel, ...p }, context }) => {
+      await setPermission(context.tenantId, context.userId, id, channel, p);
+      return { ok: true };
+    }),
+    object: crmProcedure.input(Id).handler(async ({ input, context }) => { await recordObjection(context.tenantId, input.id); return { ok: true }; }),
+    notice: crmProcedure.input(Id).handler(async ({ input, context }) => { await recordNotice(context.tenantId, input.id); return { ok: true }; }),
+  },
+
+  activities: {
+    create: crmProcedure.input(z.object({
+      companyId: z.uuid(), personId: z.uuid().nullable().optional(), dealId: z.uuid().nullable().optional(),
+      kind: z.enum(["call", "meeting", "email", "note", "task"]), note: z.string().max(4000).nullable().optional(), dueAt: Day.nullable().optional(),
+    })).handler(({ input, context }) => logActivity(context.tenantId, context.userId, input)),
+    complete: crmProcedure.input(Id.extend({ done: z.boolean().default(true) }))
+      .handler(async ({ input, context }) => { await completeTask(context.tenantId, input.id, input.done); return { ok: true }; }),
+  },
+
+  deals: {
+    rows: crmProcedure.input(ListPageZ).handler(async ({ input, context }) => {
+      const { where, orderBy } = compileQuery(dealFields(context.userId), input.query);
+      const raw = await db.select({
+        id: deal.id, name: deal.name, companyId: deal.companyId, companyName: company.name, pipelineId: deal.pipelineId,
+        pipelineName: pipeline.name, step: deal.step, outcome: dealOutcome, stalled, inStep, value: DEAL_VALUE,
+        assignee: user.name, updatedAt: deal.updatedAt, createdAt: deal.createdAt, _total: TOTAL,
+      }).from(deal)
+        .innerJoin(company, eq(company.id, deal.companyId))
+        .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))
+        .leftJoin(user, eq(user.id, deal.assigneeId))
+        .where(and(eq(deal.tenantId, context.tenantId), where))
+        .orderBy(...orderBy, sql`${deal.updatedAt} desc`, deal.id)
+        .limit(input.top).offset(input.skip ?? 0);
+      return listPage(raw, input.top, input.skip);
+    }),
+    get: crmProcedure.input(Id).handler(({ input, context }) => dealDetail(context.tenantId, input.id)),
+    create: crmProcedure.input(z.object({
+      name: z.string().trim().min(1).max(200), companyId: z.uuid(), personId: z.uuid().nullable().optional(),
+      pipelineId: z.uuid().nullable().optional(), value: z.number().nonnegative().max(1e12).nullable().optional(),
+    })).handler(({ input, context }) => createDeal(context.tenantId, context.userId, input)),
+    update: crmProcedure.input(Id.extend({
+      name: z.string().trim().min(1).max(200).optional(), personId: z.uuid().nullable().optional(),
+      assigneeId: z.string().max(100).nullable().optional(), value: z.number().nonnegative().max(1e12).nullable().optional(),
+    })).handler(async ({ input: { id, ...patch }, context }) => { await updateDeal(context.tenantId, id, patch); return { ok: true }; }),
+    move: crmProcedure.input(Id.extend({ to: z.string().min(1).max(40) }))
+      .handler(({ input, context }) => moveDeal(context.tenantId, context.userId, input.id, input.to)),
+    remove: crmProcedure.input(Id).handler(async ({ input, context }) => { await removeDeal(context.tenantId, input.id); return { ok: true }; }),
+    link: crmProcedure.input(Id.extend({ configurationId: z.uuid() }))
+      .handler(async ({ input, context }) => { await linkConfiguration(context.tenantId, input.id, input.configurationId); return { ok: true }; }),
+    unlink: crmProcedure.input(Id.extend({ configurationId: z.uuid() }))
+      .handler(async ({ input, context }) => { await unlinkConfiguration(context.tenantId, input.id, input.configurationId); return { ok: true }; }),
+    linkable: crmProcedure.input(z.object({ search: z.string().max(200).default("") }))
+      .handler(({ input, context }) => linkableConfigurations(context.tenantId, input.search)),
+    newConfiguration: crmProcedure.input(Id.extend({ modelId: z.uuid(), name: z.string().trim().min(1).max(200) }))
+      .handler(({ input: { id, ...c }, context }) => newDealConfiguration(context.tenantId, context.userId, id, c)),
+  },
+
+  pipelines: {
+    /** Every member reads them: the deals' board and lists draw their steps. */
+    list: crmProcedure.handler(({ context }) => listPipelines(context.tenantId)),
+    get: crmProcedure.input(Id).handler(({ input, context }) => pipelineOf(db, context.tenantId, input.id)),
+    save: crmAdminProcedure.input(PipelineInputZ).handler(({ input, context }) => savePipeline(context.tenantId, input)),
+    remove: crmAdminProcedure.input(Id).handler(async ({ input, context }) => { await removePipeline(context.tenantId, input.id); return { ok: true }; }),
+  },
+};
+
+/** "" from a cleared field is "no value". */
+function normalize<T extends Record<string, unknown>>(input: T): { [K in keyof T]: Exclude<T[K], ""> } {
+  return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, v === "" ? null : v])) as never;
+}

@@ -6,6 +6,7 @@ import { db, EXTERNAL_ROLES, member, oauthClient, organization, sapConnection } 
 import { auth } from "../../auth.ts";
 import { adminProcedure, sessionProcedure } from "../base.ts";
 import { sapConnectionExists } from "../../seed-agent.ts";
+import { sapOptionalOf } from "../../sap-optional.ts";
 import { agentStatus, issuePairingCode } from "../../agent-pairing.ts";
 import { portalSeats } from "../../portal/members.ts";
 import { profileOf } from "../../billing/invoices.ts";
@@ -37,7 +38,8 @@ export async function ownedTenant(userId: string): Promise<string> {
  *  workspace still onboarding (no agent yet) is asked for billing here; an older one gets a notice. */
 async function setupSteps(row: { tenantId: string; role: string }) {
   if (!isAdmin(row.role)) return { needsAgent: false, needsBilling: false };
-  const needsAgent = !(await sapConnectionExists(row.tenantId));
+  // A workspace that runs without SAP (CRM spec §5.3) is never sent to pairing.
+  const needsAgent = !(await sapConnectionExists(row.tenantId)) && !(await sapOptionalOf(row.tenantId));
   return { needsAgent, needsBilling: needsAgent && !(await profileOf(row.tenantId)) };
 }
 

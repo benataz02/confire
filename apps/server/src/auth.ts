@@ -18,6 +18,7 @@ import { adminUrl, authUrl, cookieDomain, mcpUrl, portalUrl, tenantSlug } from "
 import { authMail } from "./mail/auth-mail.tsx";
 import { t } from "./i18n/index.ts";
 import { seedViews } from "./ui-views.ts";
+import { seedPipeline } from "./pipelines.ts";
 
 /** The web's SLUG_RE is UX; this is the gate. Better Auth takes any non-empty slug, and one the path
  *  rule cannot hand back is a workspace no URL can ever reach — with a one-workspace limit and
@@ -138,9 +139,11 @@ const orgPlugin = organization({
   organizationHooks: {
     beforeCreateOrganization: async ({ organization }) => assertSlug(organization.slug),
     beforeUpdateOrganization: async ({ organization }) => assertSlug(organization.slug),
-    // The lists' shared views (ui-views.ts' SEEDED_VIEWS), the creator their author.
+    // The lists' shared views (ui-views.ts' SEEDED_VIEWS), the creator their author; the CRM's default
+    // deal pipeline (read only where the CRM is on, CRM spec §5.3).
     afterCreateOrganization: async ({ organization, user }) => {
       await seedViews(organization.id, user.id);
+      await seedPipeline(organization.id);
     },
   },
 });
