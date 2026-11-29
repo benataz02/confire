@@ -54,9 +54,8 @@ function Requests() {
   const i18n = useI18n();
   const ui = useUiI18n();
   const t = (key: string, ...args: Array<string | number>) => i18n.getText(key, ...args);
-  const pipelines = useQuery(orpc.pipelines.list.queryOptions());
   const currency = useCurrency();
-  const steps = useMemo(() => listColumns(t, (k) => ui.getText(k), pipelines.data ?? [], "portal", currency), [i18n, ui, pipelines.data, currency]);
+  const steps = useMemo(() => listColumns(t, (k) => ui.getText(k), "request", currency), [i18n, ui, currency]);
   const feature = useMemo(() => requestsFeature(t, steps), [i18n, steps]);
   const cells = useMemo(() => ({ step: (row: Row) => <StepCell step={row.stepView as never} />, ...steps.cells }), [steps]);
   const [query, setQuery] = useState<ListQuery | null>(null);

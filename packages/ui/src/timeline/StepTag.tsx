@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import { Icon, ObjectStatus, Tag, type ObjectStatusPropTypes } from "@ui5/webcomponents-react";
-import type { StepColor } from "@confire/db/pipeline";
+import { ObjectStatus, Tag, type ObjectStatusPropTypes } from "@ui5/webcomponents-react";
+import type { StepColor } from "@confire/db/lifecycle";
 import { useUiI18n } from "../i18n.ts";
 import { stepLabel, type StepView } from "./stepView.ts";
 
@@ -10,15 +10,14 @@ import { stepLabel, type StepView } from "./stepView.ts";
 
 const indication = (c: StepColor) => `Indication${String(c).padStart(2, "0")}`;
 
-/** A list's step cell: the step, and ⚠ when it has sat there longer than the step allows. */
-export function StepCell({ step }: { step: StepView | undefined }) {
+/** A list's step cell. `label`: words of the caller's own in the step's colour (a board column's count). */
+export function StepCell({ step }: { step: (StepView & { label?: string }) | undefined }) {
   const ui = useUiI18n();
   if (!step) return null;
   const text = stepLabel(step, (k) => ui.getText(k));
   return (
     // Only an inverted ObjectStatus draws Indication11–20.
-    <ObjectStatus inverted state={indication(step.color) as ObjectStatusPropTypes["state"]} icon={step.stalled ? <Icon name="alert" mode="Decorative" /> : undefined}
-      title={step.stalled ? ui.getText("UI_STEP_STALLED") : undefined}>{text}</ObjectStatus>
+    <ObjectStatus inverted state={indication(step.color) as ObjectStatusPropTypes["state"]}>{text}</ObjectStatus>
   );
 }
 

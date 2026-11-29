@@ -12,7 +12,7 @@ import { historyKey, itemsTableOf, type Val } from "@confire/config-engine";
 import { orpc, useCurrency, useSapAccess } from "../../orpc.ts";
 import { canWrite } from "@confire/db/sap-access";
 import { confirm } from "@confire/ui/confirm.ts";
-import { stepInfo } from "@confire/db/pipeline";
+import { stepInfo } from "@confire/db/lifecycle";
 import { StepTag } from "@confire/ui/timeline/StepTag.tsx";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { chaptersOf, mergeEntries, stepDates } from "@confire/ui/timeline/chapters.ts";
@@ -40,7 +40,7 @@ import { useAssistantShell } from "../../assistant/shell.ts";
 import { fieldMarks, sourceTip, type Sources } from "../../assistant/marks.ts";
 import type { Source } from "../../assistant/cards/registry.tsx";
 
-type Head = { name: string; modelId: string; customer: { cardCode: string; cardName: string } | null; pipelineId?: string };
+type Head = { name: string; modelId: string; customer: { cardCode: string; cardName: string } | null };
 
 // The General fields the configurator waits for: the form shows once none is missing.
 const GENERAL = new Set(["name_required", "customer_required", "batches_required"]);
@@ -95,7 +95,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   const [footerUp, setFooterUp] = useState(false);
 
   // A client's request (spec §10): the company and the assignee. Its decisions are moves, like any
-  // configuration's (pipelines spec §5.4): each one moves the step, so the page, the lists and the
+  // configuration's (lifecycle spec 2026-11-29): each one moves the step, so the page, the lists and the
   // timeline all refetch rather than patch (useMoveTo).
   const request = view?.request ?? null;
   const mover = useMoveTo();
@@ -104,22 +104,18 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // A DocEntry means something only in the SAP company it was posted in: elsewhere there is no
   // quotation to open, and quoting creates one (the server decides the same way).
   const quotationHere = !!project && project.b1DocEntry !== null && project.b1Company === view?.sapCompany;
-  // Where it stands on its pipeline: what a move, the lock and the title read.
-  const cur = view && project ? stepInfo(view.pipeline.steps, project.step, !!request) : null;
+  // Where it stands on its lifecycle: what a move, the lock and the title read.
+  const cur = view && project ? stepInfo(view.lifecycle, project.step) : null;
   // The title opens the latest document SAP made of it, which SAP's moves name; the progress bar's
   // dates are its moves' too.
   const timeline = useQuery({ ...orpc.timeline.list.queryOptions({ input: { configId: id } }), enabled: !isNew });
   const doc = quotationHere
-    ? latestDocument({ pastQuote: !!cur?.fixed && cur.fixed !== "quoted", b1DocEntry: project.b1DocEntry! }, timeline.data?.events)
+    ? latestDocument({ pastQuote: !!cur?.fixed && cur.key !== "quoted", b1DocEntry: project.b1DocEntry! }, timeline.data?.events)
     : null;
   // What the General form shows and writes. A new configuration holds its fields here until name
   // and model are both set (create needs both); that creates it, and it opens at its own URL.
   const [fresh, setFresh] = useState<Head>({ name: "", modelId: "", customer: null });
-  // A new configuration's pipeline: the workspace's configuration pipelines, staff's default first.
-  const pipelines = useQuery({ ...orpc.pipelines.list.queryOptions(), enabled: isNew });
-  const configPipelines = (pipelines.data ?? []).filter((p) => p.kind === "config");
-  const pipelineId = fresh.pipelineId ?? configPipelines.find((p) => p.defaultFor === "internal")?.id;
-  const create = (next: Head) => proc.create.mutate({ ...next, ...(pipelineId ? { pipelineId } : {}) });
+  const create = (next: Head) => proc.create.mutate(next);
   const head: Head = project ?? fresh;
   const save = (patch: Partial<Pick<Head, "name" | "customer">>) => {
     if (!isNew) return proc.commit(patch);
@@ -163,9 +159,6 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
       batches={isNew ? undefined : batches}
       modelName={model?.name} models={models.data ?? []}
       saving={proc.update.isPending || proc.create.isPending} modelLocked={modelLocked}
-      pipeline={isNew && configPipelines.length > 1 && pipelineId ? {
-        value: pipelineId, options: configPipelines, onChange: (v) => setFresh((f) => ({ ...f, pipelineId: v })),
-      } : undefined}
       onSave={save} onModel={switchModel} onBatches={(next) => proc.commit({ batches: next })} />
   );
 
@@ -214,13 +207,13 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // The moves staff may make from here (configs.get's, movesFor). The step right after this one, when it
   // is a custom step and staff's turn, is the footer's own button (Accept, on a request); reopening —
   // out of quoted, back to the custom step before it — is the title's, and so is Move to ▾ for the rest.
-  const steps = view.pipeline.steps;
+  const steps = view.lifecycle.steps;
   const after = cur ? steps[cur.index + 1] : undefined;
   const nextMove = cur?.turn === "staff" && after && !after.fixed ? view.moves.find((m) => m.to === after.key) : undefined;
-  const reopenTo = cur?.fixed === "quoted"
-    ? steps.slice(0, cur.index).findLast((s) => !s.fixed && (s.outcome ?? "open") !== "lost")?.key : undefined;
+  const reopenTo = cur?.key === "quoted"
+    ? steps.slice(0, cur.index).findLast((s) => !s.fixed && s.outcome !== "lost")?.key : undefined;
   const menuMoves = view.moves.filter((m) => m.to !== nextMove?.to && m.to !== reopenTo);
-  const moveTo = (to: string) => void mover.run(id, to, { steps, portal: !!request, cardName: request?.cardName }).catch(() => {});
+  const moveTo = (to: string) => void mover.run(id, to, { lifecycle: view.lifecycle, cardName: request?.cardName }).catch(() => {});
   const label = (key: string) => stepLabel(steps.find((s) => s.key === key) ?? { key }, (k) => ui.getText(k));
   // A done step's date: the move into it (stepDates), "29 Oct".
   const keys = view.journey.labels.map((s) => s.key);
@@ -341,12 +334,6 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
               {request ? (
                 <Text>{t("CONFIG_REQUEST_SUB", request.cardName, request.assigneeName ? t("CONFIG_ASSIGNED", request.assigneeName) : t("CONFIG_NOT_ACCEPTED"))}</Text>
               ) : project.customer?.cardName ? <Text>{project.customer.cardName}</Text> : null}
-              {/* The step's "passed when" (pipelines spec §5.2): what moving on asks for. */}
-              {cur?.criteria?.length ? (
-                <ul aria-label={t("CONFIG_CRITERIA")} style={{ margin: 0, paddingInlineStart: "1.25rem" }}>
-                  {cur.criteria.map((c, i) => <li key={i}><Text>{c}</Text></li>)}
-                </ul>
-              ) : null}
             </div>
           }
           actionsBar={
@@ -363,7 +350,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
               ) : null}
               {menuMoves.length ? (
                 <ToolbarItem overflowPriority="NeverOverflow">
-                  <MoveMenu moves={menuMoves} steps={steps} portal={!!request} design="Transparent"
+                  <MoveMenu moves={menuMoves} lifecycle={view.lifecycle} design="Transparent"
                     disabled={deciding || queue.busy} onMove={moveTo} />
                 </ToolbarItem>
               ) : null}

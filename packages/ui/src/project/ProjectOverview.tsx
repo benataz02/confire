@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { DynamicPage, DynamicPageHeader, DynamicPageTitle, Label, Title, Toolbar, type DynamicPageDomRef, type DynamicPageHeaderDomRef } from "@ui5/webcomponents-react";
-import type { PipelineStep } from "@confire/db/pipeline";
+import type { Step } from "@confire/db/lifecycle";
 import { formatLocale } from "../format.ts";
 import { JourneyBar } from "../journey/JourneyBar.tsx";
 import type { JourneyNext, Side } from "../journey/ring.ts";
@@ -25,7 +25,7 @@ export function ProjectOverview({ side, title, subtitle, breadcrumbs, step, acti
   step: StepView;
   /** ToolbarButtons; the configuration's comes first */
   actions: ReactNode;
-  journey: { step: number; next: JourneyNext; labels: PipelineStep[]; nextText: string; ariaLabel: string };
+  journey: { step: number; next: JourneyNext; labels: Step[]; nextText: string; ariaLabel: string };
   timeline: Omit<ProjectTimelineProps, "chapters"> & Omit<TimelineComposerProps, "side">;
 }) {
   const page = useRef<DynamicPageDomRef>(null);

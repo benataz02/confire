@@ -140,9 +140,8 @@ function Configs() {
   const colPicked = t("CONFIG_COL_PICKED");
   const yes = t("ADMIN_YES");
   const no = t("ADMIN_NO");
-  const pipelines = useQuery(orpc.pipelines.list.queryOptions());
   const currency = useCurrency();
-  const steps = useMemo(() => listColumns(t, (k) => ui.getText(k), pipelines.data ?? [], "internal", currency), [i18n, ui, pipelines.data, currency]);
+  const steps = useMemo(() => listColumns(t, (k) => ui.getText(k), "internal", currency), [i18n, ui, currency]);
   const feature = useMemo<ListFeature>(() => ({
     // `customer` is jsonb; the server flattens it to customerName so it filters, sorts and searches
     // like any other column.

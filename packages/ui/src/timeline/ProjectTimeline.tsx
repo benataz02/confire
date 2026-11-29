@@ -11,7 +11,7 @@ import { formatLocale, parseIsoDate } from "../format.ts";
 import { PrintActions } from "../PrintActions.tsx";
 import { FILE_MAX_MB, fileSize, fileUrl } from "../files.ts";
 import { Composer, type ComposerLook } from "../Composer.tsx";
-import { stepInfo, stepState, type PipelineStep, type StepState } from "@confire/db/pipeline";
+import { stepInfo, stepState, type Lifecycle, type Step, type StepState } from "@confire/db/lifecycle";
 import { chaptersOf, isDocMove, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
 import { stepIcon, stepLabel } from "./stepView.ts";
 
@@ -109,7 +109,7 @@ const tipVars = (tip: string, internal?: string) => ({
 }) as CSSProperties;
 
 export function ProjectTimeline({
-  events, loading, error, documents, documentsError, side, currency, onOpenDocument, canPreview, steps, chapters, entryActions,
+  events, loading, error, documents, documentsError, side, currency, onOpenDocument, canPreview, lifecycle, chapters, entryActions,
 }: {
   events: TimelineEvent[] | undefined;
   loading?: boolean;
@@ -125,10 +125,10 @@ export function ProjectTimeline({
   /** a Preview of each document's SAP print layout, through the app's source — only for a reader the
    *  server lets print (any seat on the portal, admins internally) */
   canPreview?: boolean;
-  /** the configuration's pipeline: what a move into each step means */
-  steps?: PipelineStep[];
+  /** the configuration's lifecycle: what a move into each step means */
+  lifecycle?: Lifecycle;
   /** group entries into the progress bar's chapters (journeyOf's labels) */
-  chapters?: PipelineStep[];
+  chapters?: Step[];
   /** extra controls under one event's content (the portal's decisions, Withdraw) */
   entryActions?: (e: TimelineEvent) => ReactNode;
 }) {
@@ -153,11 +153,11 @@ export function ProjectTimeline({
   };
 
   const t = (k: string) => i18n.getText(k);
-  const label = (key: string) => stepLabel(steps?.find((s) => s.key === key) ?? { key }, t);
+  const label = (key: string) => stepLabel({ key }, t);
   /** What a move says: a quotation sent, a document posted, or who moved it where (spec §5.5). */
   const moveLook = (m: Moved): Look => {
-    const info = stepInfo(steps ?? [], m.to, true);
-    const state = info ? stepState(steps!, { step: m.to, portal: true }) : "Information";
+    const info = lifecycle ? stepInfo(lifecycle, m.to) : null;
+    const state = info ? stepState(lifecycle!, m.to) : "Information";
     const icon = stepIcon(info ?? { key: m.to });
     const own = (title: string, look: Partial<Look> = {}) => ({ title, icon, state, ...look });
     if (m.to === "quoted" && m.docEntry !== undefined)
@@ -166,7 +166,7 @@ export function ProjectTimeline({
     if (m.by === "client") {
       // Out of quoted, the client answered the quote: forward is a yes, back (or a lost step) a no.
       if (m.from === "quoted") {
-        const yes = !!info && info.outcome !== "lost" && info.index > stepInfo(steps!, "quoted", true)!.index;
+        const yes = !!info && info.outcome !== "lost" && info.index > stepInfo(lifecycle!, "quoted")!.index;
         return yes ? own(t(side === "external" ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), { icon: "approvals", state: "Positive" })
           : own(t(side === "external" ? "UI_EVT_DECLINED_YOU" : "UI_EVT_DECLINED_QUOTE"), { icon: "cancel", state: "Critical" });
       }

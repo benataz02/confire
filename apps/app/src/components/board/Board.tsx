@@ -2,7 +2,7 @@ import { useEffect, useMemo, type ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bar, BusyIndicator, Card, Icon, MessageStrip, ObjectStatus, Text, Title } from "@ui5/webcomponents-react";
-import { movesFor, stepColor, stepState, type PipelineStep } from "@confire/db/pipeline";
+import { lifecycleOf, movesFor, stepColor, stepState, type Step } from "@confire/db/lifecycle";
 import { retryError } from "@confire/ui/confirm.ts";
 import { formatLocale, parseIsoDate } from "@confire/ui/format.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
@@ -14,20 +14,18 @@ import { orpc, useCurrency } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 import { MoveMenu, useMoveTo } from "./MoveMenu.tsx";
 
-// A list as a board (pipelines spec §5.4): one pipeline's configurations in a column per step, each card
-// with its Move to. Columns are the pipeline's active steps, the lost ones last; a fixed step's cards
+// A list as a board (lifecycle spec 2026-11-29): the list's configurations in a column per step of its
+// lifecycle, each card with its Move to. Columns are the lifecycle's active steps, the lost ones last; a fixed step's cards
 // move only with their documents, so they have no menu (quoted aside: staff may reopen or lose it, as
 // movesFor says). The configurations list and Portal → Requests each draw one behind `?view=board`, in
 // the grid's place under the list's own filter bar: the rows are the list's query.
-// The pipeline is the page's (Configurations: the internal default, Requests: the portal one), unless
-// the filter bar narrows to another — a board's columns are one pipeline's steps.
 
 type BoardCard = {
   id: string; name: string; step: string; portal: boolean; customer: string | null;
   value: number | null; inStep: number | null; stepView: StepView;
 };
 
-/** ponytail: 500 cards, the rows' own page cap; a pipeline past it needs paging per column. */
+/** ponytail: 500 cards, the rows' own page cap; a list past it needs paging per column. */
 const TOP = 500;
 /** A due date this close is Critical. ponytail: one week for everyone; a workspace setting if lead times differ. */
 const DUE_SOON_DAYS = 7;
@@ -60,18 +58,8 @@ export function Board({ source, title, query, toggle }: {
   const navigate = useNavigate({ from: "/$slug" });
   const qc = useQueryClient();
   const currency = useCurrency();
-  const pipelines = useQuery(orpc.pipelines.list.queryOptions());
-  const options = (pipelines.data ?? []).filter((p) => p.kind === "config");
-  const narrowed = query?.filter.find((c) => c.field === "pipeline");
-  const wanted = narrowed ? [narrowed.value].flat()[0] : undefined;
-  const pipeline = options.find((p) => p.id === wanted)
-    ?? options.find((p) => p.defaultFor === (source === "configs" ? "internal" : "portal")) ?? options[0];
-
-  const input = {
-    query: { ...query!, filter: [...(query?.filter ?? []).filter((c) => c.field !== "pipeline"), { field: "pipeline", op: "eq" as const, value: pipeline?.id ?? "" }] },
-    top: TOP,
-  };
-  const ready = !!query && !!pipeline;
+  const input = { query: query!, top: TOP };
+  const ready = !!query;
   const configs = useQuery({ ...orpc.configs.rows.queryOptions({ input }), enabled: source === "configs" && ready });
   const requests = useQuery({ ...orpc.requests.rows.queryOptions({ input }), enabled: source === "requests" && ready });
   const rows = source === "configs" ? configs : requests;
@@ -96,10 +84,13 @@ export function Board({ source, title, query, toggle }: {
 
   const mover = useMoveTo();
   // The reachable steps, plus any step cards still stand on (a Beas step once Beas is gone).
-  const steps: PipelineStep[] = (pipeline?.steps ?? []).filter((s) =>
-    pipeline!.active.some((a) => a.key === s.key) || cards.some((c) => c.step === s.key));
+  const portal = source === "requests";
+  const beas = rows.data?.beas ?? false;
+  const all = lifecycleOf(portal, { beas: true });
+  const lifecycle = { ...all, steps: all.steps.filter((s) => beas || !s.fixed || s.fixed === "sap" || cards.some((c) => c.step === s.key)) };
+  const steps = lifecycle.steps;
   const columns = [...steps.filter((s) => s.outcome !== "lost"), ...steps.filter((s) => s.outcome === "lost")];
-  const label = (s: PipelineStep) => stepLabel(s, (k) => ui.getText(k));
+  const label = (s: Step) => stepLabel(s, (k) => ui.getText(k));
   const error = rows.error ?? mover.error;
 
   return (
@@ -111,7 +102,7 @@ export function Board({ source, title, query, toggle }: {
         startContent={
           <>
             <Title level="H5">{title} ({rows.data?.total ?? cards.length})</Title>
-            {rows.isFetching || pipelines.isPending ? <BusyIndicator active size="S" delay={300} /> : null}
+            {rows.isFetching ? <BusyIndicator active size="S" delay={300} /> : null}
           </>
         }
         // A component child of a Bar slot drops its `slot` (Grid's toolbar says why): the div keeps it.
@@ -132,31 +123,22 @@ export function Board({ source, title, query, toggle }: {
               <header style={{ display: "flex", flexDirection: "column", gap: "0.375rem", padding: "0.75rem 0.75rem 0.125rem" }}>
                 {/* "3 Drafts" in the step's colour, the column's value where a count tag stood. */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                  <StepCell step={{ key: s.key, label: stepCountLabel(s, here.length, (k) => ui.getText(k)), state: stepState(steps, { step: s.key, portal: source === "requests" }), color: stepColor(steps, s.key) }} />
+                  <StepCell step={{ key: s.key, label: stepCountLabel(s, here.length, (k) => ui.getText(k)), state: stepState(lifecycle, s.key), color: stepColor(s.key) }} />
                   <Title level="H6" size="H5" wrappingType="None">{money(total, currency)}</Title>
                 </div>
-                {s.criteria?.length ? (
-                  <Text style={{ fontSize: "var(--sapFontSmallSize)", color: "var(--sapContent_LabelColor)" }}>{s.criteria.join(" · ")}</Text>
-                ) : null}
               </header>
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.375rem 0.5rem 0.5rem" }}>
                 {here.map((c) => {
-                  const moves = movesFor(steps, { step: c.step, portal: c.portal, clientPrivate: false, entered: null }, "staff");
-                  const stalled = !!c.stepView.stalled;
+                  const moves = movesFor(lifecycle, { step: c.step, clientPrivate: false, entered: null }, "staff");
                   const due = dueStatus(progress.data?.due[c.id]);
                   // The walk still out: a shimmer where an ordered or in-production card's date will land (dueOf's steps).
                   const dating = progress.isLoading && (c.step === "ordered" || c.step === "in_production");
                   return (
                     // One part: the title is the card's button, stretched over it (global.css' confire-board-card),
-                    // the Move menu above. Who and how much, then when it is due and days in step; a stalled
-                    // card wears the alert.
+                    // the Move menu above. Who and how much, then when it is due and days in step.
                     <Card key={c.id} accessibleName={c.name || t("CONFIG_NEW")}>
                       <div className="confire-board-card" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                         <div style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
-                          {stalled ? (
-                            <Icon name="alert" accessibleName={ui.getText("UI_STEP_STALLED")} showTooltip
-                              style={{ color: "var(--sapCriticalElementColor)", flex: "none", marginTop: "0.0625rem" }} />
-                          ) : null}
                           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
                               <button type="button" className="confire-board-card-open"
@@ -169,8 +151,8 @@ export function Board({ source, title, query, toggle }: {
                           </div>
                           {moves.length ? (
                             <div className="confire-board-card-action">
-                              <MoveMenu compact moves={moves} steps={steps} portal={c.portal} disabled={mover.pending}
-                                onMove={(to) => void mover.run(c.id, to, { steps, portal: c.portal, cardName: c.customer ?? "" }).catch(() => {})} />
+                              <MoveMenu compact moves={moves} lifecycle={lifecycle} disabled={mover.pending}
+                                onMove={(to) => void mover.run(c.id, to, { lifecycle, cardName: c.customer ?? "" }).catch(() => {})} />
                             </div>
                           ) : null}
                         </div>

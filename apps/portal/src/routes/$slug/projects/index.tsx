@@ -21,7 +21,7 @@ export const Route = createFileRoute("/$slug/projects/")({
   component: Projects,
 });
 
-/** journeyOf's next moves (@confire/db/pipeline), in its order: the home tiles open this list on them. */
+/** journeyOf's next moves (@confire/db/lifecycle), in its order: the home tiles open this list on them. */
 const NEXT = ["finish", "changes", "answer", "review", "progress", "done", "lost"];
 
 /** Not yet quoted or closed: a draft, or with either side before the quote. "Created by me" is the same, the user's own. */

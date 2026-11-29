@@ -1,7 +1,7 @@
-import type { Next } from "@confire/db/pipeline";
+import type { Next } from "@confire/db/lifecycle";
 
 // The progress bar's one rule: the current step's ring says whose move it is, seen from the reader's
-// side. `next` is journeyOf's (@confire/db/pipeline), which the server answers on every page.
+// side. `next` is journeyOf's (@confire/db/lifecycle), which the server answers on every page.
 
 export type JourneyNext = Next;
 export type Side = "internal" | "external";

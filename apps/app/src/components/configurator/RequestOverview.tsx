@@ -9,13 +9,13 @@ import { PageBreadcrumbs } from "@confire/ui/PageBreadcrumbs.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { orpc, useCurrency } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
-import { stepInfo } from "@confire/db/pipeline";
+import { stepInfo } from "@confire/db/lifecycle";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { latestDocument, OPEN_DOCUMENT } from "./runView.ts";
 import { journeyText } from "./journeyText.ts";
 
 // A client's request's page (client-project-page spec, "The project page"): where it stands on its
-// pipeline, the conversation and Reassign. The configuration, its costs and the moves on it (Accept,
+// lifecycle, the conversation and Reassign. The configuration, its costs and the moves on it (Accept,
 // Send back, Decline, quote) are the configuration page's (/configurations/<id>/configuration), the title's
 // first action — Review inquiry while the request waits on staff.
 
@@ -64,10 +64,10 @@ export function RequestOverview({ id }: { id: string }) {
   const { project, request } = v;
   const { journey } = v;
   const name = project.name.trim() || t("CONFIG_NEW");
-  const cur = stepInfo(v.pipeline.steps, project.step, true);
+  const cur = stepInfo(v.lifecycle, project.step);
   // A DocEntry means something only in the SAP company it was posted in (as on the configuration page).
   const doc = project.b1DocEntry !== null && project.b1Company === v.sapCompany
-    ? latestDocument({ pastQuote: !!cur?.fixed && cur.fixed !== "quoted", b1DocEntry: project.b1DocEntry }, timeline.data?.events)
+    ? latestDocument({ pastQuote: !!cur?.fixed && cur.key !== "quoted", b1DocEntry: project.b1DocEntry }, timeline.data?.events)
     : null;
   // The request is staff's work while it waits on review.
   const review = journey.next === "review";
@@ -93,7 +93,7 @@ export function RequestOverview({ id }: { id: string }) {
       }
       journey={{ ...journey, ...journeyText(t, (k) => ui.getText(k), journey, request.cardName) }}
       timeline={{
-        side: "internal", currency, steps: v.pipeline.steps,
+        side: "internal", currency, lifecycle: v.lifecycle,
         events: timeline.data?.events,
         loading: timeline.isPending, error: timeline.error as Error | null,
         documents: documents.data, documentsError: documents.error as Error | null,

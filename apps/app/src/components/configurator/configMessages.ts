@@ -1,7 +1,7 @@
 import type { FormState, ModelDef, Notice } from "@confire/config-engine";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
 import type { PageMessage } from "@confire/ui/PageMessages.tsx";
-import type { StepInfo } from "@confire/db/pipeline";
+import type { StepInfo } from "@confire/db/lifecycle";
 
 /** `(key, ...params)` — the caller's `i18n.getText`, so this stays pure and testable. */
 export type TextFn = (key: string, ...params: string[]) => string;
@@ -11,7 +11,7 @@ const labelOf = (model: ModelDef | undefined, key: string) =>
 
 type Lock = { text: string; detail: string };
 const lockText = (t: TextFn, k: string): Lock => ({ text: t(`CONFIG_LOCK_${k}`), detail: t(`CONFIG_LOCK_${k}_DETAIL`) });
-/** Why a configuration is read-only, in its step's words (pipelines spec §5.4, rule 4): lost, the
+/** Why a configuration is read-only, in its step's words (lifecycle spec 2026-11-29, rule 4): lost, the
  *  client's turn, a request not yet taken into review, the quote out to the client, else quoted (from
  *  `quoted` on it reads as the quotation SAP holds) — on a request, a staff step past the quote is the
  *  client's yes. */
@@ -19,8 +19,8 @@ function lockOf(t: TextFn, s: StepInfo, request: boolean): Lock {
   if (s.outcome === "lost") return lockText(t, request ? "DECLINED" : "LOST");
   if (!s.fixed && s.turn === "client") return lockText(t, "RETURNED");
   if (!s.fixed && s.outcome === "open" && !s.editable) return lockText(t, "SUBMITTED");
-  if (request && s.fixed === "quoted") return lockText(t, "AWAITING");
-  // Open and editable, yet locked: a custom step past the pipeline's first fixed one.
+  if (request && s.key === "quoted") return lockText(t, "AWAITING");
+  // Open and editable, yet locked: a custom step past `quoted`.
   if (request && !s.fixed) return lockText(t, "ACCEPTED");
   return lockText(t, "QUOTED");
 }

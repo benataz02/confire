@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import type { client } from "../orpc.ts";
 
-// An inquiry's steps (its pipeline's, journeyOf's labels) as dots joined by a line. UI5 has nothing for a
+// An inquiry's steps (its lifecycle's, journeyOf's labels) as dots joined by a line. UI5 has nothing for a
 // read-only step display — Wizard is for input, a horizontal Timeline is an event log — so this draws it,
 // every colour a theme variable. The server decides `step` and `next` (journeyOf); this only draws them.
 

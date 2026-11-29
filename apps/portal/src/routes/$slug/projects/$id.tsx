@@ -16,7 +16,7 @@ import { client, meQuery, orpc, type Me } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
 import { journeyTexts } from "../../../components/Journey.tsx";
 
-// A project's page (client-project-page spec, "The project page"): where it stands on its pipeline, the
+// A project's page (client-project-page spec, "The project page"): where it stands on its lifecycle, the
 // conversation, and the client's moves on it (pipelines spec §5.4, the payload's `moves`) — Accept/Decline
 // on the latest quotation (forward / back from quoted), Withdraw (the undo) on its latest send. The
 // configuration itself is its own page ($id_.configuration.tsx), the title's first action.
@@ -167,7 +167,7 @@ function ProjectPage({ id }: { id: string }) {
       }
       journey={{ ...p.journey, ...journeyTexts(t, ui, p.journey, supplier) }}
       timeline={{
-        side: "external", currency, steps: p.pipeline.steps,
+        side: "external", currency, lifecycle: p.lifecycle,
         events: timeline.data?.events,
         loading: timeline.isPending, error: timeline.error as Error | null,
         documents: documents.data, documentsError: documents.error as Error | null,

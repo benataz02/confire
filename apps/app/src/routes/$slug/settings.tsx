@@ -19,10 +19,9 @@ import { PortalBranding } from "../../components/settings/PortalBranding.tsx";
 import { AssistantSettings } from "../../components/settings/AssistantSettings.tsx";
 import { EmailSettings } from "../../components/settings/EmailSettings.tsx";
 import { BillingNotice, BillingSettings } from "../../components/settings/BillingSettings.tsx";
-import { PipelinesTab } from "../../components/settings/PipelinesTab.tsx";
 import { UsersTab } from "../../components/settings/UsersTab.tsx";
 
-const TABS = ["agent", "users", "portal", "pipelines", "assistant", "email", "billing", "notifications"] as const;
+const TABS = ["agent", "users", "portal", "assistant", "email", "billing", "notifications"] as const;
 type SettingsTab = (typeof TABS)[number];
 
 // Notifications is every member's own switches (notifications spec §10). The other tabs are
@@ -80,7 +79,6 @@ function Settings() {
               <UsersTab who={search.who} onWho={(who) => void navigate({ search: { tab: "users", who }, replace: true })} />),
             // Postgres-only blocks first: the last two read SAP and may take a while.
             section("portal", i18n.getText("NAV_PORTAL"), <><PortalBranding /><PortalDocFields /><PortalOnboarding /></>),
-            section("pipelines", i18n.getText("PIPELINE_TAB"), <PipelinesTab />),
             section("assistant", i18n.getText("ASSISTANT_TAB"), <AssistantSettings />),
             section("email", i18n.getText("EMAIL_TAB"),
               <EmailSettings result={search.mail} onResultClose={() => void navigate({ search: { tab: "email" }, replace: true })} />),

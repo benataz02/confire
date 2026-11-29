@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { FormState, ModelDef } from "@confire/config-engine";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
-import { SEEDED_PIPELINES, stepInfo } from "@confire/db/pipeline";
+import { lifecycleOf, stepInfo } from "@confire/db/lifecycle";
 import { configMessages } from "./configMessages.ts";
 
 /** English sentences, not the properties file — `{n}` is filled in order. */
@@ -151,9 +151,8 @@ test("a clean configuration has nothing to say", () => {
 });
 
 test("read-only says why, by the step: quoted, the request's turn, the client's answer once given", () => {
-  const steps = SEEDED_PIPELINES.requests.steps;
   const lock = (key: string, request: boolean) =>
-    configMessages({ ...base, locked: { step: stepInfo(steps, key, request)!, request } })[0]?.text;
+    configMessages({ ...base, locked: { step: stepInfo(lifecycleOf(request, { beas: true }), key)!, request } })[0]?.text;
   expect(lock("quoted", false)).toBe("Quoted — this configuration is read-only");
   expect(lock("ordered", true)).toBe("Quoted — this configuration is read-only");
   expect(lock("submitted", true)).toBe("Accept the request to edit it");
@@ -161,7 +160,7 @@ test("read-only says why, by the step: quoted, the request's turn, the client's 
   expect(lock("quoted", true)).toBe("Quoted — waiting for the client's answer");
   expect(lock("accepted", true)).toBe("Quote accepted by the client");
   expect(lock("declined", true)).toBe("Declined — this request is closed");
-  expect(lock("declined", false)).toBe("Lost — move it back to change it");
+  expect(lock("lost", false)).toBe("Lost — move it back to change it");
 });
 
 test("every failed change is its own message, so an old one cannot hide a newer one", () => {
@@ -171,7 +170,7 @@ test("every failed change is its own message, so an old one cannot hide a newer 
 
 test("a read-only configuration says only why: nothing the form is missing or breaks", () => {
   const msgs = configMessages({
-    ...base, locked: { step: stepInfo(SEEDED_PIPELINES.requests.steps, "quoted", false)!, request: false },
+    ...base, locked: { step: stepInfo(lifecycleOf(false, { beas: true }), "quoted")!, request: false },
     missing: [notice("name_required", [], "__name")], issues: [notice("unpriced", ["A1"])],
     form: formOf([{ message: "Too heavy", params: [] }], {}), calculation: { state: "failed", message: "x" },
     syncError: new Error("sap down"),

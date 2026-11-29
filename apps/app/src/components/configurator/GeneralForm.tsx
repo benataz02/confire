@@ -25,7 +25,7 @@ function fieldText(besideInput: boolean, node: ReactNode) {
 // not an error yet. Display mode is text, or a link when the value names a record the user may
 // open — the object page's read-only field. accessibleMode only announces it. The page's General
 // ObjectPageSection titles it, as each ConfiguratorForm section titles its own.
-export function GeneralForm({ locked, request, head, batches, modelName, models, saving, modelLocked, pipeline, onSave, onModel, onBatches }: {
+export function GeneralForm({ locked, request, head, batches, modelName, models, saving, modelLocked, onSave, onModel, onBatches }: {
   locked: boolean;
   /** a client's request: its model was the client's pick, and its customer is the company */
   request: boolean;
@@ -37,8 +37,6 @@ export function GeneralForm({ locked, request, head, batches, modelName, models,
   saving: boolean;
   /** anything a model switch would throw away is entered: the field stops being editable */
   modelLocked: boolean;
-  /** a new configuration's pipeline pick (pipelines spec §5.4); absent once it exists, or with one pipeline */
-  pipeline?: { value: string; options: { id: string; name: string }[]; onChange: (id: string) => void };
   onSave: (patch: { name?: string; customer?: Customer }) => void;
   onModel: (modelId: string) => void;
   onBatches: (batches: number[]) => void;
@@ -90,14 +88,6 @@ export function GeneralForm({ locked, request, head, batches, modelName, models,
           </Select>
           )}
         </FormItem>
-        {pipeline ? (
-          <FormItem labelContent={<Label showColon required>{t("CONFIG_PIPELINE")}</Label>}>
-            <Select value={pipeline.value} style={{ width: "100%" }} disabled={saving}
-              onChange={(e) => pipeline.onChange(e.detail.selectedOption.value ?? pipeline.value)}>
-              {pipeline.options.map((p) => <Option key={p.id} value={p.id}>{p.name}</Option>)}
-            </Select>
-          </FormItem>
-        ) : null}
         <FormItem labelContent={<Label showColon required>{t("CONFIG_CUSTOMER")}</Label>}>
           {locked || request ? fieldText(!locked, <Text>{head.customer?.cardName ?? ""}</Text>) : (
           /* Wrapper, not a prop: the id is only a jump target for the message popover. */

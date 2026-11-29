@@ -10,7 +10,7 @@ import { BatchField, configuratorSections, ConsistencyStatus } from "@confire/ui
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
 import { overlayForm, usePatchQueue, type InputPatch } from "@confire/ui/configurator/patch.ts";
 import { StepTag } from "@confire/ui/timeline/StepTag.tsx";
-import { stepInfo } from "@confire/db/pipeline";
+import { stepInfo } from "@confire/db/lifecycle";
 import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { formatLocale, parseIsoDate } from "@confire/ui/format.ts";
@@ -140,12 +140,11 @@ function ProjectPage({ id }: { id: string }) {
     el?.scrollIntoView({ block: "start" });
   };
 
-  // Where it stands, in a line (pipelines spec §5.4): whose move it is, and on a request back from a
+  // Where it stands, in a line (lifecycle spec 2026-11-29): whose move it is, and on a request back from a
   // declined quote, that the supplier is revising it.
   const reviewer = p.project.assigneeName ?? supplier;
-  const steps = p.pipeline.steps;
-  const cur = stepInfo(steps, p.project.step, true);
-  const pastQuote = !!cur && !cur.fixed && cur.index > steps.findIndex((x) => x.fixed === "quoted");
+  const cur = stepInfo(p.lifecycle, p.project.step);
+  const pastQuote = !!cur && !cur.fixed && cur.index > p.lifecycle.steps.findIndex((x) => x.key === "quoted");
   const declinedQuote = p.prices.kind === "quotation" && p.prices.declined;
   const note = (() => {
     switch (p.journey.next) {

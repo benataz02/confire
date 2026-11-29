@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chaptersOf, mergeEntries, oneToOne, stepDates, type Entry } from "./chapters.ts";
 import type { TimelineDoc, TimelineEvent } from "./ProjectTimeline.tsx";
 
-// A request's chapters are its pipeline's steps (pipelines spec §5.4): `keys` are the progress bar's
+// A request's chapters are its lifecycle's steps (pipelines spec §5.4): `keys` are the progress bar's
 // steps, a `moved` event is the milestone of the step it entered, a SAP or Beas document the one of
 // its fixed step.
 
