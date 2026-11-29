@@ -20,12 +20,12 @@ import { PatchZ, SourcesZ, defaultQuantities, patchColumns, patchProblems, touch
 import { configView } from "../../config-view.ts";
 import { assertSap } from "../../sap-access.ts";
 import { applySelection, createQuote, quoteDraft, validateSelectionPairs } from "../../config-quote.ts";
-import { assertWritable, createConfiguration, move, pickedSql, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
-import { staffEditable, stepFields, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
+import { assertWritable, beasOf, createConfiguration, move, pickedSql, stateOf, staffVisible, stepIs, type Actor } from "../../lifecycle.ts";
+import { staffEditable, stepFields, stepViewOf } from "../../lifecycle-sql.ts";
 import { t } from "../../i18n/index.ts";
 import { advanceSapSteps, projectProgress } from "../../config-timeline.ts";
-// The configuration process API: any member drives a configuration along its pipeline, and staff work a
-// client's request here once it is submitted (spec §10; pipelines spec 2026-11-23 §5.4). The engine itself lives in
+// The configuration process API: any member drives a configuration along its lifecycle, and staff work a
+// client's request here once it is submitted (spec §10; lifecycle spec 2026-11-29). The engine itself lives in
 // config-project.ts, shared with the portal process.
 // Trust model: the server is the one source of every figure. The page sends what the user changed
 // and draws the view it gets back (config-view.ts); the engine runs in the browser only in the model
@@ -114,7 +114,7 @@ const VALUE = sql<number | null>`${configuration.quotedValue}::float8`;
 const PICKED = pickedSql;
 
 /** Filterable/sortable columns of the configurations list. `mine` is per caller, and the step's
- *  pseudo-fields per tenant (its pipelines), so the fields are too. */
+ *  pseudo-fields are the lifecycles' (lifecycle-sql.ts). */
 const configFields = (userId: string, company: string | null, steps: ReturnType<typeof stepFields>): SqlFields => ({
   name: { col: configuration.name, kind: "string" },
   modelName: { col: configModel.name, kind: "string" },
@@ -149,7 +149,7 @@ async function viewOf(tenantId: string, id: string) {
 }
 
 /** viewOf plus what only a page load, a model switch or a move can change: the model, the option tables
- *  it names (value-help seeds, table-cell options; already resolved for this read), its pipeline with the
+ *  it names (value-help seeds, table-cell options; already resolved for this read), its lifecycle with the
  *  caller's moves and rights (the pure rules, so the page offers only what the server takes), where it
  *  stands on the progress bar (journeyOf), and for a client's request the company and the
  *  assignee's name. */
@@ -158,16 +158,15 @@ async function fullView(tenantId: string, id: string) {
   const m = live.model;
   const named = referencedTables(m.definition);
   const tables = Object.fromEntries(Object.entries(live.lookups.tables).filter(([k]) => named.has(k)));
-  const { row, pipeline: p } = live;
-  const steps = p.at(row.step);
+  const { row, lifecycle } = live;
   const state = await stateOf(db, row);
   return {
     ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables,
-    pipeline: { id: p.id, name: p.name, steps: steps },
-    stepView: stepViewOf([p], { ...row, portal: state.portal }),
-    moves: movesFor(steps, state, "staff"),
+    lifecycle,
+    stepView: stepViewOf({ step: row.step, portal: row.portalCardCode !== null }),
+    moves: movesFor(lifecycle, state, "staff"),
     canEdit: live.writable,
-    journey: journeyOf(steps, state),
+    journey: journeyOf(lifecycle, state),
     request: await requestOf(tenantId, row),
   };
 }
@@ -191,12 +190,11 @@ const ProjectIdsZ = z.array(z.uuid()).min(1).max(20).describe("The configuration
 
 export const Customer = z.object({ cardCode: z.string().min(1), cardName: z.string() });
 
-/** A new configuration of a model at its pipeline's first step (lifecycle.ts createConfiguration). Staff
- *  may pick the pipeline (the internal default otherwise); the assistant's
- *  start passes `via` so the timeline says who made it. */
+/** A new configuration of a model at its lifecycle's first step (lifecycle.ts createConfiguration). The
+ *  assistant's start passes `via` so the timeline says who made it. */
 export async function createProject(
   tenantId: string, userId: string,
-  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null; pipelineId?: string },
+  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null },
   via?: "assistant" | "mcp",
 ) {
   const model = await loadModel(tenantId, input.modelId);
@@ -222,17 +220,16 @@ export const configsRouter = {
   rows: userProcedure
     .meta(openapi({
       summary: "List the configurations",
-      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, docNum (the last SAP document's DocNum: the latest order, delivery or invoice off its lines, else the current quotation; docEntity and docEntry open it), pipeline (its id), step (the step's key: draft, quoted, ordered… or a custom step's), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), value (the quoted value), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
+      description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, docNum (the last SAP document's DocNum: the latest order, delivery or invoice off its lines, else the current quotation; docEntity and docEntry open it), step (the step's key: draft, quoted, ordered, in_production, delivered, invoiced, reclamation, lost), outcome (open, won, lost), turn (staff, client), inStep (days in the step), first (yes on its first step, the draft), ours (yes when it is staff's move on a custom step), value (the quoted value), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total`, `nextSkip` and `beas` (whether the Beas steps are active: the board's columns).",
     }))
     .input(ListPageZ).handler(async ({ input, context }) => {
     const company = await tenantCompany(context.tenantId);
-    const pipelines = await tenantPipelines(context.tenantId);
-    const steps = stepFields(pipelines);
+    const steps = stepFields();
     const fields = configFields(context.userId, company, steps);
     const { where, orderBy } = compileQuery({ ...fields, value: { col: VALUE, kind: "number" } }, input.query);
     const raw = await db
       .select({
-        id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
+        id: configuration.id, name: configuration.name, step: configuration.step,
         stepAt: configuration.stepAt, inStep: steps.inStep.col,
         cardCode: CARD_CODE, customerName: CUSTOMER_NAME, modelName: configModel.name, updatedAt: configuration.updatedAt, picked: PICKED,
         value: VALUE, docEntity: docEntity(company), docEntry: docEntry(company), docNum: docNum(company),
@@ -248,10 +245,10 @@ export const configsRouter = {
       .limit(input.top)
       .offset(input.skip ?? 0);
     const page = listPage(raw, input.top, input.skip);
-    return { ...page, rows: page.rows.map((r) => ({
-      ...r, portal: false, stepView: stepViewOf(pipelines, { ...r, portal: false }),
+    return { ...page, beas: await beasOf(db, context.tenantId), rows: page.rows.map((r) => ({
+      ...r, portal: false, stepView: stepViewOf({ step: r.step, portal: false }),
       // Copy to → Quotation's rule, before the click (the server checks again).
-      quotable: staffEditable(pipelines, r),
+      quotable: staffEditable(r),
     })) };
   }),
 
@@ -274,7 +271,6 @@ export const configsRouter = {
       modelId: z.uuid().describe("The model to configure"),
       name: z.string().trim().min(1).describe("The configuration's name"),
       customer: Customer.nullable().optional().describe("The SAP business partner the quotation will go to"),
-      pipelineId: z.uuid().optional().describe("The pipeline it moves on (`pipelines.list`); absent = the workspace's default for its own configurations"),
     }))
     .handler(({ input, context }) => createProject(context.tenantId, context.userId, input, context.mcpUserId ? "mcp" : undefined)),
 
@@ -346,13 +342,13 @@ export const configsRouter = {
       return fullView(context.tenantId, input.id);
     }),
 
-  /** Move a configuration — or a client's request — to a custom step of its pipeline (rule 2): accept,
+  /** Move a configuration — or a client's request — to a custom step of its lifecycle (rule 2): accept,
    *  send back, decline, reopen a quoted one (the next quote then updates its SAP quotation in place),
    *  mark it lost or won. `configs.get` answers which moves are allowed. */
   move: userProcedure
     .meta(openapi({
       summary: "Move a configuration to another step",
-      description: "Move a configuration or a client's request to another custom step of its pipeline: forward or back, from any custom step or from `quoted` (which reopens it: its next quote updates the open SAP quotation). Steps tied to SAP documents are never moved by hand. `configs.get` lists the allowed `moves`. A note is shown to the client on its request.",
+      description: "Move a configuration or a client's request to another custom step of its lifecycle: forward or back, from any custom step or from `quoted` (which reopens it: its next quote updates the open SAP quotation). Steps tied to SAP documents are never moved by hand. `configs.get` lists the allowed `moves`. A note is shown to the client on its request.",
     }))
     .input(z.object({ id: z.uuid(), to: z.string().min(1).describe("The step's key"), note: z.string().trim().max(2000).optional() }))
     .handler(async ({ input, context }) => {
@@ -385,15 +381,13 @@ export const configsRouter = {
     .input(z.object({ ids: z.array(z.uuid()).min(1).describe("The configurations to delete") })).handler(async ({ input, context }) => {
     const rows = await db
       .select({
-        step: configuration.step, pipelineId: configuration.pipelineId, portal: configuration.portalCardCode,
+        step: configuration.step, portal: configuration.portalCardCode,
         b1DocEntry: configuration.b1DocEntry,
       })
       .from(configuration)
       .where(and(inArray(configuration.id, input.ids), eq(configuration.tenantId, context.tenantId)));
-    const pipelines = await tenantPipelines(context.tenantId);
     // A reopened configuration still has its quotation in SAP: deleting it would orphan that document.
-    const locked = rows.find((r) => r.portal !== null || r.b1DocEntry !== null
-      || !staffEditable(pipelines, r));
+    const locked = rows.find((r) => r.portal !== null || r.b1DocEntry !== null || !staffEditable(r));
     if (locked)
       throw new ORPCError("CONFLICT", { message: t(locked.portal ? "REQUEST_DELETE_DECLINE" : "CONFIG_QUOTED_LOCKED") });
     await db.delete(configuration).where(and(inArray(configuration.id, input.ids), eq(configuration.tenantId, context.tenantId), isNull(configuration.portalCardCode)));

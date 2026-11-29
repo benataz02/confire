@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { storeResult } from "../src/reports/store.ts";
 import { appendMessages, blankThread, listThreads, ownThread, releaseLease, takeLease, threadFor } from "../src/assistant/threads.ts";
 import type { ReportResult } from "../src/reports/types.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 // Reports' storage and router (reports spec §4, §6.1, §7): a report and its chat, the chat's own
@@ -153,7 +153,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     const p = (o: Partial<typeof configuration.$inferInsert>) => ({ tenantId: w.tenantId, modelId: m!.id, name: "p", createdBy: w.u.userId, ...o });
-    await db.insert(configuration).values(await onPipeline([
+    await db.insert(configuration).values(placed([
       p({ step: "quoted", quotedValue: "100" }), p({ step: "quoted", quotedValue: "50" }),
       p({ portalCardCode: "C1", quotedValue: "1000" }),
     ]));

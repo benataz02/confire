@@ -10,7 +10,7 @@ import { NOTIFICATION_TYPES } from "../src/notifications.ts";
 import { fileRoutes, imageType, cleanName } from "../src/files.ts";
 import { contrastOnWhite } from "../src/portal/settings.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
+  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 // Who hears about a project event and how (notifications spec 2026-10-22 §4, §12: bell and mail, each
@@ -163,7 +163,7 @@ describe("notifications", () => {
     // Client mail: the supplier's name, Confire's domain, the project's portal page.
     expect(to(s.buyer.email)[0]).toMatchObject({ from: `"${s.slug}" <${s.slug}@${mailDomain}>` });
     expect(to(s.buyer.email)[0]!.text).toContain(`/projects/${id}`);
-    expect(await s.bell(s.buyer)).toMatchObject([{ type: "project.moved", path: `/projects/${id}`, params: { note: "On it", step: "in_review", stepLabel: null } }]);
+    expect(await s.bell(s.buyer)).toMatchObject([{ type: "project.moved", path: `/projects/${id}`, params: { note: "On it", step: "in_review" } }]);
     expect(await s.bell(s.colleague)).toHaveLength(0);
     // The timeline says who was mailed: staff read every address, a client only its own side's.
     const mailedOf = (r: { events: { kind: string; payload: unknown; mailedTo?: string[] | null }[] }, to: string) =>
@@ -449,7 +449,7 @@ describe("settings and home", () => {
       tenantId: s.tenantId, modelId: m!.id, name, createdBy: s.buyer.userId, portalCardCode: s.company.cardCode,
       updatedAt: new Date(t0 - ago * 60_000), ...v,
     });
-    const ids = Object.fromEntries((await db.insert(configuration).values(await onPipeline([
+    const ids = Object.fromEntries((await db.insert(configuration).values(placed([
       p("draft", {}),
       p("sent", { step: "submitted" }, 5),
       p("returned", { step: "draft", clientPrivate: false }, 1),
@@ -495,7 +495,7 @@ describe("settings and home", () => {
       tenantId: s.tenantId, modelId: m!.id, name: `Q${b1DocEntry}`, createdBy: s.buyer.userId,
       portalCardCode: s.company.cardCode, step: "quoted", b1DocEntry, b1Company, quotedAt: new Date(),
     });
-    const [here, there] = await db.insert(configuration).values(await onPipeline([quoted(501, agent.company.db), quoted(502, "OTHER")])).returning();
+    const [here, there] = await db.insert(configuration).values(placed([quoted(501, agent.company.db), quoted(502, "OTHER")])).returning();
     // Posted before lines carried their configuration: an untagged line is the one naming it's.
     const quotes = agent.store.Quotations;
     agent.store.Quotations = [...(quotes ?? []), ...[501, 502].map((DocEntry) => ({ DocEntry, DocumentLines: [{ LineNum: 0 }] }))];
@@ -537,7 +537,7 @@ describe("settings and home", () => {
       tenantId: s.tenantId, modelId: m!.id, name: `Q${b1DocEntry}`, createdBy: s.buyer.userId, portalCardCode: s.company.cardCode,
       step: "quoted", b1DocEntry, b1Company: agent.company.db, quotedAt: new Date(), ...v,
     });
-    const [a, b, elsewhere, otherDb, internal] = await db.insert(configuration).values(await onPipeline([
+    const [a, b, elsewhere, otherDb, internal] = await db.insert(configuration).values(placed([
       quoted(521), quoted(522), quoted(523, { portalCardCode: "OTHER" }), quoted(524, { b1Company: "OTHER" }),
       quoted(525, { portalCardCode: null }),
     ])).returning();
@@ -575,7 +575,7 @@ describe("settings and home", () => {
     const s = await setup();
     const [m] = await db.select().from(configModel).where(eq(configModel.tenantId, s.tenantId));
     // A date left from Q1, the customer declined it here (back to in_review), and staff re-quote.
-    const [p] = await db.insert(configuration).values(await onPipeline({
+    const [p] = await db.insert(configuration).values(placed({
       tenantId: s.tenantId, modelId: m!.id, name: "Requoted", createdBy: s.buyer.userId, portalCardCode: s.company.cardCode,
       step: "in_review", b1DocEntry: 501, b1Company: agent.company.db, sapStepAt: "2026-11-01",
     })).returning();

@@ -2,8 +2,8 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
-  db, configModel, configuration, configurationEvent, pipeline, user, journeyOf, movesFor, stepInfo,
-  type ConfigState, type Configuration, type PipelineStep, type PortalPrice,
+  db, configModel, configuration, configurationEvent, user, journeyOf, lifecycleOf, movesFor, stepInfo,
+  type ConfigState, type Configuration, type Lifecycle, type PortalPrice,
 } from "@confire/db";
 import { formState, referencedTables } from "@confire/config-engine";
 import { portalBuyerProcedure, portalMemberProcedure } from "./base.ts";
@@ -11,8 +11,8 @@ import { quotationIn, tenantConnector, viaB1 } from "../../b1.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
 import { keepsCandidates, liveProject, loadModel, QueryPageZ, queryTablePage } from "../../config-project.ts";
 import { PatchZ, defaultQuantities, patchColumns, patchProblems, touchesEngine } from "../../config-patch.ts";
-import { assertWritable, createConfiguration, move, stateOf, stepIs, type Actor } from "../../lifecycle.ts";
-import { stepViewOf, tenantPipelines, type TenantPipelines } from "../../pipeline-sql.ts";
+import { assertWritable, beasOf, createConfiguration, move, stateOf, stepIs, type Actor } from "../../lifecycle.ts";
+import { stepViewOf } from "../../lifecycle-sql.ts";
 import {
   declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows,
 } from "../projection.ts";
@@ -21,7 +21,7 @@ import { nextSql } from "../journey.ts";
 import { projectProgress } from "../../config-timeline.ts";
 
 // The client's projects (spec §7, §9, §11) — the portal's word for its requests: one project = one
-// configuration on the portal's pipeline, fenced on the seat's company in every read and write. The engine runs here: the page gets the §7.1 projection and the
+// configuration on the request lifecycle, fenced on the seat's company in every read and write. The engine runs here: the page gets the §7.1 projection and the
 // §7.2 figures, and nothing else — no model, no lookups, no candidates.
 
 type Seat = { tenantId: string; cardCode: string; cardName: string; user: { id: string } };
@@ -30,14 +30,14 @@ const actorOf = (c: Seat): Actor => ({ userId: c.user.id, side: "external", card
 const seatFence = (c: Seat) => and(eq(configuration.tenantId, c.tenantId), eq(configuration.portalCardCode, c.cardCode));
 
 /** The list's columns. `mine` is per caller (the "Created by me" view), so the fields are too. */
-const projectFields = (userId: string, pipelines: TenantPipelines): SqlFields => ({
+const projectFields = (userId: string): SqlFields => ({
   name: { col: configuration.name, kind: "string" },
   modelName: { col: configModel.name, kind: "string" },
   step: { col: configuration.step, kind: "enum" },
   createdBy: { col: user.name, kind: "string" },
   mine: { col: sql<string>`case when ${configuration.createdBy} = ${userId} then 'yes' else 'no' end`, kind: "enum" },
   // The home's journey (portal/journey.ts): its tiles open this list on their `next` values.
-  next: { col: nextSql(pipelines), kind: "enum" },
+  next: { col: nextSql(), kind: "enum" },
   updatedAt: { col: configuration.updatedAt, kind: "date" },
 });
 
@@ -51,7 +51,7 @@ async function ownProject(c: Seat, id: string): Promise<Configuration> {
 
 /** What the Prices section shows (§7.2) — the first matching row wins. `declined`: the client's own last
  *  move was its decline of the quotation, and it is back with the supplier. */
-async function pricesOf(p: Configuration, indicative: boolean, editable: boolean, state: ConfigState, steps: PipelineStep[]): Promise<
+async function pricesOf(p: Configuration, indicative: boolean, editable: boolean, state: ConfigState, lc: Lifecycle): Promise<
   | { kind: "quotation"; declined: boolean }
   | { kind: "request" }
   | { kind: "live"; rows: PortalPrice[] }
@@ -59,8 +59,8 @@ async function pricesOf(p: Configuration, indicative: boolean, editable: boolean
 > {
   if (p.b1DocEntry !== null) {
     // The client's own move out of `quoted` back before it — an accept goes forward and is no decline.
-    const q = steps.findIndex((s) => s.fixed === "quoted");
-    const back = (stepInfo(steps, p.step, true)?.index ?? Infinity) < q;
+    const q = lc.steps.findIndex((s) => s.key === "quoted");
+    const back = (stepInfo(lc, p.step)?.index ?? Infinity) < q;
     return { kind: "quotation", declined: state.entered?.by === "client" && state.entered.from === "quoted" && back };
   }
   if (!indicative) return { kind: "request" };
@@ -73,24 +73,18 @@ async function pricesOf(p: Configuration, indicative: boolean, editable: boolean
   return { kind: "submitted", rows: (e?.payload as { prices?: PortalPrice[] } | null)?.prices ?? [], at: e?.at ?? p.updatedAt };
 }
 
-/** A step as a client may read it: what draws the bar and the page, nothing of the supplier's process. */
-const forClient = ({ key, label, fixed, turn, outcome, editable }: PipelineStep): PipelineStep =>
-  ({ key, ...(label ? { label } : {}), ...(fixed ? { fixed } : {}), ...(turn ? { turn } : {}),
-    ...(outcome ? { outcome } : {}), ...(editable !== undefined ? { editable } : {}) });
-
 /** The one payload `get`, `calculate` and the lifecycle actions return (§7.1). The read brings a
  *  stale calculation up to date first while the client may write the project (liveProject), so a
  *  complete draft is calculated without the page having to ask. */
 async function payload(c: Seat, id: string) {
   const live = await liveProject(c.tenantId, and(eq(configuration.id, id), seatFence(c))!, "external");
-  const { row: p, model, lookups, prop, pipeline: pl, writable: editable } = live;
+  const { row: p, model, lookups, prop, lifecycle, writable: editable } = live;
   const def = model.definition;
   const indicative = model.portalPricing === "indicative";
   const form = toPortalForm(formState(def, lookups, prop, p.tables), indicative);
   const [assignee] = p.assigneeId ? await db.select({ name: user.name }).from(user).where(eq(user.id, p.assigneeId)).limit(1) : [];
-  const steps = pl.at(p.step);
   const state = await stateOf(db, p);
-  const journey = journeyOf(steps, state);
+  const journey = journeyOf(lifecycle, state);
   return {
     project: {
       id: p.id, name: p.name, step: p.step, stepAt: p.stepAt, modelId: p.modelId,
@@ -98,18 +92,18 @@ async function payload(c: Seat, id: string) {
       calculatedAt: p.calculatedAt, createdAt: p.createdAt, updatedAt: p.updatedAt, assigneeName: assignee?.name ?? null,
     },
     model: { id: model.id, name: model.name, portalPricing: model.portalPricing, definition: toPortalModelDef(def) },
-    // The pipeline's active steps, the client's moves and rights: the pure rules, so the page offers only
-    // what the server takes. A step's criteria and stall days are the supplier's own: never answered.
-    pipeline: { steps: steps.map(forClient) },
-    stepView: stepViewOf([pl], { ...p, portal: true }),
-    journey: { ...journey, labels: journey.labels.map(forClient) },
-    moves: movesFor(steps, state, "client"),
+    // The lifecycle's active steps, the client's moves and rights: the pure rules, so the page offers only
+    // what the server takes.
+    lifecycle,
+    stepView: stepViewOf({ step: p.step, portal: true }),
+    journey,
+    moves: movesFor(lifecycle, state, "client"),
     canEdit: editable,
     form,
     lookups: toPortalLookups(def, form, lookups),
     // The submit gate, in form order — the same rule the internal Create quote follows.
     missing: live.missing,
-    prices: await pricesOf(p, indicative, editable, state, steps),
+    prices: await pricesOf(p, indicative, editable, state, lifecycle),
     calcError: live.calculation.state === "failed" ? live.calculation.message ?? null : null,
   };
 }
@@ -144,11 +138,10 @@ const IdZ = z.object({ id: z.uuid() });
 
 export const projectsRouter = {
   rows: portalMemberProcedure.input(ListPageZ).handler(async ({ input, context }) => {
-    const pipelines = await tenantPipelines(context.tenantId);
-    const { where, orderBy } = compileQuery(projectFields(context.user.id, pipelines), input.query);
+    const { where, orderBy } = compileQuery(projectFields(context.user.id), input.query);
     const raw = await db
       .select({
-        id: configuration.id, name: configuration.name, modelName: configModel.name, pipelineId: configuration.pipelineId,
+        id: configuration.id, name: configuration.name, modelName: configModel.name,
         step: configuration.step, stepAt: configuration.stepAt, createdBy: user.name, updatedAt: configuration.updatedAt, _total: TOTAL,
       })
       .from(configuration)
@@ -159,7 +152,7 @@ export const projectsRouter = {
       .limit(input.top)
       .offset(input.skip ?? 0);
     const page = listPage(raw, input.top, input.skip);
-    return { ...page, rows: page.rows.map((r) => ({ ...r, stepView: stepViewOf(pipelines, { ...r, portal: true }) })) };
+    return { ...page, rows: page.rows.map((r) => ({ ...r, stepView: stepViewOf({ step: r.step, portal: true }) })) };
   }),
 
   get: portalMemberProcedure.input(IdZ).handler(({ input, context }) => payload(context, input.id)),
@@ -174,7 +167,7 @@ export const projectsRouter = {
     .handler(async ({ input, context }) => {
       const model = await loadModel(context.tenantId, input.modelId);
       if (!model.portal) throw new ORPCError("NOT_FOUND", { message: t("MODEL_NOT_FOUND") });
-      // The portal's default pipeline, its first step — the client's private draft.
+      // The request lifecycle's first step — the client's private draft.
       return createConfiguration(context.tenantId, actorOf(context), {
         modelId: model.id, name: input.name, batches: model.definition.batchDefaults,
         customer: { cardCode: context.cardCode, cardName: context.cardName },
@@ -255,16 +248,10 @@ export const projectsRouter = {
     .input(z.object({ id: z.uuid(), to: z.string().min(1), note: z.string().trim().max(2000).optional() }))
     .handler(({ input, context }) => moveAs(context, input.id, input.to, input.note)),
 
-  /** The steps the company's requests can be on, for the list's Step filter (stepOptions): each a key and
-   *  the admin's label — of the portal's pipeline and the ones its requests sit on, never staff's others. */
-  steps: portalMemberProcedure.handler(async ({ context }) => {
-    const [portal] = await db.select({ id: pipeline.id }).from(pipeline)
-      .where(and(eq(pipeline.tenantId, context.tenantId), eq(pipeline.defaultFor, "portal"))).limit(1);
-    const used = new Set((await db.selectDistinct({ id: configuration.pipelineId }).from(configuration).where(seatFence(context)))
-      .map((r) => r.id).concat(portal ? [portal.id] : []));
-    return (await tenantPipelines(context.tenantId)).filter((p) => used.has(p.id))
-      .map((p) => ({ steps: p.steps.map(({ key, label }) => ({ key, ...(label ? { label } : {}) })) }));
-  }),
+  /** The steps a request can be on, for the list's Step filter (stepOptions): the request lifecycle's
+   *  active ones (the Beas steps only with Beas). */
+  steps: portalMemberProcedure.handler(async ({ context }) =>
+    lifecycleOf(true, { beas: await beasOf(db, context.tenantId) }).steps.map(({ key }) => ({ key }))),
 
   /** The current quotation's lines and total, live (§7.2) — only after its CardCode is the company's.
    *  Separate from `get` so the page never waits on SAP to draw the configuration. */

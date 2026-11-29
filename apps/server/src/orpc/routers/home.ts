@@ -6,7 +6,7 @@ import { openInvitation, portalInvitationOf } from "../../portal/members.ts";
 import { viaB1 } from "../../b1.ts";
 import { openCounts } from "../../open-counts.ts";
 import { header } from "../../sap-cache.ts";
-import { stepFields, tenantPipelines } from "../../pipeline-sql.ts";
+import { stepFields } from "../../lifecycle-sql.ts";
 
 // The workspace home: the caller's own figures (its Quick actions), and one to-do count per tile.
 // Postgres only — a home page that waited on the agent would be down whenever the agent is.
@@ -18,12 +18,11 @@ export const homeRouter = {
   overview: userProcedure
     .meta(openapi({
       summary: "The caller's month at a glance",
-      description: "The caller's own figures: their drafts (their configurations on their pipeline's first step), the requests they hold whose move is staff's, what they quoted this month (count and value), plus the workspace's drafts and the client requests nobody holds yet. Postgres only, so it answers with SAP offline.",
+      description: "The caller's own figures: their drafts (their configurations on their first step), the requests they hold whose move is staff's, what they quoted this month (count and value), plus the workspace's drafts and the client requests nobody holds yet. Postgres only, so it answers with SAP offline.",
     }))
     .handler(async ({ context: { tenantId, userId } }) => {
-    const pipelines = await tenantPipelines(tenantId);
-    // The pure rules, per (pipeline, step), as the lists filter them (`first`, `ours`): the tiles link there.
-    const { first: { col: first }, ours: { col: staffMove } } = stepFields(pipelines);
+    // The pure rules, per (lifecycle, step), as the lists filter them (`first`, `ours`): the tiles link there.
+    const { first: { col: first }, ours: { col: staffMove } } = stepFields();
     const internal = sql`${configuration.portalCardCode} is null`;
     const request = sql`${configuration.portalCardCode} is not null and not ${configuration.clientPrivate}`;
     const mine = sql`${configuration.createdBy} = ${userId}`;

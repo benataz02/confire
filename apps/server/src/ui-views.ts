@@ -118,9 +118,8 @@ const NEWEST: ViewState["sortBy"] = [{ field: "DocEntry", direction: "desc" }];
 const OPEN_DOC = { DocumentStatus: ["bost_Open"] };
 const ACTIVE = { Frozen: ["tNO"] };
 /** Open = the step's outcome is open (open custom steps and `quoted`) — `outcome` is a pseudo-field each
- *  list resolves from the row's pipeline (pipeline-sql.ts), since step keys differ per pipeline. */
+ *  list resolves from the row's lifecycle (lifecycle-sql.ts). */
 const OPEN = { outcome: ["open"] };
-const STALLED = { stalled: ["yes"] };
 const MINE = { mine: ["yes"] };
 // Open first: a document list opens on what is still to do.
 const DOCUMENTS = [
@@ -133,8 +132,8 @@ const DOCUMENTS = [
  *  shows them by name, so the order says nothing else), which
  *  replaces the declared Standard (`useViews`). `mine` is no column: each list's server reads it
  *  per caller — the sales employee the user picked (B1, `withMine`), the configuration's creator,
- *  the request's assignee. Migrations 0016 and 0030 gave them to the workspaces made before; keep
- *  them in step.
+ *  the request's assignee. Migrations 0016 and 0030 gave them to the workspaces made before (0033 took
+ *  Stalled away again); keep them in step.
  *  The names are stored in English and shown translated while unchanged (`viewLabel`, @confire/ui). */
 export const SEEDED_VIEWS: Record<string, readonly (readonly [string, ViewState])[]> = {
   "b1:Quotations": DOCUMENTS,
@@ -151,13 +150,11 @@ export const SEEDED_VIEWS: Record<string, readonly (readonly [string, ViewState]
     ["All", seeded()],
     ["Open", seeded(OPEN)],
     ["Created by me", seeded({ ...OPEN, ...MINE })],
-    ["Stalled", seeded(STALLED)],
   ],
   requests: [
     ["All", seeded()],
     ["Open", seeded(OPEN)],
     ["Assigned to me", seeded({ ...OPEN, ...MINE })],
-    ["Stalled", seeded(STALLED)],
   ],
 };
 

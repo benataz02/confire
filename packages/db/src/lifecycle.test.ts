@@ -51,7 +51,7 @@ describe("allowedMove on an internal configuration", () => {
 
 describe("movesFor", () => {
   test("a client on Quoted: accept forward, decline back", () =>
-    expect(movesFor(REQ, at("quoted"), "client")).toEqual([{ to: "in_review", kind: "back" }, { to: "accepted", kind: "forward" }]));
+    expect(movesFor(REQ, at("quoted"), "client")).toEqual([{ to: "accepted", kind: "forward" }, { to: "in_review", kind: "back" }]));
   test("a client after its submit: undo only", () =>
     expect(movesFor(REQ, at("submitted", { entered: { by: "client", from: "draft" } }), "client")).toEqual([{ to: "draft", kind: "undo" }]));
   test("staff on In review: every other custom step, forward ones marked forward", () => {

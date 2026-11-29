@@ -103,14 +103,15 @@ export type ConfigState = {
   entered: { by: "staff" | "client" | "sap"; from: string; since?: boolean } | null;
 };
 
-/** Every move `actor` may make, in lifecycle order: the transitions out of the current step whose target is
+/** Every move `actor` may make, in the table's order (staff's targets in lifecycle order; a client's forward,
+ *  back, undo): the transitions out of the current step whose target is
  *  active — an undo only right after the client's own move from its target. */
 export const movesFor = (lc: Lifecycle, c: ConfigState, actor: Turn): { to: StepKey; kind: MoveKind }[] => {
   const active = (k: string) => lc.steps.some((s) => s.key === k);
   if (!active(c.step)) return [];
   const ok = TRANSITIONS[lc.kind].filter((t) => t.from === c.step && t.by === actor && active(t.to)
     && (t.kind !== "undo" || (c.entered?.by === "client" && c.entered.from === t.to && !c.entered.since)));
-  return lc.steps.flatMap((s) => ok.filter((t) => t.to === s.key).map(({ to, kind }) => ({ to, kind })));
+  return ok.map(({ to, kind }) => ({ to, kind }));
 };
 
 /** A person's move as a yes/no. Fixed steps are never a target here: lifecycle.ts enterFixed is their way in. */

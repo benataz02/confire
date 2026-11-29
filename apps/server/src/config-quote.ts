@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, configuration, type ConfigCandidate, type ConfigSelection } from "@confire/db";
+import { db, configuration, kindOf, LIFECYCLES, type ConfigCandidate, type ConfigSelection } from "@confire/db";
 import {
   computeOutputs,
   ITEM_COL,
@@ -23,7 +23,7 @@ import { quotationIn, tenantConnector, tenantCurrency, viaB1 } from "./b1.ts";
 import { lineOwners } from "./doc-chain.ts";
 import { blocksCalculation, liveEngine } from "./config-project.ts";
 import { assertWritable, enterFixed, inputsOf, staffVisible } from "./lifecycle.ts";
-import { staffEditable, stepsAt, tenantPipelines, type TenantPipelines } from "./pipeline-sql.ts";
+import { staffEditable } from "./lifecycle-sql.ts";
 import { afterPost, type MailAnswer } from "./document-mail.ts";
 import { t } from "./i18n/index.ts";
 
@@ -297,12 +297,11 @@ async function loadQuotable(tenantId: string, configIds: string[]): Promise<Conf
 /** A refusal about one of several configurations names it; about the only one, it needs not. */
 const named = (p: ConfigurationRow, n: number, message: string) => (n > 1 ? `${p.name}: ${message}` : message);
 
-/** Where a configuration's step sits against `quoted` in its pipeline: at it or past it, the quotation
+/** Where a configuration's step sits against `quoted` in its lifecycle: at it or past it, the quotation
  *  is posted and posting it again is a no-op. */
-function quotedOrLater(pipelines: TenantPipelines, p: ConfigurationRow): boolean {
-  const steps = stepsAt(pipelines, p.pipelineId, p.step);
-  const q = steps.findIndex((s) => s.fixed === "quoted");
-  return q >= 0 && steps.findIndex((s) => s.key === p.step) >= q;
+function quotedOrLater(p: ConfigurationRow): boolean {
+  const steps = LIFECYCLES[kindOf(p.portalCardCode !== null)];
+  return steps.findIndex((s) => s.key === p.step) >= steps.findIndex((s) => s.key === "quoted");
 }
 
 /** What the configurations' quotation already is. `done`: every one is quoted with it here (a retry
@@ -310,8 +309,8 @@ function quotedOrLater(pipelines: TenantPipelines, p: ConfigurationRow): boolean
  *  land; the rest join it once its key proves it is this very post (`assertPartial`).
  *  Several configurations are only ever one customer's own configurations without a quotation: a
  *  reopened configuration re-quotes from its own page, rewriting only its own lines. */
-function groupOf(projects: ConfigurationRow[], companyDb: string | null, pipelines: TenantPipelines) {
-  const quotedHere = (p: ConfigurationRow) => quotedOrLater(pipelines, p) && quotationIn(p, companyDb);
+function groupOf(projects: ConfigurationRow[], companyDb: string | null) {
+  const quotedHere = (p: ConfigurationRow) => quotedOrLater(p) && quotationIn(p, companyDb);
   const quoted = projects.filter(quotedHere);
   if (projects.length > 1) {
     const first = projects[0]!;
@@ -319,7 +318,7 @@ function groupOf(projects: ConfigurationRow[], companyDb: string | null, pipelin
       if (p.portalCardCode !== null) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_NO_REQUESTS", p.name) });
       if (p.customer?.cardCode !== first.customer?.cardCode)
         throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_ONE_CUSTOMER", p.name) });
-      const fresh = staffEditable(pipelines, p) && !quotationIn(p, companyDb);
+      const fresh = staffEditable(p) && !quotationIn(p, companyDb);
       if (!fresh && !quotedHere(p)) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_DRAFT_ONLY", p.name) });
     }
     const entries = new Set(quoted.map((p) => p.b1DocEntry));
@@ -370,7 +369,7 @@ async function seedOf(tenantId: string, b1: B1Transport, projects: Configuration
 export async function quoteDraft(tenantId: string, configIds: string[]) {
   const projects = await loadQuotable(tenantId, configIds);
   const { b1, companyDb } = await tenantConnector(tenantId);
-  const group = groupOf(projects, companyDb, await tenantPipelines(tenantId));
+  const group = groupOf(projects, companyDb);
   const one = projects.length === 1 ? projects[0]! : null;
   const here = !!one && quotationIn(one, companyDb);
   const replaces = !group.done && here ? one!.b1DocEntry! : null;
@@ -434,7 +433,7 @@ export async function createQuote(
   // switch landing mid-way turns into the agent's 409, never a PATCH of another company's DocEntry.
   const conn = await tenantConnector(tenantId);
   const { b1 } = conn;
-  const group = groupOf(projects, conn.companyDb, await tenantPipelines(tenantId));
+  const group = groupOf(projects, conn.companyDb);
   // Already posted: the rows ARE the idempotency record for a retry that got its response.
   // It sends nothing either: whichever call quoted it sent it then (document-mail spec §5.3).
   if (group.done)

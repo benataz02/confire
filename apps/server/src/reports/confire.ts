@@ -1,6 +1,6 @@
 import { and, eq, sql, type Column, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { db, configModel, configuration, pipeline, user, type FilterCond } from "@confire/db";
+import { db, configModel, configuration, user, type FilterCond } from "@confire/db";
 import { compileQuery, TOTAL, type SqlFields } from "../list-sql.ts";
 import { staffVisible } from "../lifecycle.ts";
 
@@ -17,7 +17,9 @@ export const CONFIRE_FIELDS = {
     model: { col: configModel.name, kind: "string" },
     customerCode: { col: sql<string>`${configuration.customer}->>'cardCode'`, kind: "string" },
     customerName: { col: sql<string>`${configuration.customer}->>'cardName'`, kind: "string" },
-    pipeline: { col: pipeline.name, kind: "string" },
+    // ponytail: named for the configurable pipelines (gone 2026-11-29) so saved reports keep running; rename
+    //           with the CRM if a report ever needs deal pipelines here.
+    pipeline: { col: sql<string>`case when ${configuration.portalCardCode} is null then 'Quotes' else 'Requests' end`, kind: "string" },
     step: { col: configuration.step, kind: "enum" },
     stepAt: { col: configuration.stepAt, kind: "date" },
     channel: { col: sql<string>`case when ${configuration.portalCardCode} is null then 'internal' else 'portal' end`, kind: "enum" },
@@ -47,7 +49,6 @@ export async function readConfire(
     .innerJoin(configModel, eq(configModel.id, configuration.modelId))
     .leftJoin(creator, eq(creator.id, configuration.createdBy))
     .leftJoin(assignee, eq(assignee.id, configuration.assigneeId))
-    .innerJoin(pipeline, eq(pipeline.id, configuration.pipelineId))
     .where(and(eq(configuration.tenantId, tenantId), staffVisible, where))
     .orderBy(...orderBy)
     .limit(cap);

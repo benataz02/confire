@@ -209,7 +209,7 @@ export async function agentStatus(tenantId: string) {
   let health: Health | null = null;
   try {
     health = (await agentPost(await agentTarget(tenantId), "/health")) as Health;
-    // Whether the Beas steps can move (pipelines spec §5.2): stored on every status read, so a workspace
+    // Whether the Beas steps can move (lifecycle spec 2026-11-29): stored on every status read, so a workspace
     // that installs Beas later gets In production and Reclamation with no edit.
     await db.update(sapConnection).set({ beas: !!health.services?.beas }).where(eq(sapConnection.tenantId, tenantId));
     if (health.companyDb) await adoptCompany(tenantId, health.companyDb);

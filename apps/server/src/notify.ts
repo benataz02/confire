@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-  db, configModel, configuration, configurationEvent, EXTERNAL_ROLES, member, pipeline, portalCompany, stepInfo, user,
-  type MovedPayload, type PipelineStep, type NotificationParams, type RevisionDiff, type SapStepPayload,
+  db, configModel, configuration, configurationEvent, EXTERNAL_ROLES, lifecycleOf, member, portalCompany, stepInfo, user,
+  type Lifecycle, type MovedPayload, type NotificationParams, type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import { tenantCurrency } from "./b1.ts";
 import { modelLabels } from "./config-project.ts";
@@ -36,13 +36,13 @@ const DOC_TYPE: Partial<Record<string, NotificationType>> = {
  *  never into the private draft, which only a client's own move makes. A document's step is its own type; a
  *  drop back out of a reclamation tells nobody. `revised` is absent (its move's mail lists it), and so is
  *  `document_sent` (the document went from the tenant's mailbox, its step already told them). */
-function typeOf(e: { kind: string; actorSide: string; visibility: string; payload: unknown }, steps: PipelineStep[]): NotificationType | undefined {
+function typeOf(e: { kind: string; actorSide: string; visibility: string; payload: unknown }, lc: Lifecycle): NotificationType | undefined {
   if (e.kind === "assigned") return "request.assigned";
   if (e.visibility === "internal") return undefined;
   if (e.kind === "comment" || e.kind === "file") return `${e.actorSide === "external" ? "request" : "project"}.${e.kind}`;
   if (e.kind !== "moved") return undefined;
   const m = e.payload as MovedPayload;
-  if (m.by === "client") return stepInfo(steps, m.to, true)?.turn === "staff" ? "request.moved" : undefined;
+  if (m.by === "client") return stepInfo(lc, m.to)?.turn === "staff" ? "request.moved" : undefined;
   if (m.from === "reclamation") return undefined;
   return DOC_TYPE[m.to] ?? (m.by === "staff" ? "project.moved" : undefined);
 }
@@ -134,16 +134,17 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     .select({
       name: configuration.name, clientPrivate: configuration.clientPrivate, createdBy: configuration.createdBy,
       assigneeId: configuration.assigneeId, modelId: configuration.modelId, portalCardCode: configuration.portalCardCode,
-      customer: configuration.customer, steps: pipeline.steps,
+      customer: configuration.customer,
       cardCode: portalCompany.cardCode, cardName: portalCompany.cardName, languageCode: portalCompany.languageCode,
     })
     .from(configuration)
-    .innerJoin(pipeline, eq(pipeline.id, configuration.pipelineId))
     .leftJoin(portalCompany, and(eq(portalCompany.tenantId, configuration.tenantId), eq(portalCompany.cardCode, configuration.portalCardCode)))
     .where(and(eq(configuration.id, e.configId), eq(configuration.tenantId, tenantId)))
     .limit(1);
   if (!p) return;
-  const type = typeOf(e, p.steps);
+  // The whole lifecycle, Beas or not: a moved event's target is in it whatever the workspace runs.
+  const lc = lifecycleOf(p.portalCardCode !== null, { beas: true });
+  const type = typeOf(e, lc);
   if (!type) return;
   // No company: an internal-only configuration tells nobody — but a reclamation, which staff hear of on
   // any configuration. A client's private draft is private (rule 5): its comments and files reach no one.
@@ -161,8 +162,8 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
   const actorName = e.actorName ?? "Someone";
   const fileName = e.kind === "file" ? ((e.payload as { name?: string } | null)?.name ?? null) : null;
   const companyName = p.cardName ?? p.customer?.cardName ?? "";
-  // The bell's step: its key, and the supplier's own name when it has one (the app translates the rest).
-  const step: NotificationParams = move ? { step: move.to, stepLabel: p.steps.find((x) => x.key === move.to)?.label ?? null } : {};
+  // The bell's step: its key (the app translates it).
+  const step: NotificationParams = move ? { step: move.to } : {};
   const params: NotificationParams = { projectName: p.name, actorName, note: excerpt(e.note), fileName, ...step };
   const mailKey = `batch-event/${eventId}`;
   let r: SendResult & { mailed: string[] };
@@ -173,13 +174,13 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     const path = `/projects/${e.configId}`;
     // The client's mail is in its company's SAP language.
     const lang = mailLang(p.languageCode);
-    const target = move ? stepInfo(p.steps, move.to, true) : null;
+    const target = move ? stepInfo(lc, move.to) : null;
     const kind: ClientEventKind = type === "project.moved"
       ? target?.outcome === "lost" ? "declined" : target?.turn === "client" ? "returned" : "moved"
       : type.slice("project.".length) as ClientEventKind;
     const common = {
       brand, kind, projectName: p.name, note: e.note, fileName, lang,
-      docNum: doc?.docNum ?? null, stepName: move ? stepText(p.steps, move.to, lang) : undefined,
+      docNum: doc?.docNum ?? null, stepName: move ? stepText(move.to, lang) : undefined,
       actorName: e.actorName ?? (lang === "es" ? "Alguien" : "Someone"),
       revision: revisedId ? await revisionOf(revisedId, p.modelId, lang) : [],
       quote: q ? {
@@ -197,12 +198,12 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     const path = `/configurations/${e.configId}`;
     const kind: StaffEventKind = type === "reclamation.opened" ? "reclamation"
       : type === "request.assigned" ? "assigned"
-      : move ? await staffMoveKind(e.configId, move, e.at, p.steps)
+      : move ? await staffMoveKind(e.configId, move, e.at, lc)
       : e.kind as StaffEventKind;
     const doc = type === "reclamation.opened" ? (e.payload as SapStepPayload) : null;
     const common = {
       brand: CONFIRE, kind, companyName, projectName: p.name, actorName, note: e.note, fileName,
-      stepName: move ? stepText(p.steps, move.to, "en") : undefined, docNum: doc?.docNum ?? null,
+      stepName: move ? stepText(move.to, "en") : undefined, docNum: doc?.docNum ?? null,
       url: appTenantUrl(slug, path),
     };
     r = await deliver({
@@ -219,12 +220,12 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
 /** What a client's move to staff's turn says in staff's mail: an answer to the quote, a resubmit (staff
  *  had sent it back: the move before this one was theirs), a submit (a first one, or after the client's
  *  own withdraw), else a plain move. */
-async function staffMoveKind(configId: string, m: MovedPayload, at: Date, steps: PipelineStep[]): Promise<StaffEventKind> {
+async function staffMoveKind(configId: string, m: MovedPayload, at: Date, lc: Lifecycle): Promise<StaffEventKind> {
   if (m.from === "quoted") {
-    const fromIdx = steps.findIndex((s) => s.key === "quoted");
-    return steps.findIndex((s) => s.key === m.to) > fromIdx ? "quote_accepted" : "quote_declined";
+    const fromIdx = lc.steps.findIndex((s) => s.key === "quoted");
+    return lc.steps.findIndex((s) => s.key === m.to) > fromIdx ? "quote_accepted" : "quote_declined";
   }
-  if (stepInfo(steps, m.from, true)?.turn !== "client") return "moved";
+  if (stepInfo(lc, m.from)?.turn !== "client") return "moved";
   const [before] = await db.select({ by: sql<string>`${configurationEvent.payload}->>'by'` }).from(configurationEvent).where(and(
     eq(configurationEvent.configurationId, configId), eq(configurationEvent.kind, "moved"), sql`${configurationEvent.at} < ${at}`,
   )).orderBy(desc(configurationEvent.at)).limit(1);

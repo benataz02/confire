@@ -1,16 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, asc, eq } from "drizzle-orm";
 import {
-  activeSteps, configModel, configuration, configurationEvent, db, journeyOf, sapConnection, SEEDED_PIPELINES, type Next,
+  configModel, configuration, configurationEvent, db, journeyOf, lifecycleOf, sapConnection, type Next,
 } from "@confire/db";
 import { figuresOf, nextSql } from "../src/portal/journey.ts";
-import { tenantPipelines } from "../src/pipeline-sql.ts";
 import { advanceSapSteps } from "../src/config-timeline.ts";
 import { router } from "../src/orpc/router.ts";
-import { call, makeTenant, makeUser, onPipeline, tenantHeaders, TEST_MODEL } from "./harness.ts";
+import { call, makeTenant, makeUser, placed, tenantHeaders, TEST_MODEL } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
-// The portal home's one rule (spec 2026-11-06-portal-home; pipelines spec §5.4): journeyOf (pure, tested
+// The portal home's one rule (spec 2026-11-06-portal-home; lifecycle spec 2026-11-29): journeyOf (pure, tested
 // in @confire/db) says where a request stands and whose move it is; here, its SQL twin and the figures.
 
 test("figures: the banner's three to-dos", () => {
@@ -18,21 +17,21 @@ test("figures: the banner's three to-dos", () => {
     .toEqual({ needAnswer: 2, withSupplier: 2, inDelivery: 1 });
 });
 
-test("nextSql: journeyOf in Postgres, for every step of the portal pipeline, private or not", async () => {
+test("nextSql: journeyOf in Postgres, for every step of the request lifecycle, private or not", async () => {
   const t = await makeTenant();
   const [m] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "M", definition: TEST_MODEL }).returning();
-  const steps = activeSteps(SEEDED_PIPELINES.requests.steps, { beas: false });
-  const rows = steps.flatMap((s) => [false, true].map((clientPrivate) => ({ step: s.key, clientPrivate })));
-  const ids = await db.insert(configuration).values(await onPipeline(rows.map((r, i) => ({
+  const lc = lifecycleOf(true, { beas: false });
+  const rows = lc.steps.flatMap((s) => [false, true].map((clientPrivate) => ({ step: s.key, clientPrivate })));
+  const ids = await db.insert(configuration).values(placed(rows.map((r, i) => ({
     tenantId: t.tenantId, modelId: m!.id, name: String(i), createdBy: "u", portalCardCode: "C1", ...r,
   })))).returning({ id: configuration.id, name: configuration.name });
-  const next = nextSql(await tenantPipelines(t.tenantId));
+  const next = nextSql();
   const got = await db.select({ name: configuration.name, next }).from(configuration).where(eq(configuration.tenantId, t.tenantId));
   const byName = new Map(got.map((g) => [g.name, g.next]));
-  expect(ids.map((r) => byName.get(r.name))).toEqual(rows.map((r) => journeyOf(steps, { ...r, portal: true, entered: null }).next));
+  expect(ids.map((r) => byName.get(r.name))).toEqual(rows.map((r) => journeyOf(lc, { ...r, entered: null }).next));
 });
 
-// The fixed steps follow SAP and Beas (pipelines spec §5.2, §5.3): through the real walk, the mock agent's
+// The fixed steps follow SAP and Beas (lifecycle spec 2026-11-29; pipelines spec 2026-11-23 §5.2, §5.3): through the real walk, the mock agent's
 // B1 and Beas, enterFixed and its events.
 describe("advanceSapSteps with Beas: the reclamation overlay", () => {
   let agent: MockAgent;
@@ -49,7 +48,7 @@ describe("advanceSapSteps with Beas: the reclamation overlay", () => {
     const q = (name: string, step = "quoted") => ({
       tenantId: t.tenantId, modelId: m!.id, name, createdBy: admin.userId, step, b1DocEntry: 900, b1Company: agent.company.db, quotedAt: new Date(),
     });
-    const [a, b] = await db.insert(configuration).values(await onPipeline([q("A"), q("B")])).returning();
+    const [a, b] = await db.insert(configuration).values(placed([q("A"), q("B")])).returning();
     agent.store.Quotations = [{ DocEntry: 900, DocumentLines: [{ LineNum: 0, U_CF_Config: a!.id }, { LineNum: 1, U_CF_Config: b!.id }] }];
     agent.store.Orders = [{ DocEntry: 70, DocNum: 7070, DocDate: "2026-11-01", CardCode: "C1", DocumentLines: [
       { LineNum: 0, BaseType: 23, BaseEntry: 900, BaseLine: 0 }, { LineNum: 1, BaseType: 23, BaseEntry: 900, BaseLine: 1 },

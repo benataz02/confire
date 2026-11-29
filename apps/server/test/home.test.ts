@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { db, configMasterdata, configModel, configuration, invitation } from "@confire/db";
 import { fail } from "../src/sap-cache.ts";
 import { router } from "../src/orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "./harness.ts";
 
 // The home page's counts: each one the caller's or the workspace's, never another tenant's.
 
@@ -14,7 +14,7 @@ test("home.overview counts the caller's own work and the workspace's to-dos", as
   const p = (v: Partial<typeof configuration.$inferInsert>) =>
     ({ tenantId: t.tenantId, modelId: m!.id, name: "p", createdBy: me.userId, ...v });
   const lastYear = new Date(Date.now() - 400 * 86_400_000);
-  await db.insert(configuration).values(await onPipeline([
+  await db.insert(configuration).values(placed([
     p({}), // my draft
     p({ createdBy: other.userId }), // a colleague's draft: the workspace's, not mine
     p({ portalCardCode: "C1" }), // a client's draft: invisible to staff
@@ -38,7 +38,7 @@ test("home.overview counts the caller's own work and the workspace's to-dos", as
 
   // Another tenant's rows count nowhere.
   const t2 = await makeTenant();
-  await db.insert(configuration).values(await onPipeline({ tenantId: t2.tenantId, modelId: m!.id, name: "x", createdBy: me.userId }));
+  await db.insert(configuration).values(placed({ tenantId: t2.tenantId, modelId: m!.id, name: "x", createdBy: me.userId }));
 
   const r = await call(router.home.overview, undefined, { context: { headers: tenantHeaders(t.slug, me.cookie) } });
   expect(r).toEqual({

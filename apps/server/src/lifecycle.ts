@@ -1,23 +1,22 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import {
-  db, configuration, configurationEvent, configurationFile, member, pipeline, sapConnection,
-  activeSteps, allowedMove, canEdit, fixedTarget, stepInfo,
+  db, configuration, configurationEvent, configurationFile, member, sapConnection,
+  allowedMove, canEdit, fixedTarget, kindOf, LIFECYCLES, lifecycleOf, stepInfo,
   type Configuration, type ConfigEventKind, type ConfigState, type DocumentSentPayload, type FixedStepKey, type MoveRef,
-  type PipelineStep, type ProjectCustomer, type ProjectEventPayload, type ProjectInputs, type QuotedPayload,
+  type Lifecycle, type ProjectCustomer, type ProjectEventPayload, type ProjectInputs, type QuotedPayload,
   type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import type { Val } from "@confire/config-engine";
 import { sameJson } from "./canon.ts";
 import { staffOf } from "./notifications.ts";
 import { notifyInBackground } from "./notify.ts";
-import { seedPipelines } from "./pipelines.ts";
 import { stepText, t } from "./i18n/index.ts";
 
 // A configuration's lifecycle (spec 2026-11-23 §5.4, §5.6): the ONLY writer of configuration.step and of
 // configuration_event, and of a configuration's files. Both processes import it — the portal's client
 // moves and staff's — so the two sides cannot enforce different rules (the portal/members.ts pattern).
-// The rules themselves are pure, in @confire/db/pipeline; this module locks, checks and writes.
+// The rules themselves are pure, in @confire/db/lifecycle; this module locks, checks and writes.
 //
 // Every move locks the row, checks where it stands, and writes the new step and its events in one
 // transaction. The side that loses a race reads the step the winner left and gets a message naming it,
@@ -42,27 +41,17 @@ export const quotedEvent = sql`(${configurationEvent.kind} = 'moved' and ${confi
 /** The input UPDATE's race guard: it writes only while the step is still the one assertWritable checked. */
 export const stepIs = (step: string) => eq(configuration.step, step);
 
-/** The tenant's pipelines (or the one `id`) as the rules read them: `all` their steps, the workspace's
- *  Beas flag, `steps` the active ones (activeSteps: the board's columns, the targets) and `at(step)` — the
- *  active ones with the step a configuration stands on kept, which is what every rule about that
- *  configuration reads. One read. Inside a transaction it holds the rows FOR SHARE, so pipelines.save
- *  (FOR UPDATE) cannot take a step away between a writer's check and its write; a plain read locks nothing. */
-export async function loadPipelines(q: DbOrTx, tenantId: string, id?: string) {
-  const read = q.select({ id: pipeline.id, name: pipeline.name, all: pipeline.steps, beas: sapConnection.beas })
-    .from(pipeline).leftJoin(sapConnection, eq(sapConnection.tenantId, pipeline.tenantId))
-    .where(and(eq(pipeline.tenantId, tenantId), id ? eq(pipeline.id, id) : undefined));
-  const rows = await (q === db ? read : read.for("share", { of: pipeline }));
-  return rows.map(({ id, name, all, beas: b }) => {
-    const beas = b ?? false;
-    return { id, name, all, beas, steps: activeSteps(all, { beas }), at: (step: string) => activeSteps(all, { beas, at: step }) };
-  });
+/** Whether the workspace's agent has Beas (agentStatus stores it on every status read): its steps are
+ *  targets, columns and journey stops only then. */
+export async function beasOf(q: DbOrTx, tenantId: string): Promise<boolean> {
+  const [c] = await q.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
+  return c?.beas ?? false;
 }
-export type LoadedPipeline = Awaited<ReturnType<typeof loadPipelines>>[number];
 
-export async function pipelineOf(q: DbOrTx, tenantId: string, pipelineId: string): Promise<LoadedPipeline> {
-  const [p] = await loadPipelines(q, tenantId, pipelineId);
-  if (!p) throw new ORPCError("NOT_FOUND");
-  return p;
+/** A configuration's lifecycle as every rule about it reads it: a request's when it has a portal company,
+ *  the active steps, and the step it stands on kept even when Beas has gone away. */
+export async function lifecycleFor(q: DbOrTx, tenantId: string, row: { portalCardCode: string | null; step: string }): Promise<Lifecycle> {
+  return lifecycleOf(row.portalCardCode !== null, { beas: await beasOf(q, tenantId), at: row.step });
 }
 
 type StateRow = Pick<Configuration, "id" | "step" | "portalCardCode" | "clientPrivate" | "updatedAt" | "stepAt">;
@@ -86,7 +75,7 @@ async function enteredOf(q: DbOrTx, row: StateRow): Promise<ConfigState["entered
 
 /** A configuration as the pure rules judge it. */
 export async function stateOf(q: DbOrTx, row: StateRow): Promise<ConfigState> {
-  return { step: row.step, portal: row.portalCardCode !== null, clientPrivate: row.clientPrivate, entered: await enteredOf(q, row) };
+  return { step: row.step, clientPrivate: row.clientPrivate, entered: await enteredOf(q, row) };
 }
 
 export const inputsOf = (p: Pick<Configuration, "entries" | "batches" | "tables">): ProjectInputs =>
@@ -163,7 +152,7 @@ async function revise(tx: Tx, tenantId: string, row: Configuration, actor: { use
 }
 
 /**
- * Move a configuration to a custom step of its pipeline (rules 2 and 3), with its events, in one
+ * Move a configuration to a custom step of its lifecycle (rules 2 and 3), with its events, in one
  * transaction — then, after commit, the event's notifications.
  *
  * `expectCalculatedAt` pins a client's submit to the calculation the caller checked its gates against:
@@ -177,29 +166,27 @@ export async function move(tenantId: string, configId: string, to: string, actor
     const [locked] = await tx.select().from(configuration)
       .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).for("update");
     const row = fenced(locked, actor);
-    const p = await pipelineOf(tx, tenantId, row.pipelineId);
-    const steps = p.at(row.step);
+    const lc = await lifecycleFor(tx, tenantId, row);
     const state = await stateOf(tx, row);
-    if (!allowedMove(steps, state, turnOf(actor), to)) {
+    if (!allowedMove(lc, state, turnOf(actor), to)) {
       // A second answer to a quote from a stale page (accepting is final).
       const answered = actor.side === "external" && state.entered?.by === "client" && state.entered.from === "quoted";
-      throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("PROJECT_MOVED_ON", stepText(p.all, row.step)) });
+      throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("PROJECT_MOVED_ON", stepText(row.step)) });
     }
     if (o.expectCalculatedAt && row.calculatedAt?.getTime() !== o.expectCalculatedAt.getTime())
       throw new ORPCError("CONFLICT", { message: t("CONFIG_CHANGED_WHILE_CHECKING") });
 
     const portal = row.portalCardCode !== null;
-    const cur = stepInfo(steps, row.step, portal)!;
-    const next = stepInfo(steps, to, portal)!;
+    const cur = stepInfo(lc, row.step)!;
+    const next = stepInfo(lc, to)!;
     // A client's move to staff's turn freezes the inputs the client handed over (§7.4).
     const freeze = portal && cur.turn === "client" && next.turn === "staff";
     // What staff changed is a revision only when staff hand it back — never on a client's own undo.
     const revisedId = portal && actor.side === "internal" && cur.turn === "staff" && next.turn === "client"
       ? await revise(tx, tenantId, row, actor) : null;
-    // The client's own draft: a client put it back on its pipeline's first client step itself. Never one
+    // The client's own draft: a client put it back on its first step (the client's) itself. Never one
     // with a SAP quotation: staff must keep seeing it, and the client must not delete it from under SAP.
-    const clientPrivate = actor.side === "external" && row.b1DocEntry === null
-      && steps.find((s) => !s.fixed && s.turn === "client")?.key === to;
+    const clientPrivate = actor.side === "external" && row.b1DocEntry === null && to === "draft";
     const now = new Date();
     await tx.update(configuration).set({
       step: to, stepAt: now, clientPrivate, updatedAt: now,
@@ -227,7 +214,7 @@ type QuoteColumns = Partial<Pick<typeof configuration.$inferInsert,
  * From any custom step (an order on a reopened or Lost configuration still makes it Ordered: the document
  * exists), from a fixed step only forward — a jump is one move — and `reclamation` in and out as an
  * overlay: `{ dropTo }` leaves it for the furthest other step once no reclamation is open. A step the
- * pipeline lacks, or the workspace cannot reach, writes nothing (the timeline still shows the document).
+ * workspace cannot reach writes nothing (the timeline still shows the document).
  * `userId`: whoever made the document through Confire; null when a SAP read found it. Answers whether
  * it moved.
  */
@@ -239,8 +226,7 @@ export async function enterFixed(
     const [row] = await tx.select().from(configuration)
       .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).for("update");
     if (!row) return null;
-    const p = await pipelineOf(tx, tenantId, row.pipelineId);
-    const to = fixedTarget(p.at(row.step), row.step, key);
+    const to = fixedTarget(await lifecycleFor(tx, tenantId, row), row.step, key);
     if (!to) return null;
     const portal = row.portalCardCode !== null;
     const actor = { userId, side: "internal" as const };
@@ -278,58 +264,37 @@ export async function enterFixed(
 export async function assertWritable(tenantId: string, configId: string, actor: Actor, q: DbOrTx = db):
   Promise<{ step: string; portal: boolean }> {
   const [row] = await q.select({
-    id: configuration.id, step: configuration.step, pipelineId: configuration.pipelineId,
+    id: configuration.id, step: configuration.step,
     portalCardCode: configuration.portalCardCode, clientPrivate: configuration.clientPrivate,
   }).from(configuration).where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).limit(1);
   const c = fenced(row, actor);
   const portal = c.portalCardCode !== null;
-  const p = await pipelineOf(q, tenantId, c.pipelineId);
-  const steps = p.at(c.step);
-  const state: ConfigState = { step: c.step, portal, clientPrivate: c.clientPrivate, entered: null };
-  if (canEdit(steps, state, turnOf(actor))) return { step: c.step, portal };
+  const lc = await lifecycleFor(q, tenantId, c);
+  if (canEdit(lc, c.step, turnOf(actor))) return { step: c.step, portal };
   // (an external actor never gets here on a non-portal row: `fenced` refused it)
   if (!portal) throw new ORPCError("CONFLICT", { message: t("CONFIG_QUOTED_LOCKED") });
-  const cur = stepInfo(steps, c.step, portal);
+  const cur = stepInfo(lc, c.step);
   throw new ORPCError("CONFLICT", {
-    message: actor.side === "external" ? t("PROJECT_LOCKED", stepText(p.all, c.step))
+    message: actor.side === "external" ? t("PROJECT_LOCKED", stepText(c.step))
       : cur && !cur.fixed && !cur.editable && cur.turn === "staff" ? t("REQUEST_ACCEPT_FIRST")
-      : t("REQUEST_LOCKED", stepText(p.all, c.step)),
+      : t("REQUEST_LOCKED", stepText(c.step)),
   });
 }
 
-/** The default pipeline of an origin, or the one staff picked (a configuration pipeline of this tenant). */
-async function pipelineFor(q: DbOrTx, tenantId: string, origin: "portal" | "internal", pipelineId?: string, reseeded = false):
-  Promise<{ id: string; steps: PipelineStep[] }> {
-  const [p] = await q.select({ id: pipeline.id, steps: pipeline.steps }).from(pipeline).where(and(
-    eq(pipeline.tenantId, tenantId), eq(pipeline.kind, "config"),
-    pipelineId ? eq(pipeline.id, pipelineId) : eq(pipeline.defaultFor, origin),
-  )).limit(1).for("share");
-  if (!p && !pipelineId && !reseeded) {
-    await seedPipelines(tenantId, q);
-    return pipelineFor(q, tenantId, origin, undefined, true);
-  }
-  if (!p) throw new ORPCError(pipelineId ? "NOT_FOUND" : "PRECONDITION_FAILED", { message: t("PIPELINE_NO_DEFAULT") });
-  return p;
-}
-
 /**
- * A new configuration at its pipeline's first step, and its `created` event, in one transaction: the
- * portal's new request (the portal default, the client's private draft), staff's New configuration (a
- * pipeline they may pick), the assistant and MCP (the internal default). `values` are the
+ * A new configuration at its lifecycle's first step, and its `created` event, in one transaction: the
+ * portal's new request (the client's private draft), staff's New configuration, the assistant and MCP. `values` are the
  * rest of the row (a duplicate's inputs).
  */
 export async function createConfiguration(tenantId: string, actor: Actor, input: {
   modelId: string; name: string; batches: number[]; customer?: ProjectCustomer | null;
-  pipelineId?: string;
   values?: Partial<Pick<typeof configuration.$inferInsert, "entries" | "margin" | "tables" | "sources">>;
 }, via?: "assistant" | "mcp"): Promise<{ id: string }> {
   const external = actor.side === "external";
-  if (external && (input.pipelineId)) throw new ORPCError("FORBIDDEN");
   return db.transaction(async (tx) => {
-    const p = await pipelineFor(tx, tenantId, external ? "portal" : "internal", input.pipelineId);
     const [ins] = await tx.insert(configuration).values({
       tenantId, modelId: input.modelId, name: input.name, customer: input.customer ?? null, batches: input.batches,
-      pipelineId: p.id, step: p.steps[0]!.key, clientPrivate: external,
+      step: LIFECYCLES[kindOf(external)][0]!.key, clientPrivate: external,
       portalCardCode: external ? actor.cardCode! : null,
       createdBy: actor.userId, ...input.values,
     }).returning({ id: configuration.id });

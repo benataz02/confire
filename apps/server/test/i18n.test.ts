@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ORPCError } from "@orpc/server";
-import { langOf, localizeError, t, withLang } from "../src/i18n/index.ts";
+import { langOf, localizeError, stepText, t, withLang } from "../src/i18n/index.ts";
 
 test("the language is the best one Accept-Language names that we have, else English", () => {
   expect(langOf("es-ES,es;q=0.9,en;q=0.8")).toBe("es");
@@ -24,4 +24,12 @@ test("a bare code and a validation failure get a sentence; a written message and
     const crash = localizeError(new Error("boom")) as ORPCError<string, unknown>;
     expect([crash.code, crash.message.includes("boom")]).toEqual(["INTERNAL_SERVER_ERROR", false]);
   });
+});
+
+// A step's name is its translated key; an old custom step's key (left in a `moved` event's history when
+// the configurable pipelines went) reads as stored rather than failing.
+test("stepText: the step's translation, else the key as stored", () => {
+  expect(stepText("in_review", "es")).not.toBe("in_review");
+  expect(stepText("in_review", "en")).toBe("In review");
+  expect(stepText("s_yk5vus", "en")).toBe("s_yk5vus");
 });

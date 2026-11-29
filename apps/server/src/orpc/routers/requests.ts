@@ -5,17 +5,17 @@ import { canRead, db, configModel, configuration, portalCompany, user } from "@c
 import { userProcedure } from "../base.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
 import { staffOf } from "../../notifications.ts";
-import { addComment, assign, staffVisible } from "../../lifecycle.ts";
-import { stepFields, stepViewOf, tenantPipelines } from "../../pipeline-sql.ts";
+import { addComment, assign, beasOf, staffVisible } from "../../lifecycle.ts";
+import { stepFields, stepViewOf } from "../../lifecycle-sql.ts";
 import { projectDocuments, timelineEvents } from "../../config-timeline.ts";
 
 // Portal → Requests (spec §10, §11): the clients' requests from their first submit on. Staff move them
-// with configs.move (accept, send back, decline are moves now, pipelines spec §5.4); quote stays
+// with configs.move (accept, send back, decline are moves, lifecycle spec 2026-11-29); quote stays
 // configs.createQuote (create-or-modify, §7.3). Any member: the rules are the lifecycle's, not a role's.
 
 const VALUE = sql<number | null>`${configuration.quotedValue}::float8`;
 
-/** The list's columns. `mine` is per caller, and the step's pseudo-fields per tenant, so the fields are too. */
+/** The list's columns. `mine` is per caller, so the fields are too. */
 const fieldsFor = (userId: string, steps: ReturnType<typeof stepFields>): SqlFields => ({
   name: { col: configuration.name, kind: "string" },
   cardName: { col: portalCompany.cardName, kind: "string" },
@@ -33,15 +33,14 @@ export const requestsRouter = {
   rows: userProcedure
     .meta(openapi({
       summary: "List the clients' requests",
-      description: "One page of the portal requests: clients' configurations from their first submit on. Fields: name, cardName and cardCode (the client company), modelName, pipeline (its id), step (the step's key: submitted, in_review, quoted, accepted…), outcome (open, won, lost), turn (staff, client), stalled (yes when in its step longer than the step allows), inStep (days in the step), first (yes on its pipeline's first step), ours (yes when it is staff's move on a custom step), assignee, mine (yes when the caller holds it), held (yes when someone holds it), value (the quoted value), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total` and `nextSkip`.",
+      description: "One page of the portal requests: clients' configurations from their first submit on. Fields: name, cardName and cardCode (the client company), modelName, step (the step's key: draft, submitted, in_review, quoted, accepted, ordered, in_production, delivered, invoiced, reclamation, declined), outcome (open, won, lost), turn (staff, client), inStep (days in the step), first (yes on its first step, the draft), ours (yes when it is staff's move on a custom step), assignee, mine (yes when the caller holds it), held (yes when someone holds it), value (the quoted value), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total`, `nextSkip` and `beas` (whether the Beas steps are active: the board's columns).",
     }))
     .input(ListPageZ).handler(async ({ input, context }) => {
-    const pipelines = await tenantPipelines(context.tenantId);
-    const steps = stepFields(pipelines);
+    const steps = stepFields();
     const { where, orderBy } = compileQuery(fieldsFor(context.userId, steps), input.query);
     const raw = await db
       .select({
-        id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
+        id: configuration.id, name: configuration.name, step: configuration.step,
         stepAt: configuration.stepAt, inStep: steps.inStep.col,
         cardCode: portalCompany.cardCode, cardName: portalCompany.cardName, modelName: configModel.name,
         assignee: user.name, value: VALUE, updatedAt: configuration.updatedAt, _total: TOTAL,
@@ -56,7 +55,7 @@ export const requestsRouter = {
       .limit(input.top)
       .offset(input.skip ?? 0);
     const page = listPage(raw, input.top, input.skip);
-    return { ...page, rows: page.rows.map((r) => ({ ...r, portal: true, stepView: stepViewOf(pipelines, { ...r, portal: true }) })) };
+    return { ...page, beas: await beasOf(db, context.tenantId), rows: page.rows.map((r) => ({ ...r, portal: true, stepView: stepViewOf({ step: r.step, portal: true }) })) };
   }),
 
   /** Reassign (notifications spec §6): any staff member may hand a request to any other. */

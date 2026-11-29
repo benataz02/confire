@@ -13,7 +13,7 @@ import { proposed, untilAsked } from "../src/assistant/route.ts";
 import { appendMessages, newThread } from "../src/assistant/threads.ts";
 import { AUTO_WRITE_KEY, readsClientContent } from "../src/assistant/auto.ts";
 import { storePreset } from "../src/sap-access.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "./harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 
 // The SAP tools (b1-tools spec §8): one write core under two field rules, strict names on b1.read, the
@@ -366,8 +366,8 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
 
     // A configuration that is a client's request taints its own chat, and any run that reads it.
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    const [req] = await db.insert(configuration).values(await onPipeline({ tenantId: w.tenantId, modelId: m!.id, name: "Their request", portalCardCode: "C1", step: "submitted", createdBy: w.u.userId })).returning({ id: configuration.id });
-    const [own] = await db.insert(configuration).values(await onPipeline({ tenantId: w.tenantId, modelId: m!.id, name: "Ours", createdBy: w.u.userId })).returning({ id: configuration.id });
+    const [req] = await db.insert(configuration).values(placed({ tenantId: w.tenantId, modelId: m!.id, name: "Their request", portalCardCode: "C1", step: "submitted", createdBy: w.u.userId })).returning({ id: configuration.id });
+    const [own] = await db.insert(configuration).values(placed({ tenantId: w.tenantId, modelId: m!.id, name: "Ours", createdBy: w.u.userId })).returning({ id: configuration.id });
     const [rt] = await db.insert(assistantThread).values({ tenantId: w.tenantId, userId: w.u.userId, configurationId: req!.id }).returning({ id: assistantThread.id });
     expect("proposal" in (await write({ context: { headers: w.headers, assistantThreadId: rt!.id } }))).toBe(true);
     expect(await readsClientContent(w.tenantId, "configs_get", { id: req!.id })).toBe(true);

@@ -14,7 +14,7 @@ import { ensureFresh, pageRows, rowCache } from "./masterdata-sync.ts";
 import { header } from "./sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "./b1.ts";
-import { pipelineOf, type Side } from "./lifecycle.ts";
+import { lifecycleFor, type Side } from "./lifecycle.ts";
 import type { InputPatch } from "./config-patch.ts";
 import { t } from "./i18n/index.ts";
 
@@ -325,7 +325,7 @@ export async function recalculate(
 
 /**
  * A project as every view reads it: the row, its model and lookups, the propagation and what is
- * missing, its pipeline and whether `side` may write it (canEdit) — with its calculation brought up to date first when `side` may write it and it is absent
+ * missing, its lifecycle and whether `side` may write it (canEdit) — with its calculation brought up to date first when `side` may write it and it is absent
  * or stale. A locked project shows its stored calculation as it is. Both processes' views and
  * `calculateProject` come through here, so a view is always current without a client effect.
  */
@@ -357,8 +357,8 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
   const blocking = blocksCalculation(d.missing, d.prop);
   const gateOpen = !blocking.length && !d.prop.conflicts.length;
-  const pipeline = await pipelineOf(db, tenantId, row.pipelineId);
-  const writable = canEdit(pipeline.at(row.step), { step: row.step, portal: row.portalCardCode !== null }, side === "external" ? "client" : "staff");
+  const lifecycle = await lifecycleFor(db, tenantId, row);
+  const writable = canEdit(lifecycle, row.step, side === "external" ? "client" : "staff");
   if (writable && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
     const r = await recalculate(tenantId, row, model, d.lookups, { missing: blocking, conflicts: d.prop.conflicts });
     row = await read();
@@ -369,7 +369,7 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
     }
     else calculation = { state: r.state, ...(r.message ? { message: r.message } : {}) };
   }
-  return { row, model, md, prices, ...d, calculation, pipeline, writable };
+  return { row, model, md, prices, ...d, calculation, lifecycle, writable };
 }
 export type LiveProject = Awaited<ReturnType<typeof liveProject>>;
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
-import { activeSteps, db, configModel, configuration, configurationEvent, pipeline, SEEDED_PIPELINES } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, lifecycleOf } from "@confire/db";
 import { router } from "../src/orpc/router.ts";
 import { portalRouter } from "../src/portal/orpc/router.ts";
 import { revisionDiff } from "../src/lifecycle.ts";
@@ -297,12 +297,10 @@ describe("portal projects", () => {
     expect(await codeOf(call(router.configs.move, { id, to: "quoted" }, s.staff))).toBe("CONFLICT");
   });
 
-  test("projects.steps: the portal pipeline's steps, labels kept — never staff's other pipelines", async () => {
+  test("projects.steps: the request lifecycle's active steps", async () => {
     const s = await setup();
-    await db.insert(pipeline).values({ tenantId: s.tenantId, kind: "config", name: "Secret", steps: [{ key: "s_secret", label: "Haggle", turn: "staff" }] });
-    const steps = (await call(portalRouter.projects.steps, undefined, s.portal)).flatMap((p) => p.steps);
-    expect(steps.map((x) => x.key)).toEqual(activeSteps(SEEDED_PIPELINES.requests.steps, { beas: false }).map((x) => x.key));
-    expect(steps.some((x) => x.label === "Haggle")).toBe(false);
+    const steps = await call(portalRouter.projects.steps, undefined, s.portal);
+    expect(steps.map((x) => x.key)).toEqual(lifecycleOf(true, { beas: false }).steps.map((x) => x.key));
   });
 
   test("an unpublished model is not in the catalog and cannot be started", async () => {

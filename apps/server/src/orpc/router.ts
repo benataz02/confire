@@ -13,7 +13,6 @@ import { reportsRouter } from "./routers/reports.ts";
 import { assistantRouter } from "./routers/assistant.ts";
 import { documentMailRouter } from "./routers/document-mail.ts";
 import { billingRouter } from "./routers/billing.ts";
-import { pipelinesRouter } from "./routers/pipelines.ts";
 import { accessRouter } from "./routers/access.ts";
 import { invitationsRouter } from "./routers/invitations.ts";
 import { accessOf } from "../sap-access.ts";
@@ -52,7 +51,6 @@ export const router = {
   models: modelsRouter,
   masterdata: masterdataRouter,
   configs: configsRouter,
-  pipelines: pipelinesRouter,
   entities: entitiesRouter,
   sap: sapRouter,
   // The assistant's SAP tools (b1-tools spec); `sap` is pairing and status.

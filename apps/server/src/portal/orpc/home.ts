@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
-import { db, configuration, configurationEvent, journeyOf, rankOf } from "@confire/db";
+import { db, configuration, configurationEvent, journeyOf, lifecycleOf, rankOf } from "@confire/db";
 import { escapeLiteral, rowsOf, storedQueryRows, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
 import { tenantConnector, viaB1 } from "../../b1.ts";
@@ -11,7 +11,7 @@ import { DOCS, refused } from "../../open-counts.ts";
 import { advanceSapSteps } from "../../config-timeline.ts";
 import { getUserState, setUserState } from "../../ui-views.ts";
 import { figuresOf, FINISHED, nextSql, type Next } from "../journey.ts";
-import { stepsAt, tenantPipelines } from "../../pipeline-sql.ts";
+import { beasOf } from "../../lifecycle.ts";
 
 // The portal home (spec 2026-11-06-portal-home): Postgres and live SAP in separate calls on purpose,
 // so an agent that is down costs the SAP parts — the journey's refresh and the documents — never the
@@ -53,10 +53,10 @@ async function perSet(b1: B1Transport, cardCode: string) {
     .sort((a, b) => b.docDate.localeCompare(a.docDate) || b.docEntry - a.docEntry).slice(0, 5);
 }
 
-/** `labels`: its progress bar, the pipeline's steps (journeyOf's), each a key and the admin's label. */
+/** `labels`: its progress bar, the lifecycle's steps (journeyOf's), each by key. */
 export type HomeInquiry = {
   id: string; name: string; pinned: boolean; step: number; next: Next; at: string; quotedValue: number | null;
-  labels: { key: string; label?: string }[];
+  labels: { key: string }[];
 };
 
 const PINS = "portal:homePins";
@@ -80,10 +80,10 @@ export const homeRouter = {
    *  its journey, in the page's order, and the banner's figures over the open ones. */
   overview: portalMemberProcedure.handler(async ({ context }) => {
     const pins = await pinsOf(context.tenantId, context.user.id);
-    const pipelines = await tenantPipelines(context.tenantId);
-    const open = notInArray(nextSql(pipelines), FINISHED);
+    const beas = await beasOf(db, context.tenantId);
+    const open = notInArray(nextSql(), FINISHED);
     const rows = await db.select({
-      id: configuration.id, name: configuration.name, pipelineId: configuration.pipelineId, step: configuration.step,
+      id: configuration.id, name: configuration.name, step: configuration.step,
       clientPrivate: configuration.clientPrivate, stepAt: configuration.stepAt, sapStepAt: configuration.sapStepAt,
       updatedAt: configuration.updatedAt, quotedValue: configuration.quotedValue,
       // where a reclamation drops back to, which is where its bar stands (journeyOf)
@@ -95,9 +95,9 @@ export const homeRouter = {
     // ponytail: no row cap — a company's open inquiries are few; cap (with the All projects link) if one makes the page long.
     const pinned = new Set(pins);
     const all = rows.map((r) => {
-      const { step, next, labels } = journeyOf(stepsAt(pipelines, r.pipelineId, r.step), {
-        step: r.step, portal: true, clientPrivate: r.clientPrivate, entered: r.enteredFrom ? { by: "sap", from: r.enteredFrom } : null });
-      return { r, pinned: pinned.has(r.id), step, next, labels: labels.map((s) => ({ key: s.key, ...(s.label ? { label: s.label } : {}) })) };
+      const { step, next, labels } = journeyOf(lifecycleOf(true, { beas, at: r.step }), {
+        step: r.step, clientPrivate: r.clientPrivate, entered: r.enteredFrom ? { by: "sap", from: r.enteredFrom } : null });
+      return { r, pinned: pinned.has(r.id), step, next, labels: labels.map((s) => ({ key: s.key })) };
     });
     all.sort((a, b) => Number(b.pinned) - Number(a.pinned) || rankOf(a.next) - rankOf(b.next)
       || b.r.updatedAt.getTime() - a.r.updatedAt.getTime());

@@ -6,7 +6,7 @@ import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine"
 import { cachedLookups, calculateProject, liveEngine, liveProject, loadModel, recalculate } from "../src/config-project.ts";
 import { applySelection, buildQuoteLines, CONFIG_UDF, configDocumentCommandId, createQuote, effectiveSelection } from "../src/config-quote.ts";
 import { router } from "../src/orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, onPipeline } from "./harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "./harness.ts";
 import type { RowCache } from "../src/lookups.ts";
 
 const tenantId = `test-cfg-${crypto.randomUUID()}`;
@@ -79,7 +79,7 @@ const seedQueryTable = async (name: string, columns: string[]) => {
 const seed = async (name: string, def: ModelDef, entries: Entries, batches: number[]) => {
   const [m] = await db.insert(configModel).values({ tenantId, name: def.name, definition: def })
     .returning({ id: configModel.id });
-  const [p] = await db.insert(configuration).values(await onPipeline({ tenantId, modelId: m!.id, name, batches, entries, customer: ACME, createdBy: "tester" }))
+  const [p] = await db.insert(configuration).values(placed({ tenantId, modelId: m!.id, name, batches, entries, customer: ACME, createdBy: "tester" }))
     .returning({ id: configuration.id });
   return p!.id;
 };
@@ -493,7 +493,7 @@ describe("config tables (integration)", () => {
     const noBom: ModelDef = { ...tableModel, bom: [] };
     const [m] = await db.insert(configModel).values({ tenantId: tid, name: noBom.name, definition: noBom })
       .returning({ id: configModel.id });
-    const [p] = await db.insert(configuration).values(await onPipeline({ tenantId: tid, modelId: m!.id, name: "stale", batches: [3], entries: { thickness: 3 }, tables: rows, customer: ACME, createdBy: admin.userId }))
+    const [p] = await db.insert(configuration).values(placed({ tenantId: tid, modelId: m!.id, name: "stale", batches: [3], entries: { thickness: 3 }, tables: rows, customer: ACME, createdBy: admin.userId }))
       .returning({ id: configuration.id });
     const configId = p!.id;
 
@@ -534,7 +534,7 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.duplicate (integration)", ()
       .values({ tenantId: tid, name: TEST_MODEL.name, definition: TEST_MODEL })
       .returning({ id: configModel.id });
     const entries: Entries = { material: "steel", coated: false };
-    const [src] = await db.insert(configuration).values(await onPipeline({
+    const [src] = await db.insert(configuration).values(placed({
       tenantId: tid, modelId: m!.id, name: "Bridge cable", createdBy: admin.userId,
       customer: { cardCode: "C0001", cardName: "Acme" },
       entries, batches: [100],
@@ -582,11 +582,11 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.remove (integration)", () =>
     const [m] = await db.insert(configModel)
       .values({ tenantId: tid, name: TEST_MODEL.name, definition: TEST_MODEL })
       .returning({ id: configModel.id });
-    const [quoted] = await db.insert(configuration).values(await onPipeline({
+    const [quoted] = await db.insert(configuration).values(placed({
       tenantId: tid, modelId: m!.id, name: "Quoted cable", createdBy: member.userId,
       step: "quoted", b1DocEntry: 1, quotedAt: new Date(),
     })).returning({ id: configuration.id });
-    const [draft] = await db.insert(configuration).values(await onPipeline({
+    const [draft] = await db.insert(configuration).values(placed({
       tenantId: tid, modelId: m!.id, name: "Draft cable", createdBy: member.userId,
     })).returning({ id: configuration.id });
 
@@ -654,7 +654,7 @@ describe.skipIf(!process.env.DATABASE_URL)("calculating with no agent at all", (
     const [m] = await db.insert(configModel)
       .values({ tenantId: offlineTenant, name: model.name, definition: model })
       .returning({ id: configModel.id });
-    const [p] = await db.insert(configuration).values(await onPipeline({ tenantId: offlineTenant, modelId: m!.id, name: "offline", batches: [10], entries: {}, customer: ACME, createdBy: "tester" }))
+    const [p] = await db.insert(configuration).values(placed({ tenantId: offlineTenant, modelId: m!.id, name: "offline", batches: [10], entries: {}, customer: ACME, createdBy: "tester" }))
       .returning({ id: configuration.id });
 
     expect((await calculateProject(offlineTenant, p!.id)).state).toBe("current");

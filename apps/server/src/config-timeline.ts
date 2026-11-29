@@ -1,12 +1,11 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNotNull, notInArray, or, sql, type SQL } from "drizzle-orm";
-import { db, configModel, configuration, configurationEvent, fixedTarget, pipeline, sapConnection, user, type ProjectEventPayload } from "@confire/db";
+import { db, configModel, configuration, configurationEvent, fixedTarget, lifecycleOf, user, type ProjectEventPayload } from "@confire/db";
 import { tenantConnector, viaB1 } from "./b1.ts";
 import type { Connector } from "@confire/b1";
 import { dueOf, furthestOf, lineChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
-import { stepsAt, tenantPipelines } from "./pipeline-sql.ts";
 import { modelLabels } from "./config-project.ts";
-import { enterFixed, quotedEvent, staffVisible, type Actor } from "./lifecycle.ts";
+import { beasOf, enterFixed, quotedEvent, staffVisible, type Actor } from "./lifecycle.ts";
 
 // A configuration's timeline (spec §8), for both sides: the events, and the SAP documents its quotations
 // became. The two are separate reads on purpose — events are Postgres and always load; documents
@@ -19,7 +18,6 @@ async function projectFor(tenantId: string, configId: string, actor: Actor) {
   const [p] = await db
     .select({
       modelId: configuration.modelId, b1DocEntry: configuration.b1DocEntry, b1Company: configuration.b1Company,
-      pipelineId: configuration.pipelineId,
       portalCardCode: configuration.portalCardCode, customer: configuration.customer,
     })
     .from(configuration)
@@ -83,15 +81,10 @@ export async function timelineEvents(tenantId: string, configId: string, actor: 
   };
 }
 
-/** The Beas transport when the walk should read Beas (spec §5.2): the agent serves it and one of the
- *  walked configurations' pipelines holds a Beas step. */
-async function beasFor(tenantId: string, conn: Connector, pipelineIds: string[]) {
-  if (!pipelineIds.length) return undefined;
-  const [c] = await db.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
-  if (!c?.beas) return undefined;
-  const rows = await db.select({ steps: pipeline.steps }).from(pipeline)
-    .where(and(eq(pipeline.tenantId, tenantId), inArray(pipeline.id, [...new Set(pipelineIds)])));
-  return rows.some((r) => r.steps.some((s) => s.fixed === "in_production" || s.fixed === "reclamation")) ? conn.beas : undefined;
+/** The Beas transport when the walk should read Beas (spec §5.2): the agent serves it (both lifecycles
+ *  hold the Beas steps). */
+async function beasFor(tenantId: string, conn: Connector) {
+  return (await beasOf(db, tenantId)) ? conn.beas : undefined;
 }
 
 export type ProjectDocuments = {
@@ -120,7 +113,7 @@ export async function projectDocuments(tenantId: string, configId: string, actor
   const mine = (d: ChainDoc) => actor.side === "internal" || d.cardCode === cardCode;
   return viaB1(async () => {
     // This project's `quoted` events name these quotations, so their untagged lines are its own.
-    const beas = await beasFor(tenantId, conn, [p.pipelineId]);
+    const beas = await beasFor(tenantId, conn);
     // A Beas failure leaves its documents out of the timeline; SAP's still show.
     const chains = (await lineChain(b1, entries.map((docEntry) => ({ docEntry, projects: [configId] })), { beas })).get(configId);
     const quotations: ProjectDocuments["quotations"] = [];
@@ -150,7 +143,7 @@ export async function projectDocuments(tenantId: string, configId: string, actor
  *  last fixed step is within 12 months, whatever its step (a reopened or Lost one still follows its
  *  documents; with Beas an invoiced one may still get a reclamation — without, nothing moves an invoiced
  *  one), and every one on `reclamation` until it drops back. The move is decided in memory first
- *  (fixedTarget over the loaded pipelines): only a real move opens a transaction.
+ *  (fixedTarget over each one's lifecycle): only a real move opens a transaction.
  *  `credit`: the copy that made a document through Confire — its maker is the actor of the move that
  *  document causes; every other move a walk finds is SAP's own (null).
  *  Answers how many moved. The portal home runs it over the company, each page over itself, and a copy
@@ -165,11 +158,10 @@ export async function advanceSapSteps(
   const { b1, companyDb } = conn;
   const due: Record<string, string> = {};
   if (!companyDb) return { changed: 0, due };
-  const pipelines = await tenantPipelines(tenantId);
-  // Read Beas when the agent serves it and a pipeline holds a Beas step (spec §5.2).
-  const withBeas = pipelines.some((p) => p.beas && p.all.some((s) => s.fixed === "in_production" || s.fixed === "reclamation"));
+  // Read Beas when the agent serves it (spec §5.2).
+  const withBeas = await beasOf(db, tenantId);
   const open = await db.select({
-    id: configuration.id, docEntry: configuration.b1DocEntry, step: configuration.step, pipelineId: configuration.pipelineId,
+    id: configuration.id, docEntry: configuration.b1DocEntry, step: configuration.step, portalCardCode: configuration.portalCardCode,
   })
     .from(configuration)
     .where(and(
@@ -190,7 +182,7 @@ export async function advanceSapSteps(
     { beas: withBeas ? conn.beas : undefined, onBeasFailure: () => { beasRead = false; } }));
   let changed = 0;
   for (const p of open) {
-    const steps = stepsAt(pipelines, p.pipelineId, p.step);
+    const steps = lifecycleOf(p.portalCardCode !== null, { beas: withBeas, at: p.step });
     const docs = found.get(p.id)?.get(p.docEntry!) ?? [];
     const { furthest, reclamation } = furthestOf(docs);
     const doc = furthest && { entity: furthest.entity, docEntry: furthest.docEntry, docNum: furthest.docNum, docDate: furthest.at, company: companyDb };
