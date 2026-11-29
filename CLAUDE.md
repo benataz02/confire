@@ -240,17 +240,19 @@ it as `EntityConstraints` plus a **seed**, and `submit` validates the form laid 
 the invitee its owner. Settings → Portal holds the extras and the lead series (`SeriesService`, empty =
 B1's default lead series).
 
-**Pipelines** (`docs/superpowers/specs/2026-11-23-sales-lifecycle-crm-design.md`, phase 1): every
-configuration — staff's own or a client's request — has a `pipeline` (per workspace; Requests and Quotes
-seeded, Settings → Pipelines edits them on a canvas) and one current `step`. A pipeline's steps are
-custom ones (a label, whose turn, open/won/lost, editable, stall days, "passed when") and the **fixed
-steps**, which only their documents move: `quoted` (createQuote), `ordered`, `delivered`, `invoiced`
+**Lifecycle** (`docs/superpowers/specs/2026-11-29-hardcoded-lifecycle-design.md`; the moves are
+`2026-11-23-sales-lifecycle-crm-design.md` §5.4): every configuration has one current `step` on one of
+two lifecycles **fixed in code** (`LIFECYCLES`) — a client's request (it has a `portalCardCode`) or an
+internal configuration; nothing about them is configurable (configurable pipelines return with the CRM,
+for deals). Their steps are custom ones (whose turn, open/won/lost, editable) and the **fixed steps**,
+which only their documents move: `quoted` (createQuote), `ordered`, `delivered`, `invoiced`
 (SAP lines) and, with Beas (`sap_connection.beas`, from the agent's `/health`), `in_production` (a work
 order position on an order line) and `reclamation` (an overlay while an open Beas reclamation hangs off
-an order line, then back to the furthest document). The rules are pure in **`@confire/db/pipeline`**
-(`movesFor`/`allowedMove`, `canEdit`, `stepState`, `journeyOf`, `pipelineProblems`, `canDrop`), and
-`pipeline-sql.ts`' `perStepSql` writes the same rule as one SQL CASE per (pipeline, step), so a list's
-`outcome`/`turn`/`stalled`/`first`/`ours` filters and the portal's `next` never disagree with the page.
+an order line, then back to the furthest document). The rules are pure in **`@confire/db/lifecycle`**
+(`TRANSITIONS`, `movesFor`/`allowedMove`, `canEdit`, `stepState`, `journeyOf`; `lifecycleOf` drops the
+Beas steps without Beas but keeps the one a configuration stands on), and `lifecycle-sql.ts`'
+`perStepSql` writes the same rule as one SQL CASE per (lifecycle, step), so a list's
+`outcome`/`turn`/`first`/`ours` filters and the portal's `next` never disagree with the page.
 **`lifecycle.ts` is the only writer of `configuration.step` and `configuration_event`**, imported by
 both processes: `move()` (staff and clients, custom steps, the note a client reads) and `enterFixed()`
 (documents) lock the row and write the step and its `moved` event (`{ to, from, by }`) in one
@@ -258,8 +260,7 @@ transaction, then notify after commit; `assertWritable(…, actor)` is `canEdit`
 before the first fixed one, the actor's turn); a client's own draft is `client_private`, which staff
 never see (`staffVisible`). Reopening is staff's move out of `quoted` back to a custom step: its next
 quote PATCHes the open quotation in place, and it keeps `b1DocEntry`, so `configs.remove` refuses it.
-`pipelines.ts` is the only writer of `pipeline` (every problem in one refusal; a step configurations sit
-on keeps what they stand on). The fixed steps follow SAP on
+The fixed steps follow SAP on
 a copy (`postWrite`'s `stepAfterCopy`, any path: page, chat, MCP) and on a page's SAP read
 (`advanceSapSteps` behind `configs.progress`/`progressMany`, `home.progress`) —
 each configuration following **its own quotation lines** (`lineChain`, with the Beas hops on the Beas
@@ -267,7 +268,7 @@ transport), so one quoted beside it moves only when its lines do.
 
 **Portal projects** (spec §7): a published model (`config_model.portal`, saved by `models.save` beside
 the definition; only a definition change bumps `updatedAt`) becomes a client's request — a
-`configuration` with `portalCardCode` set, on the portal default pipeline; the portal keeps calling it a
+`configuration` with `portalCardCode` set, on the request lifecycle; the portal keeps calling it a
 project, the staff app says request ("project" there means the folder). **The engine runs on the server**:
 `portal/orpc/projects.ts` returns the projection in `portal/projection.ts` (pure, tested) and never a
 `ModelDef`, lookups or a candidate — that module is the fence outward (`toPortalForm` over the shared
@@ -724,8 +725,8 @@ shows its stored calculation as it is.
 writes `entries`/`batches`/`tables`, so a reader sees either the old inputs with their candidates or
 the new inputs with none — never a mismatched pair. That is why there is no `calculated` status:
 `calculatedAt !== null` is the whole freshness signal. Who may write a project's inputs is
-`assertWritable` (`lifecycle.ts`): `canEdit`, a custom editable step before the pipeline's first fixed
-one whose turn is the writer's. An edit is a **patch** (`config-patch.ts`:
+`assertWritable` (`lifecycle.ts`): `canEdit`, a custom editable step before `quoted` whose turn is the
+writer's. An edit is a **patch** (`config-patch.ts`:
 `set`/`unset`/`batches`/whole `tables`), validated against the model with one refusal naming every
 problem, then **merged in SQL** (`entries || set - unset`), so two writers of different fields never
 overwrite each other. The calculation's own write touches only candidates/selection/`calculatedAt`,
@@ -929,8 +930,8 @@ generates a page.
   form state — the preview's is built locally — and report each change; `patch.ts`, the patch merge and
   the one-in-flight queue both SPAs send through), `money.ts`,
   `timeline/` (`ProjectTimeline`; `stepView.ts`, a configuration's step as every list and page of both
-  apps draws it — the admin's label, else `UI_STEP_<KEY>` in the `@confire/ui` bundle — drawn by
-  `StepTag.tsx`), `journey/JourneyBar.tsx` (the pipeline's steps as the progress bar) and `confirm.ts`'s
+  apps draws it — `UI_STEP_<KEY>` in the `@confire/ui` bundle — drawn by
+  `StepTag.tsx`), `journey/JourneyBar.tsx` (the lifecycle's steps as the progress bar) and `confirm.ts`'s
   `promptNote`.
 - **Features are declared.** `apps/app/src/features/b1/` (documents, business partners, items; `B1_FEATURES`
   is the registry — the `/b1/$entity` routes accept nothing else, and the side nav and search list
