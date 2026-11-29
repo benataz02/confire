@@ -7,7 +7,8 @@
     "./schema": "./src/schema/index.ts",
     "./client": "./src/client.ts",
     "./lifecycle": "./src/lifecycle.ts",
-    "./sap-access": "./src/sap-access.ts"
+    "./sap-access": "./src/sap-access.ts",
+    "./crm": "./src/crm.ts"
   },
   "dependencies": {
     "@confire/b1": "workspace:*",

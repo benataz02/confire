@@ -9,3 +9,4 @@ export * from "./report.ts";
 export * from "./document-mail.ts";
 export * from "./billing.ts";
 export * from "./sap-access.ts";
+export * from "./crm.ts";

@@ -239,6 +239,13 @@
       "when": 1795972753036,
       "tag": "0033_hardcoded_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795976857949,
+      "tag": "0034_crm",
+      "breakpoints": true
     }
   ]
 }
