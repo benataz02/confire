@@ -7,6 +7,11 @@ own step, a project is a folder, records link the way SAP documents do). Researc
 > **2026-11-25: project folders removed** before phase 1 shipped — no `project` table, no
 > `configuration.project_id`, no Projects page or *Add to project*. What this spec says about folders
 > (§5.1, §5.5, §5.6) is not built.
+>
+> **2026-11-29: configurable pipelines removed** — configurations follow a lifecycle fixed in code
+> (`2026-11-29-hardcoded-lifecycle-design.md`): no `pipeline` table, no Settings → Pipelines canvas, no
+> `configuration.pipeline_id`, no stalled flag. Pipelines a workspace defines return with the CRM
+> (phase 2, deals), designed afresh.
 
 ## 1. Intent
 
