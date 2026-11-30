@@ -99,6 +99,9 @@ CF_ACCESS_CLIENT_SECRET=...
 # The assistant. Unset = off everywhere. Optional: ASSISTANT_MODEL, ASSISTANT_INTAKE_MODEL,
 # ASSISTANT_EFFORT, ASSISTANT_MONTHLY_LIMIT_USD (25 per workspace per month)
 ANTHROPIC_API_KEY=sk-ant-...
+# CRM prospecting (also needs the assistant): TheirStack's key for SAP B1 users found from job posts.
+# Optional — a workspace can store its own in Settings → CRM, with its FullEnrich key
+THEIRSTACK_API_KEY=
 
 # Nightly dumps to R2 (§4). Unset = the backup container restart-loops, harmlessly
 R2_ENDPOINT=

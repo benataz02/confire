@@ -126,6 +126,11 @@ Write these only through their module; both processes import them.
   pipelines return with the CRM, for deals. Custom steps are moved by people; fixed steps (`quoted`, `ordered`, `delivered`, `invoiced`, Beas
   `in_production`/`reclamation`) only by SAP documents, followed per quotation line (`doc-chain.ts`
   `lineChain`, one stored SQL query).
+- **CRM** (`2026-11-23-sales-lifecycle-crm-design.md` §5.3–5.4): on for the workspace `SALES_WORKSPACE`
+  names (`crmProcedure`). Writers: `crm.ts` (companies, people, activities), `deals.ts`, `pipelines.ts`,
+  `prospect.ts` (runs, `crm_settings`). AI research (`research.ts`) keeps a web fact only if its quote is
+  in a page fetched in that call; outside requests go through `prospect.ts`' `net` (refused in tests).
+  Nothing sends: `tel:` / `mailto:` only.
 - **Portal** (`2026-10-07-portal-redesign.md`): client requests are configurations with
   `portalCardCode`; the engine runs server-side. Files are `configuration_file` rows behind
   `files.ts`. Onboarding: `portal/onboarding-form.ts`.

@@ -1,9 +1,10 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
-import { activity, company, db, deal, dealConfiguration, configuration, configModel, person, pipeline, user } from "@confire/db";
+import { activity, company, crmSettings, db, deal, dealConfiguration, configuration, configModel, person, pipeline, user } from "@confire/db";
 import {
-  isStalled, nextStepOf, outcomeOf,
-  type CallOutcome, type CALL_OUTCOMES, type Channels, type Fact, type Permission, type PermissionChannel, type PersonSource,
+  DEFAULT_SETTINGS, fitOf, intentOf, isStalled, nextStepOf, outcomeOf,
+  type CallOutcome, type CALL_OUTCOMES, type Channels, type CrmSettingsDoc, type Fact, type Permission, type PermissionChannel,
+  type PersonSource, type PhoneLookup, type RejectReason, type Signal,
 } from "@confire/db/crm";
 import { assertStaff, createDeal } from "./deals.ts";
 import { t } from "./i18n/index.ts";
@@ -85,6 +86,7 @@ export async function createCompany(tenantId: string, userId: string, input: Com
   const values = columnsOf({ domain: input.domain ?? input.website ?? null, ...input }, userId);
   try {
     const [ins] = await db.insert(company).values({ tenantId, ownerId: userId, ...values, name: input.name.trim() }).returning({ id: company.id });
+    await refreshFit(tenantId, ins!.id);
     return { id: ins!.id };
   } catch (e) {
     if (!isUnique(e)) throw e;
@@ -101,6 +103,7 @@ export async function updateCompany(tenantId: string, userId: string, id: string
   if (input.exclusionChecked && cur.exclusionCheckedAt) delete (values as { exclusionCheckedAt?: Date }).exclusionCheckedAt;
   try {
     await db.update(company).set({ ...values, updatedAt: new Date() }).where(eq(company.id, id));
+    await refreshFit(tenantId, id);
   } catch (e) {
     if (!isUnique(e)) throw e;
     const dup = values.domain ? await companyByDomain(tenantId, values.domain) : undefined;
@@ -269,12 +272,14 @@ export async function logCall(tenantId: string, userId: string, input: {
 const endOfToday = (now: Date) => { const d = new Date(now); d.setHours(23, 59, 59, 999); return d; };
 
 const DESK_CAP = 200;
+/** A company's newest intent signal (its `signals` are dated jsonb). */
+export const LATEST_SIGNAL = sql<string | null>`(select max(s->>'at') from jsonb_array_elements(${company.signals}) s)`;
 
 /** Today's calls (§5.3): open call tasks due by today, earliest first, then companies never contacted,
- *  by date added — parked companies skipped. ponytail: everyone's queue; per owner once a team calls
- *  (phase 2 ranks by fit and intent). */
+ *  ranked by fit, then by their newest intent signal, then by date added (§5.4) — parked, proposed and
+ *  rejected companies skipped. ponytail: everyone's queue; per owner once a team calls. */
 export async function deskQueue(tenantId: string, now = new Date()) {
-  const parked = sql`(${company.recontactAt} is not null and ${company.recontactAt} > ${now})`;
+  const parked = sql`(${company.state} <> 'active' or (${company.recontactAt} is not null and ${company.recontactAt} > ${now}))`;
   const due = await db.select({
     companyId: company.id, name: company.name, country: company.country, region: company.region,
     taskId: activity.id, dueAt: activity.dueAt, personId: activity.personId,
@@ -287,7 +292,7 @@ export async function deskQueue(tenantId: string, now = new Date()) {
     .from(company)
     .where(and(eq(company.tenantId, tenantId), sql`not ${parked}`,
       sql`not exists (select 1 from ${activity} a where a.company_id = ${company.id} and (a.kind in ('call','meeting','email') or (a.due_at is not null and a.done_at is null)))`))
-    .orderBy(asc(company.createdAt)).limit(DESK_CAP);
+    .orderBy(sql`(${company.fit}->>'score')::int desc nulls last`, sql`${LATEST_SIGNAL} desc nulls last`, asc(company.createdAt)).limit(DESK_CAP);
   const rows = [
     ...due.filter((d, i) => due.findIndex((x) => x.companyId === d.companyId) === i)
       .map((d) => ({ companyId: d.companyId, name: d.name, country: d.country, region: d.region, reason: "due" as const, dueAt: d.dueAt, personId: d.personId })),
@@ -317,6 +322,7 @@ export async function companyDetail(tenantId: string, id: string, now = new Date
   ]);
   return {
     company: { ...c, ownerName: owner[0]?.name ?? null },
+    intent: intentOf(c, now),
     people,
     activities,
     deals: deals.map(({ steps, ...d }) => {
@@ -334,7 +340,7 @@ export async function dealDetail(tenantId: string, id: string, now = new Date())
   const [p, c, people, activities, configs, assignee] = await Promise.all([
     db.select().from(pipeline).where(eq(pipeline.id, d.pipelineId)).limit(1).then((r) => r[0]!),
     companyOf(tenantId, d.companyId),
-    db.select({ id: person.id, name: person.name, title: person.title }).from(person).where(eq(person.companyId, d.companyId)).orderBy(asc(person.name)),
+    db.select({ id: person.id, name: person.name, title: person.title, email: person.email }).from(person).where(eq(person.companyId, d.companyId)).orderBy(asc(person.name)),
     db.select({
       id: activity.id, kind: activity.kind, outcome: activity.outcome, note: activity.note, payload: activity.payload,
       dueAt: activity.dueAt, doneAt: activity.doneAt, createdAt: activity.createdAt, personId: activity.personId, dealId: activity.dealId,
@@ -411,8 +417,145 @@ export async function recordDemoRequest(tenantId: string, input: {
       personId = p!.id;
     }
     await tx.insert(activity).values({ tenantId, companyId, personId, kind: "call", note: input.note, dueAt: now });
-    // Asking for a demo un-parks a company someone parked.
-    await tx.update(company).set({ recontactAt: null, updatedAt: now }).where(and(eq(company.id, companyId), sql`${company.recontactAt} is not null`));
+    // Asking for a demo un-parks a company someone parked, makes a proposed or rejected one active, and
+    // is intent (§5.4).
+    const inbound: Signal = { kind: "inbound", at: now.toISOString().slice(0, 10), text: "Demo request" };
+    await tx.update(company).set({
+      recontactAt: null, state: "active", rejectReason: null, updatedAt: now,
+      signals: sql`${company.signals} || ${JSON.stringify([inbound])}::jsonb`,
+    }).where(eq(company.id, companyId));
     return { companyId, personId };
   });
+}
+
+// --- phase 2: prospecting (§5.4) ------------------------------------------------------------------------
+
+/** The workspace's CRM settings over the defaults (prospect.ts writes them). */
+export async function settingsOf(tenantId: string): Promise<CrmSettingsDoc> {
+  const [row] = await db.select({ doc: crmSettings.doc }).from(crmSettings).where(eq(crmSettings.tenantId, tenantId)).limit(1);
+  return { ...DEFAULT_SETTINGS, ...row?.doc };
+}
+
+/** Fit again, from the company's columns, facts and signals, against the workspace's settings. */
+export async function refreshFit(tenantId: string, id: string, settings?: CrmSettingsDoc): Promise<void> {
+  const s = settings ?? await settingsOf(tenantId);
+  const [c] = await db.select().from(company).where(and(eq(company.id, id), eq(company.tenantId, tenantId))).limit(1);
+  if (c) await db.update(company).set({ fit: fitOf(c, s) }).where(eq(company.id, id));
+}
+
+/** A company a source found, before research. */
+export type Candidate = {
+  name: string; domain: string | null; website?: string | null; country?: string | null; region?: string | null;
+  employees?: string | null; signals?: Signal[];
+};
+
+/** A run's finds, as proposed companies: deduped by domain against every company of the tenant (any
+ *  state) and among themselves; one without a domain is dropped (nothing to dedupe or research by).
+ *  Returns the new ones' ids. */
+export async function proposeCompanies(tenantId: string, runId: string, found: Candidate[], settings: CrmSettingsDoc): Promise<string[]> {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const f of found) {
+    const domain = domainOf(f.domain) ?? domainOf(f.website);
+    if (!domain || seen.has(domain) || !f.name.trim()) continue;
+    seen.add(domain);
+    const row = {
+      tenantId, runId, state: "proposed" as const, name: f.name.trim().slice(0, 200), domain,
+      website: f.website?.trim() || `https://${domain}`, country: f.country?.trim().toUpperCase().slice(0, 2) || null,
+      region: f.region?.trim().slice(0, 100) || null, employees: f.employees ?? null, signals: f.signals ?? [], facts: {},
+    };
+    const [ins] = await db.insert(company).values({ ...row, fit: fitOf({ ...row, cnae: null }, settings) })
+      .onConflictDoNothing().returning({ id: company.id });
+    if (ins) ids.push(ins.id);
+  }
+  return ids;
+}
+
+/** Dated signals added to companies of the tenant (a BORME act), each once. */
+export async function addSignals(tenantId: string, byCompany: Map<string, Signal[]>, settings: CrmSettingsDoc): Promise<void> {
+  for (const [id, signals] of byCompany) {
+    const [c] = await db.select({ signals: company.signals }).from(company).where(and(eq(company.id, id), eq(company.tenantId, tenantId))).limit(1);
+    if (!c) continue;
+    const key = (s: Signal) => `${s.kind}|${s.at}|${s.text}`;
+    const have = new Set(c.signals.map(key));
+    const add = signals.filter((s) => !have.has(key(s)));
+    if (!add.length) continue;
+    await db.update(company).set({ signals: [...c.signals, ...add], updatedAt: new Date() }).where(eq(company.id, id));
+    await refreshFit(tenantId, id, settings);
+  }
+}
+
+/** One company's research, written (§5.4): its web facts replaced by this run's — a fact a person typed
+ *  stays, whatever the research read — the people its pages publish added (by name, once), the
+ *  switchboard filled when empty, the job posts as signals, fit again. */
+export async function applyResearch(tenantId: string, id: string, r: {
+  facts: Record<string, Fact>; people: { name: string; title: string; url: string; quote: string }[];
+  switchboard: { number: string } | null; signals: Signal[];
+}, settings: CrmSettingsDoc, runId: string | null): Promise<void> {
+  const c = await companyOf(tenantId, id);
+  const typed = Object.fromEntries(Object.entries(c.facts).filter(([, f]) => "by" in f.source));
+  const known = new Set((await db.select({ name: person.name }).from(person).where(eq(person.companyId, id))).map((p) => p.name.toLowerCase()));
+  const at = new Date().toISOString();
+  await db.transaction(async (tx) => {
+    await tx.update(company).set({
+      facts: { ...r.facts, ...typed },
+      ...(!c.phone && r.switchboard ? { phone: r.switchboard.number.slice(0, 40) } : {}),
+      updatedAt: new Date(),
+    }).where(eq(company.id, id));
+    for (const p of r.people) {
+      if (known.has(p.name.toLowerCase())) continue;
+      known.add(p.name.toLowerCase());
+      await tx.insert(person).values({
+        tenantId, companyId: id, name: p.name, title: p.title || null, howWeKnow: `Published on ${p.url}`,
+        source: { kind: "run", ...(runId ? { ref: runId } : {}), at, url: p.url, quote: p.quote },
+      });
+    }
+  });
+  await addSignals(tenantId, new Map([[id, r.signals]]), settings);
+  await refreshFit(tenantId, id, settings);
+}
+
+/** The review queue's verdict (§5.4): accepted, the company is active and comes to the desk; rejected,
+ *  it stays with its reason so no run proposes it again, and the reason teaches the next runs. */
+export async function reviewCompany(tenantId: string, id: string, verdict: { accept: true } | { accept: false; reason: RejectReason; note?: string | null }): Promise<void> {
+  await companyOf(tenantId, id);
+  await db.update(company).set(verdict.accept
+    ? { state: "active", rejectReason: null, updatedAt: new Date() }
+    : { state: "rejected", rejectReason: verdict.note?.trim() ? `${verdict.reason}: ${verdict.note.trim().slice(0, 300)}` : verdict.reason, updatedAt: new Date() })
+    .where(eq(company.id, id));
+}
+
+/** The last rejections with their reasons: the next runs' examples. */
+export async function lastRejections(tenantId: string, n = 15) {
+  const rows = await db.select({ name: company.name, domain: company.domain, reason: company.rejectReason }).from(company)
+    .where(and(eq(company.tenantId, tenantId), eq(company.state, "rejected"))).orderBy(desc(company.updatedAt)).limit(n);
+  return rows.map((r) => ({ ...r, reason: r.reason ?? "other" }));
+}
+
+/** A direct-phone lookup's state on the person's source; a number found is the person's direct number,
+ *  not checked against the exclusion list yet. */
+export async function recordLookup(tenantId: string, personId: string, lookup: PhoneLookup, phone?: string): Promise<void> {
+  await personOf(tenantId, personId);
+  await db.update(person).set({
+    source: sql`${person.source} || ${JSON.stringify({ lookup })}::jsonb`,
+    ...(phone ? { phone: phone.slice(0, 40), exclusionCheckedAt: null } : {}),
+  }).where(eq(person.id, personId));
+}
+
+/** What Fill from notes and Draft follow-up read of one activity: its note, the person, the deal, the
+ *  company's country (the person's language and email rule). */
+export async function notesContext(tenantId: string, activityId: string) {
+  const [a] = await db.select({
+    note: activity.note, personId: activity.personId, companyName: company.name, country: company.country, dealName: deal.name,
+  }).from(activity).innerJoin(company, eq(company.id, activity.companyId)).leftJoin(deal, eq(deal.id, activity.dealId))
+    .where(and(eq(activity.id, activityId), eq(activity.tenantId, tenantId))).limit(1);
+  if (!a) throw new ORPCError("NOT_FOUND");
+  if (!a.note?.trim()) throw new ORPCError("BAD_REQUEST", { message: t("CRM_NO_NOTE") });
+  const p = a.personId ? await personOf(tenantId, a.personId) : null;
+  return {
+    note: a.note, companyName: a.companyName, country: a.country, dealName: a.dealName,
+    personName: p ? [p.name, p.title].filter(Boolean).join(", ") : null, person: p,
+    /** France's footer: where the address came from */
+    sourceWords: p ? (p.source.kind === "run" && p.source.url ? `the company's website (${p.source.url})` : p.howWeKnow ?? p.source.kind) : "",
+  };
 }

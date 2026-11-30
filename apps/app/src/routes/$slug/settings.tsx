@@ -10,18 +10,19 @@ import { NotificationSettings } from "@confire/ui/notifications/Notifications.ts
 import { formatLocale } from "@confire/ui/format.ts";
 import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
 import { useI18n } from "../../i18n.ts";
-import { notifications, orpc, useIsAdmin } from "../../orpc.ts";
+import { meQuery, notifications, orpc, useIsAdmin } from "../../orpc.ts";
 import { PairingCode } from "../../components/PairingCode.tsx";
 import { Block } from "../../components/settings/Block.tsx";
 import { PortalDocFields } from "../../components/settings/PortalDocFields.tsx";
 import { PortalOnboarding } from "../../components/settings/PortalOnboarding.tsx";
 import { PortalBranding } from "../../components/settings/PortalBranding.tsx";
 import { AssistantSettings } from "../../components/settings/AssistantSettings.tsx";
+import { CrmSettings } from "../../components/settings/CrmSettings.tsx";
 import { EmailSettings } from "../../components/settings/EmailSettings.tsx";
 import { BillingNotice, BillingSettings } from "../../components/settings/BillingSettings.tsx";
 import { UsersTab } from "../../components/settings/UsersTab.tsx";
 
-const TABS = ["agent", "users", "portal", "assistant", "email", "billing", "notifications"] as const;
+const TABS = ["agent", "users", "portal", "assistant", "crm", "email", "billing", "notifications"] as const;
 type SettingsTab = (typeof TABS)[number];
 
 // Notifications is every member's own switches (notifications spec §10). The other tabs are
@@ -60,6 +61,8 @@ function Settings() {
   };
   // Until the workspace has billing details (admin-panel spec §5.4), every admin tab says so.
   const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
+  // CRM: only where it is on (the workspace SALES_WORKSPACE names; CRM spec 2026-11-23 §5.4).
+  const crm = !!useQuery(meQuery).data?.crm;
   // Users fits the page: its matrix fills the window, and the ObjectPage's own spacer below a section
   // (room to scroll the last one up) would add a scroll with nothing in it.
   const section = (id: SettingsTab, text: string, content: ReactNode) => (
@@ -80,6 +83,7 @@ function Settings() {
             // Postgres-only blocks first: the last two read SAP and may take a while.
             section("portal", i18n.getText("NAV_PORTAL"), <><PortalBranding /><PortalDocFields /><PortalOnboarding /></>),
             section("assistant", i18n.getText("ASSISTANT_TAB"), <AssistantSettings />),
+            ...(crm ? [section("crm", i18n.getText("NAV_CRM"), <CrmSettings />)] : []),
             section("email", i18n.getText("EMAIL_TAB"),
               <EmailSettings result={search.mail} onResultClose={() => void navigate({ search: { tab: "email" }, replace: true })} />),
             section("billing", i18n.getText("BILLING_TAB"), <BillingSettings />),

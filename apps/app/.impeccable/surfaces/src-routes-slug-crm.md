@@ -8,8 +8,9 @@ related_targets: ["src/components/crm"]
 # CRM (staff app, /crm)
 
 Scope: the CRM's staff screens — calling desk, companies, people, deals (list + board), company and deal
-object pages, CRM → Pipelines with the canvas editor. Mode: **Operate**. Spec:
-docs/superpowers/specs/2026-11-23-sales-lifecycle-crm-design.md §5.3.
+object pages, CRM → Pipelines with the canvas editor; phase 2: the review queue, Runs, Settings → CRM, Fit
+and intent, Find direct phone, Fill from notes / Draft follow-up. Mode: **Operate**. Spec:
+docs/superpowers/specs/2026-11-23-sales-lifecycle-crm-design.md §5.3–5.4.
 
 Audience: the founder (later a tenant's salespeople) cold-calling SME manufacturers on SAP B1, a few dozen
 calls a day, on a laptop beside a phone. Task: call, log the outcome in seconds, follow up. Constraints:
@@ -40,7 +41,10 @@ QUALITY BAR: Fiori-native density; every control keyboard reachable; outcome row
 FIRST VIEWPORT: the desk opens on the queue (count in the bar) beside the first call's brief; on a phone, the
 queue alone, a tapped call full screen with its way back.
 
-FORM: Fiori list–detail (FlexibleColumnLayout) for the desk; ListReport / ObjectPage for the records; the
+FORM: Fiori list–detail (FlexibleColumnLayout) for the desk and the review queue (same thesis: proposals by
+fit beside the one in hand, A accepts, 1–6 reject with a reason, the next comes into hand); Fit and intent as
+two lists side by side — status, rule, the quote with its ✦ link (assistant violet toward the title colour) —
+never one number; ListReport / ObjectPage for the records; the
 canvas as an ordered chain, the settings column opening only while a step is selected.
 
 seed: none (pinned) — the structure was chosen by the user (queue + brief side by side); the canvas is

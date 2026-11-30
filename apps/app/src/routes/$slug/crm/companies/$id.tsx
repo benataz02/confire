@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button, Link, ObjectStatus, Text } from "@ui5/webcomponents-react";
-import { EMPLOYEE_BANDS, outcomeOf, type Fact } from "@confire/db/crm";
+import { Button, Link, Menu, MenuItem, ObjectStatus, Text } from "@ui5/webcomponents-react";
+import { EMPLOYEE_BANDS, outcomeOf, REJECT_REASONS, type Fact } from "@confire/db/crm";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { confirm } from "@confire/ui/confirm.ts";
@@ -15,10 +15,12 @@ import {
   ActivityComposer, ActivityTimeline, DatedCheck, DealDialog, stepWords, useCrmInvalidate, useT, type ActivityRow, type T,
 } from "../../../../components/crm/shared.tsx";
 import { PeoplePanel, type PersonRow } from "../../../../components/crm/PeoplePanel.tsx";
+import { AfterCallActions, FitIntent } from "../../../../components/crm/Prospecting.tsx";
 import "../../../../components/crm/crm.css";
 
 // One company (CRM spec 2026-11-23 §5.3): its fields and facts saved with the page's Save; its people,
 // activities and deals act at once, each through its own crm.* procedure. `/crm/companies/new` creates.
+// Phase 2 (§5.4): Fit and intent, Research again, and Accept / Reject while a run's proposal.
 
 export const Route = createFileRoute("/$slug/crm/companies/$id")({
   head: () => title(headT("CRM_COMPANY")),
@@ -29,7 +31,11 @@ export const Route = createFileRoute("/$slug/crm/companies/$id")({
 });
 
 function Loaded({ id }: { id: string }) {
-  const q = useQuery(orpc.crm.companies.get.queryOptions({ input: { id } }));
+  const q = useQuery({
+    ...orpc.crm.companies.get.queryOptions({ input: { id } }),
+    // A direct-phone lookup answers in the background: look again until it has.
+    refetchInterval: (query) => (query.state.data?.people.some((p) => p.source.lookup?.status === "pending") ? 5000 : false),
+  });
   if (q.error) return <PageError error={q.error} />;
   return q.data ? <CompanyPage detail={q.data} /> : <ObjectPageSkeleton />;
 }
@@ -73,6 +79,7 @@ const sectionsOf = (t: T, staff: { userId: string; name: string }[]): Section[] 
         },
       ],
     },
+    { id: "fit", label: t("CRM_FIT_INTENT"), visible: saved },
     {
       id: "facts", label: t("CRM_FACTS"), visible: saved,
       table: {
@@ -100,6 +107,12 @@ function CompanyPage({ detail }: { detail?: Detail }) {
   const sections = useMemo(() => sectionsOf(t, staff.data ?? []), [t("CRM_NAME"), staff.data]);
   const data = useMemo(() => recordOf(detail), [detail]);
   const [dealOpen, setDealOpen] = useState(false);
+  const [rejectMenu, setRejectMenu] = useState<HTMLElement | null>(null);
+  const research = useMutation(orpc.crm.companies.research.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_RESEARCHED")); } }));
+  const review = useMutation(orpc.crm.companies.review.mutationOptions({
+    onSuccess: (_r, input) => { invalidate(); toast(t(input.accept ? "CRM_REVIEW_ACCEPTED" : "CRM_REVIEW_REJECTED", detail?.company.name ?? "", input.accept ? "" : t(`CRM_REJECT_${input.reason.toUpperCase()}`))); },
+  }));
+  const state = detail?.company.state;
   const create = useMutation(orpc.crm.companies.create.mutationOptions());
   const update = useMutation(orpc.crm.companies.update.mutationOptions());
   const quick = useMutation(orpc.crm.companies.update.mutationOptions({ onSuccess: invalidate }));
@@ -135,6 +148,17 @@ function CompanyPage({ detail }: { detail?: Detail }) {
         createTitle: t("CRM_NEW_COMPANY"),
         actions: id ? () => (
           <>
+            {state === "proposed" ? (
+              <>
+                <Button design="Emphasized" icon="accept" disabled={review.isPending} onClick={() => review.mutate({ id, accept: true })}>{t("CRM_ACCEPT")}</Button>
+                <Button design="Transparent" icon="decline" disabled={review.isPending} accessibilityAttributes={{ hasPopup: "menu" }}
+                  onClick={(e) => setRejectMenu(e.currentTarget as HTMLElement)}>{t("CRM_REJECT")}</Button>
+              </>
+            ) : null}
+            {state === "rejected" ? <ObjectStatus state="Negative" showDefaultIcon>{t("CRM_STATE_REJECTED")}{detail!.company.rejectReason ? ` · ${detail!.company.rejectReason}` : ""}</ObjectStatus> : null}
+            <Button design="Transparent" icon="ai" disabled={research.isPending} tooltip={t("CRM_RESEARCH_HINT")} onClick={() => research.mutate({ id })}>
+              {t(research.isPending ? "CRM_RESEARCHING" : "CRM_RESEARCH")}
+            </Button>
             <Button design="Transparent" icon="add" onClick={() => setDealOpen(true)}>{t("CRM_NEW_DEAL")}</Button>
             <Button design="Transparent" icon="delete" disabled={remove.isPending}
               onClick={async () => {
@@ -145,8 +169,9 @@ function CompanyPage({ detail }: { detail?: Detail }) {
         ) : undefined,
       }}
       breadcrumbs={[{ text: t("CRM_COMPANIES"), to: "/crm/companies" }]}
-      messages={[remove.error, quick.error].flatMap((e, i) => (e ? [{ id: `action:${i}`, type: "Negative" as const, text: e.message, group: t("CRM_SECTION_GENERAL") }] : []))}
+      messages={[remove.error, quick.error, research.error, review.error].flatMap((e, i) => (e ? [{ id: `action:${i}`, type: "Negative" as const, text: e.message, group: t("CRM_SECTION_GENERAL") }] : []))}
       sectionTemplates={detail ? {
+        fit: () => <FitIntent fit={detail.company.fit} facts={detail.company.facts as Record<string, Fact>} intent={detail.intent} />,
         people: () => (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             {detail.company.phone ? (
@@ -159,7 +184,8 @@ function CompanyPage({ detail }: { detail?: Detail }) {
         activities: () => (
           <>
             <ActivityComposer companyId={detail.company.id} people={detail.people} />
-            <ActivityTimeline rows={detail.activities as ActivityRow[]} />
+            <ActivityTimeline rows={detail.activities as ActivityRow[]}
+              actions={(a) => <AfterCallActions row={a} companyId={detail.company.id} people={detail.people} />} />
           </>
         ),
         deals: () => (
@@ -185,6 +211,12 @@ function CompanyPage({ detail }: { detail?: Detail }) {
           </div>
         ),
       } : undefined} />
+    {rejectMenu && id ? (
+      <Menu open opener={rejectMenu} onClose={() => setRejectMenu(null)} headerText={t("CRM_REJECT_AS")}
+        onItemClick={(e) => review.mutate({ id, accept: false, reason: (e.detail.item as HTMLElement).dataset.reason as (typeof REJECT_REASONS)[number] })}>
+        {REJECT_REASONS.map((r) => <MenuItem key={r} data-reason={r} text={t(`CRM_REJECT_${r.toUpperCase()}`)} />)}
+      </Menu>
+    ) : null}
     {dealOpen && detail ? (
       <DealDialog open company={{ id: detail.company.id, name: detail.company.name }} onClose={() => setDealOpen(false)}
         onCreated={(dealId) => { setDealOpen(false); void navigate({ to: "/$slug/crm/deals/$id", params: { id: dealId } }); }} />

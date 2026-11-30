@@ -1,11 +1,12 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { activity, company, configuration, db, deal, dealConfiguration, member, person } from "@confire/db";
 import { staffOf } from "./notifications.ts";
 import { defaultPipeline, pipelineOf } from "./pipelines.ts";
 import { createProject } from "./orpc/routers/configs.ts";
 import { t } from "./i18n/index.ts";
 import type { DbOrTx } from "./lifecycle.ts";
+import type { DealQualification } from "@confire/db/crm";
 
 // Deals (CRM spec 2026-11-23 §5.3): the only writer of `deal`, `deal_configuration` and the `move`
 // activities. A deal moves to any step of its pipeline, forward or back — no turns, no fixed steps, and its
@@ -47,7 +48,11 @@ export async function createDeal(tenantId: string, userId: string, input: DealIn
   return { id: ins!.id };
 }
 
-export async function updateDeal(tenantId: string, id: string, patch: { name?: string; personId?: string | null; assigneeId?: string | null; value?: number | null }) {
+export async function updateDeal(tenantId: string, id: string, patch: {
+  name?: string; personId?: string | null; assigneeId?: string | null; value?: number | null;
+  /** merged into the deal's: a key not named stays */
+  qualification?: DealQualification;
+}) {
   const [cur] = await db.select({ companyId: deal.companyId }).from(deal).where(and(eq(deal.id, id), eq(deal.tenantId, tenantId))).limit(1);
   if (!cur) throw new ORPCError("NOT_FOUND");
   if (patch.personId) await assertParties(db, tenantId, cur.companyId, patch.personId);
@@ -57,6 +62,7 @@ export async function updateDeal(tenantId: string, id: string, patch: { name?: s
     ...(patch.personId !== undefined ? { personId: patch.personId } : {}),
     ...(patch.assigneeId !== undefined ? { assigneeId: patch.assigneeId } : {}),
     ...(patch.value !== undefined ? { value: patch.value == null ? null : String(patch.value) } : {}),
+    ...(patch.qualification ? { qualification: sql`${deal.qualification} || ${JSON.stringify(patch.qualification)}::jsonb` } : {}),
     updatedAt: new Date(),
   }).where(eq(deal.id, id));
 }

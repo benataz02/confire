@@ -134,6 +134,8 @@ function Shell() {
       text: t("NAV_CRM"), items: [
         { text: t("CRM_DESK"), icon: "call", to: "/crm/desk" },
         { text: t("CRM_COMPANIES"), icon: "building", to: "/crm/companies" },
+        { text: t("CRM_REVIEW"), icon: "inspection", to: "/crm/review" },
+        { text: t("CRM_RUNS"), icon: "search", to: "/crm/runs" },
         { text: t("CRM_PEOPLE"), icon: "group", to: "/crm/people" },
         { text: t("CRM_DEALS"), icon: "opportunity", to: "/crm/deals" },
         ...(admin ? [{ text: t("CRM_PIPELINES"), icon: "process", to: "/crm/pipelines" }] : []),

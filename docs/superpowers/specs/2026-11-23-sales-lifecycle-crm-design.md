@@ -1,6 +1,7 @@
 # One sales lifecycle and a CRM — design
 
-Date: 2026-11-23; third draft 2026-11-29. Status: **draft for the founder's review**. Research behind it:
+Date: 2026-11-23; third draft 2026-11-29. Status: **phase 1 built 2026-11-30 (migration 0034); phase 2 built
+2026-11-30 (migration 0035, "As built" at the end of §5.4)**. Research behind it:
 `docs/superpowers/research/reports/AI prospecting enrichment and CRM 2026.md` (and its notes beside it).
 
 History: the first two drafts put every configuration on a pipeline its workspace edits (phase 1, shipped
@@ -408,6 +409,45 @@ for the winner (§8).
 the person's role, the deal's problem / who decides / timeline, an email permission if the note says so
 — shown before → after, applied on Accept (the B1WriteCard pattern, outside the chat). *Draft follow-up*
 writes the email in the person's language from the note, into the `mailto:` link.
+
+**As built (2026-11-30)** — the calls the design left open, and where the build went past it:
+- *Web tools* (§7): the basic `web_search_20250305` / `web_fetch_20250910` through the installed adapter
+  (`model.ts` `webTools`; 4 searches and 6 fetches per company, 5 searches per list). Kept on purpose: web
+  fetch then returns a page's whole text, which the quote check reads (`fetchedPages` collects it off the
+  stream); the dynamic-filtering variants may hand the model less than the page. A PDF page is skipped.
+- *The check* (`research.ts` `verify`, `@confire/db/crm` `pageOfQuote`): case, spaces, quote marks and
+  dashes folded; a quote under 8 characters proves nothing; one cited on the wrong page is re-pointed to
+  the fetched page that holds it. An unknown is an absent fact. A person is kept when their quote names
+  them; the switchboard when its quote has the number's digits, and it fills an empty `phone` only.
+  Research replaces a company's web facts; a fact a person typed stays.
+- *BORME*: the BOE open-data summary per day, section A's per-province XML (`url_xml`; no PDF parsing),
+  the last 30 days in the run's provinces (a filter on the run), matched by name with the legal form
+  folded away (`companyKey`). Every act becomes a dated signal.
+- *TheirStack*: `POST /v1/companies/search`, technology `sap-business-one`, the run's country and size,
+  the workspace's known domains excluded (credits are charged per company); its date of the last B1 job
+  post is a `theirstack` signal, which is B1 evidence for fit. ~$0.10 per company is added to the run's cost.
+- *Fit* stores `{score, of, reasons}`; the score only orders the desk and the review queue (the list
+  shows "Rules met: n"); a rule the ICP leaves empty is no reason. Intent adds B1 10.0's end of
+  maintenance (31 Dec 2028) on read for a B1 user, and a demo request adds an `inbound` signal (and makes a
+  proposed or rejected company active).
+- *Review queue*: `/crm/review`, the desk's shape — proposals by fit beside the one in hand; A accepts,
+  1–6 reject with a reason (and an optional note). Companies' views All/Mine/Parked/Due show active ones;
+  To review and Rejected are views too. CRM → Runs lists runs; Settings → CRM (admins, a tab of the app's Settings) holds the ICP,
+  the rubric, the budget and the keys (`encryptSecret`, answered only as set / not set).
+- *Budget*: `crm_settings.budgetUsd` against this month's `ai_usage` of kind `research`; the assistant's
+  switch, key and cap (`assertAssistant`) apply before every call. Search fees are metered for every model
+  call at $10 per 1,000 (`usage.ts` `WEB_SEARCH_USD`). One run at a time per workspace; a run still
+  `running` after an hour is shown failed (its process died).
+- *Find direct phone*: FullEnrich v2 bulk enrich with `contact.phones`, polled in `background` (10 s, 5
+  minutes); the state and credits on `person.source.lookup`; a number found is unchecked against the
+  exclusion list. `// ponytail:` the paid two-provider test (§9) may replace this adapter.
+- *After a call* run on `ASSISTANT_INTAKE_MODEL` (kind `notes`). Fill from notes proposes; the page
+  applies what the user ticks through the ordinary procedures. Its deal fields live in a new
+  `deal.qualification` jsonb (problem, who decides, timeline) — a CRM table, so no app table changes.
+  Draft follow-up writes in the language of the company's country and, for France, ends with the source
+  line and opt-out; it opens in the user's mail client.
+- Tests reach nothing: `THEIRSTACK_API_KEY` is dropped in the preload, and `prospect.ts`' `net` refuses
+  any request under `bun test` without `useTestNet`.
 
 ### 5.5 Security and privacy
 

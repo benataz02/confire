@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import {
-  addWorkingDays, channelRule, isStalled, newStepKey, nextStepOf, pipelineProblems, removedInUse, SEEDED_STEPS, type DealStep,
+  addWorkingDays, channelRule, DEFAULT_SETTINGS, fitOf, intentOf, pageOfQuote, type Fact, isStalled, newStepKey, nextStepOf, pipelineProblems, removedInUse, SEEDED_STEPS, type DealStep,
 } from "./crm.ts";
 
 const codes = (steps: DealStep[]) => pipelineProblems(steps).map((p) => `${p.step ?? "*"}:${p.code}`);
@@ -89,4 +89,45 @@ test("the desk's outcome sets the next step", () => {
   expect(nextStepOf("call_back", fri, at)).toEqual({ kind: "task", task: "call", dueAt: at });
   expect(nextStepOf("not_interested", fri)).toEqual({ kind: "park", until: new Date(2027, 5, 4, 10) });
   expect(nextStepOf("meeting_booked", fri, at)).toEqual({ kind: "deal", meetingAt: at });
+});
+
+const web = (value: string): Fact => ({ value, source: { url: "https://x.es", quote: "q", fetchedAt: "", model: "m" } });
+
+test("fit: each rule and rubric answer a reason, unknown kept apart from no", () => {
+  const fit = fitOf({
+    country: "es", region: "Gipuzkoa", employees: "50-249", cnae: "2562", signals: [],
+    facts: { configure_to_order: web("yes"), quote_form: web("no"), products: web("Steel brackets") },
+  }, DEFAULT_SETTINGS);
+  const by = Object.fromEntries(fit.reasons.map((r) => [r.key ?? r.code, r.ok]));
+  // No region rule in the defaults: no region reason.
+  expect(by).toEqual({ country: true, employees: true, cnae: true, sap_b1: null, configure_to_order: true, quote_form: false, hiring_estimators: null });
+  expect(fit.reasons.find((r) => r.key === "configure_to_order")?.fact).toBe("configure_to_order");
+  expect([fit.score, fit.of]).toEqual([4, 7]);
+  // TheirStack's job posts are B1 evidence on their own.
+  const ts = fitOf({ country: null, region: null, employees: null, cnae: null, facts: {}, signals: [{ kind: "theirstack", at: "2026-11-01", text: "" }] }, DEFAULT_SETTINGS);
+  expect(ts.reasons.find((r) => r.code === "sap_b1")?.ok).toBe(true);
+  expect(ts.reasons.find((r) => r.code === "country")?.ok).toBeNull();
+});
+
+test("intent: newest first, B1 10.0's end of maintenance for a B1 user until it passes", () => {
+  const fit = { score: 1, of: 1, reasons: [{ code: "sap_b1" as const, ok: true }] };
+  const signals = [{ kind: "borme" as const, at: "2026-10-01", text: "a" }, { kind: "inbound" as const, at: "2026-11-01", text: "b" }];
+  expect(intentOf({ fit, signals }, new Date("2026-11-30")).map((s) => s.kind)).toEqual(["inbound", "borme", "b1_eom"]);
+  expect(intentOf({ fit, signals }, new Date("2029-01-02")).map((s) => s.kind)).toEqual(["inbound", "borme"]);
+  expect(intentOf({ fit: null, signals: [] })).toEqual([]);
+});
+
+test("a quote counts only when a fetched page holds it", () => {
+  const pages = new Map([
+    ["https://www.arrieta.es/empresa/", "Fabricamos  calderería a medida según plano del cliente.\nISO 9001"],
+    ["https://jobs.example/arrieta", "Buscamos Técnico/a de Ofertas con experiencia en SAP Business One"],
+  ]);
+  // spaces, case and a trailing slash folded
+  expect(pageOfQuote("fabricamos calderería a medida", "https://arrieta.es/empresa", pages)).toBe("https://www.arrieta.es/empresa/");
+  // cited on the wrong page: the page that holds it
+  expect(pageOfQuote("experiencia en SAP Business One", "https://www.arrieta.es/empresa/", pages)).toBe("https://jobs.example/arrieta");
+  // a paraphrase, or too short to prove anything
+  expect(pageOfQuote("they make boilers to drawing", "https://www.arrieta.es/empresa/", pages)).toBeNull();
+  expect(pageOfQuote("ISO", "https://www.arrieta.es/empresa/", pages)).toBeNull();
+  expect(pageOfQuote("fabricamos calderería a medida", "https://arrieta.es", new Map())).toBeNull();
 });

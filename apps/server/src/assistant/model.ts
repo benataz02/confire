@@ -1,5 +1,6 @@
-import type { AnyTextAdapter } from "@tanstack/ai";
+import type { AnyTextAdapter, ChatMiddleware } from "@tanstack/ai";
 import { anthropicText } from "@tanstack/ai-anthropic";
+import { webFetchTool, webSearchTool } from "@tanstack/ai-anthropic/tools";
 
 // The provider seam (assistant spec §4.4, §6): the chat and the extraction run on ASSISTANT_MODEL, the
 // intake (a classification of the drop: which model, which customer, a name) on the cheaper
@@ -33,3 +34,29 @@ export function modelOptions(model: string = ASSISTANT_MODEL): Record<string, un
 }
 
 export const available = (): boolean => testAdapter !== null || !!process.env.ANTHROPIC_API_KEY;
+
+/** Claude's server tools for the CRM's research (spec 2026-11-23 §5.4), capped per call. The basic
+ *  variants: the installed adapter names `web_search_20250305`, and `web_fetch_20250910` returns a page's
+ *  whole text — what the quote check needs (the dynamic-filtering variants may hand the model less). */
+export function webTools(a: { searches: number; fetches?: number }) {
+  return [
+    webSearchTool({ name: "web_search", type: "web_search_20250305", max_uses: a.searches }),
+    ...(a.fetches ? [webFetchTool({ max_uses: a.fetches, max_content_tokens: 30_000 })] : []),
+  ];
+}
+
+/** Every page web fetch returned in a run, by URL, as text (a PDF is skipped: nothing to quote from). The
+ *  adapter hands a server tool's result to the stream as a tool call's metadata. */
+export function fetchedPages(pages: Map<string, string>): ChatMiddleware {
+  return {
+    name: "fetched-pages",
+    onChunk: (_ctx, chunk) => {
+      if (chunk.type !== "TOOL_CALL_START") return;
+      const a = (chunk.metadata as { anthropic?: { resultBlockType?: string; result?: unknown } } | undefined)?.anthropic;
+      if (a?.resultBlockType !== "web_fetch_tool_result") return;
+      const r = a.result as { type?: string; url?: string; content?: { source?: { type?: string; data?: unknown } } } | undefined;
+      const src = r?.content?.source;
+      if (r?.type === "web_fetch_result" && r.url && src?.type === "text" && typeof src.data === "string") pages.set(r.url, src.data);
+    },
+  };
+}

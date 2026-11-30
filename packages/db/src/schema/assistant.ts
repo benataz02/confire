@@ -63,7 +63,7 @@ export const assistantFile = pgTable("assistant_file", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export type AiUsageKind = "intake" | "extract" | "chat";
+export type AiUsageKind = "intake" | "extract" | "chat" | "research" | "notes";
 
 // The meter: one row per model call. No foreign keys on purpose — a billing row outlives its thread
 // and its configuration. An "assisted configuration" is a distinct configurationId here.

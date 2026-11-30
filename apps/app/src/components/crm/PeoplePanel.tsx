@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import {
   Button, Dialog, Form, FormItem, Icon, Input, Label, Link, Menu, MenuItem, MessageStrip, Option, Select, Tag, Text, TextArea,
 } from "@ui5/webcomponents-react";
-import { channelRule, type Basis, type Channel, type Channels, type PermissionChannel } from "@confire/db/crm";
+import { channelRule, type Basis, type Channel, type Channels, type PermissionChannel, type PersonSource } from "@confire/db/crm";
 import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { orpc } from "../../orpc.ts";
@@ -15,7 +15,7 @@ import { DatedCheck, useCrmInvalidate, useT, type T } from "./shared.tsx";
 
 export type PersonRow = {
   id: string; name: string; title: string | null; email: string | null; phone: string | null; linkedinUrl: string | null;
-  howWeKnow: string | null; source: { kind: string; ref?: string; at: string }; channels: Channels;
+  howWeKnow: string | null; source: PersonSource; channels: Channels;
   noticeSentAt: Date | string | null; objectedAt: Date | string | null; exclusionCheckedAt: Date | string | null;
 };
 type CompanyCtx = { id: string; name: string; country: string | null; exclusionCheckedAt: Date | string | null };
@@ -51,8 +51,9 @@ export function PeoplePanel({ company, people }: { company: CompanyCtx; people: 
   const object = useMutation(orpc.crm.people.object.mutationOptions({ onSuccess: done(t("CRM_OBJECTION_RECORDED")) }));
   const notice = useMutation(orpc.crm.people.notice.mutationOptions({ onSuccess: done(t("CRM_NOTICE_RECORDED")) }));
   const remove = useMutation(orpc.crm.people.remove.mutationOptions({ onSuccess: done(t("CRM_PERSON_DELETED")) }));
+  const findPhone = useMutation(orpc.crm.people.findPhone.mutationOptions({ onSuccess: done(t("CRM_LOOKUP_STARTED")) }));
   const logEmail = useMutation(orpc.crm.activities.create.mutationOptions({ onSuccess: invalidate }));
-  const error = update.error ?? object.error ?? notice.error ?? remove.error ?? logEmail.error;
+  const error = update.error ?? object.error ?? notice.error ?? remove.error ?? logEmail.error ?? findPhone.error;
 
   return (
     <div className="confire-crm-people">
@@ -96,7 +97,11 @@ export function PeoplePanel({ company, people }: { company: CompanyCtx; people: 
                 onChange={(on) => update.mutate({ id: p.id, exclusionChecked: on })} />
             ) : null}
             {p.howWeKnow ? <Text className="confire-crm-muted">{t("CRM_HOW_WE_KNOW")}: {p.howWeKnow}</Text> : null}
-            <Text className="confire-crm-muted">{t("CRM_SOURCE")}: {t(`CRM_SOURCE_${p.source.kind.toUpperCase()}`)}</Text>
+            <Text className="confire-crm-muted">
+              {t("CRM_SOURCE")}: {t(`CRM_SOURCE_${p.source.kind.toUpperCase()}`)}
+              {p.source.url ? <> · <Link href={p.source.url} target="_blank" className="confire-crm-ai-mark" title={p.source.quote}>{t("CRM_SOURCE_PAGE")}</Link></> : null}
+              {p.source.lookup ? ` · ${t(`CRM_LOOKUP_${p.source.lookup.status.toUpperCase()}`)}${p.source.lookup.credits ? ` (${t("CRM_LOOKUP_CREDITS", String(p.source.lookup.credits))})` : ""}` : ""}
+            </Text>
           </article>
         );
       })}
@@ -109,6 +114,7 @@ export function PeoplePanel({ company, people }: { company: CompanyCtx; people: 
               case "edit": return setEditing(p);
               case "permission": return setPermitting(p);
               case "notice": return notice.mutate({ id: p.id });
+              case "phone": return findPhone.mutate({ id: p.id });
               case "object":
                 if (await confirm({ title: t("CRM_OBJECT_TITLE"), message: t("CRM_OBJECT_MESSAGE", p.name), actionText: t("CRM_OBJECT"), destructive: true }))
                   object.mutate({ id: p.id });
@@ -121,6 +127,8 @@ export function PeoplePanel({ company, people }: { company: CompanyCtx; people: 
           <MenuItem data-action="edit" icon="edit" text={t("CRM_EDIT")} />
           <MenuItem data-action="permission" icon="permission" text={t("CRM_RECORD_PERMISSION")} disabled={!!menu.person.objectedAt} />
           <MenuItem data-action="notice" icon="message-information" text={t("CRM_NOTICE_GIVEN")} disabled={!!menu.person.noticeSentAt} />
+          <MenuItem data-action="phone" icon="call" text={t("CRM_FIND_PHONE")}
+            disabled={!!menu.person.objectedAt || menu.person.source.lookup?.status === "pending" || findPhone.isPending} />
           <MenuItem data-action="object" icon="cancel" text={t("CRM_OBJECT")} disabled={!!menu.person.objectedAt} />
           <MenuItem data-action="delete" icon="delete" text={t("CRM_DELETE")} />
         </Menu>

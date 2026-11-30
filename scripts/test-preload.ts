@@ -7,6 +7,8 @@ delete process.env.RESEND_API_KEY;
 delete process.env.MICROSOFT_CLIENT_SECRET;
 delete process.env.CF_API_TOKEN;
 delete process.env.ANTHROPIC_API_KEY;
+// Nor reach TheirStack (the CRM's prospecting runs; spec 2026-11-23 §5.4).
+delete process.env.THEIRSTACK_API_KEY;
 // Nor write to dev's database: every run made tenants and users that were never deleted (28k orgs
 // by 2026-11). `confire` → `confire_test`, created and schema-synced by `bun run db:test`.
 if (process.env.DATABASE_URL) {

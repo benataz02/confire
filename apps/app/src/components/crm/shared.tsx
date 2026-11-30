@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button, CheckBox, ComboBox, ComboBoxItem, DateTimePicker, Dialog, Form, FormItem, Input, Label, MessageStrip, Option,
@@ -52,6 +52,7 @@ export const stepWords = (steps: readonly DealStep[], key: string, t: (k: string
 export type ActivityRow = {
   id: string; kind: string; outcome: string | null; note: string | null; payload: { from: string; to: string } | null;
   dueAt: Date | string | null; doneAt: Date | string | null; createdAt: Date | string; userName: string | null;
+  personId?: string | null; dealId?: string | null;
 };
 
 const KIND_ICON: Record<string, string> = {
@@ -60,7 +61,11 @@ const KIND_ICON: Record<string, string> = {
 
 /** A company's or a deal's history, newest first. An open task carries Done; a move names its steps
  *  (`steps`: the deal's pipeline, when there is one). */
-export function ActivityTimeline({ rows, steps = [] }: { rows: ActivityRow[]; steps?: readonly DealStep[] }) {
+export function ActivityTimeline({ rows, steps = [], actions }: {
+  rows: ActivityRow[]; steps?: readonly DealStep[];
+  /** more a logged activity offers (phase 2's Fill from notes, Draft follow-up) */
+  actions?: (row: ActivityRow) => ReactNode;
+}) {
   const t = useT();
   const invalidate = useCrmInvalidate();
   const complete = useMutation(orpc.crm.activities.complete.mutationOptions({ onSuccess: invalidate }));
@@ -81,7 +86,7 @@ export function ActivityTimeline({ rows, steps = [] }: { rows: ActivityRow[]; st
             {open ? (
               <Button design="Transparent" icon="accept" disabled={complete.isPending}
                 onClick={() => complete.mutate({ id: a.id, done: true })}>{t("CRM_TASK_DONE")}</Button>
-            ) : null}
+            ) : actions?.(a)}
           </TimelineItem>
         );
       })}

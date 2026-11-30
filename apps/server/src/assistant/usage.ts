@@ -49,7 +49,12 @@ export function costOf(model: string, t: Tokens): number {
 export type Meter = {
   tenantId: string; userId: string; threadId: string | null; configId: string | null; kind: AiUsageKind;
   skill?: string | null; tools?: string[];
+  /** each call's cost, as written (a CRM run adds them up) */
+  onCost?: (usd: number) => void;
 };
+
+/** Claude's web search: $10 per 1,000 searches, on top of tokens (web fetch costs tokens only). */
+export const WEB_SEARCH_USD = 0.01;
 
 /** The skill a `load_skill` call names. */
 const skillOf = (args: string): string | null => {
@@ -77,11 +82,14 @@ export function meter(m: Meter): ChatMiddleware {
       const model = PRICES[ctx.model] ? ctx.model : ASSISTANT_MODEL;
       const tools = m.tools ?? [...new Set(answered)];
       answered = [];
+      const searches = (usage.providerUsageDetails as { serverToolUse?: { webSearchRequests?: number } } | undefined)?.serverToolUse?.webSearchRequests ?? 0;
+      const cost = costOf(model, t) + searches * WEB_SEARCH_USD;
+      m.onCost?.(cost);
       await db.insert(aiUsage).values({
         tenantId: m.tenantId, userId: m.userId, threadId: m.threadId, configurationId: m.configId, kind: m.kind, model,
         skill: m.skill ?? null, tools,
         inputTokens: t.input, outputTokens: t.output, cacheReadTokens: t.cacheRead, cacheWriteTokens: t.cacheWrite,
-        cost: costOf(model, t).toFixed(6),
+        cost: cost.toFixed(6),
       });
     },
   };

@@ -11,6 +11,7 @@ import { usePhone } from "@confire/ui/phone.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
+import { FitIntent } from "../../../components/crm/Prospecting.tsx";
 import "../../../components/crm/crm.css";
 
 // The calling desk (CRM spec 2026-11-23 §5.3): today's calls on the left — open call tasks due by today,
@@ -162,6 +163,7 @@ function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
             onChange={(on) => update.mutate({ id: c.id, exclusionChecked: on })} />
         ) : null}
         {c.recontactAt && new Date(c.recontactAt) > new Date() ? <MessageStrip design="Information" hideCloseButton>{t("CRM_PARKED_UNTIL", dateOnly(c.recontactAt))}</MessageStrip> : null}
+        {c.fit || d.intent.length ? <FitIntent fit={c.fit} facts={c.facts as Record<string, Fact>} intent={d.intent} /> : null}
 
         <div>
           <h3 className="confire-crm-section-title">{t("CRM_FACTS")}</h3>

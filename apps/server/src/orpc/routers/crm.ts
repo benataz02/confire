@@ -1,15 +1,20 @@
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { activity, company, db, deal, person, pipeline, user } from "@confire/db";
-import { CALL_OUTCOMES, EMPLOYEE_BANDS } from "@confire/db/crm";
+import { CALL_OUTCOMES, channelRule, EMPLOYEE_BANDS, REJECT_REASONS, RUN_SOURCES } from "@confire/db/crm";
 import { crmAdminProcedure, crmProcedure } from "../base.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
+import { LATEST_SIGNAL } from "../../crm.ts";
 import {
   companyDetail, completeTask, createCompany, createPerson, dealDetail, deskQueue, linkableConfigurations, logActivity, logCall,
   recordNotice, recordObjection, removeCompany, removePerson, setPermission, updateCompany, updatePerson,
 } from "../../crm.ts";
 import { createDeal, linkConfiguration, moveDeal, newDealConfiguration, removeDeal, unlinkConfiguration, updateDeal } from "../../deals.ts";
 import { listPipelines, pipelineOf, PipelineInputZ, removePipeline, savePipeline } from "../../pipelines.ts";
+import { findPhone, listRuns, researchOne, saveSettings, settingsView, startRun } from "../../prospect.ts";
+import { notesContext, reviewCompany } from "../../crm.ts";
+import { draftFollowUp, fillFromNotes } from "../../research.ts";
+import { assertAssistant, rateLimit, type Meter } from "../../assistant/usage.ts";
 
 // The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3), staff of the one workspace SALES_WORKSPACE
 // names (crmProcedure); pipelines its admins (crmAdminProcedure). The writers are crm.ts, deals.ts and
@@ -52,6 +57,7 @@ const yesNo = (cond: ReturnType<typeof sql>) => sql<string>`case when ${cond} th
 const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d; };
 const nextTask = sql<Date | null>`(select min(a.due_at) from ${activity} a where a.company_id = ${company.id} and a.due_at is not null and a.done_at is null)`;
 const lastActivity = sql<Date | null>`(select max(a.created_at) from ${activity} a where a.company_id = ${company.id} and a.kind in ('call','meeting','email','note'))`;
+const FIT = sql<number | null>`(${company.fit}->>'score')::int`;
 const companyFields = (userId: string): SqlFields => ({
   name: { col: company.name, kind: "string" },
   domain: { col: company.domain, kind: "string" },
@@ -68,6 +74,10 @@ const companyFields = (userId: string): SqlFields => ({
   lastActivity: { col: lastActivity, kind: "date" },
   recontactAt: { col: company.recontactAt, kind: "date" },
   createdAt: { col: company.createdAt, kind: "date" },
+  state: { col: company.state, kind: "enum" },
+  fit: { col: FIT, kind: "number" },
+  intentAt: { col: LATEST_SIGNAL, kind: "string" },
+  rejectReason: { col: company.rejectReason, kind: "string" },
 });
 
 // --- people --------------------------------------------------------------------------------------------
@@ -131,7 +141,8 @@ export const crmRouter = {
       const raw = await db.select({
         id: company.id, name: company.name, domain: company.domain, cardCode: company.cardCode, phone: company.phone,
         country: company.country, region: company.region, employees: company.employees, owner: user.name,
-        recontactAt: company.recontactAt, nextTask, lastActivity, createdAt: company.createdAt, _total: TOTAL,
+        recontactAt: company.recontactAt, nextTask, lastActivity, createdAt: company.createdAt,
+        state: company.state, fit: FIT, intentAt: LATEST_SIGNAL, rejectReason: company.rejectReason, _total: TOTAL,
       }).from(company).leftJoin(user, eq(user.id, company.ownerId))
         .where(and(eq(company.tenantId, context.tenantId), where))
         .orderBy(...orderBy, sql`${company.createdAt} desc`, company.id)
@@ -144,6 +155,47 @@ export const crmRouter = {
     update: crmProcedure.input(CompanyFields.extend(Id.shape))
       .handler(async ({ input: { id, ...patch }, context }) => { await updateCompany(context.tenantId, context.userId, id, normalize(patch)); return { ok: true }; }),
     remove: crmProcedure.input(Id).handler(async ({ input, context }) => { await removeCompany(context.tenantId, input.id); return { ok: true }; }),
+    /** The review queue (§5.4): accept, or reject with a reason. */
+    review: crmProcedure.input(z.discriminatedUnion("accept", [
+      Id.extend({ accept: z.literal(true) }),
+      Id.extend({ accept: z.literal(false), reason: z.enum(REJECT_REASONS), note: z.string().max(300).nullable().optional() }),
+    ])).handler(async ({ input: { id, ...verdict }, context }) => { await reviewCompany(context.tenantId, id, verdict); return { ok: true }; }),
+    /** Research again (one metered call, awaited: the page shows the new facts). */
+    research: crmProcedure.input(Id).handler(async ({ input, context }) => {
+      rateLimit(context.userId);
+      await researchOne(context.tenantId, context.userId, input.id);
+      return { ok: true };
+    }),
+  },
+
+  /** Phase 2 (§5.4): list-building runs, started by hand. */
+  runs: {
+    list: crmProcedure.handler(({ context }) => listRuns(context.tenantId)),
+    start: crmProcedure.input(z.object({
+      brief: z.string().trim().min(3).max(1000),
+      filters: z.object({
+        sources: z.array(z.enum(RUN_SOURCES)).max(2),
+        country: z.string().regex(/^[A-Z]{2}$/),
+        provinces: z.array(z.string().trim().min(2).max(60)).max(10),
+        minEmployees: z.number().int().positive().max(1e6).optional(),
+        maxEmployees: z.number().int().positive().max(1e6).optional(),
+        max: z.number().int().min(1).max(50),
+      }),
+    })).handler(({ input, context }) => startRun(context.tenantId, context.userId, input)),
+  },
+
+  /** The ICP rules, rubric, provider keys and budget: every member reads them (fit's reasons), admins save. */
+  settings: {
+    get: crmProcedure.handler(({ context }) => settingsView(context.tenantId)),
+    save: crmAdminProcedure.input(z.object({
+      icp: z.object({
+        countries: z.array(z.string().max(2)).max(30), regions: z.array(z.string().max(100)).max(50),
+        employees: z.array(z.enum(EMPLOYEE_BANDS)).max(5), cnae: z.array(z.string().max(10)).max(50),
+      }),
+      rubric: z.array(z.object({ key: z.string().max(40), question: z.string().max(400), kind: z.enum(["yes_no", "text"]).optional() })).max(15),
+      budgetUsd: z.number().min(0).max(10_000),
+      keys: z.object({ theirstack: z.string().max(500).nullable().optional(), fullenrich: z.string().max(500).nullable().optional() }).optional(),
+    })).handler(async ({ input, context }) => { await saveSettings(context.tenantId, input); return { ok: true }; }),
   },
 
   people: {
@@ -175,6 +227,8 @@ export const crmRouter = {
     }),
     object: crmProcedure.input(Id).handler(async ({ input, context }) => { await recordObjection(context.tenantId, input.id); return { ok: true }; }),
     notice: crmProcedure.input(Id).handler(async ({ input, context }) => { await recordNotice(context.tenantId, input.id); return { ok: true }; }),
+    /** Find direct phone (§5.4): only on request, from the workspace's own provider key. */
+    findPhone: crmProcedure.input(Id).handler(async ({ input, context }) => { await findPhone(context.tenantId, input.id); return { ok: true }; }),
   },
 
   activities: {
@@ -184,6 +238,21 @@ export const crmRouter = {
     })).handler(({ input, context }) => logActivity(context.tenantId, context.userId, input)),
     complete: crmProcedure.input(Id.extend({ done: z.boolean().default(true) }))
       .handler(async ({ input, context }) => { await completeTask(context.tenantId, input.id, input.done); return { ok: true }; }),
+    /** Fill from notes (§5.4): proposals only — the page shows before → after and applies what the user
+     *  accepts through the procedures above. */
+    fillFromNotes: crmProcedure.input(Id).handler(async ({ input, context }) => {
+      const n = await notesReady(context, input.id);
+      return fillFromNotes({ note: n.note, today: new Date(), person: n.personName, deal: n.dealName }, notesMeter(context));
+    }),
+    /** Draft follow-up (§5.4): the email in the person's language, for the user's own mail client. */
+    draftFollowUp: crmProcedure.input(Id).handler(async ({ input, context }) => {
+      const n = await notesReady(context, input.id);
+      const rule = channelRule(n.country, "email", n.person);
+      return draftFollowUp({
+        note: n.note, language: languageOf(n.country), person: n.personName ?? "", company: n.companyName,
+        footer: rule.footer ? n.sourceWords : null,
+      }, notesMeter(context));
+    }),
   },
 
   deals: {
@@ -210,6 +279,7 @@ export const crmRouter = {
     update: crmProcedure.input(Id.extend({
       name: z.string().trim().min(1).max(200).optional(), personId: z.uuid().nullable().optional(),
       assigneeId: z.string().max(100).nullable().optional(), value: z.number().nonnegative().max(1e12).nullable().optional(),
+      qualification: z.object({ problem: z.string().max(1000), decider: z.string().max(1000), timeline: z.string().max(1000) }).partial().optional(),
     })).handler(async ({ input: { id, ...patch }, context }) => { await updateDeal(context.tenantId, id, patch); return { ok: true }; }),
     move: crmProcedure.input(Id.extend({ to: z.string().min(1).max(40) }))
       .handler(({ input, context }) => moveDeal(context.tenantId, context.userId, input.id, input.to)),
@@ -236,4 +306,19 @@ export const crmRouter = {
 /** "" from a cleared field is "no value". */
 function normalize<T extends Record<string, unknown>>(input: T): { [K in keyof T]: Exclude<T[K], ""> } {
   return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, v === "" ? null : v])) as never;
+}
+
+/** ponytail: the person's language by the company's country; a language on the person when a caller
+ *  writes to someone abroad in their own. */
+const languageOf = (country: string | null) =>
+  ({ ES: "Spanish", DE: "German", FR: "French", IT: "Italian", PT: "Portuguese" } as Record<string, string>)[country?.toUpperCase() ?? ""] ?? "English";
+
+const notesMeter = (c: { tenantId: string; userId: string }): Meter =>
+  ({ tenantId: c.tenantId, userId: c.userId, threadId: null, configId: null, kind: "notes", tools: ["crm_notes"] });
+
+async function notesReady(c: { tenantId: string; userId: string }, id: string) {
+  rateLimit(c.userId);
+  const n = await notesContext(c.tenantId, id);
+  await assertAssistant(c.tenantId);
+  return n;
 }

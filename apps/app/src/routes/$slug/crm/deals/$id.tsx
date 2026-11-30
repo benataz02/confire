@@ -19,6 +19,7 @@ import { client, meQuery, orpc, useCurrency } from "../../../../orpc.ts";
 import { b1Label } from "../../../../features/b1/localize.ts";
 import { ActivityComposer, ActivityTimeline, dateOnly, useCrmInvalidate, useT, type ActivityRow, type T } from "../../../../components/crm/shared.tsx";
 import { DealMoveMenu, useMoveDeal } from "../../../../components/crm/DealBoard.tsx";
+import { AfterCallActions } from "../../../../components/crm/Prospecting.tsx";
 import "../../../../components/crm/crm.css";
 
 // One deal (CRM spec 2026-11-23 §5.3): its step on its pipeline with the step's criteria, its activities,
@@ -123,6 +124,13 @@ function DealPage({ d }: { d: Detail }) {
               {d.deal.stalled ? <ObjectStatus state="Critical" showDefaultIcon>{t("CRM_STALLED")}</ObjectStatus> : null}
               {d.deal.value != null ? <Text style={{ fontVariantNumeric: "tabular-nums" }}>{money(d.deal.value, currency)}</Text> : null}
             </div>
+            {d.deal.qualification.problem || d.deal.qualification.decider || d.deal.qualification.timeline ? (
+              <dl className="confire-crm-facts">
+                {(["problem", "decider", "timeline"] as const).filter((k) => d.deal.qualification[k]).map((k) => (
+                  <div key={k} style={{ display: "contents" }}><dt>{t(`CRM_QUAL_${k.toUpperCase()}`)}</dt><dd>{d.deal.qualification[k]}</dd></div>
+                ))}
+              </dl>
+            ) : null}
             {step?.criteria?.length ? (
               <div>
                 <h3 className="confire-crm-section-title">{t("CRM_PASSED_WHEN")}</h3>
@@ -135,7 +143,8 @@ function DealPage({ d }: { d: Detail }) {
         activities: () => (
           <>
             <ActivityComposer companyId={d.company.id} dealId={d.deal.id} people={d.people} />
-            <ActivityTimeline rows={d.activities as ActivityRow[]} steps={steps} />
+            <ActivityTimeline rows={d.activities as ActivityRow[]} steps={steps}
+              actions={(a) => <AfterCallActions row={a} companyId={d.company.id} people={d.people} deal={{ id: d.deal.id, qualification: d.deal.qualification }} />} />
           </>
         ),
       }} />

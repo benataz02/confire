@@ -96,7 +96,13 @@ export type Basis = "consent" | "customer" | "legitimate_interest";
 export type Permission = { state: "allowed" | "objected"; basis: Basis; evidence: string; at: string; by: string };
 export type PermissionChannel = "email" | "phone" | "whatsapp";
 export type Channels = Partial<Record<PermissionChannel, Permission>>;
-export type PersonSource = { kind: "manual" | "vendor" | "portal" | "demo_form"; ref?: string; at: string };
+/** `run`: published by the company on a page a research run read (`url`, `quote`); `vendor`: an enrichment
+ *  provider (`lookup` keeps the last direct-phone lookup and what it cost). */
+export type PersonSource = {
+  kind: "manual" | "vendor" | "portal" | "demo_form" | "run"; ref?: string; at: string; url?: string; quote?: string;
+  lookup?: PhoneLookup;
+};
+export type PhoneLookup = { provider: string; id?: string; status: "pending" | "found" | "none" | "failed"; at: string; credits?: number; costUsd?: number };
 /** A company fact: a value or "unknown", with where it came from — the page and quote it was read off,
  *  or the person who typed it (the configurator's ValueSource, extended to the web). */
 export type Fact = {
@@ -191,3 +197,122 @@ export function nextStepOf(outcome: (typeof CALL_OUTCOMES)[number], now: Date, a
     case "meeting_booked": return { kind: "deal", meetingAt: at ?? null };
   }
 }
+
+// --- phase 2: prospecting (§5.4) -------------------------------------------------------------------
+
+export type CompanyState = "active" | "proposed" | "rejected";
+export const REJECT_REASONS = ["not_manufacturer", "too_small", "too_big", "not_b1", "competitor", "other"] as const;
+export type RejectReason = (typeof REJECT_REASONS)[number];
+
+/** The deal's qualification, as Fill from notes proposes it and a person accepts it. */
+export type DealQualification = { problem?: string; decider?: string; timeline?: string };
+
+/** A dated intent signal. `theirstack`: SAP B1 seen in its job posts; `borme`: a registry act (an
+ *  appointment, a resignation); `inbound`: it asked (the demo form); `web`: a research run read it. */
+export type Signal = { kind: "theirstack" | "borme" | "inbound" | "web"; at: string; text: string; url?: string };
+
+/** A yes/no question research answers per company (`text`: a one-line answer that does not count to fit). */
+export type RubricItem = { key: string; question: string; kind?: "yes_no" | "text" };
+export type Icp = { countries: string[]; regions: string[]; employees: string[]; cnae: string[] };
+/** crm_settings.doc. `keys` hold encryptSecret'ed provider keys; they are never answered to a browser. */
+export type CrmSettingsDoc = {
+  icp: Icp;
+  rubric: RubricItem[];
+  keys: { theirstack?: string; fullenrich?: string };
+  /** USD a month for research and list-building; the assistant's monthly cap applies on top. */
+  budgetUsd: number;
+};
+
+/** The rubric key that is SAP Business One evidence (fit's `sap_b1` reason reads it). */
+export const SAP_B1_KEY = "runs_sap_b1";
+export const DEFAULT_SETTINGS: CrmSettingsDoc = {
+  icp: { countries: ["ES"], regions: [], employees: ["10-49", "50-249"], cnae: ["22", "25", "27", "28", "29", "30", "31", "33"] },
+  rubric: [
+    { key: SAP_B1_KEY, question: "Does the company run SAP Business One (job posts asking for B1, a partner's customer story, its own site)?" },
+    { key: "configure_to_order", question: "Does it make configure-to-order or engineer-to-order products (variants, custom sizes, made to drawing)?" },
+    { key: "quote_form", question: "Does its website have a product configurator or a request-for-quote form?" },
+    { key: "hiring_estimators", question: "Is it hiring estimators or technical-office staff (técnico de ofertas, presupuestos, oficina técnica)?" },
+    { key: "products", question: "What does it make, in one line?", kind: "text" },
+  ],
+  keys: {},
+  budgetUsd: 20,
+};
+
+/** One reason of a company's fit: the rule, whether it holds (null = not known yet) and the fact it
+ *  rests on, when one does. */
+export type FitReason = { code: "country" | "region" | "employees" | "cnae" | "sap_b1" | "rubric"; key?: string; ok: boolean | null; fact?: string };
+/** `score`: reasons that hold, of `of` — an order for the desk, never shown bare. */
+export type Fit = { score: number; of: number; reasons: FitReason[] };
+
+type FitInput = {
+  country: string | null; region: string | null; employees: string | null; cnae: string | null;
+  facts: Record<string, Fact>; signals: Signal[];
+};
+
+const yesNo = (f: Fact | undefined): boolean | null => {
+  const v = f?.value.trim().toLowerCase();
+  return v === "yes" ? true : v === "no" ? false : null;
+};
+
+/** The company against the workspace's fixed rules (country, region, employee band, CNAE) and its
+ *  rubric, each reason linked to the fact it read. A rule the ICP leaves empty is no reason. */
+export function fitOf(c: FitInput, s: Pick<CrmSettingsDoc, "icp" | "rubric">): Fit {
+  const r: FitReason[] = [];
+  const { countries, regions, employees, cnae } = s.icp;
+  if (countries.length) r.push({ code: "country", ok: c.country ? countries.some((x) => x.toUpperCase() === c.country!.toUpperCase()) : null });
+  if (regions.length) r.push({ code: "region", ok: c.region ? regions.some((x) => c.region!.toLowerCase().includes(x.trim().toLowerCase())) : null });
+  if (employees.length) r.push({ code: "employees", ok: c.employees ? employees.includes(c.employees) : null });
+  if (cnae.length) r.push({ code: "cnae", ok: c.cnae ? cnae.some((x) => c.cnae!.replace(/\D/g, "").startsWith(x.replace(/\D/g, ""))) : null });
+  const b1 = yesNo(c.facts[SAP_B1_KEY]);
+  r.push({ code: "sap_b1", ok: c.signals.some((x) => x.kind === "theirstack") || b1 === true ? true : b1, ...(c.facts[SAP_B1_KEY] ? { fact: SAP_B1_KEY } : {}) });
+  for (const q of s.rubric) {
+    if (q.key === SAP_B1_KEY || q.kind === "text") continue;
+    r.push({ code: "rubric", key: q.key, ok: yesNo(c.facts[q.key]), ...(c.facts[q.key] ? { fact: q.key } : {}) });
+  }
+  return { score: r.filter((x) => x.ok === true).length, of: r.length, reasons: r };
+}
+
+/** B1 10.0's end of mainstream maintenance (SAP's support schedule): a dated reason to talk to a B1 user. */
+export const B1_10_END = "2028-12-31";
+
+/** Intent, newest first: the stored signals, and B1 10.0's end of maintenance for a company that runs B1
+ *  (derived, never stored). */
+export type Intent = Signal | { kind: "b1_eom"; at: string; text: string };
+export function intentOf(c: { fit: Fit | null; signals: Signal[] }, now = new Date()): Intent[] {
+  const b1 = c.fit?.reasons.some((x) => x.code === "sap_b1" && x.ok === true);
+  const derived = b1 && now.toISOString().slice(0, 10) <= B1_10_END ? [{ kind: "b1_eom" as const, at: B1_10_END, text: "" }] : [];
+  return [...[...c.signals].sort((a, b) => b.at.localeCompare(a.at)), ...derived];
+}
+
+/** Text as a quote is compared: case, spaces, quote marks and dashes folded. */
+const fold = (s: string) => s.normalize("NFKC").toLowerCase()
+  .replace(/[‘’´`]/g, "'").replace(/[“”«»]/g, "\"").replace(/[‐-―]/g, "-")
+  .replace(/\s+/g, " ").trim();
+const urlKey = (u: string) => u.replace(/#.*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(www\.)?/i, "").toLowerCase();
+
+/** The page a quote was read off: the cited URL's text when it holds the quote, else any page fetched
+ *  in the run that does (its URL then replaces the cited one); null when no fetched page has it — the
+ *  server then stores the key as unknown. A quote shorter than 8 characters proves nothing. */
+export function pageOfQuote(quote: string, url: string, pages: ReadonlyMap<string, string>): string | null {
+  const q = fold(quote);
+  if (q.length < 8 || q.length > 1000) return null;
+  const cited = [...pages].find(([u]) => urlKey(u) === urlKey(url));
+  if (cited && fold(cited[1]).includes(q)) return cited[0];
+  for (const [u, text] of pages) if (fold(text).includes(q)) return u;
+  return null;
+}
+
+export type RunStatus = "running" | "done" | "failed";
+export const RUN_SOURCES = ["theirstack", "web"] as const;
+export type RunSource = (typeof RUN_SOURCES)[number];
+/** What a run looks for. `provinces`: BORME's (its summary's titles, e.g. "GIPUZKOA"), scanned for acts
+ *  of the companies found; none = no BORME scan. */
+export type RunFilters = {
+  sources: RunSource[];
+  country: string;
+  provinces: string[];
+  minEmployees?: number;
+  maxEmployees?: number;
+  /** companies to propose at most (each is one research call) */
+  max: number;
+};
