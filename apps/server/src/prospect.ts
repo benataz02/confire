@@ -247,6 +247,20 @@ async function work(runId: string, tenantId: string, userId: string, brief: stri
   }
 }
 
+/** An outside API's own words for a refused request, after its status ("402: Not enough credits"):
+ *  the message in its JSON error when there is one, else the body itself. */
+export async function refusal(res: Response): Promise<string> {
+  const body = (await res.text().catch(() => "")).trim();
+  let msg: unknown;
+  try {
+    const b = JSON.parse(body);
+    msg = [b?.error?.description, b?.error?.title, b?.error?.message, b?.error, b?.detail?.[0]?.msg, b?.detail, b?.message]
+      .find((m) => typeof m === "string" && m.trim());
+  } catch { /* not JSON: the body is the message */ }
+  const text = (typeof msg === "string" ? msg : body).replace(/\s+/g, " ").slice(0, 300);
+  return text ? `${res.status}: ${text}` : String(res.status);
+}
+
 // --- TheirStack ---------------------------------------------------------------------------------------
 
 export const bandOf = (n: number | null | undefined): string | null =>
@@ -278,10 +292,7 @@ async function theirstackCompanies(key: string, f: RunFilters, known: string[]):
         limit, page,
       }),
     });
-    if (!res.ok) {
-      const why = await res.json().then((b: { error?: { description?: string } }) => b.error?.description, () => undefined);
-      throw new Error(t("CRM_THEIRSTACK_FAILED", why ? `${res.status}: ${why}` : res.status));
-    }
+    if (!res.ok) throw new Error(t("CRM_THEIRSTACK_FAILED", await refusal(res)));
     const batch = (await res.json() as { data: TsCompany[] }).data;
     data.push(...batch);
     if (batch.length < limit) break;
@@ -380,7 +391,7 @@ export async function findPhone(tenantId: string, personId: string, poll = { eve
       }],
     }),
   });
-  if (!res.ok) throw new ORPCError("BAD_GATEWAY", { message: t("CRM_ENRICH_FAILED", res.status) });
+  if (!res.ok) throw new ORPCError("BAD_GATEWAY", { message: t("CRM_ENRICH_FAILED", await refusal(res)) });
   const { enrichment_id: id } = await res.json() as { enrichment_id: string };
   await recordLookup(tenantId, personId, { provider: "fullenrich", id, status: "pending", at: new Date().toISOString() });
   background(async () => {

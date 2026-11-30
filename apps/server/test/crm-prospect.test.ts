@@ -7,7 +7,7 @@ import { router } from "../src/orpc/router.ts";
 import { seedPipeline } from "../src/pipelines.ts";
 import { useTestAdapter } from "../src/assistant/model.ts";
 import { notificationsSettled } from "../src/notify.ts";
-import { bormeSignals, companyKey, parseBorme, useTestNet } from "../src/prospect.ts";
+import { bormeSignals, companyKey, parseBorme, refusal, useTestNet } from "../src/prospect.ts";
 import { pageText, siteLinks, verify, type RawResearch } from "../src/research.ts";
 import { call, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
 
@@ -57,6 +57,15 @@ test("a site's pages: readable text, and the links worth reading on the same sit
   expect(pageText(html)).toBe("Empresa Contacto Blog in PDF again mail\nCalderería Oria & hijos, “a medida”\nTel. 943 12 34 56");
   expect(siteLinks(html, "https://oria.eus", 4)).toEqual(["https://oria.eus/empresa/", "https://www.oria.eus/contacto"]);
   expect(siteLinks(html, "https://oria.eus", 1)).toEqual(["https://oria.eus/empresa/"]);
+});
+
+test("an API's refusal reads in its own words", async () => {
+  const r = (body: string, status = 402) => refusal(new Response(body, { status }));
+  expect(await r(JSON.stringify({ error: { code: "E-001", description: "Not enough credits" } }))).toBe("402: Not enough credits");
+  expect(await r(JSON.stringify({ detail: "Invalid API key" }), 401)).toBe("401: Invalid API key");
+  expect(await r(JSON.stringify({ message: "Quota exceeded" }))).toBe("402: Quota exceeded");
+  expect(await r("Payment\n required")).toBe("402: Payment required");
+  expect(await r("", 500)).toBe("500");
 });
 
 test("verify keeps what a fetched page holds, nothing else", () => {
