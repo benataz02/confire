@@ -70,6 +70,10 @@ export function PipelineCanvas({ steps, onChange, editable, counts, problems }: 
   }, [steps]);
 
   const select = (key: string | null) => setSelected(key);
+  // The selected step stays in view, also once the settings column has taken its share of the width.
+  useLayoutEffect(() => {
+    if (selected) nodes.current.get(selected)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected]);
   const focusNode = (key: string) => requestAnimationFrame(() => nodes.current.get(key)?.focus());
   const add = (after: string | null, outcome: DealOutcome) => {
     const r = addStep(steps, after, outcome, outcome === "won" ? t("CRM_STEP_WON") : outcome === "lost" ? t("CRM_STEP_LOST") : t("CRM_NEW_STEP"));
@@ -159,6 +163,7 @@ export function PipelineCanvas({ steps, onChange, editable, counts, problems }: 
   ) : <div className="confire-canvas-gap" />;
 
   return (
+    <div className="confire-canvas-shell">
     <div className="confire-canvas-wrap">
       <div ref={canvas} className="confire-canvas" onClick={(e) => { if (e.target === e.currentTarget) select(null); }}>
         <svg className="confire-canvas-lines" width={lines.w} height={lines.h} aria-hidden="true">
@@ -184,7 +189,6 @@ export function PipelineCanvas({ steps, onChange, editable, counts, problems }: 
             ) : null}
           </div>
         </div>
-        <Text className="confire-canvas-hint">{t(editable ? "CRM_CANVAS_HINT" : "CRM_CANVAS_PICK_READ")}</Text>
       </div>
 
       {step ? (
@@ -197,6 +201,8 @@ export function PipelineCanvas({ steps, onChange, editable, counts, problems }: 
       </aside>
       ) : null}
 
+    </div>
+    <Text className="confire-canvas-hint">{t(editable ? "CRM_CANVAS_HINT" : "CRM_CANVAS_PICK_READ")}</Text>
       {adder ? (
         <Menu open opener={adder.opener} onClose={() => setAdder(null)}
           onItemClick={(e) => add(adder.after, (e.detail.item as HTMLElement).dataset.outcome as DealOutcome)}>
@@ -246,9 +252,12 @@ function StepSettings({ step, editable, count, issues, canLeft, canRight, onPatc
       <Form layout="S1 M1 L1 XL1">
         <FormItem labelContent={<Label>{t("CRM_NAME")}</Label>}>
           {/* A seeded step shows its translated name until the admin types one of its own. */}
-          <Input readonly={!editable} value={step.label ?? ""} placeholder={dealStepLabel({ key: step.key }, t)} maxlength={60}
-            valueState={issues.length && !step.label?.trim() ? "Negative" : "None"}
-            onInput={(e) => onPatch({ label: e.target.value === "" ? undefined : e.target.value })} />
+          <Input readonly={!editable} value={step.label ?? dealStepLabel({ key: step.key }, t)} maxlength={60}
+            valueState={issues.length && step.label !== undefined && !step.label.trim() ? "Negative" : "None"}
+            onInput={(e) => {
+              const seeded = dealStepLabel({ key: step.key }, t);
+              onPatch({ label: e.target.value === seeded && seeded !== step.key ? undefined : e.target.value });
+            }} />
         </FormItem>
         <FormItem labelContent={<Label>{t("CRM_OUTCOME")}</Label>}>
           <Select disabled={!editable} onChange={(e) => onPatch({ outcome: e.detail.selectedOption.dataset.v as DealOutcome })}>
@@ -262,6 +271,7 @@ function StepSettings({ step, editable, count, issues, canLeft, canRight, onPatc
             <StepInput readonly={!editable} min={0} max={3650} value={step.stallDays ?? 0}
               accessibleName={t("CRM_STALL_AFTER_LABEL")}
               onChange={(e) => onPatch({ stallDays: e.target.value ? Math.round(e.target.value) : undefined })} />
+            <Text className="confire-canvas-hint confire-canvas-hint-field">{t("CRM_STALL_HINT")}</Text>
           </FormItem>
         ) : null}
         <FormItem labelContent={<Label>{t("CRM_PASSED_WHEN")}</Label>}>
@@ -274,11 +284,10 @@ function StepSettings({ step, editable, count, issues, canLeft, canRight, onPatc
             tokens={criteria.map((c) => <Token key={c} text={c} />)} />
         </FormItem>
       </Form>
-      {outcomeOf(step) === "open" ? <Text className="confire-canvas-hint">{t("CRM_STALL_HINT")}</Text> : null}
       {editable ? (
         <div className="confire-canvas-side-actions">
-          <Button icon="navigation-left-arrow" disabled={!canLeft} onClick={() => onShift(-1)}>{t("CRM_MOVE")}</Button>
-          <Button endIcon="navigation-right-arrow" disabled={!canRight} onClick={() => onShift(1)}>{t("CRM_MOVE")}</Button>
+          <Button icon="navigation-left-arrow" disabled={!canLeft} onClick={() => onShift(-1)}>{t("CRM_MOVE_LEFT")}</Button>
+          <Button endIcon="navigation-right-arrow" disabled={!canRight} onClick={() => onShift(1)}>{t("CRM_MOVE_RIGHT")}</Button>
           <Button design="Transparent" icon="delete" disabled={count > 0} tooltip={count > 0 ? t("CRM_STEP_HAS_DEALS") : undefined} onClick={onRemove}>
             {t("CRM_DELETE")}
           </Button>

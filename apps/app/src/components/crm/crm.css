@@ -94,7 +94,9 @@
   font-size: var(--sapFontSmallSize); color: var(--sapContent_LabelColor);
   background: var(--sapBackgroundColor); padding: 0 0.25rem;
 }
-.confire-canvas-hint { display: block; margin-top: 1.5rem; color: var(--sapContent_LabelColor); font-size: var(--sapFontSmallSize); }
+.confire-canvas-shell { display: flex; flex-direction: column; gap: 0.75rem; }
+.confire-canvas-hint-field { margin-top: 0.25rem; }
+.confire-canvas-hint { display: block; color: var(--sapContent_LabelColor); font-size: var(--sapFontSmallSize); }
 
 .confire-canvas-node {
   position: relative; flex: none; width: 14.5rem;
@@ -124,7 +126,8 @@
   background: var(--sapList_Background);
 }
 .confire-canvas-side > header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.confire-canvas-side-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: auto; }
+.confire-canvas-side { align-self: flex-start; }
+.confire-canvas-side-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 
 @media (max-width: 64rem) {
   .confire-canvas-wrap { flex-direction: column; }

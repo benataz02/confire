@@ -37,5 +37,11 @@ first contact asks for the art. 14 notice, a parked company shows until when.
 
 QUALITY BAR: Fiori-native density; every control keyboard reachable; outcome row usable without the mouse.
 
+FIRST VIEWPORT: the desk opens on the queue (count in the bar) beside the first call's brief; on a phone, the
+queue alone, a tapped call full screen with its way back.
+
+FORM: Fiori list–detail (FlexibleColumnLayout) for the desk; ListReport / ObjectPage for the records; the
+canvas as an ordered chain, the settings column opening only while a step is selected.
+
 seed: none (pinned) — the structure was chosen by the user (queue + brief side by side); the canvas is
 pinned by the spec's mock.

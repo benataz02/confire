@@ -7,7 +7,6 @@ import {
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js";
 import { CALL_OUTCOMES, channelRule, type Fact } from "@confire/db/crm";
-import { toast } from "@confire/ui/toast.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
@@ -43,6 +42,8 @@ function Desk() {
   const rows = queue.data ?? [];
   const [picked, setPicked] = useState<string | null>(null);
   const phone = usePhone();
+  // What the last press did, said in the queue's bar: a toast would sit on the next call's controls.
+  const [logged, setLogged] = useState("");
   // The call in hand: the one picked while it is still queued, else the first.
   const current = rows.find((r) => r.companyId === picked) ?? rows[0] ?? null;
 
@@ -63,7 +64,8 @@ function Desk() {
         accessibilityAttributes={{ startColumn: { role: "region", name: t("CRM_DESK_QUEUE") }, midColumn: { role: "main", name: t("CRM_DESK_BRIEF") } }}
         startColumn={
           <div className="confire-crm-queue">
-            <Bar startContent={<Title level="H5">{t("CRM_DESK_TODAY", String(rows.length))}</Title>} />
+            <Bar startContent={<Title level="H5">{t("CRM_DESK_TODAY", String(rows.length))}</Title>}
+              endContent={<Text role="status" className="confire-crm-muted">{logged}</Text>} />
             <List accessibleName={t("CRM_DESK_QUEUE")} selectionMode="Single"
               // Every press, the highlighted row's too: on a phone that is how its call opens.
               onItemClick={(e) => setPicked((e.detail.item as HTMLElement).dataset.id ?? null)}>
@@ -81,7 +83,8 @@ function Desk() {
           <div style={{ height: "100%" }}>
           <Brief key={current.companyId} companyId={current.companyId} suggestedPerson={current.personId}
             onBack={phone ? () => setPicked(null) : undefined}
-            onLogged={() => {
+            onLogged={(text) => {
+              setLogged(text);
               // The next call: the row after this one, so the caller's place in the queue holds.
               const i = rows.findIndex((r) => r.companyId === current.companyId);
               setPicked(rows[i + 1]?.companyId ?? rows[i - 1]?.companyId ?? null);
@@ -94,7 +97,7 @@ function Desk() {
 }
 
 function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
-  companyId: string; suggestedPerson: string | null; onLogged: () => void;
+  companyId: string; suggestedPerson: string | null; onLogged: (text: string) => void;
   /** a phone's way back to the queue */
   onBack?: () => void;
 }) {
@@ -117,8 +120,8 @@ function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
   const log = useMutation(orpc.crm.logCall.mutationOptions({
     onSuccess: (r, input) => {
       invalidate();
-      toast(input.outcome === "meeting_booked" && r.dealId ? t("CRM_DESK_DEAL_CREATED") : t("CRM_DESK_LOGGED", t(`CRM_OUTCOME_${input.outcome.toUpperCase()}`)));
-      onLogged();
+      onLogged(input.outcome === "meeting_booked" && r.dealId ? t("CRM_DESK_DEAL_CREATED")
+        : t("CRM_DESK_LOGGED", `${t(`CRM_OUTCOME_${input.outcome.toUpperCase()}`)} · ${d?.company.name ?? ""}`));
     },
   }));
   const firstContact = !!person && !person.noticeSentAt;
