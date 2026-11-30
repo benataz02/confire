@@ -69,7 +69,12 @@ function Onboarding() {
       const res = await authClient.organization.create({ name: company.trim(), slug });
       if (res.error || !res.data) throw new Error(res.error?.message ?? i18n.getText("SHELL_AUTH_CREATE_FAILED"));
     },
-    onSuccess: () => setStep("billing"),
+    // A workspace that runs without SAP (Confire's own) has no billing or agent step: straight in.
+    onSuccess: async () => {
+      const { workspace } = await queryClient.fetchQuery(lobbyQuery);
+      if (workspace && !workspace.needsAgent) return void hardRedirect(workspace.url);
+      setStep("billing");
+    },
   });
 
   const signOut = async () => {

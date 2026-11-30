@@ -179,8 +179,15 @@ describe("portal router", () => {
     await makePortalSeat(a.tenantId, userId, "owner", "A-Kunde");
     await makePortalSeat(b.tenantId, userId, "viewer", "B-Kunde");
     const lobby = await call(portalRouter.lobby, undefined, { context: { headers: new Headers({ cookie }) } });
-    expect(lobby.map((r) => r.slug).sort()).toEqual([a.slug, b.slug].sort());
-    expect(lobby.find((r) => r.slug === b.slug)).toMatchObject({ cardName: "B-Kunde", role: "viewer" });
+    expect(lobby).toEqual({ places: 2, workspace: false });
+  });
+
+  test("lobby counts a workspace of the customer's own, so the portal can switch to it", async () => {
+    const own = await makeTenant();
+    const staff = await makeUser("admin", own.tenantId);
+    await makePortalSeat((await makeTenant()).tenantId, staff.userId, "buyer");
+    const lobby = await call(portalRouter.lobby, undefined, { context: { headers: new Headers({ cookie: staff.cookie }) } });
+    expect(lobby).toEqual({ places: 2, workspace: true });
   });
 });
 

@@ -6,7 +6,7 @@ import {
 } from "@ui5/webcomponents-react";
 import type { SideNavigationPropTypes, NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
 import { authClient } from "../auth-client.ts";
-import { client, meQuery, notifications, orpc } from "../orpc.ts";
+import { client, lobbyQuery, meQuery, notifications, orpc } from "../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../roleAreas.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
@@ -94,6 +94,8 @@ function Shell() {
   // Role decides the model builder, master data and invitations (roleAreas.ts); `me.sap` decides which
   // SAP pages show. Settings shows for every member; it sends a non-admin to Notifications.
   const me = useQuery(meQuery);
+  // Someone who is also a supplier's customer can switch to that portal (the /login chooser).
+  const lobby = useQuery(lobbyQuery);
   const user = me.data?.user;
   const role = me.data?.role;
   const sap = me.data?.sap;
@@ -270,6 +272,9 @@ function Shell() {
             <UserMenuItem icon="customer"
               text={salesPerson ? t("USER_MENU_SALES_PERSON_IS", salesPerson.name) : t("USER_MENU_SALES_PERSON")}
               onClick={() => { setUserMenuOpen(false); setPickingSalesPerson(true); }} />
+            {lobby.data?.portals.length ? (
+              <UserMenuItem text={t("USER_MENU_SWITCH_PLACE")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
+            ) : null}
           </UserMenu>
           {pickingSalesPerson && (
             <Suspense fallback={null}>

@@ -71,6 +71,13 @@ export async function isInternalMember(tenantId: string, userId: string): Promis
   return !!row;
 }
 
+/** Works for any supplier: the portal shell then offers the way back to that workspace. */
+export async function hasWorkspace(userId: string): Promise<boolean> {
+  const [row] = await db.select({ id: member.id }).from(member)
+    .where(and(eq(member.userId, userId), notInArray(member.role, EXTERNAL_ROLES))).limit(1);
+  return !!row;
+}
+
 /** This user's seat at the supplier, or undefined. */
 export async function seatOf(tenantId: string, userId: string) {
   const [seat] = await db

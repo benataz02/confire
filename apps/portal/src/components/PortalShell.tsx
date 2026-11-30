@@ -59,7 +59,7 @@ export function PortalShell() {
   const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname) });
   // Primed by $slug's beforeLoad, which only renders the shell for a user with a seat.
   const me = useQuery(meQuery).data as Me & { company: NonNullable<Me["company"]> };
-  // Switching supplier only means something with more than one.
+  // Switching only means something with more than one place (seats, or a workspace of one's own).
   const lobby = useQuery(lobbyQuery);
   const { theme, setTheme, density, setDensity } = useAppearance();
   const { language, setLanguage } = useLanguage();
@@ -185,8 +185,8 @@ export function PortalShell() {
             </UserMenuItem>
             <UserMenuItem text={i18n.getText("NOTIF_MENU")} icon="bell"
               onClick={() => { setMenuOpen(false); go("/notifications"); }} />
-            {(lobby.data?.length ?? 0) > 1 ? (
-              <UserMenuItem text={i18n.getText("USER_MENU_SWITCH_SUPPLIER")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
+            {(lobby.data?.places ?? 0) > 1 ? (
+              <UserMenuItem text={i18n.getText(lobby.data?.workspace ? "USER_MENU_SWITCH_PLACE" : "USER_MENU_SWITCH_SUPPLIER")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
           </UserMenu>
           <NotificationsPopover api={notifications} opener={bellOpener} open={bellOpener !== null}

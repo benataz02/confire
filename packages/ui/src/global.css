@@ -16,6 +16,17 @@ body {
   margin-inline: 1rem;
 }
 
+/* ObjectPage pads its content with a spacer (useSectionSpacer) sized so the last (sub)section can
+   scroll up under the sticky title: a short last section leaves most of a screen of empty page below
+   it, and no prop turns it off. The first aria-hidden child is the header's stand-in, kept.
+   ponytail: styles UI5's internal ObjectPageContent node; recheck on a webcomponents-react upgrade.
+   shortcut: in one-scroll mode the anchor bar highlights the first section under the title, so the
+   last short sections can't be scrolled there and their tabs never highlight (a click on one lights
+   an earlier tab); fix the highlight ourselves if that bites. */
+[data-component-name="ObjectPageContent"] > [aria-hidden="true"]:not(:first-child) {
+  display: none;
+}
+
 /* A pane beside every ObjectPageSection (the configuration page's insights rail). ObjectPage has no
    slot for one, so the page portals it into the content area: the content makes room, the pane
    spans the content's whole height, and its box sticks under the title and anchor bar (the page

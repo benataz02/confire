@@ -1,5 +1,5 @@
 import { isInternalMember, portalAuthedProcedure, seatOf, tenantOf } from "./base.ts";
-import { portalSeats } from "../members.ts";
+import { hasWorkspace, portalSeats } from "../members.ts";
 import { brandOf, onboardingRouter } from "./onboarding.ts";
 import { homeRouter } from "./home.ts";
 import { companyRouter } from "./company.ts";
@@ -39,8 +39,12 @@ export const portalRouter = {
     };
   }),
 
-  /** Every supplier this user has a seat at — the shell offers "Switch supplier" when there are two. */
-  lobby: portalAuthedProcedure.handler(({ context }) => portalSeats(context.user.id)),
+  /** How many places this user can go (supplier seats, plus a workspace of their own): the shell
+   *  offers the /login chooser when there are two. */
+  lobby: portalAuthedProcedure.handler(async ({ context }) => {
+    const [seats, workspace] = await Promise.all([portalSeats(context.user.id), hasWorkspace(context.user.id)]);
+    return { places: seats.length + (workspace ? 1 : 0), workspace };
+  }),
 
   onboarding: onboardingRouter,
   company: companyRouter,

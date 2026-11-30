@@ -209,6 +209,21 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.lobby", () => {
     expect((await call(router.sap.lobby, undefined, ctx)).workspace?.needsAgent).toBe(false);
   });
 
+  test("Confire's own workspace (SALES_WORKSPACE) is born without SAP: no agent, no billing step", async () => {
+    const slug = `s${crypto.randomUUID().slice(0, 8)}`;
+    const u = await makeUser();
+    const before = process.env.SALES_WORKSPACE;
+    process.env.SALES_WORKSPACE = slug;
+    try {
+      await auth.api.createOrganization({ body: { name: slug, slug, userId: u.userId } });
+    } finally {
+      if (before === undefined) delete process.env.SALES_WORKSPACE;
+      else process.env.SALES_WORKSPACE = before;
+    }
+    expect((await call(router.sap.lobby, undefined, apex(u.cookie))).workspace)
+      .toMatchObject({ slug, needsAgent: false, needsBilling: false });
+  });
+
   test("a member is sent on to the workspace even without an agent; a seat is never a workspace", async () => {
     const { tenantId, slug } = await makeTenant();
     const member = await makeUser("member", tenantId);
