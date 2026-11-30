@@ -119,11 +119,24 @@ function Shell() {
   // The side nav, which is also the search's pages: one list, the role and SAP-access cuts made once.
   const home: SearchHit = { text: t("NAV_HOME"), icon: "home", to: "/" };
   const settings: SearchHit = { text: t("NAV_SETTINGS"), icon: "action-settings", to: "/settings" };
-  const b1 = (on: (entity: string) => boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => on(f.entity) && !!sap && canRead(sap, f.entity))
+  // A workspace that runs without SAP (CRM spec §5.3) has no B1 pages and no model builder.
+  const sapOptional = !!me.data?.sapOptional;
+  const b1 = (on: (entity: string) => boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => !sapOptional && on(f.entity) && !!sap && canRead(sap, f.entity))
     .map((f) => ({ text: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}` }));
   // Beas' pages (Reclamations) only when the agent serves Beas.
   const beas = (e: string) => BEAS_PAGES.has(e) && !!me.data?.beas;
+  const admin = role === "admin" || role === "owner";
   const groups: { text: string; items: SearchHit[] }[] = [
+    // The CRM (CRM spec §5.3), only in the workspace it is switched on for.
+    ...(me.data?.crm ? [{
+      text: t("NAV_CRM"), items: [
+        { text: t("CRM_DESK"), icon: "call", to: "/crm/desk" },
+        { text: t("CRM_COMPANIES"), icon: "building", to: "/crm/companies" },
+        { text: t("CRM_PEOPLE"), icon: "group", to: "/crm/people" },
+        { text: t("CRM_DEALS"), icon: "opportunity", to: "/crm/deals" },
+        ...(admin ? [{ text: t("CRM_PIPELINES"), icon: "process", to: "/crm/pipelines" }] : []),
+      ],
+    }] : []),
     { text: t("NAV_SALES"), items: [
       { text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configurations" },
       ...b1((e) => B1_DOCUMENTS.has(e)), ...b1(beas),
@@ -131,7 +144,7 @@ function Shell() {
     {
       text: t("NAV_MASTER_DATA"), items: [
         ...b1((e) => !B1_DOCUMENTS.has(e) && !BEAS_PAGES.has(e)),
-        ...(hasArea(role, "models") ? [{ text: t("NAV_MODELS"), icon: "tree", to: "/models" }] : []),
+        ...(hasArea(role, "models") && !sapOptional ? [{ text: t("NAV_MODELS"), icon: "tree", to: "/models" }] : []),
         ...(hasArea(role, "masterdata") ? [{ text: t("NAV_MASTERDATA"), icon: "table-view", to: "/masterdata" }] : []),
       ],
     },
@@ -158,7 +171,13 @@ function Shell() {
       ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configurations/${r.id}` })) }) },
     { key: "requests", header: t("NAV_REQUESTS"), options: orpc.requests.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
       ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configurations/${r.id}` })) }) },
-    ...(hasArea(role, "models") ? [
+    ...(me.data?.crm ? [
+      { key: "crm:companies", header: t("CRM_COMPANIES"), options: orpc.crm.companies.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+        ({ text: r.name, description: join(r.domain, r.region), icon: "building", to: `/crm/companies/${r.id}` })) }) },
+      { key: "crm:deals", header: t("CRM_DEALS"), options: orpc.crm.deals.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+        ({ text: r.name, description: r.companyName, icon: "opportunity", to: `/crm/deals/${r.id}` })) }) },
+    ] : []),
+    ...(hasArea(role, "models") && !sapOptional ? [
       { key: "models", header: t("NAV_MODELS"), options: orpc.models.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, icon: "tree", to: `/models/${r.id}` })) }) },
     ] : []),

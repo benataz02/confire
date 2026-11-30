@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, FlexBox, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Text, Title,
+  BusyIndicator, Button, FlexBox, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Switch, Text, Title,
 } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { UsageReport } from "@confire/ui/UsageReport.tsx";
@@ -106,6 +106,9 @@ function Workspace() {
     <ObjectPage hidePinButton
       titleArea={<ObjectPageTitle header={<Title>{d.workspace.name}</Title>}
         subHeader={<Text>{`${d.workspace.slug} · created ${toIsoDay(new Date(d.workspace.createdAt))}`}</Text>} />}>
+      <ObjectPageSection id="workspace" titleText="Workspace">
+        <SapOptional id={id} on={d.sapOptional} onDone={refresh} />
+      </ObjectPageSection>
       <ObjectPageSection id="sessions" titleText="Sessions">
         <Grid columns={SESSION_COLUMNS} state={sessionGrid.state} onStateChange={sessionGrid.onStateChange}
           rows={sessionRows} keyOf={(r) => String(r.id)} cellTemplates={sessionCells} loadAll={async () => sessionRows}
@@ -126,6 +129,27 @@ function Workspace() {
         <BillingDetails tenantId={id} />
       </ObjectPageSection>
     </ObjectPage>
+  );
+}
+
+/** A workspace that runs without SAP (CRM spec 2026-11-23 §5.3): no pairing, no B1 pages or model builder,
+ *  no quoting. Confire's own workspace is the first. */
+function SapOptional({ id, on, onDone }: { id: string; on: boolean; onDone: () => void }) {
+  const set = useMutation({
+    mutationFn: (next: boolean) => client.workspaces.setSapOptional({ id, on: next }),
+    onSuccess: (r) => { toast(r.sapOptional ? "Runs without SAP now" : "Needs SAP again"); onDone(); },
+  });
+  return (
+    <FlexBox direction="Column" gap="0.5rem" style={{ maxWidth: 720 }}>
+      {set.error ? <MessageStrip design="Negative" hideCloseButton>{set.error.message}</MessageStrip> : null}
+      <FlexBox alignItems="Center" gap="0.5rem">
+        <Switch id="sap-optional" checked={on} disabled={set.isPending} onChange={(e) => set.mutate(e.target.checked)} />
+        <Label for="sap-optional">Runs without SAP</Label>
+      </FlexBox>
+      <Text style={{ color: "var(--sapContent_LabelColor)" }}>
+        Admins are not sent to pair an agent, and the B1 pages, the model builder and quoting leave the workspace.
+      </Text>
+    </FlexBox>
   );
 }
 

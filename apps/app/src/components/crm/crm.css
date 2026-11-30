@@ -1,0 +1,135 @@
+/* The CRM's screens (CRM spec 2026-11-23 §5.3). Horizon variables only, as everywhere. */
+
+/* Native elements (dl, h2, h3) take the theme's type, as UI5's own do. */
+.confire-crm-brief, .confire-crm-people, .confire-canvas-wrap {
+  font-family: var(--sapFontFamily); font-size: var(--sapFontSize); color: var(--sapTextColor);
+}
+.confire-crm-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.confire-crm-muted { color: var(--sapContent_LabelColor); font-size: var(--sapFontSmallSize); }
+.confire-crm-dialog-footer { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; padding: 0.25rem 0; }
+.confire-crm-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+
+/* --- the activity composer ------------------------------------------------------------------- */
+.confire-crm-composer { display: flex; flex-direction: column; gap: 0.5rem; margin-block-end: 1rem; max-width: 48rem; }
+.confire-crm-composer ui5-textarea { width: 100%; }
+.confire-crm-composer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+
+/* --- people ------------------------------------------------------------------------------------ */
+.confire-crm-people { display: flex; flex-direction: column; gap: 0.75rem; max-width: 56rem; }
+.confire-crm-person {
+  display: flex; flex-direction: column; gap: 0.375rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: var(--sapElement_BorderCornerRadius);
+  background: var(--sapList_Background);
+}
+.confire-crm-person > header { display: flex; align-items: flex-start; gap: 0.75rem; }
+.confire-crm-person > header > div:first-child { display: flex; flex-direction: column; gap: 0.125rem; min-width: 10rem; }
+.confire-crm-person > header > .confire-crm-tags { flex: 1; justify-content: flex-end; }
+.confire-crm-person-name { font-family: var(--sapFontBoldFamily); }
+.confire-crm-channels { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.confire-crm-channel { display: inline-flex; align-items: center; gap: 0.375rem; }
+.confire-crm-channel ui5-icon { color: var(--sapContent_IconColor); width: 1rem; height: 1rem; }
+.confire-crm-refused { color: var(--sapContent_LabelColor); }
+
+/* --- the calling desk -------------------------------------------------------------------------- */
+.confire-crm-desk { height: 100%; }
+.confire-crm-queue { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.confire-crm-queue > ui5-list { flex: 1; min-height: 0; overflow: auto; }
+.confire-crm-brief:focus { outline: none; }
+.confire-crm-brief { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.confire-crm-brief-body { flex: 1; min-height: 0; overflow: auto; padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 1.25rem; }
+.confire-crm-brief-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; }
+.confire-crm-brief-head h2 {
+  margin: 0; font-family: var(--sapFontHeaderFamily); font-size: var(--sapFontHeader3Size); color: var(--sapTitleColor);
+}
+.confire-crm-dial { font-size: var(--sapFontLargeSize); font-variant-numeric: tabular-nums; }
+.confire-crm-section-title {
+  margin: 0 0 0.5rem; font-family: var(--sapFontBoldFamily); font-size: var(--sapFontSize); color: var(--sapContent_LabelColor);
+}
+.confire-crm-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
+.confire-crm-facts dt { color: var(--sapContent_LabelColor); }
+.confire-crm-facts dd { margin: 0; }
+
+/* The outcome row: the caller's hand lives here, so it stays put under the brief. */
+.confire-crm-outcome {
+  display: flex; flex-direction: column; gap: 0.5rem;
+  padding: 0.75rem 1.5rem 1rem;
+  border-top: 1px solid var(--sapGroup_TitleBorderColor);
+  background: var(--sapPageFooter_Background);
+}
+.confire-crm-outcome-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.confire-crm-outcome-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+.confire-crm-outcome ui5-textarea { width: 100%; }
+.confire-crm-notice {
+  padding: 0.5rem 0.75rem; border-radius: var(--sapElement_BorderCornerRadius);
+  background: var(--sapInformationBackgroundColor); color: var(--sapTextColor); white-space: pre-wrap;
+}
+
+/* --- the pipeline canvas ----------------------------------------------------------------------- */
+.confire-canvas-wrap { display: flex; min-height: 26rem; }
+.confire-canvas {
+  position: relative; flex: 1; min-width: 0; overflow: auto;
+  padding: 2.5rem 2rem 1.5rem;
+  background-color: var(--sapBackgroundColor);
+  /* n8n's dotted ground, from the theme's own border colour */
+  background-image: radial-gradient(var(--sapList_BorderColor) 1px, transparent 1.2px);
+  background-size: 1.25rem 1.25rem;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: var(--sapElement_BorderCornerRadius);
+}
+.confire-canvas-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.confire-canvas-lines > path { fill: none; stroke: var(--sapContent_ForegroundBorderColor); stroke-width: 1.5; }
+.confire-canvas-lines > path.lost { stroke-dasharray: 5 4; }
+.confire-canvas-lines marker path { fill: var(--sapContent_ForegroundBorderColor); }
+.confire-canvas-board { position: relative; width: max-content; }
+.confire-canvas-row { display: flex; align-items: center; }
+/* The "+" sits on the line between two nodes: the gap is the line's length. */
+.confire-canvas-plus, .confire-canvas-gap { flex: none; width: 3.5rem; display: flex; justify-content: center; }
+.confire-canvas-row > .confire-canvas-plus:first-child, .confire-canvas-row > .confire-canvas-gap:first-child { width: 2.5rem; justify-content: flex-start; }
+.confire-canvas-plus ui5-button { border-radius: 50%; min-width: 0; }
+.confire-canvas-lost { position: relative; display: flex; align-items: center; gap: 1.5rem; margin-top: 4.5rem; padding-inline-start: 2.5rem; }
+.confire-canvas-from-any {
+  position: absolute; left: 2.5rem; top: -2.5rem; translate: 7rem 0;
+  font-size: var(--sapFontSmallSize); color: var(--sapContent_LabelColor);
+  background: var(--sapBackgroundColor); padding: 0 0.25rem;
+}
+.confire-canvas-hint { display: block; margin-top: 1.5rem; color: var(--sapContent_LabelColor); font-size: var(--sapFontSmallSize); }
+
+.confire-canvas-node {
+  position: relative; flex: none; width: 14.5rem;
+  border-radius: var(--sapTile_BorderCornerRadius);
+  cursor: pointer;
+  transition: outline-color 150ms ease-out, opacity 150ms ease-out;
+  outline: 2px solid transparent; outline-offset: 2px;
+}
+.confire-canvas-node[draggable="true"] { cursor: grab; }
+.confire-canvas-node > ui5-card { width: 100%; }
+.confire-canvas-node:focus-visible { outline: var(--sapContent_FocusWidth) var(--sapContent_FocusStyle) var(--sapContent_FocusColor); }
+.confire-canvas-node[aria-current="true"] { outline-color: var(--sapSelectedColor); }
+.confire-canvas-node[data-problem="true"] { outline-color: var(--sapErrorBorderColor); }
+.confire-canvas-node[data-dragging="true"] { opacity: 0.45; }
+.confire-canvas-node[data-drop="true"] { outline: 2px dashed var(--sapSelectedColor); }
+.confire-canvas-node-meta { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0 1rem 0.75rem; }
+.confire-canvas-icon-open { color: var(--sapContent_IconColor); }
+.confire-canvas-icon-won { color: var(--sapPositiveElementColor); }
+.confire-canvas-icon-lost { color: var(--sapNegativeElementColor); }
+
+.confire-canvas-side {
+  flex: none; width: 20rem; margin-inline-start: 1rem;
+  display: flex; flex-direction: column; gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: var(--sapElement_BorderCornerRadius);
+  background: var(--sapList_Background);
+}
+.confire-canvas-side > header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.confire-canvas-side-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: auto; }
+
+@media (max-width: 64rem) {
+  .confire-canvas-wrap { flex-direction: column; }
+  .confire-canvas-side { width: auto; margin: 1rem 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confire-canvas-node { transition: none; }
+}

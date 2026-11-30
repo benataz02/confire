@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Menu, MenuItem, type ButtonDomRef } from "@ui5/webcomponents-react";
-import { orpc, useCurrency, useSapAccess } from "../../../orpc.ts";
+import { meQuery, orpc, useCurrency, useSapAccess } from "../../../orpc.ts";
 import { canWrite } from "@confire/db/sap-access";
 import { viewsQuery } from "@confire/ui/views.ts";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
@@ -69,6 +69,7 @@ function Configs() {
   const i18n = useI18n();
   const ui = useUiI18n();
   const sap = useSapAccess();
+  const me = useQuery(meQuery);
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   const navigate = useNavigate({ from: "/$slug" });
   const qc = useQueryClient();
@@ -183,7 +184,8 @@ function Configs() {
         const quotedSel = sel.some((r) => r.quotable !== true || r.docEntry != null);
         return (
           <>
-            {sap && canWrite(sap, "Quotations") ? <CopyToQuotation rows={sel} /> : null}
+            {/* No quoting in a workspace that runs without SAP (CRM spec §5.3). */}
+            {sap && canWrite(sap, "Quotations") && !me.data?.sapOptional ? <CopyToQuotation rows={sel} /> : null}
             <Button icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
               onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })}>
               {duplicate.isPending ? t("CONFIG_DUPLICATING") : t("CONFIG_DUPLICATE")}
