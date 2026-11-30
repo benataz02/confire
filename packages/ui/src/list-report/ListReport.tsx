@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -9,6 +9,7 @@ import {
   buildPool, decodeFilters, encodeFilters, resolveListState, toQuery, useViews, viewLabel,
 } from "../views.ts";
 import { useUiSource } from "../source.tsx";
+import { usePhone } from "../phone.ts";
 import { HOME_KEY, type HomeLayout } from "../homeLayout.ts";
 import { toast } from "../toast.ts";
 import type { ListData } from "../useListView.ts";
@@ -156,9 +157,16 @@ export function ListReport({
 
   const err = data.error ?? views.error ?? pin.error ?? error;
 
+  // On a phone the filter bar, expanded, fills the first screen and leaves the rows below the fold: it
+  // starts snapped (the title's arrow expands it) and then stays as the user leaves it.
+  const phone = usePhone();
+  const [snapped, setSnapped] = useState(phone);
+
   return (
     <DynamicPage
       hidePinButton
+      headerSnapped={snapped}
+      onTitleToggle={(e) => setSnapped(e.target.headerSnapped)}
       titleArea={
         <DynamicPageTitle
           heading={<ViewTitle title={feature.title} views={views} style={headingStyle} />}

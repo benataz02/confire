@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -7,6 +7,7 @@ import {
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js";
 import { CALL_OUTCOMES, channelRule, type Fact } from "@confire/db/crm";
+import { usePhone } from "@confire/ui/phone.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
@@ -24,16 +25,6 @@ export const Route = createFileRoute("/$slug/crm/desk")({
 const OUTCOME_ICON: Record<(typeof CALL_OUTCOMES)[number], string> = {
   no_answer: "call", call_back: "history", not_interested: "decline", wrong_person: "employee-rejections", meeting_booked: "appointment-2",
 };
-
-/** FlexibleColumnLayout's own phone width: one column only, so the desk shows the queue or the call. */
-const PHONE = "(max-width: 599px)";
-function usePhone() {
-  return useSyncExternalStore((cb) => {
-    const m = window.matchMedia(PHONE);
-    m.addEventListener("change", cb);
-    return () => m.removeEventListener("change", cb);
-  }, () => window.matchMedia(PHONE).matches);
-}
 
 function Desk() {
   const t = useT();
