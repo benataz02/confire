@@ -8,12 +8,12 @@ import { seedPipeline } from "../src/pipelines.ts";
 import { useTestAdapter } from "../src/assistant/model.ts";
 import { notificationsSettled } from "../src/notify.ts";
 import { bormeSignals, companyKey, parseBorme, useTestNet } from "../src/prospect.ts";
-import { verify, type RawResearch } from "../src/research.ts";
+import { pageText, siteLinks, verify, type RawResearch } from "../src/research.ts";
 import { call, makeTenant, makeUser, tenantHeaders } from "./harness.ts";
 
-// AI prospecting (spec 2026-11-23 §5.4): runs propose companies deduped by domain, research keeps a fact
-// only when a page fetched in that call holds its quote, a person accepts or rejects every proposal,
-// nothing reaches a real endpoint (useTestNet, a fake model).
+// AI prospecting (spec 2026-11-23 §5.4): runs propose companies deduped by domain, research reads the
+// company's own site first and keeps a fact only when a page fetched for it holds its quote, a person
+// accepts or rejects every proposal, nothing reaches a real endpoint (useTestNet, a fake model).
 
 let sales: { tenantId: string; slug: string };
 let admin: Awaited<ReturnType<typeof makeUser>>;
@@ -49,6 +49,16 @@ test("BORME: acts parsed per company; names keyed without legal form or accents"
   expect(companyKey("Calderería Oria S. Coop.")).toBe("CALDERERIA ORIA");
 });
 
+test("a site's pages: readable text, and the links worth reading on the same site", () => {
+  const html = `<html><head><title>Oria</title><script>var x = "<p>no</p>";</script></head><body>
+    <nav><a href="/empresa/">Empresa</a> <a class="x" href="https://www.oria.eus/contacto#form">Contacto</a> <a href="/blog">Blog</a>
+    <a href="https://linkedin.com/company/oria">in</a> <a href="/catalogo.pdf">PDF</a> <a href="/empresa">again</a> <a href="mailto:a@oria.eus">mail</a></nav>
+    <p>Calderer&iacute;a Oria &amp; hijos, &#8220;a medida&#8221;</p><p>Tel.&nbsp;943 12 34 56</p></body></html>`;
+  expect(pageText(html)).toBe("Empresa Contacto Blog in PDF again mail\nCalderería Oria & hijos, “a medida”\nTel. 943 12 34 56");
+  expect(siteLinks(html, "https://oria.eus", 4)).toEqual(["https://oria.eus/empresa/", "https://www.oria.eus/contacto"]);
+  expect(siteLinks(html, "https://oria.eus", 1)).toEqual(["https://oria.eus/empresa/"]);
+});
+
 test("verify keeps what a fetched page holds, nothing else", () => {
   const pages = new Map([["https://oria.eus/empresa", "Calderería Oria fabrica depósitos a medida bajo plano. Tel. 943 12 34 56. Ane Etxeberria, directora técnica."]]);
   const raw: RawResearch = {
@@ -76,12 +86,13 @@ test("verify keeps what a fetched page holds, nothing else", () => {
 
 // --- the fakes ------------------------------------------------------------------------------------------
 
-/** A fake model whose calls each "fetch" these pages first, as the Anthropic adapter streams them. */
+/** A fake model whose calls with tools each "fetch" these pages first, as the Anthropic adapter streams
+ *  them. */
 function fakeWithPages(pages: [string, string][]) {
   const fake = fakeText();
   const orig = fake.chatStream.bind(fake);
   fake.chatStream = async function* (o) {
-    for (const [url, text] of pages) {
+    for (const [url, text] of o.tools?.length ? pages : []) {
       const id = crypto.randomUUID();
       yield {
         type: "TOOL_CALL_START", toolCallId: id, toolCallName: "web_fetch", parentMessageId: "m", model: "fake", timestamp: Date.now(), index: 0,
@@ -109,6 +120,7 @@ function net(...routes: Route[]) {
   return seen;
 }
 const ok = (v: unknown) => Response.json(v);
+const html = (body: string) => new Response(`<html><body>${body}</body></html>`, { headers: { "content-type": "text/html; charset=utf-8" } });
 
 // --- settings -------------------------------------------------------------------------------------------
 
@@ -143,14 +155,17 @@ test("a run: TheirStack's finds proposed (known domains skipped), BORME acts as 
       { titulo: "MADRID", url_xml: "https://www.boe.es/t/m.xml" },
     ] }] }] } } }) : undefined,
     (url) => url === "https://www.boe.es/t/a.xml" ? new Response(BORME_XML) : undefined,
+    // The company's own site: its home page links to the page the answer is on.
+    (url) => url === "https://manhattan.es" ? html(`<nav><a href="/empresa">Empresa</a></nav><p>Abrasivos Manhattan</p>`) : undefined,
+    (url) => url === "https://manhattan.es/empresa" ? html(`<p>Abrasivos Manhattan fabrica muelas a medida seg&uacute;n plano del cliente.</p>`) : undefined,
   );
-  const fake = fakeWithPages([["https://manhattan.es/empresa", "Abrasivos Manhattan fabrica muelas a medida según plano del cliente."]]);
-  // The loop's call, then the structured answer.
-  fake.setResponses([{ text: "" }, research({ answers: [{ key: "configure_to_order", value: "yes", url: "https://manhattan.es/empresa", quote: "muelas a medida según plano" }] })]);
+  const fake = fakeText();
+  // The site's read has no tools: one structured call.
+  fake.setResponses([research({ answers: [{ key: "configure_to_order", value: "yes", url: "https://manhattan.es/empresa", quote: "muelas a medida según plano" }] })]);
   useTestAdapter(fake);
 
   const { id } = await call(router.crm.runs.start, {
-    brief: "abrasives makers on B1", filters: { sources: ["theirstack"], country: "ES", provinces: ["araba"], max: 10 },
+    brief: "abrasives makers on B1", filters: { sources: ["theirstack"], country: "ES", provinces: ["araba"], max: 10, research: true },
   }, as(member));
   await notificationsSettled();
 
@@ -178,6 +193,55 @@ test("a run: TheirStack's finds proposed (known domains skipped), BORME acts as 
   const desk = await call(router.crm.desk, undefined, as(member));
   // Ranked by fit: it outranks the known company that has none.
   expect(desk.findIndex((r) => r.companyId === c.id)).toBeLessThan(desk.findIndex((r) => r.name === "Already Known"));
+});
+
+test("a run without research proposes only: no site read, no model call", async () => {
+  const seen = net((url) => url.includes("theirstack.com") ? ok({ data: [
+    { name: "Muelles Sin Leer", domain: "sinleer.es", url: "https://sinleer.es", country_code: "ES", city: null, employee_count: 30 },
+  ] }) : undefined);
+  const fake = fakeText();
+  useTestAdapter(fake);
+  const before = (await db.select().from(aiUsage).where(eq(aiUsage.tenantId, sales.tenantId))).length;
+  const { id } = await call(router.crm.runs.start, { brief: "springs on B1", filters: { sources: ["theirstack"], country: "ES", provinces: [], max: 5 } }, as(member));
+  await notificationsSettled();
+  const [run] = await db.select().from(prospectRun).where(eq(prospectRun.id, id));
+  expect(run).toMatchObject({ status: "done", found: 1, error: null });
+  expect(seen.map((s) => new URL(s.url).host)).toEqual(["api.theirstack.com"]);
+  expect((await db.select().from(aiUsage).where(eq(aiUsage.tenantId, sales.tenantId))).length).toBe(before);
+  const [c] = await db.select().from(company).where(eq(company.runId, id));
+  expect(c).toMatchObject({ state: "proposed", facts: {} });
+});
+
+test("Research reads the site first and searches the web only for what it left unknown", async () => {
+  const { id } = await call(router.crm.companies.create, { name: "Calderería Oria", domain: "oria.eus" }, as(member));
+  net(
+    (url) => url === "https://oria.eus" ? html(`<a href="/enpresa">Enpresa</a><p>Calderería Oria</p>`) : undefined,
+    (url) => url === "https://oria.eus/enpresa" ? html(`<p>Fabricamos depósitos a medida bajo plano.</p><p>Ane Etxeberria, directora técnica</p>`) : undefined,
+  );
+  const fake = fakeWithPages([["https://jobs.example/oria", "Calderería Oria busca técnico de ofertas con SAP Business One."]]);
+  let webAsked = "";
+  fake.setResponses([
+    // The site's read (one call, no tools), then the web's loop and its answer.
+    research({
+      answers: [{ key: "configure_to_order", value: "yes", url: "https://oria.eus/enpresa", quote: "depósitos a medida bajo plano" }],
+      people: [{ name: "Ane Etxeberria", title: "Directora técnica", url: "https://oria.eus/enpresa", quote: "Ane Etxeberria, directora técnica" }],
+    }),
+    ({ request }) => { webAsked = JSON.stringify(request); return { text: "" }; },
+    research({ answers: [
+      { key: "runs_sap_b1", value: "yes", url: "https://jobs.example/oria", quote: "técnico de ofertas con SAP Business One" },
+      // The site already answered this one: the site's answer stays.
+      { key: "configure_to_order", value: "no", url: "https://jobs.example/oria", quote: "Calderería Oria busca técnico" },
+    ] }),
+  ]);
+  useTestAdapter(fake);
+  await call(router.crm.companies.research, { id }, as(member));
+  // The web call was asked only the questions the site left open.
+  expect(webAsked).toContain("hiring_estimators —");
+  expect(webAsked).not.toContain("configure_to_order —");
+  const [c] = await db.select().from(company).where(eq(company.id, id));
+  expect(c!.facts.configure_to_order).toMatchObject({ value: "yes", source: { url: "https://oria.eus/enpresa" } });
+  expect(c!.facts.runs_sap_b1).toMatchObject({ value: "yes", source: { url: "https://jobs.example/oria" } });
+  expect((await db.select().from(person).where(eq(person.companyId, id))).map((p) => p.name)).toEqual(["Ane Etxeberria"]);
 });
 
 test("research fails closed: a quote no fetched page holds is not kept", async () => {

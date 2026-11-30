@@ -7,7 +7,9 @@ import {
 import {
   applyResearch, domainOf, lastRejections, proposeCompanies, recordLookup, settingsOf, addSignals, type Candidate,
 } from "./crm.ts";
-import { researchCompany, webCandidates, type Rejection } from "./research.ts";
+import {
+  mergeResearch, NO_RESEARCH, pageText, readSite, searchWeb, siteLinks, webCandidates, type CompanyBrief, type Rejection,
+} from "./research.ts";
 import { assertAssistant, type Meter } from "./assistant/usage.ts";
 import { decryptSecret, encryptSecret } from "./crypto.ts";
 import { background } from "./notify.ts";
@@ -22,7 +24,7 @@ import { t } from "./i18n/index.ts";
 // --- the network ------------------------------------------------------------------------------------
 
 let testNet: ((url: string, init?: RequestInit) => Promise<Response>) | null = null;
-/** Tests only: answer every outside request (TheirStack, BORME, FullEnrich) with this. */
+/** Tests only: answer every outside request (TheirStack, BORME, FullEnrich, companies' sites) with this. */
 export function useTestNet(f: typeof testNet): void { testNet = f; }
 
 /** Every outside request of the CRM's sources. Under `bun test` without a fake it refuses, so no test
@@ -122,8 +124,11 @@ export async function startRun(tenantId: string, userId: string, input: { brief:
   const f = input.filters;
   if (!f.sources.length) throw new ORPCError("BAD_REQUEST", { message: t("CRM_RUN_NO_SOURCE") });
   if (f.sources.includes("theirstack") && !keyOf(s, "theirstack")) throw new ORPCError("BAD_REQUEST", { message: t("CRM_NO_THEIRSTACK_KEY") });
-  await assertAssistant(tenantId); // research runs on every company found, whatever the source
-  await assertBudget(tenantId, s);
+  // Claude runs only for the web source or research in the run; TheirStack alone spends no model call.
+  if (f.research || f.sources.includes("web")) {
+    await assertAssistant(tenantId);
+    await assertBudget(tenantId, s);
+  }
   const [busy] = await db.select({ id: prospectRun.id }).from(prospectRun)
     .where(and(eq(prospectRun.tenantId, tenantId), eq(prospectRun.status, "running"), gte(prospectRun.createdAt, new Date(Date.now() - STALE_MS)))).limit(1);
   if (busy) throw new ORPCError("CONFLICT", { message: t("CRM_RUN_BUSY") });
@@ -132,20 +137,62 @@ export async function startRun(tenantId: string, userId: string, input: { brief:
   return { id: run!.id };
 }
 
-/** One research call for one company, written. */
-async function researchInto(tenantId: string, id: string, s: CrmSettingsDoc, rejections: Rejection[], m: Meter, runId: string | null): Promise<void> {
-  const [c] = await db.select().from(company).where(and(eq(company.id, id), eq(company.tenantId, tenantId))).limit(1);
-  if (!c) throw new ORPCError("NOT_FOUND");
-  const r = await researchCompany(c, s.rubric, rejections, m);
-  await applyResearch(tenantId, id, r, s, runId);
+// --- research ---------------------------------------------------------------------------------------
+
+/** About-, contact-, jobs- and products-like pages read besides the home page. */
+const SITE_LINKS = 4;
+// ponytail: the first 15,000 characters (~4k tokens) of each page; a page's tail is rarely what the
+// rubric asks, and the cap keeps a company's read under a cent. Raise it if facts come back thin.
+const PAGE_CHARS = 15_000;
+
+async function getPage(url: string): Promise<{ url: string; html: string } | null> {
+  try {
+    const res = await net(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; ConfireBot/1.0)", Accept: "text/html" } });
+    if (!res.ok || /pdf|image|octet-stream|zip/.test(res.headers.get("content-type") ?? "")) return null;
+    return { url: res.url || url, html: await res.text() };
+  } catch {
+    return null; // unreachable, blocked or slow: the site simply gives less
+  }
 }
 
-/** Research again, from the company's page: its own call, metered and capped like a run's. */
+/** The company's own site as text, by URL: its home page and the pages it links to that the rubric
+ *  needs. Empty when there is no site or it does not answer. */
+async function sitePages(c: CompanyBrief): Promise<Map<string, string>> {
+  const pages = new Map<string, string>();
+  const start = c.website || (c.domain ? `https://${c.domain}` : null);
+  const home = start ? await getPage(start) : null;
+  if (!home) return pages;
+  const add = (p: { url: string; html: string } | null) => {
+    const text = p ? pageText(p.html).slice(0, PAGE_CHARS) : "";
+    if (text) pages.set(p!.url, text);
+  };
+  add(home);
+  for (const p of await Promise.all(siteLinks(home.html, home.url, SITE_LINKS).map(getPage))) add(p);
+  return pages;
+}
+
+/** One company researched and written: its own site read in one call; `deep` (a person asked) goes on to
+ *  web search for the questions the site left unknown. A run's company whose site cannot be read is
+ *  left as it is. */
+async function researchInto(tenantId: string, id: string, s: CrmSettingsDoc, rejections: Rejection[], m: Meter, runId: string | null, deep: boolean): Promise<void> {
+  const [c] = await db.select().from(company).where(and(eq(company.id, id), eq(company.tenantId, tenantId))).limit(1);
+  if (!c) throw new ORPCError("NOT_FOUND");
+  const pages = await sitePages(c);
+  let r = pages.size ? await readSite(c, pages, s.rubric, rejections, m) : null;
+  if (deep) {
+    const open = s.rubric.filter((q) => !r?.facts[q.key]);
+    if (!r || open.length) r = mergeResearch(r ?? NO_RESEARCH, await searchWeb(c, open.length ? open : s.rubric, rejections, m));
+  }
+  if (r) await applyResearch(tenantId, id, r, s, runId);
+}
+
+/** Research from the company's page: its site, then the web for what the site leaves unknown; metered
+ *  and capped like a run's. */
 export async function researchOne(tenantId: string, userId: string, id: string): Promise<void> {
   const s = await settingsOf(tenantId);
   await assertAssistant(tenantId);
   await assertBudget(tenantId, s);
-  await researchInto(tenantId, id, s, await lastRejections(tenantId), meterFor(tenantId, userId), null);
+  await researchInto(tenantId, id, s, await lastRejections(tenantId), meterFor(tenantId, userId), null, true);
 }
 
 const meterFor = (tenantId: string, userId: string, onCost?: (usd: number) => void): Meter =>
@@ -179,12 +226,13 @@ async function work(runId: string, tenantId: string, userId: string, brief: stri
       await addSignals(tenantId, await bormeSignals(f.provinces, named), s);
     }
 
+    // Research in the run only when asked; otherwise a person researches the ones worth it from To review.
     let failed = 0;
-    for (const id of ids) {
+    for (const id of f.research ? ids : []) {
       try {
         await assertAssistant(tenantId);
         await assertBudget(tenantId, s);
-        await researchInto(tenantId, id, s, rejections, m, runId);
+        await researchInto(tenantId, id, s, rejections, m, runId, false);
       } catch (e) {
         // Out of budget or switched off: the rest stay proposed, unresearched, and the run says why.
         if (isLimit(e)) { await done({ status: "done", error: (e as Error).message }); return; }
@@ -204,6 +252,8 @@ async function work(runId: string, tenantId: string, userId: string, brief: stri
 export const bandOf = (n: number | null | undefined): string | null =>
   n == null ? null : n < 10 ? "1-9" : n < 50 ? "10-49" : n < 250 ? "50-249" : n < 1000 ? "250-999" : "1000+";
 
+const TS_PAGE = 25;
+
 type TsCompany = {
   name: string; domain: string | null; url: string | null; country_code: string | null; city: string | null; employee_count: number | null;
   technologies_found?: { technology?: { slug?: string }; jobs?: number; last_date_found?: string | null }[];
@@ -212,20 +262,30 @@ type TsCompany = {
 /** Companies whose job posts name SAP Business One, in the run's country and size, none the workspace
  *  knows (credits are charged per company returned). */
 async function theirstackCompanies(key: string, f: RunFilters, known: string[]): Promise<Candidate[]> {
-  const res = await net("https://api.theirstack.com/v1/companies/search", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      company_technology_slug_or: ["sap-business-one"],
-      company_country_code_or: [f.country],
-      ...(f.minEmployees ? { min_employee_count: f.minEmployees } : {}),
-      ...(f.maxEmployees ? { max_employee_count: f.maxEmployees } : {}),
-      ...(known.length ? { company_domain_not: known.slice(0, 1000) } : {}),
-      limit: f.max, page: 0,
-    }),
-  });
-  if (!res.ok) throw new Error(t("CRM_THEIRSTACK_FAILED", res.status));
-  const { data } = await res.json() as { data: TsCompany[] };
+  const data: TsCompany[] = [];
+  // The free plan refuses a page over 25 (403 E-020, verified Nov 2026); pages of 25 work on every plan.
+  for (let page = 0; data.length < f.max; page++) {
+    const limit = Math.min(TS_PAGE, f.max - data.length);
+    const res = await net("https://api.theirstack.com/v1/companies/search", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        company_technology_slug_or: ["sap-business-one"],
+        company_country_code_or: [f.country],
+        ...(f.minEmployees ? { min_employee_count: f.minEmployees } : {}),
+        ...(f.maxEmployees ? { max_employee_count: f.maxEmployees } : {}),
+        ...(known.length ? { company_domain_not: known.slice(0, 1000) } : {}),
+        limit, page,
+      }),
+    });
+    if (!res.ok) {
+      const why = await res.json().then((b: { error?: { description?: string } }) => b.error?.description, () => undefined);
+      throw new Error(t("CRM_THEIRSTACK_FAILED", why ? `${res.status}: ${why}` : res.status));
+    }
+    const batch = (await res.json() as { data: TsCompany[] }).data;
+    data.push(...batch);
+    if (batch.length < limit) break;
+  }
   const today = new Date().toISOString().slice(0, 10);
   return data.map((c) => {
     const b1 = c.technologies_found?.find((x) => x.technology?.slug === "sap-business-one");

@@ -411,10 +411,23 @@ the person's role, the deal's problem / who decides / timeline, an email permiss
 writes the email in the person's language from the note, into the `mailto:` link.
 
 **As built (2026-11-30)** — the calls the design left open, and where the build went past it:
+- *Research, cheap first* (replaces "one bounded agent call per company", which cost up to $5 a run on
+  Sonnet): a run researches only when its *Research each company now* box is ticked (`filters.research`,
+  off by default); otherwise its proposals arrive unresearched and a person presses *Research* (R) on the
+  ones worth it in To review or on the company's page. Research fetches the company's own site in code
+  (`prospect.ts` `sitePages`: the home page and up to 4 same-site about/contact/team/jobs/products links,
+  `research.ts` `pageText` / `siteLinks`, 15,000 characters a page) and reads it in **one call on
+  `ASSISTANT_INTAKE_MODEL` with no tools** (`readSite`). A person's *Research* then runs web search and
+  fetch (`searchWeb`, 3 searches and 4 fetches, same model) only for the rubric questions the site left
+  unknown; the site's answers win (`mergeResearch`). A run's company whose site does not answer stays
+  unresearched. With neither research nor the web source, a run makes no model call (no `assertAssistant`).
+  `// ponytail:` the Batch API (half price) was weighed and left out: at about $0.003 a company it saves
+  cents a run for a migration, a resume-on-read and results hours late.
 - *Web tools* (§7): the basic `web_search_20250305` / `web_fetch_20250910` through the installed adapter
-  (`model.ts` `webTools`; 4 searches and 6 fetches per company, 5 searches per list). Kept on purpose: web
-  fetch then returns a page's whole text, which the quote check reads (`fetchedPages` collects it off the
-  stream); the dynamic-filtering variants may hand the model less than the page. A PDF page is skipped.
+  (`model.ts` `webTools`; 3 searches and 4 fetches for a person's research, 5 searches per list). Kept on
+  purpose: web fetch then returns a page's whole text, which the quote check reads (`fetchedPages`
+  collects it off the stream); the dynamic-filtering variants may hand the model less than the page. A
+  PDF page is skipped.
 - *The check* (`research.ts` `verify`, `@confire/db/crm` `pageOfQuote`): case, spaces, quote marks and
   dashes folded; a quote under 8 characters proves nothing; one cited on the wrong page is re-pointed to
   the fetched page that holds it. An unknown is an absent fact. A person is kept when their quote names
@@ -496,7 +509,8 @@ founder runs a list.
 - The CRM is switched on by `SALES_WORKSPACE` for one workspace; a per-workspace switch when tenants get it.
 - No mirroring to SAP's Sales Opportunities.
 - Follow-up email via `mailto:`; no sending infrastructure. Runs start by hand; no schedule.
-- Research on `ASSISTANT_MODEL` (the project's model seam), metered and capped like the assistant.
+- Research on `ASSISTANT_INTAKE_MODEL` (the light model, through the project's model seam), the
+  company's own site first and the web only on a person's request, metered and capped like the assistant.
 - The exclusion-list check is a dated tick per number, not an integration.
 
 ## 9. The founder's tasks (not code)

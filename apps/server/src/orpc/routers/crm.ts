@@ -180,6 +180,7 @@ export const crmRouter = {
         minEmployees: z.number().int().positive().max(1e6).optional(),
         maxEmployees: z.number().int().positive().max(1e6).optional(),
         max: z.number().int().min(1).max(50),
+        research: z.boolean().optional(),
       }),
     })).handler(({ input, context }) => startRun(context.tenantId, context.userId, input)),
   },

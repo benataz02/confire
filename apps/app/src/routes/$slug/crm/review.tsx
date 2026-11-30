@@ -7,6 +7,7 @@ import {
 import "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js";
 import { REJECT_REASONS, type Fact } from "@confire/db/crm";
 import { usePhone } from "@confire/ui/phone.ts";
+import { toast } from "@confire/ui/toast.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
@@ -94,11 +95,14 @@ function Verdict({ id, onDecided, onBack }: { id: string; onDecided: (text: stri
       onDecided(input.accept ? t("CRM_REVIEW_ACCEPTED", q.data?.company.name ?? "") : t("CRM_REVIEW_REJECTED", q.data?.company.name ?? "", t(`CRM_REJECT_${input.reason.toUpperCase()}`)));
     },
   }));
+  // A run researches nothing unless asked: research the proposals worth it here, before deciding.
+  const research = useMutation(orpc.crm.companies.research.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_RESEARCHED")); } }));
   const accept = () => review.mutate({ id, accept: true });
   const reject = (reason: (typeof REJECT_REASONS)[number]) => review.mutate({ id, accept: false, reason, note: note || null });
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName.startsWith("UI5-INPUT") || e.altKey || e.ctrlKey || e.metaKey || review.isPending) return;
     if (e.key === "a" || e.key === "A") { e.preventDefault(); accept(); return; }
+    if ((e.key === "r" || e.key === "R") && !research.isPending) { e.preventDefault(); research.mutate({ id }); return; }
     const reason = REJECT_REASONS[Number(e.key) - 1];
     if (reason) { e.preventDefault(); reject(reason); }
   };
@@ -115,7 +119,7 @@ function Verdict({ id, onDecided, onBack }: { id: string; onDecided: (text: stri
   const other = Object.entries(facts).filter(([k]) => !fitKeys.has(k));
 
   return (
-    <section ref={section} tabIndex={-1} className="confire-crm-brief" aria-label={c.name} aria-keyshortcuts="A 1 2 3 4 5 6" onKeyDown={onKey}>
+    <section ref={section} tabIndex={-1} className="confire-crm-brief" aria-label={c.name} aria-keyshortcuts="A R 1 2 3 4 5 6" onKeyDown={onKey}>
       <div className="confire-crm-brief-body">
         {onBack ? <div><Button design="Transparent" icon="nav-back" onClick={onBack}>{t("CRM_REVIEW_QUEUE")}</Button></div> : null}
         <div className="confire-crm-brief-head">
@@ -149,9 +153,12 @@ function Verdict({ id, onDecided, onBack }: { id: string; onDecided: (text: stri
       </div>
 
       <div className="confire-crm-outcome" role="group" aria-label={t("CRM_REVIEW_DECIDE")}>
-        {review.error ? <MessageStrip design="Negative" hideCloseButton>{review.error.message}</MessageStrip> : null}
+        {review.error || research.error ? <MessageStrip design="Negative" hideCloseButton>{(review.error ?? research.error)!.message}</MessageStrip> : null}
         <div className="confire-crm-outcome-buttons">
           <Button design="Emphasized" icon="accept" disabled={review.isPending} tooltip={`${t("CRM_REVIEW_ACCEPT_HINT")} (A)`} onClick={accept}>{t("CRM_ACCEPT")}</Button>
+          <Button icon="ai" disabled={research.isPending} tooltip={`${t("CRM_RESEARCH_HINT")} (R)`} onClick={() => research.mutate({ id })}>
+            {t(research.isPending ? "CRM_RESEARCHING" : "CRM_RESEARCH")}
+          </Button>
         </div>
         <Input value={note} maxlength={300} placeholder={t("CRM_REJECT_NOTE")} accessibleName={t("CRM_REJECT_NOTE")} onInput={(e) => setNote(e.target.value)} />
         <div className="confire-crm-outcome-buttons" role="group" aria-label={t("CRM_REJECT_AS")}>

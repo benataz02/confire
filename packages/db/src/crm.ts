@@ -313,6 +313,9 @@ export type RunFilters = {
   provinces: string[];
   minEmployees?: number;
   maxEmployees?: number;
-  /** companies to propose at most (each is one research call) */
+  /** companies to propose at most */
   max: number;
+  /** research each company in the run (its own site, one light-model call); absent: none, a person
+   *  researches the ones worth it from its page */
+  research?: boolean;
 };

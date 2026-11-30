@@ -111,6 +111,7 @@ export function FindCompaniesDialog({ open, onClose }: { open: boolean; onClose:
   const [country, setCountry] = useState("ES");
   const [provinces, setProvinces] = useState("");
   const [max, setMax] = useState(20);
+  const [research, setResearch] = useState(false);
   const start = useMutation(orpc.crm.runs.start.mutationOptions({
     onSuccess: () => { invalidate(); toast(t("CRM_RUN_STARTED")); onClose(); void navigate({ to: "/$slug/crm/runs" }); },
   }));
@@ -123,7 +124,7 @@ export function FindCompaniesDialog({ open, onClose }: { open: boolean; onClose:
           <Button design="Emphasized" disabled={brief.trim().length < 3 || !sources.length || !/^[A-Za-z]{2}$/.test(country) || start.isPending}
             onClick={() => start.mutate({
               brief, filters: {
-                sources, country: country.toUpperCase(), max,
+                sources, country: country.toUpperCase(), max, research,
                 provinces: provinces.split(",").map((p) => p.trim()).filter((p) => p.length >= 2).slice(0, 10),
               },
             })}>{t("CRM_RUN_START")}</Button>
@@ -154,6 +155,12 @@ export function FindCompaniesDialog({ open, onClose }: { open: boolean; onClose:
           <div style={{ display: "flex", flexDirection: "column" }}>
             <StepInput value={max} min={1} max={50} onChange={(e) => setMax(e.target.value || 1)} />
             <Text className="confire-crm-muted">{t("CRM_RUN_MAX_HINT")}</Text>
+          </div>
+        </FormItem>
+        <FormItem labelContent={<Label>{t("CRM_RUN_RESEARCH")}</Label>}>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <CheckBox text={t("CRM_RUN_RESEARCH_NOW")} checked={research} onChange={(e) => setResearch(e.target.checked)} />
+            <Text className="confire-crm-muted">{t("CRM_RUN_RESEARCH_HINT")}</Text>
           </div>
         </FormItem>
       </Form>
