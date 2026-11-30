@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { Hono } from "hono";
 import * as Sentry from "@sentry/bun";
 import { z } from "zod";
@@ -13,7 +15,7 @@ import { ITEM_UDF } from "./doc-copy.ts";
 import { agentHost, cloudflareConfig, provisionAgent } from "./cloudflare.ts";
 import { encryptSecret } from "./crypto.ts";
 import { readCapped } from "./files.ts";
-import { domainOf } from "./tenant.ts";
+import { authUrl, domainOf } from "./tenant.ts";
 
 // Pairing (spec 2026-10-21 §4): Confire shows a one-time code, the Go agent on the SAP server
 // redeems it for its secret and tunnel token. Nobody copies a secret, and the SAP credentials never
@@ -104,6 +106,62 @@ export async function redeemPairing(body: z.infer<typeof PairBody>) {
 // ---- The bundled build -------------------------------------------------------------------------
 // CI builds the Windows exe into the image beside its VERSION (apps/server/Dockerfile); dev has
 // neither, so the download is a 404 and nothing is ever "behind".
+
+/** The agent's stamp slot (apps/agent/main.go `stamp`): its marker, then 256 spaces for a URL. */
+const STAMP_MARKER = "CONFIRE-SERVER-STAMP:";
+const STAMP = Buffer.from(STAMP_MARKER + " ".repeat(256));
+
+/** The exe with `server` written into its stamp slot, so the agent pairs with the server it was
+ *  downloaded from. null when the slot is not there exactly once (an older build) or the URL does
+ *  not fit. */
+export function stampServer(exe: Buffer, server: string): Buffer | null {
+  const at = exe.indexOf(STAMP);
+  const url = Buffer.from(server);
+  if (at < 0 || exe.indexOf(STAMP, at + 1) >= 0 || url.length > 256) return null;
+  const out = Buffer.from(exe);
+  url.copy(out, at + STAMP_MARKER.length);
+  return out;
+}
+
+/** cloudflared's metrics under `bun run dev:pair` (scripts/pair-relay.ts METRICS). */
+const QUICK_TUNNEL_METRICS = "127.0.0.1:20249";
+
+/** The server an agent downloaded here should pair with: production's own address; in dev the one
+ *  the download came through (`dev:pair`'s quick tunnel, a LAN IP). A download on this machine
+ *  (localhost, which Vite's proxy also turns every host into) runs on the SAP server, where localhost
+ *  is not this machine: it gets `dev:pair`'s tunnel while one is open, else this machine's LAN
+ *  address. */
+async function pairServer(req: Request): Promise<string | null> {
+  if (domainOf(process.env.DOMAIN)) return authUrl;
+  const proto = req.headers.get("x-forwarded-proto") || new URL(req.url).protocol.slice(0, -1);
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  try {
+    const u = new URL(`${proto}://${host}`);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (!isLoopback(u.hostname)) return u.origin;
+    const tunnel = await fetch(`http://${QUICK_TUNNEL_METRICS}/quicktunnel`, { signal: AbortSignal.timeout(1000) })
+      .then((r) => r.json() as Promise<{ hostname?: string }>).then((j) => j.hostname, () => undefined);
+    if (tunnel) return `https://${tunnel}`;
+    u.hostname = lanAddress() ?? u.hostname;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
+const isLoopback = (h: string) => h === "localhost" || h.endsWith(".localhost") || h.startsWith("127.") || h === "[::1]";
+
+/** This machine's LAN IPv4: the first one off loopback and Docker's bridges.
+ *  ponytail: dev only, first match wins, and a firewall may refuse the box; `dev:pair` is the way
+ *  that always works. */
+function lanAddress(): string | null {
+  for (const [name, addrs] of Object.entries(networkInterfaces())) {
+    if (/^(docker|br-|veth|virbr)/.test(name)) continue;
+    const a = addrs?.find((x) => x.family === "IPv4" && !x.internal);
+    if (a) return a.address;
+  }
+  return null;
+}
 
 const DIST = new URL("../../agent/dist/", import.meta.url).pathname;
 
@@ -260,7 +318,10 @@ export function agentRoutes(): Hono {
   app.get("/download/confire-agent.exe", async (c) => {
     const exe = Bun.file(`${DIST}confire-agent.exe`);
     if (!(await exe.exists())) return c.text("No agent build on this server.", 404);
-    return new Response(exe, {
+    const raw = Buffer.from(await exe.arrayBuffer());
+    const server = await pairServer(c.req.raw);
+    const body = (server ? stampServer(raw, server) : null) ?? raw;
+    return new Response(new Uint8Array(body.buffer as ArrayBuffer, body.byteOffset, body.byteLength), {
       headers: {
         "Content-Type": "application/vnd.microsoft.portable-executable",
         "Content-Disposition": `attachment; filename="confire-agent.exe"`,
@@ -270,4 +331,18 @@ export function agentRoutes(): Hono {
   });
 
   return app;
+}
+
+// ponytail: assert-based self-check — `bun apps/server/src/agent-pairing.ts`.
+if (import.meta.main) {
+  const exe = Buffer.concat([Buffer.from("MZ…"), STAMP, Buffer.from("…end")]);
+  const out = stampServer(exe, "https://abc.trycloudflare.com")!;
+  assert.equal(out.length, exe.length);
+  assert.ok(out.includes(STAMP_MARKER + "https://abc.trycloudflare.com "));
+  assert.ok(exe.includes(STAMP)); // the dist file's bytes stay unstamped
+  assert.equal(stampServer(out, "https://x"), null); // no slot left
+  assert.equal(stampServer(Buffer.concat([exe, STAMP]), "https://x"), null); // two slots
+  assert.equal(stampServer(exe, "https://" + "x".repeat(300)), null);
+  console.log("agent-pairing self-check ok");
+  process.exit(0);
 }

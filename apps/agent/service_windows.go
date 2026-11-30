@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -26,7 +25,7 @@ import (
 // The Windows service. A plain exe registered with sc.exe is killed by the Service Control Manager
 // after ~30 s (error 1053) because it never answers it; x/sys/windows/svc does.
 
-var serviceName = "ConfireAgent" + instance
+const serviceName = "ConfireAgent"
 
 const canInstall = true
 
@@ -38,8 +37,8 @@ const canInstall = true
 //go:embed all:bin
 var bundled embed.FS
 
-func installDir() string        { return filepath.Join(os.Getenv("ProgramFiles"), "Confire", "Agent"+instance) }
-func dataDir() string           { return filepath.Join(os.Getenv("ProgramData"), "Confire"+instance) }
+func installDir() string        { return filepath.Join(os.Getenv("ProgramFiles"), "Confire", "Agent") }
+func dataDir() string           { return filepath.Join(os.Getenv("ProgramData"), "Confire") }
 func logDir() string            { return filepath.Join(dataDir(), "logs") }
 func defaultConfigPath() string { return filepath.Join(dataDir(), "agent.json") }
 
@@ -201,7 +200,7 @@ func install() error {
 		}
 		if s == nil {
 			s, err = m.CreateService(serviceName, exe, mgr.Config{
-				DisplayName: strings.TrimSpace("Confire agent " + instance),
+				DisplayName: "Confire agent",
 				Description: "Connects SAP Business One to Confire. Settings: confire-agent setup.",
 				StartType:   mgr.StartAutomatic,
 			})
@@ -314,35 +313,26 @@ func copyFile(from, to string) error {
 
 // ---- Service mode ------------------------------------------------------------------------------
 
-type service struct {
-	log *log.Logger
-	out io.Writer
-}
+type service struct{ log *log.Logger }
 
 func runService() {
 	os.MkdirAll(logDir(), 0o700)
 	out := &logFile{path: filepath.Join(logDir(), "agent.log")}
-	svc.Run(serviceName, &service{log: log.New(out, "", log.LstdFlags), out: out})
+	svc.Run(serviceName, &service{log: log.New(out, "", log.LstdFlags)})
 }
 
 func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
-	cfg, err := loadConfig(defaultConfigPath())
+	st, err := loadSettings(defaultConfigPath())
 	if err != nil {
 		s.log.Print(err)
 		return true, 1 // a service-specific failure: the recovery actions restart it
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	var tunnel func(context.Context, *atomic.Bool)
-	if cfg.TunnelToken != "" {
-		self, _ := os.Executable()
-		cloudflared := filepath.Join(filepath.Dir(self), "cloudflared.exe")
-		tunnel = func(ctx context.Context, ready *atomic.Bool) {
-			runTunnel(ctx, cloudflared, cfg.TunnelToken, s.out, s.log, ready)
-		}
-	}
+	self, _ := os.Executable()
+	cloudflared := filepath.Join(filepath.Dir(self), "cloudflared.exe")
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, cfg, s.log, tunnel) }()
+	go func() { done <- serveAll(ctx, st, s.log, cloudflared) }()
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for {
 		select {

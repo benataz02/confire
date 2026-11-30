@@ -9,14 +9,24 @@ import (
 	"strings"
 )
 
-// Config is agent.json: written by the wizard (by hand in dev), read once at start. A hand edit —
+// Settings is agent.json: written by the wizard (by hand in dev), read once at start. A hand edit —
 // another company, another password — takes effect on the next service restart. SAP credentials
 // live here and nowhere else: pairing sends Confire the company's name, never a password.
 // ponytail: plain JSON behind an Administrators/SYSTEM-only ACL; DPAPI if a customer asks.
+type Settings struct {
+	// Connections: one per pairing — production, a test company, a dev server — each with its own
+	// port, secret and tunnel, all served by the one service.
+	Connections []*Config `json:"connections"`
+}
+
+// Config is one connection: a SAP company paired with one Confire workspace.
 type Config struct {
 	Port        int    `json:"port"`
 	Secret      string `json:"secret"`
 	TunnelToken string `json:"tunnelToken,omitempty"`
+	// Server and Slug are where it is paired: Pair again goes back to Server; Slug names it.
+	Server string `json:"server,omitempty"`
+	Slug   string `json:"slug,omitempty"`
 	// CompanyDb is one field for all three services, so printing can never render a document of
 	// another company than B1 reads.
 	CompanyDb string   `json:"companyDb"`
@@ -26,16 +36,13 @@ type Config struct {
 	Crystal   *Crystal `json:"crystal,omitempty"`
 }
 
-// Service is a Service Layer: B1's, or Beas'.
+// Service is a Service Layer: B1's (a session cookie), or Beas' (its session id as a bearer token).
 type Service struct {
 	URL string `json:"url"`
 	// BasePath under URL: B1's /b1s/v2/ when empty; the wizard writes Beas' whole URL instead.
 	BasePath string `json:"basePath,omitempty"`
-	// Auth is "session" (B1's POST Login, the default), "bearer" (Beas' POST Login, its session id
-	// as a bearer token) or "basic" (an Authorization header per call).
-	Auth string `json:"auth,omitempty"`
-	User string `json:"user"`
-	Pass string `json:"pass"`
+	User     string `json:"user"`
+	Pass     string `json:"pass"`
 }
 
 // Print is the SAP B1 API Gateway's Reporting Service. It holds no layouts: Confire sends the
@@ -57,35 +64,52 @@ type Crystal struct {
 
 const b1BasePath = "/b1s/v2/"
 
-func loadConfig(path string) (*Config, error) {
+func loadSettings(path string) (*Settings, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var c Config
-	if err := json.Unmarshal(raw, &c); err != nil {
+	var st Settings
+	if err := json.Unmarshal(raw, &st); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if c.Port == 0 {
-		c.Port = 4000
+	if len(st.Connections) == 0 {
+		return nil, fmt.Errorf("%s: no \"connections\" — pair this agent (confire-agent setup)", path)
 	}
-	switch {
-	case c.Secret == "":
-		return nil, fmt.Errorf("%s: no \"secret\" — pair this agent first (confire-agent setup)", path)
-	case c.CompanyDb == "":
-		return nil, fmt.Errorf("%s: no \"companyDb\"", path)
-	case c.B1.URL == "":
-		return nil, fmt.Errorf("%s: no \"b1\".\"url\"", path)
+	ports := map[int]bool{}
+	for i, c := range st.Connections {
+		at := fmt.Sprintf("%s: connection %d", path, i+1)
+		switch {
+		case c.Port == 0:
+			return nil, fmt.Errorf("%s: no \"port\"", at)
+		case ports[c.Port]:
+			return nil, fmt.Errorf("%s: port %d is another connection's", at, c.Port)
+		case c.Secret == "":
+			return nil, fmt.Errorf("%s: no \"secret\" — pair it again (confire-agent setup)", at)
+		case c.CompanyDb == "":
+			return nil, fmt.Errorf("%s: no \"companyDb\"", at)
+		case c.B1.URL == "":
+			return nil, fmt.Errorf("%s: no \"b1\".\"url\"", at)
+		}
+		ports[c.Port] = true
 	}
-	return &c, nil
+	return &st, nil
 }
 
-// saveConfig replaces the file in one rename, so a crash mid-write never leaves half a config.
-func saveConfig(path string, c *Config) error {
+// label names a connection in the wizard and the log.
+func (c *Config) label() string {
+	if c.Slug == "" {
+		return c.CompanyDb
+	}
+	return c.Slug + " (" + c.CompanyDb + ")"
+}
+
+// saveSettings replaces the file in one rename, so a crash mid-write never leaves half a config.
+func saveSettings(path string, st *Settings) error {
 	if err := prepareConfigDir(filepath.Dir(path)); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(c, "", "  ")
+	raw, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}

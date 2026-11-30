@@ -46,7 +46,7 @@ func TestOneLoginInFlight(t *testing.T) {
 	defer srv.Close()
 
 	base, _ := url.Parse(srv.URL + "/b1s/v2/")
-	s := newSession("b1", base, "Login", "Logout", "session", "SBODEMO", "manager", "x", log.New(io.Discard, "", 0))
+	s := newSession("b1", base, "Login", "Logout", false, "SBODEMO", "manager", "x", log.New(io.Discard, "", 0))
 	items := base.ResolveReference(&url.URL{Path: "Items"})
 	burst := func() {
 		var wg sync.WaitGroup
@@ -106,12 +106,12 @@ func TestBeasBearer(t *testing.T) {
 	quiet := log.New(io.Discard, "", 0)
 
 	// The UI's sentence, plus the login call and Beas' whole answer for Confire's server log.
-	_, err := newSession("Beas", base, "Login", "Logout", "bearer", "", "x", "nope", quiet).Do("GET", items, nil, nil)
+	_, err := newSession("Beas", base, "Login", "Logout", true, "", "x", "nope", quiet).Do("GET", items, nil, nil)
 	if e, _ := err.(*SAPError); e == nil || e.Message != "Login Fail: Wrong user, wrong password, wrong station passord" ||
 		e.Call != "POST "+srv.URL+"/beas/Login" || !strings.Contains(e.Body, `"lang":"en-us"`) {
 		t.Fatalf("wrong password: %#v", err)
 	}
-	s := newSession("Beas", base, "Login", "Logout", "bearer", "", "x", "1234", quiet)
+	s := newSession("Beas", base, "Login", "Logout", true, "", "x", "1234", quiet)
 	for range 2 {
 		if r, err := s.Do("GET", items, nil, nil); err != nil || r.Status != 200 {
 			t.Fatalf("request failed: %v %v", r, err)

@@ -87,8 +87,7 @@ type Session struct {
 	Base       *url.URL
 	loginPath  string // "Login" (Service Layer) or "login" (API Gateway)
 	logoutPath string // "" = no logout call
-	basic      bool
-	bearer     bool // Beas: { User, Pwd } in, its beas-sessionid back as a bearer token
+	bearer     bool   // Beas: { User, Pwd } in, its beas-sessionid back as a bearer token
 	company    string
 	user, pass string
 	lang       string // Service Layer's Login `Language`, a B1 language code ("23" Spanish); "" = the user's own
@@ -108,10 +107,10 @@ type loginCall struct {
 	err  error
 }
 
-func newSession(name string, base *url.URL, loginPath, logoutPath, auth, company, user, pass string, lg *log.Logger) *Session {
+func newSession(name string, base *url.URL, loginPath, logoutPath string, bearer bool, company, user, pass string, lg *log.Logger) *Session {
 	return &Session{
-		Name: name, Base: base, loginPath: loginPath, logoutPath: logoutPath, basic: auth == "basic",
-		bearer: auth == "bearer", company: company, user: user, pass: pass, log: lg,
+		Name: name, Base: base, loginPath: loginPath, logoutPath: logoutPath,
+		bearer: bearer, company: company, user: user, pass: pass, log: lg,
 	}
 }
 
@@ -167,9 +166,6 @@ func (s *Session) expire(gen int) {
 
 func (s *Session) login() (_ *http.Client, err error) {
 	client := newClient()
-	if s.basic {
-		return client, nil
-	}
 	at := s.Base.ResolveReference(&url.URL{Path: s.loginPath})
 	defer func() { // every failure below names the login URL
 		if e, ok := err.(*SAPError); ok {
@@ -258,7 +254,7 @@ func (s *Session) Logout() {
 	client, ready := s.client, s.ready
 	s.ready = false
 	s.mu.Unlock()
-	if !ready || s.basic || s.logoutPath == "" {
+	if !ready || s.logoutPath == "" {
 		return
 	}
 	req, _ := http.NewRequest("POST", s.Base.ResolveReference(&url.URL{Path: s.logoutPath}).String(), nil)
@@ -302,9 +298,6 @@ func (s *Session) Do(method string, u *url.URL, headers map[string]string, body 
 		for k, v := range headers {
 			req.Header.Set(k, v)
 		}
-		if s.basic {
-			req.SetBasicAuth(s.user, s.pass)
-		}
 		if s.verbose {
 			req = s.traced(req, method, client)
 		}
@@ -325,7 +318,7 @@ func (s *Session) Do(method string, u *url.URL, headers map[string]string, body 
 		s.log.Printf("%s %s %d %dms %s", s.Name, method, res.StatusCode, time.Since(started).Milliseconds(), rel)
 		// Reactive re-login, once: B1 idles a session out after ~30 min, and a keep-alive timer is
 		// code that exists only to avoid one cheap retry.
-		if (res.StatusCode == 401 || res.StatusCode == 403) && attempt == 0 && !s.basic {
+		if (res.StatusCode == 401 || res.StatusCode == 403) && attempt == 0 {
 			s.expire(gen)
 			continue
 		}

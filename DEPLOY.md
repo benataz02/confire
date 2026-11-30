@@ -297,7 +297,7 @@ KB2999226) run the exe as administrator (unsigned: SmartScreen → *More info �
 tests with a real login:
 
 - **SAP B1 Service Layer**: URL (`https://localhost:50000`), company, user, password.
-- **Beas** (optional): URL with its path, bearer or basic, user, password.
+- **Beas** (optional): URL with its path, user, password.
 - **Printing** (optional, SAP API Gateway `https://<host>:60020`): each document prints with its type's
   default layout in SAP, which must be Crystal (a PLD default is refused and named).
 - **Direct printing** (optional, Crystal over SQL Server, for a slow or broken API Gateway): needs the SAP
@@ -307,15 +307,20 @@ tests with a real login:
 
 It installs to `C:\Program Files\Confire\Agent\` as the service `ConfireAgent`, settings in
 `C:\ProgramData\Confire\agent.json` (Administrators and SYSTEM only), logs beside it. SAP credentials
-never leave that file. A dev build (`bun --cwd apps/agent build`) installs beside it as
-`ConfireAgentDev` (`…\Confire\AgentDev\`, `C:\ProgramData\ConfireDev\`), so both run at once. *Settings → SAP agent* turns *Connected* by itself. Check the guard once:
+never leave that file. One service serves every **connection** on the box: a company paired with one
+workspace, each with its own port, secret and tunnel (production, a test company, another workspace).
+The download writes its server's address into the exe, so an exe from a dev server pairs
+with dev: one more connection beside the production ones. A box on another network reaches dev through
+`bun run dev:pair` (`scripts/pair-relay.ts`: a quick tunnel to the pairing and download routes only,
+whose address every dev download carries while it runs). `setup --server <url>` overrides it. *Settings → SAP agent* turns
+*Connected* by itself. Check the guard once:
 `curl -i https://<label>.confire.app/health` must be **refused by Access**
 (`select agent_url from sap_connection` names the label).
 
-**Later, run the exe again:** *Change company* (re-tests everything; Confire follows by itself and drops
+**Later, run the exe again:** *Add a connection*, or per connection *Change company* (re-tests everything; Confire follows by itself and drops
 the old company's cache — portal clients then see their CardCode's documents in the new company), *Change
 SAP B1 / Beas / printing*, *Pair again* (moves a workspace to another server and retires the old
-tunnel), *Update* (offered when the exe is newer; never pushed), *Uninstall*. Quote write-back needs the
+tunnel), *Remove this connection*; for the box, *Update* (offered when the exe is newer; never pushed), *Uninstall*. Quote write-back needs the
 `U_CF_*` user-defined fields, which Confire installs itself once the agent connects.
 
 ## 7. Day to day

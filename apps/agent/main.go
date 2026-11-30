@@ -1,15 +1,17 @@
 // The Confire agent: one exe on the customer's SAP server. It holds the SAP sessions, forwards an
 // allowlist of Service Layer calls for Confire, prints through the API Gateway, and keeps a
-// Cloudflare tunnel up so Confire can reach it — and it installs itself (spec 2026-10-21).
+// Cloudflare tunnel up so Confire can reach it — and it installs itself (spec 2026-10-21). One
+// service serves every connection on the box (a company paired with a Confire workspace), each with
+// its own port and tunnel: production, a test company, a dev server.
 //
 //	confire-agent [setup]      the wizard: first install, or change an installed one
 //	confire-agent run          the server in the foreground, no service (dev)
 //	confire-agent uninstall    stop and remove the service, its files and its config
 //	confire-agent version
 //
-// Started by the Service Control Manager it runs as the Windows service, with cloudflared as its
-// child. Windows-only code lives in *_windows.go, so Linux (B1 on HANA) is an addition, not a
-// restructure; `run` and `setup` already work on a Linux dev box.
+// Started by the Service Control Manager it runs as the Windows service, with a cloudflared per
+// connection as its children. Windows-only code lives in *_windows.go, so Linux (B1 on HANA) is an
+// addition, not a restructure; `run` and `setup` already work on a Linux dev box.
 package main
 
 import (
@@ -29,13 +31,17 @@ import (
 // something. A local build says dev.
 var version = "dev"
 
-// defaultServer is the only deployment that hands out the agent (spec A17). The dev build (`bun run
-// build`) sets it to dev's: -X main.defaultServer=$CONFIRE_SERVER, else http://localhost:3000.
-var defaultServer = "https://app.confire.ai"
+// stamp is where the Confire server that hands out this exe writes its own URL over the padding, as it
+// serves the download (agent-pairing.ts stampServer): the VM's exe pairs with production, a dev
+// server's with dev, and the same bytes otherwise. One constant, so it is one run in the binary.
+// ponytail: patching the bytes voids an Authenticode signature; sign at download time if we ever sign.
+var stamp = stampMarker + "                                                                                                                                                                                                                                                                "
 
-// instance suffixes the Windows service and its folders, so a dev agent (the dev build sets "Dev")
-// installs beside the production one on the same SAP server instead of replacing it.
-var instance = ""
+const stampMarker = "CONFIRE-SERVER-STAMP:"
+
+// defaultServer is the server to pair with: the stamped one, else production (a local build).
+// `setup --server <url>` pairs with another, as one more connection.
+var defaultServer = or(strings.TrimSpace(strings.TrimPrefix(stamp, stampMarker)), "https://app.confire.ai")
 
 func main() {
 	if isWindowsService() {
@@ -48,7 +54,7 @@ func main() {
 	}
 	fs := flag.NewFlagSet("confire-agent "+cmd, flag.ExitOnError)
 	config := fs.String("config", defaultConfigPath(), "path of agent.json")
-	server := fs.String("server", defaultServer, "the Confire server to pair with (dev: http://localhost:3000)")
+	server := fs.String("server", defaultServer, "the Confire server to pair with (default: the one this exe was downloaded from)")
 	fs.Parse(args)
 
 	var err error
@@ -76,16 +82,16 @@ func main() {
 	}
 }
 
-// runForeground is `run`: the server alone, logging to the console, until Ctrl-C. No tunnel —
+// runForeground is `run`: every connection, logging to the console, until Ctrl-C. No tunnels —
 // in dev Confire reaches it on localhost.
 func runForeground(path string) error {
-	cfg, err := loadConfig(path)
+	st, err := loadSettings(path)
 	if err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return serve(ctx, cfg, log.New(os.Stderr, "", log.LstdFlags), nil)
+	return serveAll(ctx, st, log.New(os.Stderr, "", log.LstdFlags), "")
 }
 
 // isNewer: a is a later build than b. Versions are YYYY.MM.DD.<run>; dev is never older or newer.

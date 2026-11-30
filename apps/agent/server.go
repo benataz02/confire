@@ -31,11 +31,11 @@ import (
 type Agent struct {
 	cfg        *Config
 	secretHash [32]byte
-	b1, beas   *Session      // beas nil = not configured
+	b1, beas   *Session // beas nil = not configured
 	langMu     sync.Mutex
 	b1Langs    map[string]*Session // b1 logged in another language, by B1 language code (b1In)
-	gateway    *Gateway      // nil = printing not configured
-	crystal    *crystalChild // nil = Direct printing not configured
+	gateway    *Gateway            // nil = printing not configured
+	crystal    *crystalChild       // nil = Direct printing not configured
 	tunnel     *atomic.Bool
 	log        *log.Logger
 }
@@ -47,21 +47,21 @@ func newAgent(cfg *Config, lg *log.Logger) (*Agent, error) {
 	}
 	a := &Agent{
 		cfg: cfg, secretHash: sha256.Sum256([]byte(cfg.Secret)), log: lg,
-		b1: newSession("b1", b1Base, "Login", "Logout", cfg.B1.Auth, cfg.CompanyDb, cfg.B1.User, cfg.B1.Pass, lg),
+		b1: newSession("b1", b1Base, "Login", "Logout", false, cfg.CompanyDb, cfg.B1.User, cfg.B1.Pass, lg),
 	}
 	if cfg.Beas != nil {
 		base, err := cfg.Beas.base("/")
 		if err != nil {
 			return nil, fmt.Errorf("beas: %w", err)
 		}
-		a.beas = newSession("beas", base, "Login", "Logout", cfg.Beas.Auth, cfg.CompanyDb, cfg.Beas.User, cfg.Beas.Pass, lg)
+		a.beas = newSession("beas", base, "Login", "Logout", true, cfg.CompanyDb, cfg.Beas.User, cfg.Beas.Pass, lg)
 	}
 	if cfg.Print != nil {
 		base, err := Service{URL: cfg.Print.URL}.base("/")
 		if err != nil {
 			return nil, fmt.Errorf("print: %w", err)
 		}
-		a.gateway = &Gateway{s: newSession("print", base, "login", "", "session", cfg.CompanyDb, cfg.Print.User, cfg.Print.Pass, lg)}
+		a.gateway = &Gateway{s: newSession("print", base, "login", "", false, cfg.CompanyDb, cfg.Print.User, cfg.Print.Pass, lg)}
 	}
 	if cfg.Crystal != nil {
 		self, err := os.Executable()
@@ -155,7 +155,7 @@ func (a *Agent) b1In(lang string) *Session {
 	defer a.langMu.Unlock()
 	s := a.b1Langs[lang]
 	if s == nil {
-		s = newSession("b1/"+lang, a.b1.Base, a.b1.loginPath, a.b1.logoutPath, a.cfg.B1.Auth, a.cfg.CompanyDb, a.cfg.B1.User, a.cfg.B1.Pass, a.log)
+		s = newSession("b1/"+lang, a.b1.Base, a.b1.loginPath, a.b1.logoutPath, false, a.cfg.CompanyDb, a.cfg.B1.User, a.cfg.B1.Pass, a.log)
 		s.lang = lang
 		if a.b1Langs == nil {
 			a.b1Langs = map[string]*Session{}
@@ -318,10 +318,31 @@ func (a *Agent) logout() {
 	}
 }
 
-// serve runs the agent until ctx ends: on 127.0.0.1 only, since cloudflared runs on the same machine
-// and nothing on the LAN has any business with it. A failed B1 login at start is logged and
+// serveAll runs every connection until ctx ends, each on its own port with its own tunnel. One that
+// cannot listen stops them all, so the service fails and its recovery actions restart it.
+// cloudflared is its exe, "" for no tunnels (`run`: in dev Confire reaches the agent on localhost).
+func serveAll(ctx context.Context, st *Settings, lg *log.Logger, cloudflared string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, len(st.Connections))
+	for _, c := range st.Connections {
+		clg := log.New(lg.Writer(), "["+c.label()+"] ", lg.Flags()|log.Lmsgprefix)
+		go func() { errc <- serve(ctx, c, clg, cloudflared) }()
+	}
+	err := <-errc // nil only once ctx has ended
+	cancel()
+	for range len(st.Connections) - 1 {
+		if e := <-errc; err == nil {
+			err = e
+		}
+	}
+	return err
+}
+
+// serve runs one connection until ctx ends: on 127.0.0.1 only, since cloudflared runs on the same
+// machine and nothing on the LAN has any business with it. A failed B1 login at start is logged and
 // reported by /health; the agent keeps running so a fixed agent.json only needs a restart.
-func serve(ctx context.Context, cfg *Config, lg *log.Logger, tunnel func(context.Context, *atomic.Bool)) error {
+func serve(ctx context.Context, cfg *Config, lg *log.Logger, cloudflared string) error {
 	a, err := newAgent(cfg, lg)
 	if err != nil {
 		return err
@@ -340,9 +361,9 @@ func serve(ctx context.Context, cfg *Config, lg *log.Logger, tunnel func(context
 	if a.crystal != nil {
 		go a.crystal.Warm()
 	}
-	if tunnel != nil {
+	if cloudflared != "" && cfg.TunnelToken != "" {
 		a.tunnel = new(atomic.Bool)
-		go tunnel(ctx, a.tunnel)
+		go runTunnel(ctx, cloudflared, cfg.TunnelToken, lg, a.tunnel)
 	}
 	lg.Printf("confire-agent %s on %s, company %s, beas %t, print %v, direct %v", version, srv.Addr, cfg.CompanyDb, a.beas != nil, a.gateway != nil, a.crystal != nil)
 	select {

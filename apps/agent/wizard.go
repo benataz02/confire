@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -76,10 +77,21 @@ func setup(path, server string) error {
 	}
 	w := newWizard(path, server)
 	fmt.Fprintf(w.out, "\n%s  %s %s\n\n", w.sgr("1;30;46", " CONFIRE "), w.bold("agent setup"), w.dim(version))
-	if cfg, err := loadConfig(path); err == nil && isInstalled(path) {
-		return w.modify(cfg)
+	if st, err := loadSettings(path); err == nil && isInstalled(path) {
+		return w.modify(st)
 	}
+	st := &Settings{}
+	w.add(st)
+	return w.finish(st)
+}
+
+// add asks a new connection's sections and pairs it: the first install, or one more company or
+// Confire workspace on this server.
+func (w *wizard) add(st *Settings) *Config {
 	cfg := &Config{}
+	if len(st.Connections) > 0 { // most often the same Service Layer, another company
+		cfg.B1 = Service{URL: st.Connections[0].B1.URL, User: st.Connections[0].B1.User}
+	}
 	w.b1(cfg, true)
 	if w.yes("Beas — configure?", false) {
 		cfg.Beas = w.beas(cfg)
@@ -90,9 +102,12 @@ func setup(path, server string) error {
 	if w.yes("Direct printing (Crystal, SQL Server) — configure?", false) {
 		cfg.Crystal = w.crystal(cfg)
 	}
-	cfg.Port = agentPort()
+	cfg.Port = agentPort(st)
 	w.pair(cfg)
-	return w.finish(cfg)
+	// Confire retires a workspace's old tunnel when it pairs again: a connection holding it goes.
+	st.Connections = slices.DeleteFunc(st.Connections, func(c *Config) bool { return c.Server == cfg.Server && c.Slug == cfg.Slug })
+	st.Connections = append(st.Connections, cfg)
+	return cfg
 }
 
 func uninstallCommand(path string) error {
@@ -155,17 +170,6 @@ func (w *wizard) must(label, def string) string {
 	for {
 		if v := w.ask(label, def); v != "" {
 			return v
-		}
-	}
-}
-
-func (w *wizard) choice(label, def string, options ...string) string {
-	for {
-		v := strings.ToLower(w.ask(label, def))
-		for _, o := range options {
-			if v == o {
-				return o
-			}
 		}
 	}
 }
@@ -286,22 +290,14 @@ func or(v, def string) string {
 
 // ---- Sections ----------------------------------------------------------------------------------
 
-// testLogin signs in to a service the way the agent will, then gives the licence slot back. A
-// basic-auth service has no login, so it is one read of its root instead.
-func (w *wizard) testLogin(name string, svc Service, defaultPath, loginPath, logoutPath, company string) error {
+// testLogin signs in to a service the way the agent will, then gives the licence slot back.
+func (w *wizard) testLogin(name string, svc Service, defaultPath, loginPath, logoutPath string, bearer bool, company string) error {
 	base, err := svc.base(defaultPath)
 	if err != nil {
 		return err
 	}
-	s := newSession(name, base, loginPath, logoutPath, svc.Auth, company, svc.User, svc.Pass, log.New(w, "", 0))
+	s := newSession(name, base, loginPath, logoutPath, bearer, company, svc.User, svc.Pass, log.New(w, "", 0))
 	s.verbose = true
-	if svc.Auth == "basic" {
-		r, err := s.Do("GET", base, map[string]string{"Accept": "application/json"}, nil)
-		if err == nil && r.Status >= 300 {
-			err = parseSAPError(r.Status, r.Body)
-		}
-		return err
-	}
 	if _, _, err := s.ensure(); err != nil {
 		return err
 	}
@@ -310,13 +306,13 @@ func (w *wizard) testLogin(name string, svc Service, defaultPath, loginPath, log
 }
 
 func (w *wizard) testB1(cfg *Config) error {
-	return w.testLogin("SAP B1", cfg.B1, b1BasePath, "Login", "Logout", cfg.CompanyDb)
+	return w.testLogin("SAP B1", cfg.B1, b1BasePath, "Login", "Logout", false, cfg.CompanyDb)
 }
 func (w *wizard) testBeas(cfg *Config) error {
-	return w.testLogin("Beas", *cfg.Beas, "/", "Login", "Logout", cfg.CompanyDb)
+	return w.testLogin("Beas", *cfg.Beas, "/", "Login", "Logout", true, cfg.CompanyDb)
 }
 func (w *wizard) testPrint(cfg *Config) error {
-	return w.testLogin("API Gateway", Service{URL: cfg.Print.URL, User: cfg.Print.User, Pass: cfg.Print.Pass}, "/", "login", "", cfg.CompanyDb)
+	return w.testLogin("API Gateway", Service{URL: cfg.Print.URL, User: cfg.Print.User, Pass: cfg.Print.Pass}, "/", "login", "", false, cfg.CompanyDb)
 }
 
 // b1 asks SAP B1's section until a login works. The company is asked here only on a first install:
@@ -342,7 +338,7 @@ func (w *wizard) beas(cfg *Config) *Service {
 	fmt.Fprintln(w.out, w.heading("Beas"))
 	next := *cfg
 	if next.Beas == nil {
-		next.Beas = &Service{Auth: "bearer"}
+		next.Beas = &Service{}
 	} else {
 		b := *next.Beas
 		next.Beas = &b
@@ -350,7 +346,6 @@ func (w *wizard) beas(cfg *Config) *Service {
 	s := next.Beas
 	for {
 		s.URL = w.must("URL, with its path", s.URL)
-		s.Auth = w.choice("Sign-in, bearer or basic", or(s.Auth, "bearer"), "bearer", "basic")
 		s.User = w.must("User", or(s.User, cfg.B1.User))
 		s.Pass = w.password("Password", s.Pass, cfg.B1.Pass)
 		if w.test("signed in", func() error { return w.testBeas(&next) }) {
@@ -431,14 +426,14 @@ func redeem(server, code string, cfg *Config) (*pairResult, error) {
 	c := &http.Client{Timeout: 2 * time.Minute} // the server creates the tunnel meanwhile
 	res, err := c.Post(server+"/api/agent/pair", "application/json", bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach %s: %v", server, err)
+		return nil, fmt.Errorf("cannot reach %s: %v. Pair with another address: setup --server <url>", server, err)
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 	if res.StatusCode != http.StatusOK {
 		var m struct{ Message string }
 		if json.Unmarshal(raw, &m) != nil || m.Message == "" {
-			m.Message = fmt.Sprintf("%s answered %d", server, res.StatusCode)
+			m.Message = fmt.Sprintf("%s answered %d: not Confire. Pair with another address: setup --server <url>", server, res.StatusCode)
 		}
 		return nil, errors.New(m.Message)
 	}
@@ -450,6 +445,11 @@ func redeem(server, code string, cfg *Config) (*pairResult, error) {
 }
 
 func (w *wizard) pair(cfg *Config) {
+	// Pair again goes back to where the connection was paired, unless --server names another.
+	server := w.server
+	if cfg.Server != "" && server == defaultServer {
+		server = cfg.Server
+	}
 	for {
 		fmt.Fprintf(w.out, "%s: ", w.heading("Pairing code from Confire"))
 		code := strings.TrimSpace(w.line())
@@ -458,12 +458,12 @@ func (w *wizard) pair(cfg *Config) {
 		}
 		fmt.Fprint(w.out, w.dim("  Pairing… "))
 		var res *pairResult
-		err := w.busy(func() (err error) { res, err = redeem(w.server, code, cfg); return })
+		err := w.busy(func() (err error) { res, err = redeem(server, code, cfg); return })
 		if err != nil {
 			fmt.Fprintln(w.out, w.bad(err.Error()))
 			continue
 		}
-		cfg.Secret, cfg.TunnelToken = res.Secret, res.TunnelToken
+		cfg.Secret, cfg.TunnelToken, cfg.Server, cfg.Slug = res.Secret, res.TunnelToken, server, res.Slug
 		fmt.Fprintf(w.out, "%s\n\n", w.good("paired with workspace "+w.bold(res.Slug)))
 		return
 	}
@@ -471,45 +471,42 @@ func (w *wizard) pair(cfg *Config) {
 
 // ---- Install and change ------------------------------------------------------------------------
 
-// finish saves the config and installs (or updates) the service onto it.
-func (w *wizard) finish(cfg *Config) error {
-	if err := saveConfig(w.path, cfg); err != nil {
+// finish saves the settings and installs (or updates) the service onto them.
+func (w *wizard) finish(st *Settings) error {
+	return w.commit(st, "Installing service… ", install, st.Connections)
+}
+
+// apply saves a change and restarts the service onto it; wait: the connections it changed.
+func (w *wizard) apply(st *Settings, wait ...*Config) error {
+	return w.commit(st, "Restarting service… ", restart, wait)
+}
+
+func (w *wizard) commit(st *Settings, doing string, step func() error, wait []*Config) error {
+	if err := saveSettings(w.path, st); err != nil {
 		return err
 	}
 	if !canInstall {
-		fmt.Fprintf(w.out, "Saved %s. Nothing to install on this system; start the agent with\n  go run . run --config %s\n", w.path, w.path)
+		fmt.Fprintf(w.out, "Saved %s. Nothing to install on this system; (re)start the agent with\n  go run . run --config %s\n", w.path, w.path)
 		return nil
 	}
-	fmt.Fprint(w.out, w.dim("Installing service… "))
-	if err := w.busy(install); err != nil {
+	fmt.Fprint(w.out, w.dim(doing))
+	if err := w.busy(step); err != nil {
 		return err
 	}
-	fmt.Fprint(w.out, w.sgr("1;32", "✓")+"   ")
-	w.waitConnected(cfg)
+	fmt.Fprintln(w.out, w.sgr("1;32", "✓"))
+	connected := true
+	for _, c := range wait {
+		connected = w.waitConnected(c) && connected
+	}
+	if connected && len(wait) > 0 {
+		fmt.Fprintf(w.out, "\n%s  Confire now shows this server as connected. You can close this window.\n", w.sgr("1;30;42", " DONE "))
+	}
 	return nil
 }
 
-// apply saves a change and restarts the service onto it.
-func (w *wizard) apply(cfg *Config) error {
-	if err := saveConfig(w.path, cfg); err != nil {
-		return err
-	}
-	if !canInstall {
-		fmt.Fprintf(w.out, "Saved %s. Restart `run` to apply it.\n", w.path)
-		return nil
-	}
-	fmt.Fprint(w.out, w.dim("Restarting service… "))
-	if err := w.busy(restart); err != nil {
-		return err
-	}
-	fmt.Fprint(w.out, w.sgr("1;32", "✓")+"   ")
-	w.waitConnected(cfg)
-	return nil
-}
-
-// waitConnected watches the service's own /health until cloudflared reports the tunnel ready.
-func (w *wizard) waitConnected(cfg *Config) {
-	fmt.Fprint(w.out, w.dim("Tunnel… "))
+// waitConnected watches the connection's own /health until cloudflared reports its tunnel ready.
+func (w *wizard) waitConnected(cfg *Config) bool {
+	fmt.Fprint(w.out, w.dim("Tunnel for "+cfg.label()+"… "))
 	err := w.busy(func() error {
 		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
 			res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/health", cfg.Port))
@@ -527,54 +524,19 @@ func (w *wizard) waitConnected(cfg *Config) {
 	})
 	if err != nil {
 		fmt.Fprintf(w.out, "%s The service keeps trying; its log is in %s\n", w.sgr("1;33", "! not connected yet."), logDir())
-		return
+		return false
 	}
 	fmt.Fprintln(w.out, w.good("connected"))
-	fmt.Fprintf(w.out, "\n%s  Confire now shows this server as connected. You can close this window.\n", w.sgr("1;30;42", " DONE "))
+	return true
 }
 
-func (w *wizard) modify(cfg *Config) error {
-	fmt.Fprintf(w.out, "This server is paired with Confire, company %s.\n\n", w.bold(cfg.CompanyDb))
-	type option struct {
-		label string
-		run   func() error
-	}
-	opts := []option{
-		{"Change company", func() error { return w.changeCompany(cfg) }},
-		{"Change SAP B1 credentials", func() error { w.b1(cfg, false); return w.apply(cfg) }},
-		{"Change Beas", func() error {
-			if cfg.Beas != nil && !w.yes("Keep Beas?", true) {
-				cfg.Beas = nil
-			} else {
-				cfg.Beas = w.beas(cfg)
-			}
-			return w.apply(cfg)
-		}},
-		{"Change printing", func() error {
-			if cfg.Print != nil && !w.yes("Keep printing?", true) {
-				cfg.Print = nil
-			} else {
-				cfg.Print = w.print(cfg)
-			}
-			return w.apply(cfg)
-		}},
-		{"Change direct printing", func() error {
-			if cfg.Crystal != nil && !w.yes("Keep direct printing?", true) {
-				cfg.Crystal = nil
-			} else {
-				cfg.Crystal = w.crystal(cfg)
-			}
-			return w.apply(cfg)
-		}},
-		{"Pair again (a new code from Confire)", func() error { w.pair(cfg); return w.apply(cfg) }},
-	}
-	if installed := installedVersion(); isNewer(version, installed) {
-		opts = append(opts, option{fmt.Sprintf("Update the agent from %s to %s", installed, version), func() error { return w.finish(cfg) }})
-	} else if installed == version && installedDiffers() {
-		// Same version, other bytes: a rebuilt dev agent. Never offered for an older version.
-		opts = append(opts, option{fmt.Sprintf("Install this build (%s) over the installed one", version), func() error { return w.finish(cfg) }})
-	}
-	opts = append(opts, option{"Uninstall", w.uninstall})
+type option struct {
+	label string
+	run   func() error
+}
+
+// menu lists the options and runs the one chosen; 0 exits.
+func (w *wizard) menu(opts []option) error {
 	for i, o := range opts {
 		fmt.Fprintf(w.out, "  %s %s\n", w.sgr("1;36", strconv.Itoa(i+1)+")"), o.label)
 	}
@@ -591,9 +553,75 @@ func (w *wizard) modify(cfg *Config) error {
 	}
 }
 
+func (w *wizard) modify(st *Settings) error {
+	fmt.Fprintln(w.out, "This server is paired with Confire.")
+	fmt.Fprintln(w.out)
+	var opts []option
+	for _, c := range st.Connections {
+		opts = append(opts, option{"Change " + c.label(), func() error { return w.change(st, c) }})
+	}
+	opts = append(opts, option{"Add a connection (another company or Confire workspace)", func() error { return w.apply(st, w.add(st)) }})
+	if installed := installedVersion(); isNewer(version, installed) {
+		opts = append(opts, option{fmt.Sprintf("Update the agent from %s to %s", installed, version), func() error { return w.finish(st) }})
+	} else if installed == version && installedDiffers() {
+		// Same version, other bytes: a rebuilt dev agent. Never offered for an older version.
+		opts = append(opts, option{fmt.Sprintf("Install this build (%s) over the installed one", version), func() error { return w.finish(st) }})
+	}
+	opts = append(opts, option{"Uninstall", w.uninstall})
+	return w.menu(opts)
+}
+
+// change is one connection's menu.
+func (w *wizard) change(st *Settings, cfg *Config) error {
+	fmt.Fprintf(w.out, "%s\n\n", w.bold(cfg.label()))
+	return w.menu([]option{
+		{"Change company", func() error { return w.changeCompany(st, cfg) }},
+		{"Change SAP B1 credentials", func() error { w.b1(cfg, false); return w.apply(st, cfg) }},
+		{"Change Beas", func() error {
+			if cfg.Beas != nil && !w.yes("Keep Beas?", true) {
+				cfg.Beas = nil
+			} else {
+				cfg.Beas = w.beas(cfg)
+			}
+			return w.apply(st, cfg)
+		}},
+		{"Change printing", func() error {
+			if cfg.Print != nil && !w.yes("Keep printing?", true) {
+				cfg.Print = nil
+			} else {
+				cfg.Print = w.print(cfg)
+			}
+			return w.apply(st, cfg)
+		}},
+		{"Change direct printing", func() error {
+			if cfg.Crystal != nil && !w.yes("Keep direct printing?", true) {
+				cfg.Crystal = nil
+			} else {
+				cfg.Crystal = w.crystal(cfg)
+			}
+			return w.apply(st, cfg)
+		}},
+		{"Pair again (a new code from Confire)", func() error { w.pair(cfg); return w.apply(st, cfg) }},
+		{"Remove this connection", func() error { return w.remove(st, cfg) }},
+	})
+}
+
+// remove drops one connection; the last one is the whole agent. Confire is not told: it shows the
+// workspace as not connected until it is paired again.
+func (w *wizard) remove(st *Settings, cfg *Config) error {
+	if len(st.Connections) == 1 {
+		return w.uninstall()
+	}
+	if !w.yes("Remove "+cfg.label()+" from this server?", false) {
+		return nil
+	}
+	st.Connections = slices.DeleteFunc(st.Connections, func(c *Config) bool { return c == cfg })
+	return w.apply(st)
+}
+
 // changeCompany moves every service to another company: each is re-tested there, and only one whose
 // credentials fail is asked again. Confire follows by itself on its next call (spec §6.2).
-func (w *wizard) changeCompany(cfg *Config) error {
+func (w *wizard) changeCompany(st *Settings, cfg *Config) error {
 	fmt.Fprintln(w.out, "Portal clients will see the documents of their CardCode in the new company.")
 	cfg.CompanyDb = w.must("New company database", "")
 	fmt.Fprintln(w.out)
@@ -611,11 +639,11 @@ func (w *wizard) changeCompany(cfg *Config) error {
 			cfg.Crystal = w.crystal(cfg)
 		}
 	}
-	return w.apply(cfg)
+	return w.apply(st, cfg)
 }
 
 func (w *wizard) uninstall() error {
-	if !w.yes("Remove the Confire agent, its service and its settings from this server?", false) {
+	if !w.yes("Remove the Confire agent, its service and all its connections from this server?", false) {
 		return nil
 	}
 	if err := uninstallAll(w.path); err != nil {
