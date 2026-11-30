@@ -15,7 +15,7 @@ export const Route = createFileRoute("/$slug/crm/people/")({
   component: People,
 });
 
-const SOURCES = ["manual", "vendor", "portal", "demo_form"] as const;
+const SOURCES = ["manual", "vendor", "portal", "demo_form", "run"] as const;
 
 function People() {
   const t = useT();

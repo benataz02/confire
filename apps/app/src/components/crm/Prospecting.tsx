@@ -62,7 +62,9 @@ export function FitIntent({ fit, facts, intent }: { fit: Fit | null; facts: Reco
               const web = f && "url" in f.source ? f.source : null;
               return (
                 <li key={i}>
-                  <ObjectStatus showDefaultIcon state={r.ok === true ? "Positive" : r.ok === false ? "Negative" : "None"}>
+                  {/* "None" has no default icon: give the unknowns one, so the column reads as one list. */}
+                  <ObjectStatus showDefaultIcon state={r.ok === true ? "Positive" : r.ok === false ? "Negative" : "None"}
+                    icon={r.ok == null ? <Icon name="question-mark" mode="Decorative" /> : undefined}>
                     {t(r.ok === true ? "CRM_FIT_YES" : r.ok === false ? "CRM_FIT_NO" : "CRM_FIT_UNKNOWN")}
                   </ObjectStatus>
                   <div>

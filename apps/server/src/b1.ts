@@ -124,8 +124,8 @@ export function toOrpcError(e: unknown): unknown {
   if (!(e instanceof B1Error)) return e;
   const message = e.message;
   switch (true) {
-    case e.status === 503:
-      return new ORPCError("SERVICE_UNAVAILABLE", { message });
+    case e.status === 503: // the agent unreachable, or SAP's own 503: the raw cause is in agentPost's log
+      return new ORPCError("SERVICE_UNAVAILABLE", { message: t("SAP_UNREACHABLE") });
     case e.status === 401 && message === "Bad agent secret":
       return new ORPCError("BAD_GATEWAY", {
         message: t("SAP_AGENT_SECRET"),

@@ -160,7 +160,7 @@ function Verdict({ id, onDecided, onBack }: { id: string; onDecided: (text: stri
             {t(research.isPending ? "CRM_RESEARCHING" : "CRM_RESEARCH")}
           </Button>
         </div>
-        <Input value={note} maxlength={300} placeholder={t("CRM_REJECT_NOTE")} accessibleName={t("CRM_REJECT_NOTE")} onInput={(e) => setNote(e.target.value)} />
+        <Input className="confire-crm-reject-note" value={note} maxlength={300} placeholder={t("CRM_REJECT_NOTE")} accessibleName={t("CRM_REJECT_NOTE")} onInput={(e) => setNote(e.target.value)} />
         <div className="confire-crm-outcome-buttons" role="group" aria-label={t("CRM_REJECT_AS")}>
           {REJECT_REASONS.map((r, i) => (
             <Button key={r} icon={i === 0 ? "decline" : undefined} disabled={review.isPending} tooltip={`${t("CRM_REJECT_AS")} (${i + 1})`} onClick={() => reject(r)}>

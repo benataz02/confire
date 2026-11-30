@@ -61,6 +61,8 @@
 .confire-crm-outcome-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .confire-crm-outcome-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
 .confire-crm-outcome ui5-textarea { width: 100%; }
+/* Room for its whole placeholder: the note is what teaches the next runs. */
+.confire-crm-reject-note { width: 100%; max-width: 40rem; }
 .confire-crm-notice {
   padding: 0.5rem 0.75rem; border-radius: var(--sapElement_BorderCornerRadius);
   background: var(--sapInformationBackgroundColor); color: var(--sapTextColor); white-space: pre-wrap;
@@ -104,6 +106,7 @@
 /* Settings → CRM: the provider keys */
 .confire-crm-keys { display: flex; flex-direction: column; gap: 0.75rem; max-width: 56rem; }
 .confire-crm-key { display: grid; grid-template-columns: 11rem 9rem minmax(12rem, 1fr) auto auto; align-items: center; gap: 0.5rem 0.75rem; }
+.confire-crm-key > ui5-input { width: 100%; }
 @media (max-width: 48rem) {
   .confire-crm-key { grid-template-columns: 1fr; }
   .confire-crm-reasons > li, .confire-crm-signals > li { grid-template-columns: 1fr; gap: 0.125rem; }

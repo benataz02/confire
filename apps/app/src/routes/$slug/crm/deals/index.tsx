@@ -5,7 +5,7 @@ import { ObjectStatus } from "@ui5/webcomponents-react";
 import { dealStepLabel, outcomeOf } from "@confire/db/crm";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { CELL_TEXT } from "@confire/ui/list-report/Grid.tsx";
-import { formatValue } from "@confire/ui/format.ts";
+import { money } from "@confire/ui/money.ts";
 import { useListView } from "@confire/ui/useListView.ts";
 import type { ListFeature, ListQuery, SystemView, ViewState, Row } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
@@ -90,10 +90,8 @@ function Deals() {
         </ObjectStatus>
       );
     },
-    value: (row: Row) => {
-      const text = formatValue(row.value, "number");
-      return text ? <span className={CELL_TEXT}>{currency ? `${text} ${currency}` : text}</span> : null;
-    },
+    // As the board writes it (money): one figure, one format, list or board.
+    value: (row: Row) => (row.value == null ? null : <span className={CELL_TEXT}>{money(Number(row.value), currency)}</span>),
     inStep: (row: Row) => <>{t("BOARD_DAYS", String(row.inStep))}</>,
   }), [steps, currency, titleText]);
 

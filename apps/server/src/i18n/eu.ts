@@ -159,6 +159,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   PRINT_DIRECT_NOT_SET_UP: "Zuzeneko inprimatzea ez dago SAP zerbitzarian konfiguratuta. Exekutatu lehenik agentearen konfigurazioa bertan (Zuzeneko inprimatzea).",
 
   SAP_NOT_PAIRED: "Oraindik ez dago SAP agenterik lan-eremu honekin parekatuta. Administratzaile batek parekatzen du Ezarpenak → SAP agentea atalean.",
+  SAP_UNREACHABLE: "Ezin da orain SAP zerbitzariarekin konektatu. Egiaztatu Confire agentea martxan dagoela bertan, eta saiatu berriro.",
   SAP_AGENT_SECRET: "SAP agenteak Confireren sekretua baztertu du: beste lan-eremu edo zerbitzari bat parekatu da ordutik. Parekatu berriro Ezarpenak → SAP agentea atalean.",
   SAP_REJECTED: "SAPek eskaera baztertu du: {0}",
   SAP_DOC_CHANGED: "SAPeko dokumentua aldatu egin da irakurri zenetik: {0}",

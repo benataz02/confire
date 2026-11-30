@@ -7,8 +7,9 @@ import { Modals, ThemeProvider } from "@ui5/webcomponents-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ORPCError } from "@orpc/client";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
+import { connectionErrorBox } from "@confire/ui/confirm.ts";
 import { routeTree } from "./routeTree.gen.ts";
 import { RouteError, RouteNotFound } from "@confire/ui/Boundaries.tsx";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
@@ -16,6 +17,8 @@ import { applyStoredTheme } from "@confire/ui/appearance.ts";
 import { client, meQuery, orpc, useCurrency } from "./orpc.ts";
 
 const queryClient = new QueryClient({
+  // SAP or Confire out of reach is one error box for the whole page; any other failure is the page's.
+  queryCache: new QueryCache({ onError: (err) => void connectionErrorBox(err) }),
   defaultOptions: {
     queries: {
       retry: (n, err) => !(err instanceof ORPCError && err.code === "UNAUTHORIZED") && n < 3,

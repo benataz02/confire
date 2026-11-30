@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button, DynamicPage, DynamicPageTitle, MessageStrip, ObjectStatus, Title } from "@ui5/webcomponents-react";
+import { Button, DynamicPage, DynamicPageTitle, MessageStrip, ObjectStatus, Title, Toolbar, ToolbarButton } from "@ui5/webcomponents-react";
 import { pipelineName } from "@confire/db/crm";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { confirm } from "@confire/ui/confirm.ts";
@@ -54,7 +54,12 @@ function Pipelines() {
   return (
     <DynamicPage style={{ height: "100%" }}
       titleArea={<DynamicPageTitle heading={<Title>{t("CRM_PIPELINES")}</Title>}
-        actionsBar={admin ? <Button design="Emphasized" icon="add" onClick={() => void navigate({ to: "/$slug/crm/pipelines/$id", params: { id: "new" } })}>{t("CRM_NEW_PIPELINE")}</Button> : undefined} />}>
+        actionsBar={admin ? (
+          <Toolbar design="Transparent">
+            <ToolbarButton design="Emphasized" icon="add" text={t("CRM_NEW_PIPELINE")}
+              onClick={() => void navigate({ to: "/$slug/crm/pipelines/$id", params: { id: "new" } })} />
+          </Toolbar>
+        ) : undefined} />}>
       {q.error ?? remove.error ? <MessageStrip design="Negative" hideCloseButton>{(q.error ?? remove.error)!.message}</MessageStrip> : null}
       <Grid columns={columns} state={state} onStateChange={(p) => setState((s) => ({ ...s, ...p }))} rows={rows} loading={q.isPending}
         keyOf={(r) => String(r.id)} cellTemplates={cells} loadAll={async () => rows} fill={false} noDataText={t("CRM_NO_PIPELINES")}

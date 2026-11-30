@@ -11,7 +11,7 @@ import { usePhone } from "@confire/ui/phone.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
-import { FitIntent } from "../../../components/crm/Prospecting.tsx";
+import { factLabel, FitIntent, SourceMark, useCrmSettings } from "../../../components/crm/Prospecting.tsx";
 import "../../../components/crm/crm.css";
 
 // The calling desk (CRM spec 2026-11-23 §5.3): today's calls on the left — open call tasks due by today,
@@ -96,6 +96,7 @@ function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
   const invalidate = useCrmInvalidate();
+  const settings = useCrmSettings();
   const q = useQuery(orpc.crm.companies.get.queryOptions({ input: { id: companyId } }));
   const update = useMutation(orpc.crm.companies.update.mutationOptions({ onSuccess: invalidate }));
   const d = q.data;
@@ -138,7 +139,9 @@ function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
   if (q.error) return <MessageStrip design="Negative" hideCloseButton style={{ margin: "1rem" }}>{q.error.message}</MessageStrip>;
   if (!d) return <BusyIndicator active delay={300} style={{ width: "100%", marginTop: "3rem" }} />;
   const c = d.company;
-  const facts = Object.entries(c.facts as Record<string, Fact>);
+  // What research read beyond fit's own reasons (fit already shows those, with their quotes).
+  const fitKeys = new Set((c.fit?.reasons ?? []).map((r) => r.fact).filter(Boolean));
+  const facts = Object.entries(c.facts as Record<string, Fact>).filter(([k]) => !fitKeys.has(k));
   // Contacts only: a deal's move is no conversation.
   const last = d.activities.filter((a) => a.doneAt !== null && a.kind !== "move" && a.kind !== "task").slice(0, 5);
 
@@ -169,7 +172,7 @@ function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
           <h3 className="confire-crm-section-title">{t("CRM_FACTS")}</h3>
           {facts.length ? (
             <dl className="confire-crm-facts">
-              {facts.map(([k, f]) => <FactRow key={k} name={k} fact={f} />)}
+              {facts.map(([k, f]) => <FragmentRow key={k} label={factLabel(k, settings.data)} value={<>{f.value} <SourceMark fact={f} /></>} />)}
               {c.website ? <><dt>{t("CRM_WEBSITE")}</dt><dd><Link href={c.website} target="_blank">{c.domain ?? c.website}</Link></dd></> : null}
             </dl>
           ) : <Text className="confire-crm-muted">{c.website ? <Link href={c.website} target="_blank">{c.domain ?? c.website}</Link> : t("CRM_NO_FACTS")}</Text>}
@@ -263,18 +266,4 @@ function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
 
 function FragmentRow({ label, value }: { label: string; value: ReactNode }) {
   return <><dt>{label}</dt><dd>{value}</dd></>;
-}
-
-/** A fact and where it came from: a person's own word, or (phase 2) a page and its quote. */
-function FactRow({ name, fact }: { name: string; fact: Fact }) {
-  const web = "url" in fact.source ? fact.source : null;
-  return (
-    <>
-      <dt>{name}</dt>
-      <dd>
-        {fact.value}
-        {web ? <> <Link href={web.url} target="_blank" title={web.quote} className="confire-crm-ai-mark"><Icon name="ai" accessibleName={web.url} /></Link></> : null}
-      </dd>
-    </>
-  );
 }

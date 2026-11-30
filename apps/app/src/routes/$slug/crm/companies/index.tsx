@@ -63,7 +63,7 @@ function Companies() {
       { key: "mine", label: t("CRM_MINE"), type: "enum", hidden: true, options: yesNo },
       { key: "parked", label: t("CRM_PARKED"), type: "enum", hidden: true, options: yesNo },
       { key: "due", label: t("CRM_DUE_TODAY"), type: "enum", hidden: true, options: yesNo },
-      { key: "fit", label: t("CRM_FIT_COLUMN"), type: "number", integer: true, width: 110 },
+      { key: "fit", label: t("CRM_FIT_COLUMN"), type: "number", integer: true, minWidth: 150 },
       { key: "intentAt", label: t("CRM_INTENT_COLUMN"), type: "string", width: 130 },
       { key: "state", label: t("CRM_STATE"), type: "enum", hidden: true, options: ["active", "proposed", "rejected"].map((v) => ({ value: v, label: t(`CRM_STATE_${v.toUpperCase()}`) })) },
       { key: "rejectReason", label: t("CRM_REJECT_REASON"), type: "string", hidden: true },

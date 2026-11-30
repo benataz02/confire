@@ -12,6 +12,7 @@ import { useUiSource } from "../source.tsx";
 import { usePhone } from "../phone.ts";
 import { HOME_KEY, type HomeLayout } from "../homeLayout.ts";
 import { toast } from "../toast.ts";
+import { connectionError } from "../confirm.ts";
 import type { ListData } from "../useListView.ts";
 import { FilterHeader, ViewTitle, type FilterTemplate } from "./FilterHeader.tsx";
 import { Grid, type CellTemplate, type GridState, type Selection } from "./Grid.tsx";
@@ -194,7 +195,11 @@ export function ListReport({
       {/* Flex column so the table gets exactly the leftover height and the page never scrolls.
           DynamicPage's content padding is `1rem 1rem 0`, so the bottom gap is ours to add: the top's. */}
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", height: "100%", paddingBottom: "1rem", boxSizing: "border-box" }}>
-        {err ? <MessageStrip design="Negative" hideCloseButton>{err.message}</MessageStrip> : null}
+        {err ? (
+          <MessageStrip design="Negative" hideCloseButton>
+            {connectionError(err, (k) => i18n.getText(k))?.message ?? err.message}
+          </MessageStrip>
+        ) : null}
         {/* The leftover height. The Card (global.css) is the table itself, else the frame (the board). */}
         <div className={state && content ? "confire-list-frame confire-list-card" : "confire-list-frame"}>
           {state && content ? content : state ? (

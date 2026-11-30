@@ -167,6 +167,7 @@ export const en = {
 
   // SAP and its agent (b1.ts): SAP's own message is the {0}
   SAP_NOT_PAIRED: "No SAP agent is paired with this workspace yet. An admin pairs one in Settings → SAP agent.",
+  SAP_UNREACHABLE: "The SAP server can't be reached right now. Check that the Confire agent is running on it, then try again.",
   SAP_AGENT_SECRET: "The SAP agent rejected Confire's secret: another workspace or server paired since. Pair it again in Settings → SAP agent.",
   SAP_REJECTED: "SAP rejected the request: {0}",
   SAP_DOC_CHANGED: "The SAP document changed since it was read: {0}",

@@ -159,6 +159,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   PRINT_DIRECT_NOT_SET_UP: "La impresión directa no está configurada en el servidor SAP. Ejecute primero allí la configuración del agente (Impresión directa).",
 
   SAP_NOT_PAIRED: "Todavía no hay ningún agente de SAP vinculado a este espacio de trabajo. Un administrador lo vincula en Configuración → Agente de SAP.",
+  SAP_UNREACHABLE: "Ahora no se puede conectar con el servidor de SAP. Compruebe que el agente de Confire está en marcha en él y vuelva a intentarlo.",
   SAP_AGENT_SECRET: "El agente de SAP ha rechazado el secreto de Confire: otro espacio de trabajo u otro servidor se ha vinculado desde entonces. Vuelva a vincularlo en Configuración → Agente de SAP.",
   SAP_REJECTED: "SAP ha rechazado la solicitud: {0}",
   SAP_DOC_CHANGED: "El documento de SAP ha cambiado desde que se leyó: {0}",
