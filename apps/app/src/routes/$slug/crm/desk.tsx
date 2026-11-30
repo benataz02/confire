@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -26,12 +26,23 @@ const OUTCOME_ICON: Record<(typeof CALL_OUTCOMES)[number], string> = {
   no_answer: "call", call_back: "history", not_interested: "decline", wrong_person: "employee-rejections", meeting_booked: "appointment-2",
 };
 
+/** FlexibleColumnLayout's own phone width: one column only, so the desk shows the queue or the call. */
+const PHONE = "(max-width: 599px)";
+function usePhone() {
+  return useSyncExternalStore((cb) => {
+    const m = window.matchMedia(PHONE);
+    m.addEventListener("change", cb);
+    return () => m.removeEventListener("change", cb);
+  }, () => window.matchMedia(PHONE).matches);
+}
+
 function Desk() {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
   const queue = useQuery(orpc.crm.desk.queryOptions());
   const rows = queue.data ?? [];
   const [picked, setPicked] = useState<string | null>(null);
+  const phone = usePhone();
   // The call in hand: the one picked while it is still queued, else the first.
   const current = rows.find((r) => r.companyId === picked) ?? rows[0] ?? null;
 
@@ -47,13 +58,15 @@ function Desk() {
 
   return (
     <div className="confire-crm-desk">
-      <FlexibleColumnLayout layout="TwoColumnsMidExpanded" style={{ height: "100%" }}
+      {/* A phone has room for one column: the queue until a call is picked, then that call full screen. */}
+      <FlexibleColumnLayout layout={phone ? (picked ? "MidColumnFullScreen" : "OneColumn") : "TwoColumnsMidExpanded"} style={{ height: "100%" }}
         accessibilityAttributes={{ startColumn: { role: "region", name: t("CRM_DESK_QUEUE") }, midColumn: { role: "main", name: t("CRM_DESK_BRIEF") } }}
         startColumn={
           <div className="confire-crm-queue">
             <Bar startContent={<Title level="H5">{t("CRM_DESK_TODAY", String(rows.length))}</Title>} />
             <List accessibleName={t("CRM_DESK_QUEUE")} selectionMode="Single"
-              onSelectionChange={(e) => setPicked((e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.id ?? null)}>
+              // Every press, the highlighted row's too: on a phone that is how its call opens.
+              onItemClick={(e) => setPicked((e.detail.item as HTMLElement).dataset.id ?? null)}>
               {rows.map((r) => (
                 <ListItemStandard key={r.companyId} data-id={r.companyId} selected={r.companyId === current?.companyId}
                   text={r.name} description={[r.region, r.country].filter(Boolean).join(" · ") || undefined}
@@ -67,6 +80,7 @@ function Desk() {
         midColumn={current ? (
           <div style={{ height: "100%" }}>
           <Brief key={current.companyId} companyId={current.companyId} suggestedPerson={current.personId}
+            onBack={phone ? () => setPicked(null) : undefined}
             onLogged={() => {
               // The next call: the row after this one, so the caller's place in the queue holds.
               const i = rows.findIndex((r) => r.companyId === current.companyId);
@@ -79,7 +93,11 @@ function Desk() {
   );
 }
 
-function Brief({ companyId, suggestedPerson, onLogged }: { companyId: string; suggestedPerson: string | null; onLogged: () => void }) {
+function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
+  companyId: string; suggestedPerson: string | null; onLogged: () => void;
+  /** a phone's way back to the queue */
+  onBack?: () => void;
+}) {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
   const invalidate = useCrmInvalidate();
@@ -132,6 +150,7 @@ function Brief({ companyId, suggestedPerson, onLogged }: { companyId: string; su
   return (
     <section ref={section} tabIndex={-1} className="confire-crm-brief" aria-label={c.name} aria-keyshortcuts="1 2 3 4 5" onKeyDown={onKey}>
       <div className="confire-crm-brief-body">
+        {onBack ? <div><Button design="Transparent" icon="nav-back" onClick={onBack}>{t("CRM_DESK_QUEUE")}</Button></div> : null}
         <div className="confire-crm-brief-head">
           <h2>{c.name}</h2>
           {c.phone ? (
