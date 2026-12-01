@@ -1,0 +1,2869 @@
+{
+  "label": "base",
+  "commit": "cae6af4",
+  "dist": "/tmp/perf-web/dist-base",
+  "when": "2026-12-01T20:27:22.234Z",
+  "metrics": {
+    "web.home.commits": {
+      "value": 16,
+      "unit": "count",
+      "runs": [
+        15,
+        16,
+        16
+      ],
+      "spread": 0.06
+    },
+    "web.home.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.home.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.home.js_heap_mb": {
+      "value": 14.19,
+      "unit": "MB",
+      "runs": [
+        14.19,
+        14.19,
+        14.19
+      ],
+      "spread": 0
+    },
+    "web.home.dom_nodes": {
+      "value": 1851,
+      "unit": "count",
+      "runs": [
+        1851,
+        1851,
+        1851
+      ],
+      "spread": 0
+    },
+    "web.home.light_dom_nodes": {
+      "value": 581,
+      "unit": "count",
+      "runs": [
+        581,
+        581,
+        581
+      ],
+      "spread": 0
+    },
+    "web.home.ui5_elements": {
+      "value": 232,
+      "unit": "count",
+      "runs": [
+        232,
+        232,
+        232
+      ],
+      "spread": 0
+    },
+    "web.home.shadow_roots": {
+      "value": 222,
+      "unit": "count",
+      "runs": [
+        222,
+        222,
+        222
+      ],
+      "spread": 0
+    },
+    "web.home.dom_counter_nodes": {
+      "value": 2106,
+      "unit": "count",
+      "runs": [
+        2106,
+        2118,
+        2106
+      ],
+      "spread": 0.01
+    },
+    "web.home.js_event_listeners": {
+      "value": 1783,
+      "unit": "count",
+      "runs": [
+        1783,
+        1783,
+        1783
+      ],
+      "spread": 0
+    },
+    "web.home.script_ms": {
+      "value": 200.07,
+      "unit": "ms",
+      "runs": [
+        200.07,
+        216.65,
+        177.77
+      ],
+      "spread": 0.19
+    },
+    "web.home.task_ms": {
+      "value": 709.3,
+      "unit": "ms",
+      "runs": [
+        718.96,
+        709.3,
+        638.41
+      ],
+      "spread": 0.11
+    },
+    "web.home.lcp_ms": {
+      "value": 972,
+      "unit": "ms",
+      "runs": [
+        1040,
+        884,
+        972
+      ],
+      "spread": 0.16
+    },
+    "web.home.long_tasks": {
+      "value": 4,
+      "unit": "count",
+      "runs": [
+        4,
+        4,
+        3
+      ],
+      "spread": 0.25
+    },
+    "web.home.long_task_ms": {
+      "value": 288,
+      "unit": "ms",
+      "runs": [
+        339,
+        288,
+        214
+      ],
+      "spread": 0.43
+    },
+    "web.home.requests": {
+      "value": 189,
+      "unit": "count",
+      "runs": [
+        194,
+        189,
+        189
+      ],
+      "spread": 0.03
+    },
+    "web.home.transfer_kb": {
+      "value": 4927.27,
+      "unit": "KB",
+      "runs": [
+        4927.27,
+        4927.27,
+        4927.27
+      ],
+      "spread": 0
+    },
+    "web.home.js_transfer_kb": {
+      "value": 4874.95,
+      "unit": "KB",
+      "runs": [
+        4874.95,
+        4874.95,
+        4874.95
+      ],
+      "spread": 0
+    },
+    "web.home.rpc_calls": {
+      "value": 11,
+      "unit": "count",
+      "runs": [
+        11,
+        11,
+        11
+      ],
+      "spread": 0
+    },
+    "web.home.open_notifications_ms": {
+      "value": 149.6,
+      "unit": "ms",
+      "runs": [
+        149.6,
+        372.2,
+        148.6
+      ],
+      "spread": 1.49
+    },
+    "web.home.open_notifications_inp_ms": {
+      "value": 16,
+      "unit": "ms",
+      "runs": [
+        16,
+        16,
+        16
+      ],
+      "spread": 0
+    },
+    "web.home.open_notifications_commits": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.home.open_notifications_ui5_mounted": {
+      "value": 120,
+      "unit": "count",
+      "runs": [
+        120,
+        120,
+        120
+      ],
+      "spread": 0
+    },
+    "web.home.refocus_rpc": {
+      "value": 8,
+      "unit": "count",
+      "runs": [
+        8,
+        8,
+        8
+      ],
+      "spread": 0
+    },
+    "web.home.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.configs.commits": {
+      "value": 23,
+      "unit": "count",
+      "runs": [
+        23,
+        23,
+        23
+      ],
+      "spread": 0
+    },
+    "web.configs.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.configs.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.configs.js_heap_mb": {
+      "value": 18,
+      "unit": "MB",
+      "runs": [
+        18.03,
+        17.99,
+        18
+      ],
+      "spread": 0
+    },
+    "web.configs.dom_nodes": {
+      "value": 3419,
+      "unit": "count",
+      "runs": [
+        3419,
+        3419,
+        3419
+      ],
+      "spread": 0
+    },
+    "web.configs.light_dom_nodes": {
+      "value": 1304,
+      "unit": "count",
+      "runs": [
+        1304,
+        1304,
+        1304
+      ],
+      "spread": 0
+    },
+    "web.configs.ui5_elements": {
+      "value": 413,
+      "unit": "count",
+      "runs": [
+        413,
+        413,
+        413
+      ],
+      "spread": 0
+    },
+    "web.configs.shadow_roots": {
+      "value": 403,
+      "unit": "count",
+      "runs": [
+        403,
+        403,
+        403
+      ],
+      "spread": 0
+    },
+    "web.configs.dom_counter_nodes": {
+      "value": 3936,
+      "unit": "count",
+      "runs": [
+        3936,
+        3936,
+        3936
+      ],
+      "spread": 0
+    },
+    "web.configs.js_event_listeners": {
+      "value": 3329,
+      "unit": "count",
+      "runs": [
+        3329,
+        3329,
+        3330
+      ],
+      "spread": 0
+    },
+    "web.configs.script_ms": {
+      "value": 341.6,
+      "unit": "ms",
+      "runs": [
+        355.51,
+        336.78,
+        341.6
+      ],
+      "spread": 0.05
+    },
+    "web.configs.task_ms": {
+      "value": 1065.01,
+      "unit": "ms",
+      "runs": [
+        994.27,
+        1065.01,
+        1115.96
+      ],
+      "spread": 0.11
+    },
+    "web.configs.lcp_ms": {
+      "value": 1344,
+      "unit": "ms",
+      "runs": [
+        1192,
+        1344,
+        1408
+      ],
+      "spread": 0.16
+    },
+    "web.configs.long_tasks": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        4,
+        5,
+        5
+      ],
+      "spread": 0.2
+    },
+    "web.configs.long_task_ms": {
+      "value": 683,
+      "unit": "ms",
+      "runs": [
+        632,
+        683,
+        761
+      ],
+      "spread": 0.19
+    },
+    "web.configs.requests": {
+      "value": 195,
+      "unit": "count",
+      "runs": [
+        195,
+        195,
+        195
+      ],
+      "spread": 0
+    },
+    "web.configs.transfer_kb": {
+      "value": 5014.39,
+      "unit": "KB",
+      "runs": [
+        5014.39,
+        5014.39,
+        5014.39
+      ],
+      "spread": 0
+    },
+    "web.configs.js_transfer_kb": {
+      "value": 4917.76,
+      "unit": "KB",
+      "runs": [
+        4917.76,
+        4917.76,
+        4917.76
+      ],
+      "spread": 0
+    },
+    "web.configs.rpc_calls": {
+      "value": 8,
+      "unit": "count",
+      "runs": [
+        8,
+        8,
+        8
+      ],
+      "spread": 0
+    },
+    "web.configs.search_type_ms": {
+      "value": 236.5,
+      "unit": "ms",
+      "runs": [
+        249,
+        233.7,
+        236.5
+      ],
+      "spread": 0.06
+    },
+    "web.configs.search_type_inp_ms": {
+      "value": 24,
+      "unit": "ms",
+      "runs": [
+        24,
+        24,
+        24
+      ],
+      "spread": 0
+    },
+    "web.configs.search_type_commits": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        5,
+        5
+      ],
+      "spread": 0
+    },
+    "web.configs.search_type_ui5_mounted": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.configs.search_apply_ms": {
+      "value": 470.5,
+      "unit": "ms",
+      "runs": [
+        329.6,
+        477.4,
+        470.5
+      ],
+      "spread": 0.31
+    },
+    "web.configs.search_apply_inp_ms": {
+      "value": 344,
+      "unit": "ms",
+      "runs": [
+        144,
+        360,
+        344
+      ],
+      "spread": 0.63
+    },
+    "web.configs.search_apply_commits": {
+      "value": 9,
+      "unit": "count",
+      "runs": [
+        9,
+        9,
+        9
+      ],
+      "spread": 0
+    },
+    "web.configs.search_apply_ui5_mounted": {
+      "value": 40,
+      "unit": "count",
+      "runs": [
+        40,
+        40,
+        40
+      ],
+      "spread": 0
+    },
+    "web.configs.scroll_bottom_ms": {
+      "value": 214,
+      "unit": "ms",
+      "runs": [
+        285.7,
+        214,
+        192.8
+      ],
+      "spread": 0.43
+    },
+    "web.configs.scroll_bottom_inp_ms": {
+      "value": 0,
+      "unit": "ms",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.configs.scroll_bottom_commits": {
+      "value": 7,
+      "unit": "count",
+      "runs": [
+        7,
+        7,
+        7
+      ],
+      "spread": 0
+    },
+    "web.configs.scroll_bottom_ui5_mounted": {
+      "value": 90,
+      "unit": "count",
+      "runs": [
+        90,
+        90,
+        90
+      ],
+      "spread": 0
+    },
+    "web.configs.refocus_rpc": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        5,
+        5
+      ],
+      "spread": 0
+    },
+    "web.configs.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.board.commits": {
+      "value": 18,
+      "unit": "count",
+      "runs": [
+        18,
+        18,
+        18
+      ],
+      "spread": 0
+    },
+    "web.board.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.board.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.board.js_heap_mb": {
+      "value": 33.96,
+      "unit": "MB",
+      "runs": [
+        33.94,
+        33.96,
+        33.96
+      ],
+      "spread": 0
+    },
+    "web.board.dom_nodes": {
+      "value": 17789,
+      "unit": "count",
+      "runs": [
+        17789,
+        17789,
+        17789
+      ],
+      "spread": 0
+    },
+    "web.board.light_dom_nodes": {
+      "value": 7749,
+      "unit": "count",
+      "runs": [
+        7749,
+        7749,
+        7749
+      ],
+      "spread": 0
+    },
+    "web.board.ui5_elements": {
+      "value": 3006,
+      "unit": "count",
+      "runs": [
+        3006,
+        3006,
+        3006
+      ],
+      "spread": 0
+    },
+    "web.board.shadow_roots": {
+      "value": 2996,
+      "unit": "count",
+      "runs": [
+        2996,
+        2996,
+        2996
+      ],
+      "spread": 0
+    },
+    "web.board.dom_counter_nodes": {
+      "value": 21355,
+      "unit": "count",
+      "runs": [
+        21355,
+        21355,
+        21364
+      ],
+      "spread": 0
+    },
+    "web.board.js_event_listeners": {
+      "value": 11532,
+      "unit": "count",
+      "runs": [
+        11532,
+        11460,
+        11532
+      ],
+      "spread": 0.01
+    },
+    "web.board.script_ms": {
+      "value": 571.69,
+      "unit": "ms",
+      "runs": [
+        492.52,
+        571.69,
+        1142.89
+      ],
+      "spread": 1.14
+    },
+    "web.board.task_ms": {
+      "value": 1586.03,
+      "unit": "ms",
+      "runs": [
+        1461.81,
+        1586.03,
+        2441.35
+      ],
+      "spread": 0.62
+    },
+    "web.board.lcp_ms": {
+      "value": 896,
+      "unit": "ms",
+      "runs": [
+        848,
+        896,
+        1376
+      ],
+      "spread": 0.59
+    },
+    "web.board.long_tasks": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        5,
+        6
+      ],
+      "spread": 0.2
+    },
+    "web.board.long_task_ms": {
+      "value": 1195,
+      "unit": "ms",
+      "runs": [
+        1109,
+        1195,
+        1941
+      ],
+      "spread": 0.7
+    },
+    "web.board.requests": {
+      "value": 194,
+      "unit": "count",
+      "runs": [
+        194,
+        194,
+        194
+      ],
+      "spread": 0
+    },
+    "web.board.transfer_kb": {
+      "value": 5199.81,
+      "unit": "KB",
+      "runs": [
+        5199.81,
+        5199.81,
+        5199.81
+      ],
+      "spread": 0
+    },
+    "web.board.js_transfer_kb": {
+      "value": 4917.76,
+      "unit": "KB",
+      "runs": [
+        4917.76,
+        4917.76,
+        4917.76
+      ],
+      "spread": 0
+    },
+    "web.board.rpc_calls": {
+      "value": 9,
+      "unit": "count",
+      "runs": [
+        9,
+        9,
+        9
+      ],
+      "spread": 0
+    },
+    "web.board.refocus_rpc": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        6,
+        6,
+        6
+      ],
+      "spread": 0
+    },
+    "web.board.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.config.commits": {
+      "value": 14,
+      "unit": "count",
+      "runs": [
+        14,
+        14,
+        14
+      ],
+      "spread": 0
+    },
+    "web.config.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.config.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.config.js_heap_mb": {
+      "value": 17.85,
+      "unit": "MB",
+      "runs": [
+        17.86,
+        17.84,
+        17.85
+      ],
+      "spread": 0
+    },
+    "web.config.dom_nodes": {
+      "value": 2812,
+      "unit": "count",
+      "runs": [
+        2812,
+        2812,
+        2812
+      ],
+      "spread": 0
+    },
+    "web.config.light_dom_nodes": {
+      "value": 717,
+      "unit": "count",
+      "runs": [
+        717,
+        717,
+        717
+      ],
+      "spread": 0
+    },
+    "web.config.ui5_elements": {
+      "value": 379,
+      "unit": "count",
+      "runs": [
+        379,
+        379,
+        379
+      ],
+      "spread": 0
+    },
+    "web.config.shadow_roots": {
+      "value": 363,
+      "unit": "count",
+      "runs": [
+        363,
+        363,
+        363
+      ],
+      "spread": 0
+    },
+    "web.config.dom_counter_nodes": {
+      "value": 3253,
+      "unit": "count",
+      "runs": [
+        3253,
+        3253,
+        3253
+      ],
+      "spread": 0
+    },
+    "web.config.js_event_listeners": {
+      "value": 2684,
+      "unit": "count",
+      "runs": [
+        2684,
+        2684,
+        2684
+      ],
+      "spread": 0
+    },
+    "web.config.script_ms": {
+      "value": 284.74,
+      "unit": "ms",
+      "runs": [
+        284.74,
+        262.77,
+        346.6
+      ],
+      "spread": 0.29
+    },
+    "web.config.task_ms": {
+      "value": 1126.82,
+      "unit": "ms",
+      "runs": [
+        1126.82,
+        1083.46,
+        1176.68
+      ],
+      "spread": 0.08
+    },
+    "web.config.lcp_ms": {
+      "value": 1044,
+      "unit": "ms",
+      "runs": [
+        1044,
+        1028,
+        1132
+      ],
+      "spread": 0.1
+    },
+    "web.config.long_tasks": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        4,
+        5
+      ],
+      "spread": 0.2
+    },
+    "web.config.long_task_ms": {
+      "value": 588,
+      "unit": "ms",
+      "runs": [
+        588,
+        496,
+        631
+      ],
+      "spread": 0.23
+    },
+    "web.config.requests": {
+      "value": 198,
+      "unit": "count",
+      "runs": [
+        198,
+        198,
+        198
+      ],
+      "spread": 0
+    },
+    "web.config.transfer_kb": {
+      "value": 5669.22,
+      "unit": "KB",
+      "runs": [
+        5669.22,
+        5669.22,
+        5669.22
+      ],
+      "spread": 0
+    },
+    "web.config.js_transfer_kb": {
+      "value": 5609.12,
+      "unit": "KB",
+      "runs": [
+        5609.12,
+        5609.12,
+        5609.12
+      ],
+      "spread": 0
+    },
+    "web.config.rpc_calls": {
+      "value": 9,
+      "unit": "count",
+      "runs": [
+        9,
+        9,
+        9
+      ],
+      "spread": 0
+    },
+    "web.config.change_input_ms": {
+      "value": 107.6,
+      "unit": "ms",
+      "runs": [
+        94.4,
+        107.6,
+        110.9
+      ],
+      "spread": 0.15
+    },
+    "web.config.change_input_inp_ms": {
+      "value": 48,
+      "unit": "ms",
+      "runs": [
+        32,
+        48,
+        48
+      ],
+      "spread": 0.33
+    },
+    "web.config.change_input_commits": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        5,
+        5
+      ],
+      "spread": 0
+    },
+    "web.config.change_input_ui5_mounted": {
+      "value": 7,
+      "unit": "count",
+      "runs": [
+        7,
+        7,
+        7
+      ],
+      "spread": 0
+    },
+    "web.config.refocus_rpc": {
+      "value": 7,
+      "unit": "count",
+      "runs": [
+        7,
+        7,
+        7
+      ],
+      "spread": 0
+    },
+    "web.config.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.model.commits": {
+      "value": 14,
+      "unit": "count",
+      "runs": [
+        13,
+        14,
+        14
+      ],
+      "spread": 0.07
+    },
+    "web.model.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.model.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.model.js_heap_mb": {
+      "value": 16.03,
+      "unit": "MB",
+      "runs": [
+        16.03,
+        16.03,
+        16.02
+      ],
+      "spread": 0
+    },
+    "web.model.dom_nodes": {
+      "value": 2614,
+      "unit": "count",
+      "runs": [
+        2614,
+        2614,
+        2614
+      ],
+      "spread": 0
+    },
+    "web.model.light_dom_nodes": {
+      "value": 584,
+      "unit": "count",
+      "runs": [
+        584,
+        584,
+        584
+      ],
+      "spread": 0
+    },
+    "web.model.ui5_elements": {
+      "value": 373,
+      "unit": "count",
+      "runs": [
+        373,
+        373,
+        373
+      ],
+      "spread": 0
+    },
+    "web.model.shadow_roots": {
+      "value": 357,
+      "unit": "count",
+      "runs": [
+        357,
+        357,
+        357
+      ],
+      "spread": 0
+    },
+    "web.model.dom_counter_nodes": {
+      "value": 3059,
+      "unit": "count",
+      "runs": [
+        3059,
+        3059,
+        3059
+      ],
+      "spread": 0
+    },
+    "web.model.js_event_listeners": {
+      "value": 2668,
+      "unit": "count",
+      "runs": [
+        2668,
+        2668,
+        2708
+      ],
+      "spread": 0.01
+    },
+    "web.model.script_ms": {
+      "value": 302.5,
+      "unit": "ms",
+      "runs": [
+        270,
+        392.99,
+        302.5
+      ],
+      "spread": 0.41
+    },
+    "web.model.task_ms": {
+      "value": 915.25,
+      "unit": "ms",
+      "runs": [
+        767.63,
+        1199.09,
+        915.25
+      ],
+      "spread": 0.47
+    },
+    "web.model.lcp_ms": {
+      "value": 1216,
+      "unit": "ms",
+      "runs": [
+        1120,
+        1536,
+        1216
+      ],
+      "spread": 0.34
+    },
+    "web.model.long_tasks": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        5,
+        8,
+        6
+      ],
+      "spread": 0.5
+    },
+    "web.model.long_task_ms": {
+      "value": 548,
+      "unit": "ms",
+      "runs": [
+        371,
+        771,
+        548
+      ],
+      "spread": 0.73
+    },
+    "web.model.requests": {
+      "value": 194,
+      "unit": "count",
+      "runs": [
+        194,
+        194,
+        194
+      ],
+      "spread": 0
+    },
+    "web.model.transfer_kb": {
+      "value": 5081.27,
+      "unit": "KB",
+      "runs": [
+        5081.27,
+        5081.27,
+        5081.27
+      ],
+      "spread": 0
+    },
+    "web.model.js_transfer_kb": {
+      "value": 5025.78,
+      "unit": "KB",
+      "runs": [
+        5025.78,
+        5025.78,
+        5025.78
+      ],
+      "spread": 0
+    },
+    "web.model.rpc_calls": {
+      "value": 11,
+      "unit": "count",
+      "runs": [
+        11,
+        11,
+        11
+      ],
+      "spread": 0
+    },
+    "web.model.expr_fields": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.model.expr_tab_ui5_elements": {
+      "value": 363,
+      "unit": "count",
+      "runs": [
+        363,
+        363,
+        363
+      ],
+      "spread": 0
+    },
+    "web.model.expr_tab_dom_nodes": {
+      "value": 2914,
+      "unit": "count",
+      "runs": [
+        2914,
+        2914,
+        2914
+      ],
+      "spread": 0
+    },
+    "web.model.expr_type_ms": {
+      "value": 330,
+      "unit": "ms",
+      "runs": [
+        327.5,
+        397.9,
+        330
+      ],
+      "spread": 0.21
+    },
+    "web.model.expr_type_inp_ms": {
+      "value": 40,
+      "unit": "ms",
+      "runs": [
+        40,
+        80,
+        32
+      ],
+      "spread": 1.2
+    },
+    "web.model.expr_type_commits": {
+      "value": 20,
+      "unit": "count",
+      "runs": [
+        20,
+        20,
+        20
+      ],
+      "spread": 0
+    },
+    "web.model.expr_type_ui5_mounted": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        5,
+        5
+      ],
+      "spread": 0
+    },
+    "web.model.refocus_rpc": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        6,
+        6,
+        6
+      ],
+      "spread": 0
+    },
+    "web.model.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.b1list.commits": {
+      "value": 26,
+      "unit": "count",
+      "runs": [
+        28,
+        26,
+        24
+      ],
+      "spread": 0.15
+    },
+    "web.b1list.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.b1list.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.b1list.js_heap_mb": {
+      "value": 18.32,
+      "unit": "MB",
+      "runs": [
+        18.33,
+        17.88,
+        18.32
+      ],
+      "spread": 0.02
+    },
+    "web.b1list.dom_nodes": {
+      "value": 3445,
+      "unit": "count",
+      "runs": [
+        3445,
+        3445,
+        3445
+      ],
+      "spread": 0
+    },
+    "web.b1list.light_dom_nodes": {
+      "value": 1377,
+      "unit": "count",
+      "runs": [
+        1377,
+        1377,
+        1377
+      ],
+      "spread": 0
+    },
+    "web.b1list.ui5_elements": {
+      "value": 366,
+      "unit": "count",
+      "runs": [
+        366,
+        366,
+        366
+      ],
+      "spread": 0
+    },
+    "web.b1list.shadow_roots": {
+      "value": 355,
+      "unit": "count",
+      "runs": [
+        355,
+        355,
+        355
+      ],
+      "spread": 0
+    },
+    "web.b1list.dom_counter_nodes": {
+      "value": 3916,
+      "unit": "count",
+      "runs": [
+        3916,
+        3916,
+        3916
+      ],
+      "spread": 0
+    },
+    "web.b1list.js_event_listeners": {
+      "value": 2824,
+      "unit": "count",
+      "runs": [
+        2827,
+        2728,
+        2824
+      ],
+      "spread": 0.04
+    },
+    "web.b1list.script_ms": {
+      "value": 419.3,
+      "unit": "ms",
+      "runs": [
+        419.3,
+        626.83,
+        365.74
+      ],
+      "spread": 0.62
+    },
+    "web.b1list.task_ms": {
+      "value": 1019.65,
+      "unit": "ms",
+      "runs": [
+        1018.76,
+        1539.06,
+        1019.65
+      ],
+      "spread": 0.51
+    },
+    "web.b1list.lcp_ms": {
+      "value": 1308,
+      "unit": "ms",
+      "runs": [
+        1308,
+        1752,
+        1144
+      ],
+      "spread": 0.46
+    },
+    "web.b1list.long_tasks": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        6,
+        8,
+        6
+      ],
+      "spread": 0.33
+    },
+    "web.b1list.long_task_ms": {
+      "value": 655,
+      "unit": "ms",
+      "runs": [
+        655,
+        1063,
+        623
+      ],
+      "spread": 0.67
+    },
+    "web.b1list.requests": {
+      "value": 195,
+      "unit": "count",
+      "runs": [
+        195,
+        195,
+        195
+      ],
+      "spread": 0
+    },
+    "web.b1list.transfer_kb": {
+      "value": 5143.88,
+      "unit": "KB",
+      "runs": [
+        5143.88,
+        5143.88,
+        5143.88
+      ],
+      "spread": 0
+    },
+    "web.b1list.js_transfer_kb": {
+      "value": 4911.23,
+      "unit": "KB",
+      "runs": [
+        4911.23,
+        4911.23,
+        4911.23
+      ],
+      "spread": 0
+    },
+    "web.b1list.rpc_calls": {
+      "value": 9,
+      "unit": "count",
+      "runs": [
+        9,
+        9,
+        9
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_open_ms": {
+      "value": 146.3,
+      "unit": "ms",
+      "runs": [
+        146.3,
+        182.8,
+        145.8
+      ],
+      "spread": 0.25
+    },
+    "web.b1list.view_settings_open_inp_ms": {
+      "value": 112,
+      "unit": "ms",
+      "runs": [
+        112,
+        136,
+        112
+      ],
+      "spread": 0.21
+    },
+    "web.b1list.view_settings_open_commits": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_open_ui5_mounted": {
+      "value": 68,
+      "unit": "count",
+      "runs": [
+        68,
+        68,
+        68
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_close_ms": {
+      "value": 22.4,
+      "unit": "ms",
+      "runs": [
+        22.4,
+        19.2,
+        47.6
+      ],
+      "spread": 1.27
+    },
+    "web.b1list.view_settings_close_inp_ms": {
+      "value": 32,
+      "unit": "ms",
+      "runs": [
+        32,
+        32,
+        48
+      ],
+      "spread": 0.5
+    },
+    "web.b1list.view_settings_close_commits": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_close_ui5_mounted": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.b1list.refocus_rpc": {
+      "value": 4,
+      "unit": "count",
+      "runs": [
+        4,
+        4,
+        4
+      ],
+      "spread": 0
+    },
+    "web.b1list.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.settings.commits": {
+      "value": 21,
+      "unit": "count",
+      "runs": [
+        21,
+        20,
+        22
+      ],
+      "spread": 0.1
+    },
+    "web.settings.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.settings.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.settings.js_heap_mb": {
+      "value": 15.72,
+      "unit": "MB",
+      "runs": [
+        15.7,
+        15.72,
+        15.73
+      ],
+      "spread": 0
+    },
+    "web.settings.dom_nodes": {
+      "value": 2184,
+      "unit": "count",
+      "runs": [
+        2184,
+        2184,
+        2184
+      ],
+      "spread": 0
+    },
+    "web.settings.light_dom_nodes": {
+      "value": 681,
+      "unit": "count",
+      "runs": [
+        681,
+        681,
+        681
+      ],
+      "spread": 0
+    },
+    "web.settings.ui5_elements": {
+      "value": 283,
+      "unit": "count",
+      "runs": [
+        283,
+        283,
+        283
+      ],
+      "spread": 0
+    },
+    "web.settings.shadow_roots": {
+      "value": 273,
+      "unit": "count",
+      "runs": [
+        273,
+        273,
+        273
+      ],
+      "spread": 0
+    },
+    "web.settings.dom_counter_nodes": {
+      "value": 2532,
+      "unit": "count",
+      "runs": [
+        2510,
+        2532,
+        2532
+      ],
+      "spread": 0.01
+    },
+    "web.settings.js_event_listeners": {
+      "value": 2049,
+      "unit": "count",
+      "runs": [
+        2049,
+        2049,
+        2040
+      ],
+      "spread": 0
+    },
+    "web.settings.script_ms": {
+      "value": 341,
+      "unit": "ms",
+      "runs": [
+        341,
+        396.43,
+        243.44
+      ],
+      "spread": 0.45
+    },
+    "web.settings.task_ms": {
+      "value": 962.17,
+      "unit": "ms",
+      "runs": [
+        1009.4,
+        962.17,
+        817.75
+      ],
+      "spread": 0.2
+    },
+    "web.settings.lcp_ms": {
+      "value": 1068,
+      "unit": "ms",
+      "runs": [
+        1068,
+        1096,
+        940
+      ],
+      "spread": 0.15
+    },
+    "web.settings.long_tasks": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        8,
+        6,
+        3
+      ],
+      "spread": 0.83
+    },
+    "web.settings.long_task_ms": {
+      "value": 590,
+      "unit": "ms",
+      "runs": [
+        670,
+        590,
+        283
+      ],
+      "spread": 0.66
+    },
+    "web.settings.requests": {
+      "value": 187,
+      "unit": "count",
+      "runs": [
+        187,
+        187,
+        187
+      ],
+      "spread": 0
+    },
+    "web.settings.transfer_kb": {
+      "value": 4978.27,
+      "unit": "KB",
+      "runs": [
+        4978.27,
+        4978.27,
+        4978.27
+      ],
+      "spread": 0
+    },
+    "web.settings.js_transfer_kb": {
+      "value": 4926.55,
+      "unit": "KB",
+      "runs": [
+        4926.55,
+        4926.55,
+        4926.55
+      ],
+      "spread": 0
+    },
+    "web.settings.rpc_calls": {
+      "value": 8,
+      "unit": "count",
+      "runs": [
+        8,
+        8,
+        8
+      ],
+      "spread": 0
+    },
+    "web.settings.refocus_rpc": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        6,
+        6,
+        6
+      ],
+      "spread": 0
+    },
+    "web.settings.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.crm.commits": {
+      "value": 8,
+      "unit": "count",
+      "runs": [
+        8,
+        8,
+        8
+      ],
+      "spread": 0
+    },
+    "web.crm.ui5_warnings": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.crm.cdn_requests": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.crm.js_heap_mb": {
+      "value": 13.09,
+      "unit": "MB",
+      "runs": [
+        13.09,
+        13.09,
+        13.09
+      ],
+      "spread": 0
+    },
+    "web.crm.dom_nodes": {
+      "value": 1615,
+      "unit": "count",
+      "runs": [
+        1615,
+        1615,
+        1615
+      ],
+      "spread": 0
+    },
+    "web.crm.light_dom_nodes": {
+      "value": 381,
+      "unit": "count",
+      "runs": [
+        381,
+        381,
+        381
+      ],
+      "spread": 0
+    },
+    "web.crm.ui5_elements": {
+      "value": 192,
+      "unit": "count",
+      "runs": [
+        192,
+        192,
+        192
+      ],
+      "spread": 0
+    },
+    "web.crm.shadow_roots": {
+      "value": 182,
+      "unit": "count",
+      "runs": [
+        182,
+        182,
+        182
+      ],
+      "spread": 0
+    },
+    "web.crm.dom_counter_nodes": {
+      "value": 1829,
+      "unit": "count",
+      "runs": [
+        1829,
+        1829,
+        1829
+      ],
+      "spread": 0
+    },
+    "web.crm.js_event_listeners": {
+      "value": 1544,
+      "unit": "count",
+      "runs": [
+        1544,
+        1544,
+        1544
+      ],
+      "spread": 0
+    },
+    "web.crm.script_ms": {
+      "value": 200.67,
+      "unit": "ms",
+      "runs": [
+        132.73,
+        209.71,
+        200.67
+      ],
+      "spread": 0.38
+    },
+    "web.crm.task_ms": {
+      "value": 657.18,
+      "unit": "ms",
+      "runs": [
+        505.85,
+        660.7,
+        657.18
+      ],
+      "spread": 0.24
+    },
+    "web.crm.lcp_ms": {
+      "value": 824,
+      "unit": "ms",
+      "runs": [
+        684,
+        824,
+        1056
+      ],
+      "spread": 0.45
+    },
+    "web.crm.long_tasks": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        4
+      ],
+      "spread": 1
+    },
+    "web.crm.long_task_ms": {
+      "value": 190,
+      "unit": "ms",
+      "runs": [
+        108,
+        190,
+        257
+      ],
+      "spread": 0.78
+    },
+    "web.crm.requests": {
+      "value": 183,
+      "unit": "count",
+      "runs": [
+        183,
+        183,
+        183
+      ],
+      "spread": 0
+    },
+    "web.crm.transfer_kb": {
+      "value": 4966.98,
+      "unit": "KB",
+      "runs": [
+        4966.98,
+        4966.98,
+        4966.98
+      ],
+      "spread": 0
+    },
+    "web.crm.js_transfer_kb": {
+      "value": 4905.57,
+      "unit": "KB",
+      "runs": [
+        4905.57,
+        4905.57,
+        4905.57
+      ],
+      "spread": 0
+    },
+    "web.crm.rpc_calls": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        6,
+        6,
+        6
+      ],
+      "spread": 0
+    },
+    "web.crm.refocus_rpc": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        5,
+        5
+      ],
+      "spread": 0
+    },
+    "web.crm.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.leak.heap_growth_mb": {
+      "value": 4.14,
+      "unit": "MB",
+      "runs": [
+        4.13,
+        4.14,
+        4.16
+      ],
+      "spread": 0.01
+    },
+    "web.leak.heap_c1_mb": {
+      "value": 22.42,
+      "unit": "MB",
+      "runs": [
+        22.43,
+        22.39,
+        22.42
+      ],
+      "spread": 0
+    },
+    "web.leak.heap_c10_mb": {
+      "value": 26.56,
+      "unit": "MB",
+      "runs": [
+        26.56,
+        26.53,
+        26.58
+      ],
+      "spread": 0
+    },
+    "web.leak.dom_nodes_c1": {
+      "value": 1888,
+      "unit": "count",
+      "runs": [
+        1888,
+        1888,
+        1888
+      ],
+      "spread": 0
+    },
+    "web.leak.dom_nodes_c10": {
+      "value": 1888,
+      "unit": "count",
+      "runs": [
+        1888,
+        1888,
+        1888
+      ],
+      "spread": 0
+    },
+    "web.leak.ui5_elements_c1": {
+      "value": 232,
+      "unit": "count",
+      "runs": [
+        232,
+        232,
+        232
+      ],
+      "spread": 0
+    },
+    "web.leak.ui5_elements_c10": {
+      "value": 232,
+      "unit": "count",
+      "runs": [
+        232,
+        232,
+        232
+      ],
+      "spread": 0
+    },
+    "web.leak.counter_nodes_c1": {
+      "value": 5856,
+      "unit": "count",
+      "runs": [
+        5856,
+        5856,
+        5856
+      ],
+      "spread": 0
+    },
+    "web.leak.counter_nodes_c10": {
+      "value": 7310,
+      "unit": "count",
+      "runs": [
+        7310,
+        7310,
+        7310
+      ],
+      "spread": 0
+    },
+    "web.leak.documents_c1": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.leak.documents_c10": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.leak.listeners_c1": {
+      "value": 4284,
+      "unit": "count",
+      "runs": [
+        4284,
+        4284,
+        4284
+      ],
+      "spread": 0
+    },
+    "web.leak.listeners_c10": {
+      "value": 5336,
+      "unit": "count",
+      "runs": [
+        5336,
+        5336,
+        5336
+      ],
+      "spread": 0
+    }
+  },
+  "notes": {
+    "home": [
+      {
+        "landed": "/t20fce1e1/",
+        "visibility": "visible",
+        "external": 12,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/sap/lobby",
+          "/rpc/assistant/status",
+          "/rpc/views/getState",
+          "/rpc/billing/profile",
+          "/rpc/views/getState",
+          "/rpc/home/overview",
+          "/rpc/reports/tiles"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/views/getState",
+          "/rpc/billing/profile",
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/reports/tiles",
+          "/rpc/views/getState",
+          "/rpc/assistant/status",
+          "/rpc/home/overview"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/views/getState",
+          "/rpc/sap/lobby",
+          "/rpc/views/getState",
+          "/rpc/notifications/unreadCount",
+          "/rpc/billing/profile",
+          "/rpc/reports/tiles",
+          "/rpc/assistant/status",
+          "/rpc/home/overview"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "configs": [
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/configs/models",
+          "/rpc/assistant/status"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/configs/models",
+          "/rpc/assistant/status"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/views/getState",
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/assistant/status"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "board": [
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/views/getState",
+          "/rpc/assistant/status",
+          "/rpc/configs/models",
+          "/rpc/notifications/unreadCount",
+          "/rpc/configs/rows"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/assistant/status",
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/configs/models",
+          "/rpc/configs/rows"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/assistant/status",
+          "/rpc/views/getState",
+          "/rpc/configs/rows"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "config": [
+      {
+        "landed": "/t20fce1e1/configurations/01ae950b-7999-4e04-be24-ff520ce52939",
+        "visibility": "visible",
+        "external": 12,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/assistant/status",
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/configs/get",
+          "/rpc/timeline/list",
+          "/rpc/configs/progress"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations/01ae950b-7999-4e04-be24-ff520ce52939",
+        "visibility": "visible",
+        "external": 12,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/configs/get",
+          "/rpc/timeline/list",
+          "/rpc/assistant/status",
+          "/rpc/configs/progress",
+          "/rpc/sap/lobby"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations/01ae950b-7999-4e04-be24-ff520ce52939",
+        "visibility": "visible",
+        "external": 12,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/assistant/status",
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/timeline/list",
+          "/rpc/configs/progress",
+          "/rpc/configs/get",
+          "/rpc/sap/lobby"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "model": [
+      {
+        "landed": "/t20fce1e1/models/e5ea4ccf-bc17-471f-a8fe-b03681478e52",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/models/get",
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/assistant/status",
+          "/rpc/masterdata/list"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/models/e5ea4ccf-bc17-471f-a8fe-b03681478e52",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/views/getState",
+          "/rpc/masterdata/list",
+          "/rpc/sap/lobby",
+          "/rpc/models/get",
+          "/rpc/assistant/status",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/models/e5ea4ccf-bc17-471f-a8fe-b03681478e52",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/views/getState",
+          "/rpc/models/get",
+          "/rpc/notifications/unreadCount",
+          "/rpc/masterdata/list",
+          "/rpc/assistant/status",
+          "/rpc/sap/lobby"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "b1list": [
+      {
+        "landed": "/t20fce1e1/b1/Quotations",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/views/getState",
+          "/rpc/notifications/unreadCount",
+          "/rpc/assistant/status"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/b1/Quotations",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/views/getState",
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/assistant/status"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/b1/Quotations",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/views/getState",
+          "/rpc/assistant/status"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "settings": [
+      {
+        "landed": "/t20fce1e1/settings",
+        "visibility": "visible",
+        "external": 9,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/billing/profile",
+          "/rpc/sap/lobby",
+          "/rpc/views/getState",
+          "/rpc/notifications/unreadCount",
+          "/rpc/assistant/status",
+          "/rpc/access/get"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/settings",
+        "visibility": "visible",
+        "external": 9,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/billing/profile",
+          "/rpc/sap/lobby",
+          "/rpc/views/getState",
+          "/rpc/assistant/status",
+          "/rpc/access/get"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/settings",
+        "visibility": "visible",
+        "external": 9,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/assistant/status",
+          "/rpc/sap/lobby",
+          "/rpc/views/getState",
+          "/rpc/billing/profile",
+          "/rpc/notifications/unreadCount",
+          "/rpc/access/get"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "crm": [
+      {
+        "landed": "/t20fce1e1/crm/desk",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/views/getState",
+          "/rpc/sap/lobby",
+          "/rpc/crm/desk",
+          "/rpc/assistant/status",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/crm/desk",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/sap/lobby",
+          "/rpc/views/getState",
+          "/rpc/notifications/unreadCount",
+          "/rpc/crm/desk",
+          "/rpc/assistant/status"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      },
+      {
+        "landed": "/t20fce1e1/crm/desk",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [
+          "https://cdn.jsdelivr.net/npm/@openui5/sap.ui.core@1.151.0/src/sap/ui/core/cldr/en.json"
+        ],
+        "ui5warn": [
+          "[@ui5/webcomponents]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents/dist/Assets.js\"` in your bundle and make sure your build tool supports d",
+          "[@ui5/webcomponents-fiori]: Message bundle assets are not configured. Falling back to English texts.  Add `import \"@ui5/webcomponents-fiori/dist/Assets.js\"` in your bundle and make sure your build too",
+          "[LocaleData] Falling back to loading \"en\" locale data from CDN. For production usage, please configure locale data loading via the \"Assets.js\" module of the webcomponents package you are using."
+        ],
+        "refocusRpc": [
+          "/rpc/views/getState",
+          "/rpc/sap/lobby",
+          "/rpc/notifications/unreadCount",
+          "/rpc/assistant/status",
+          "/rpc/crm/desk"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": []
+      }
+    ],
+    "leak": [
+      {
+        "reloaded": false,
+        "titles": [
+          "Configurations · Confire",
+          "Cable assembly #1 · Configurations · Confire",
+          "Cable assembly · Configurator models · Confire",
+          "Sales quotations · Confire",
+          "Home · Confire"
+        ],
+        "failed": [],
+        "console": []
+      },
+      {
+        "reloaded": false,
+        "titles": [
+          "Configurations · Confire",
+          "Cable assembly #1 · Configurations · Confire",
+          "Cable assembly · Configurator models · Confire",
+          "Sales quotations · Confire",
+          "Home · Confire"
+        ],
+        "failed": [],
+        "console": []
+      },
+      {
+        "reloaded": false,
+        "titles": [
+          "Configurations · Confire",
+          "Cable assembly #1 · Configurations · Confire",
+          "Cable assembly · Configurator models · Confire",
+          "Sales quotations · Confire",
+          "Home · Confire"
+        ],
+        "failed": [],
+        "console": []
+      }
+    ]
+  }
+}

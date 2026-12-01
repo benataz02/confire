@@ -29,6 +29,7 @@ const LANG = arg("lang", "");
 const IDLE = !flag("no-idle");
 const LEAK = !flag("no-leak");
 const SHOTS = flag("shots");
+const SNAPSHOTS = flag("heap-snapshots"); // the leak cycle writes .perf/heap-c2/-c10.heapsnapshot (heapdiff.ts)
 const seed = JSON.parse(readFileSync(join(REPO, ".perf/seed.json"), "utf8"));
 const S = `/${seed.slug}`;
 const PAGES = {
@@ -213,12 +214,21 @@ const INTERACTIONS = {
     out.open_notifications = await measure(page, () => bell.click());
     await page.keyboard.press("Escape");
     await focusKept(page, "notifications", problems);
+    out.open_user_menu = await measure(page, () => page.locator("#user-menu-opener").click());
+    if (!(await page.locator("ui5-user-menu[open]").count())) throw new Error("user menu did not open");
+    await page.keyboard.press("Escape");
+    await focusKept(page, "user menu", problems);
   },
-  async configs(page, out) {
+  async configs(page, out, problems) {
     const search = page.locator("ui5-input[type='Search'], ui5-input[placeholder*='Search' i]").first();
     await search.click();
     out.search_type = await measure(page, () => page.keyboard.type("Cable", { delay: 50 }));
     out.search_apply = await measure(page, () => page.keyboard.press("Enter"));
+    // Review Focus 3: a row selected before a page append is still selected after it (row ids are keys).
+    const pick = page.locator("[role=grid] [role=row][aria-rowindex='2'] [role=gridcell]").first();
+    const selectable = await page.locator("[role=grid] ui5-checkbox").count();
+    if (selectable) await pick.click({ position: { x: 12, y: 12 } });
+    const selectedBefore = await page.locator("[role=grid] [role=row][aria-selected=true]").count();
     // Scroll the grid's body to the bottom; lazy loading (infinite query) fetches the next page.
     out.scroll_bottom = await measure(page, () => page.evaluate(() => {
       window.__perf.t0 = performance.now();
@@ -227,6 +237,14 @@ const INTERACTIONS = {
       if (!el) throw new Error("no scrollable grid body");
       el.scrollTop = el.scrollHeight;
     }));
+    if (selectable) {
+      await page.evaluate(() => { for (const e of document.querySelectorAll("[data-component-name='AnalyticalTableBody'], [data-component-name='AnalyticalTableContainer'] *")) e.scrollTop = 0; });
+      await sleep(500);
+      const after = await page.locator("[role=grid] [role=row][aria-selected=true]").count();
+      if (!selectedBefore) problems.push("could not select a row");
+      else if (after < selectedBefore) problems.push(`selection lost after a page append (${selectedBefore} → ${after})`);
+    }
+    out.extra = { ...out.extra, select_checked: selectable ? 1 : 0 };
   },
   async config(page, out) {
     // The fixture model's one checkbox, Coated: an autosave patch, a server recalculation, a re-render.
@@ -348,11 +366,21 @@ async function probeLeak(browser) {
   const titles = new Set();
   const route = ["configs", "config", "model", "b1list", "home"];
   const snap = async () => ({ heap: await heapMb(cdp), dom: await page.evaluate(COUNT_DOM), c: await cdp.send("Memory.getDOMCounters") });
+  const heapSnapshot = async (name) => {
+    const chunks = [];
+    const onChunk = (e) => chunks.push(e.chunk);
+    cdp.on("HeapProfiler.addHeapSnapshotChunk", onChunk);
+    await cdp.send("HeapProfiler.collectGarbage");
+    await cdp.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
+    cdp.off("HeapProfiler.addHeapSnapshotChunk", onChunk);
+    writeFileSync(join(REPO, `.perf/${name}.heapsnapshot`), chunks.join(""));
+  };
   let first;
   for (let i = 1; i <= 10; i++) {
     for (const id of route) await go(PAGES[id]);
     await sleep(1000);
     if (i === 1) first = await snap();
+    if (SNAPSHOTS && (i === 2 || i === 10)) await heapSnapshot(`heap-c${i}`);
   }
   const last = await snap();
   const reloaded = !(await page.evaluate(() => window.__noReload === 1));
