@@ -11,7 +11,6 @@ import { t as headT, title } from "../../../../head.ts";
 import { orpc, useIsAdmin } from "../../../../orpc.ts";
 import { PipelineCanvas } from "../../../../components/crm/PipelineCanvas.tsx";
 import { useCrmInvalidate, useT } from "../../../../components/crm/shared.tsx";
-import "../../../../components/crm/crm.css";
 
 // One pipeline (CRM spec 2026-11-23 §5.3): an ObjectPage with an explicit Save whose canvas is the steps.
 // pipelineProblems is the record's `validate`, the same gate the server applies on save; a step deals sit
@@ -25,7 +24,8 @@ export const Route = createFileRoute("/$slug/crm/pipelines/$id")({
   },
 });
 
-type Loaded = { id: string; name: string; steps: DealStep[]; isDefault: boolean; deals: Record<string, number> };
+// Not `Loaded`: a type sharing the component's name kept both in the entry (the code splitter counts the type as a use).
+type Pipeline = { id: string; name: string; steps: DealStep[]; isDefault: boolean; deals: Record<string, number> };
 
 function Loaded({ id }: { id: string }) {
   const q = useQuery(orpc.crm.pipelines.list.queryOptions());
@@ -35,7 +35,7 @@ function Loaded({ id }: { id: string }) {
   return p ? <PipelinePage p={p} /> : <ObjectPageSkeleton />;
 }
 
-function PipelinePage({ p }: { p?: Loaded }) {
+function PipelinePage({ p }: { p?: Pipeline }) {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
   const invalidate = useCrmInvalidate();

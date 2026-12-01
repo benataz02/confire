@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Bar, BusyIndicator, Button, FlexibleColumnLayout, IllustratedMessage, Input, Link, List, ListItemStandard, MessageStrip, Text, Title,
 } from "@ui5/webcomponents-react";
-import "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js";
+import NoTasks from "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js"; // used by name, so it goes with the lazy component
 import { REJECT_REASONS, type Fact } from "@confire/db/crm";
 import { usePhone } from "@confire/ui/phone.ts";
 import { toast } from "@confire/ui/toast.ts";
@@ -12,7 +12,6 @@ import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
 import { factLabel, FindCompaniesDialog, FitIntent, SourceMark, useCrmSettings } from "../../../components/crm/Prospecting.tsx";
-import "../../../components/crm/crm.css";
 
 // The review queue (CRM spec 2026-11-23 §5.4): the companies runs proposed, best fit first, beside the one
 // under review — its fit reasons with their quotes, its intent, what research read. One press decides: A
@@ -41,7 +40,7 @@ function Review() {
   if (!rows.length) {
     return (
       <>
-        <IllustratedMessage name="NoTasks" titleText={t("CRM_REVIEW_EMPTY")} subtitleText={decided || t("CRM_REVIEW_EMPTY_SUB")} style={{ marginTop: "3rem" }}>
+        <IllustratedMessage name={NoTasks} titleText={t("CRM_REVIEW_EMPTY")} subtitleText={decided || t("CRM_REVIEW_EMPTY_SUB")} style={{ marginTop: "3rem" }}>
           <Button icon="search" onClick={() => setFinding(true)}>{t("CRM_FIND_COMPANIES")}</Button>
         </IllustratedMessage>
         {finding ? <FindCompaniesDialog open onClose={() => setFinding(false)} /> : null}

@@ -20,7 +20,6 @@ import { b1Label } from "../../../../features/b1/localize.ts";
 import { ActivityComposer, ActivityTimeline, dateOnly, useCrmInvalidate, useT, type ActivityRow, type T } from "../../../../components/crm/shared.tsx";
 import { DealMoveMenu, useMoveDeal } from "../../../../components/crm/DealBoard.tsx";
 import { AfterCallActions } from "../../../../components/crm/Prospecting.tsx";
-import "../../../../components/crm/crm.css";
 
 // One deal (CRM spec 2026-11-23 §5.3): its step on its pipeline with the step's criteria, its activities,
 // and the configurations made for it — read, never written: their step as the app keeps it and their SAP

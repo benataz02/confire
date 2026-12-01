@@ -5,14 +5,13 @@ import {
   Bar, BusyIndicator, Button, CheckBox, DateTimePicker, FlexibleColumnLayout, Icon, IllustratedMessage, Link, List, ListItemStandard,
   MessageStrip, Option, Select, Tag, Text, TextArea, Title,
 } from "@ui5/webcomponents-react";
-import "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js";
+import NoTasks from "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js"; // used by name, so it goes with the lazy component
 import { CALL_OUTCOMES, channelRule, type Fact } from "@confire/db/crm";
 import { usePhone } from "@confire/ui/phone.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
 import { factLabel, FitIntent, SourceMark, useCrmSettings } from "../../../components/crm/Prospecting.tsx";
-import "../../../components/crm/crm.css";
 
 // The calling desk (CRM spec 2026-11-23 §5.3): today's calls on the left — open call tasks due by today,
 // then companies never contacted — and the call in hand on the right: its brief, then the outcome row.
@@ -43,7 +42,7 @@ function Desk() {
   if (queue.isPending) return <BusyIndicator active delay={300} style={{ width: "100%", marginTop: "3rem" }} />;
   if (!rows.length) {
     return (
-      <IllustratedMessage name="NoTasks" titleText={t("CRM_DESK_EMPTY")} subtitleText={t("CRM_DESK_EMPTY_SUB")} style={{ marginTop: "3rem" }}>
+      <IllustratedMessage name={NoTasks} titleText={t("CRM_DESK_EMPTY")} subtitleText={t("CRM_DESK_EMPTY_SUB")} style={{ marginTop: "3rem" }}>
         <Button icon="add" onClick={() => void navigate({ to: "/$slug/crm/companies/$id", params: { id: "new" } })}>{t("CRM_NEW_COMPANY")}</Button>
       </IllustratedMessage>
     );

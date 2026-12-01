@@ -9,6 +9,7 @@ import { formatLocale } from "@confire/ui/format.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
+import "./crm.css"; // here, not in the routes: a route file's bare import stays in the entry
 
 // What the CRM's pages share (CRM spec 2026-11-23 §5.3): the words, the activity timeline and its composer,
 // the deal dialog. Every write goes to the crm.* procedures; the server's crm.ts and deals.ts write.

@@ -16,7 +16,6 @@ import {
 } from "../../../../components/crm/shared.tsx";
 import { PeoplePanel, type PersonRow } from "../../../../components/crm/PeoplePanel.tsx";
 import { AfterCallActions, FitIntent } from "../../../../components/crm/Prospecting.tsx";
-import "../../../../components/crm/crm.css";
 
 // One company (CRM spec 2026-11-23 §5.3): its fields and facts saved with the page's Save; its people,
 // activities and deals act at once, each through its own crm.* procedure. `/crm/companies/new` creates.
