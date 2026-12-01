@@ -164,13 +164,13 @@ async function newContext(browser, log) {
     if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, "index.html");
     const body = readFileSync(file);
     log.bytes += body.length;
-    if (/\.m?js$/.test(file)) log.jsBytes += body.length;
+    if (/\.m?js$/.test(file)) { log.jsBytes += body.length; if (body.length > 100 * 1024) log.bigJs.push(`${url.pathname.split("/").pop()} ${Math.round(body.length / 1024)}KB`); }
     return route.fulfill({ status: 200, body, contentType: MIME[extname(file)] ?? "application/octet-stream" });
   });
   return ctx;
 }
 
-const newLog = () => ({ rpc: [], failed: [], console: [], ui5warn: [], bytes: 0, jsBytes: 0, requests: 0 });
+const newLog = () => ({ rpc: [], failed: [], console: [], ui5warn: [], bigJs: [], bytes: 0, jsBytes: 0, requests: 0 });
 
 async function cdpOf(ctx, page) {
   const cdp = await ctx.newCDPSession(page);
@@ -225,10 +225,17 @@ const INTERACTIONS = {
     out.search_type = await measure(page, () => page.keyboard.type("Cable", { delay: 50 }));
     out.search_apply = await measure(page, () => page.keyboard.press("Enter"));
     // Review Focus 3: a row selected before a page append is still selected after it (row ids are keys).
-    const pick = page.locator("[role=grid] [role=row][aria-rowindex='2'] [role=gridcell]").first();
-    const selectable = await page.locator("[role=grid] ui5-checkbox").count();
-    if (selectable) await pick.click({ position: { x: 12, y: 12 } });
-    const selectedBefore = await page.locator("[role=grid] [role=row][aria-selected=true]").count();
+    // The first row's box (nth 0 is the header's select-all), clicked at its centre: the selection
+    // cell intercepts a click on the element itself.
+    const boxes = page.locator("[role=grid] ui5-checkbox");
+    const checked = () => boxes.evaluateAll((els) => els.slice(1).filter((e) => e.checked).length);
+    const selectable = await boxes.count() > 1;
+    if (selectable) {
+      const b = await boxes.nth(1).boundingBox();
+      if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await sleep(300);
+    }
+    const selectedBefore = selectable ? await checked() : 0;
     // Scroll the grid's body to the bottom; lazy loading (infinite query) fetches the next page.
     out.scroll_bottom = await measure(page, () => page.evaluate(() => {
       window.__perf.t0 = performance.now();
@@ -240,7 +247,7 @@ const INTERACTIONS = {
     if (selectable) {
       await page.evaluate(() => { for (const e of document.querySelectorAll("[data-component-name='AnalyticalTableBody'], [data-component-name='AnalyticalTableContainer'] *")) e.scrollTop = 0; });
       await sleep(500);
-      const after = await page.locator("[role=grid] [role=row][aria-selected=true]").count();
+      const after = await checked();
       if (!selectedBefore) problems.push("could not select a row");
       else if (after < selectedBefore) problems.push(`selection lost after a page append (${selectedBefore} → ${after})`);
     }
@@ -308,7 +315,7 @@ async function probePage(browser, id) {
   if (!landed.startsWith(PAGES[id].split("?")[0].replace(/\/$/, ""))) notes.problems.push(`landed on ${landed}`);
   if (checks.rawKeys.length) notes.problems.push(`i18n keys shown: ${checks.rawKeys.join(", ")}`);
   if (checks.blankIcons.length) notes.problems.push(`blank icons: ${checks.blankIcons.join(", ")}`);
-  notes.cdn = checks.cdn; notes.ui5warn = [...new Set(log.ui5warn)];
+  notes.cdn = checks.cdn; notes.ui5warn = [...new Set(log.ui5warn)]; notes.bigJs = log.bigJs;
   // Interactions, then the idle window (after them, so their own requests have finished).
   const acts = {};
   if (INTERACTIONS[id]) {
