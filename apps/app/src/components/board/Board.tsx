@@ -135,8 +135,8 @@ export function Board({ source, title, query, toggle }: {
                   return (
                     // One part: the title is the card's button, stretched over it (global.css' confire-board-card),
                     // the Move menu above. Who and how much, then when it is due and days in step.
-                    <Card key={c.id} className="confire-board-card-host" accessibleName={c.name || t("CONFIG_NEW")}>
-                      <div className="confire-board-card" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    <Card key={c.id} accessibleName={c.name || t("CONFIG_NEW")}>
+                      <div className="confire-board-card confire-board-card-body" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                         <div style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>

@@ -371,12 +371,13 @@ ui5-shellbar-branding > img[src="/confire-logo.png"] {
 }
 
 /* A board card's small texts: spans, not ui5-text (a board draws up to 500 cards, three texts each),
-   in ui5-text's own font and wrapping. Off-screen cards skip layout and paint. */
+   in ui5-text's own font and wrapping. An off-screen card's content skips layout and paint; on the
+   content, not the ui5-card host, whose paint containment would clip the card's own shadow (Horizon's edge). */
 .confire-board-small {
   font-family: var(--sapFontFamily); font-size: var(--sapFontSmallSize); color: var(--sapContent_LabelColor);
   overflow-wrap: anywhere;
 }
-.confire-board-card-host { content-visibility: auto; contain-intrinsic-size: auto 5.5rem; }
+.confire-board-card-body { content-visibility: auto; contain-intrinsic-size: auto 4rem; }
 /* A board card (apps/app Board.tsx) is one clickable part, as an interactive CardHeader is: its title is
    the button, stretched over the card by ::after (no button inside a button), and the Move menu sits
    above that layer. Colours are an interactive tile's. */

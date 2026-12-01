@@ -105,8 +105,8 @@ export function DealBoard({ query, pipelines, pipelineId, onPipeline, title, tog
               </header>
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.375rem 0.5rem 0.5rem" }}>
                 {here.map((c) => (
-                  <Card key={c.id} className="confire-board-card-host" accessibleName={c.name}>
-                    <div className="confire-board-card" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                  <Card key={c.id} accessibleName={c.name}>
+                    <div className="confire-board-card confire-board-card-body" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
