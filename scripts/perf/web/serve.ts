@@ -21,7 +21,7 @@ const PORT = 3200;
 
 const { eq, sql } = await import("drizzle-orm");
 const { db, configModel, configuration, notification, organization, portalCompany } = await import("@confire/db");
-const [{ current_database }] = (await db.execute(sql`select current_database()`)).rows as { current_database: string }[];
+const { current_database } = (await db.execute(sql`select current_database()`)).rows[0] as { current_database: string };
 console.log("database:", current_database);
 if (current_database !== "confire_test") throw new Error(`refusing to seed ${current_database}`);
 
