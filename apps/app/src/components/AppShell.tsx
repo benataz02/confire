@@ -17,7 +17,7 @@ import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/
 import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../features/b1/index.ts";
 import { b1Label } from "../features/b1/localize.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/ShellSearch.tsx";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { THEMES, useAppearance } from "@confire/ui/appearance.ts";
 import { LANGUAGES, useLanguage } from "@confire/ui/i18n.ts";
@@ -190,6 +190,14 @@ function Shell() {
         ({ text: r.name, description: join(r.source), icon: "table-view", to: `/masterdata/${r.id}` })) }) },
     ] : []),
   ];
+  // A fresh object would invalidate ui5-shellbar on every Shell render, and each of its renders measures
+  // the bar for overflow (a forced layout on every navigation and query update).
+  const bellOpen = bellOpener !== null;
+  const shellAria = useMemo(() => ({
+    notifications: { expanded: bellOpen, hasPopup: "dialog" as const },
+    profile: { expanded: userMenuOpen, hasPopup: "menu" as const },
+  }), [bellOpen, userMenuOpen]);
+  const assistantAria = useMemo(() => ({ expanded: assistant.open }), [assistant.open]);
   const navItem = (i: SearchHit) => <SideNavigationItem key={i.to} text={i.text} icon={i.icon} data-to={i.to} selected={at(i.to)} />;
 
   const signOut = async () => {
@@ -229,16 +237,14 @@ function Shell() {
               setBellOpener((cur) => (cur ? null : target));
             }}
             assistant={<ToggleButton icon="da" pressed={assistant.open} disabled={toggle.disabled}
-              tooltip={toggle.tooltip} accessibleName={toggle.tooltip} accessibilityAttributes={{ expanded: assistant.open }}
+              tooltip={toggle.tooltip} accessibleName={toggle.tooltip} accessibilityAttributes={assistantAria}
               onClick={assistant.toggle} />}
-            accessibilityAttributes={{
-              notifications: { expanded: bellOpener !== null, hasPopup: "dialog" },
-              profile: { expanded: userMenuOpen, hasPopup: "menu" },
-            }}
+            accessibilityAttributes={shellAria}
           />
           {me.data?.impersonating && <ImpersonationStrip name={user?.name ?? ""} />}
-          <UserMenu
-            open={userMenuOpen}
+          {/* Mounted only while open, as the bell's popover: closed, the menu kept its 21 items alive on every page. */}
+          {userMenuOpen && <UserMenu
+            open
             opener="user-menu-opener"
             onClose={() => setUserMenuOpen(false)}
             onSignOutClick={signOut}
@@ -277,16 +283,16 @@ function Shell() {
             {lobby.data?.portals.length ? (
               <UserMenuItem text={t("USER_MENU_SWITCH_PLACE")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
-          </UserMenu>
+          </UserMenu>}
           {pickingSalesPerson && (
             <Suspense fallback={null}>
               <CflDialog config={cfl.salesPersons({ title: t("USER_MENU_SALES_PERSON") })} initialSearch="" multiSelect={false}
                 onClose={() => setPickingSalesPerson(false)} onSelect={([row]) => { if (row) void pickSalesPerson(row); }} />
             </Suspense>
           )}
-          <NotificationsPopover api={notifications} opener={bellOpener} open={bellOpener !== null}
+          {bellOpener && <NotificationsPopover api={notifications} opener={bellOpener} open
             onClose={() => setBellOpener(null)} getText={t}
-            onNavigate={go} onSettings={openNotificationSettings} />
+            onNavigate={go} onSettings={openNotificationSettings} />}
         </>
       }
       sideContent={
