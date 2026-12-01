@@ -204,7 +204,16 @@ async function measure(page, action) {
 /** Review Focus 2: after Escape closes an overlay, focus is back on something, not on <body>. */
 async function focusKept(page, what, problems) {
   await sleep(300);
-  if (await page.evaluate(() => document.activeElement === document.body || !document.activeElement)) problems.push(`focus lost after closing ${what}`);
+  // The deepest focused element, through shadow roots: what a keyboard user's next Tab starts from.
+  const at = await page.evaluate(() => {
+    let a = document.activeElement;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    if (!a || a === document.body) return null;
+    const host = a.getRootNode()?.host ?? a;
+    return `${host.tagName.toLowerCase()}${host.getAttribute("icon") ? `[icon=${host.getAttribute("icon")}]` : ""}${host.id ? `#${host.id}` : ""} "${(host.textContent ?? "").trim().slice(0, 20)}"`;
+  });
+  if (!at) problems.push(`focus lost after closing ${what}`);
+  (focusKept.log ??= []).push(`${what} → ${at}`);
 }
 
 // --- per-page interactions ------------------------------------------------------------------------
@@ -253,11 +262,20 @@ const INTERACTIONS = {
     }
     out.extra = { ...out.extra, select_checked: selectable ? 1 : 0 };
   },
-  async config(page, out) {
+  async config(page, out, problems) {
     // The fixture model's one checkbox, Coated: an autosave patch, a server recalculation, a re-render.
     out.change_input = await measure(page, () => page.locator("ui5-checkbox").first().click());
     // Back as it was, so the next run's cold load renders the same configuration.
     await measure(page, () => page.locator("ui5-checkbox").first().click());
+    // Review Focus 2 through a footer button, not Escape: the page's messages popover, closed by its Close.
+    const msgs = page.locator(["sys-enter-2", "error", "alert", "information"].map((i) => `ui5-button[icon='${i}']`).join(", ")).first();
+    if (await msgs.count()) {
+      await msgs.click();
+      const close = page.locator("ui5-responsive-popover.confire-msgpop[open] ui5-bar ui5-button").last();
+      await close.waitFor({ timeout: 5000 });
+      await close.click();
+      await focusKept(page, "the messages popover by its Close button", problems);
+    } else problems.push("no messages button on the config page");
   },
   async model(page, out) {
     // Five characters into the first expression field (ExprInput carries data-expr-input) on the first
@@ -356,6 +374,7 @@ async function probePage(browser, id) {
   }
   notes.console = [...new Set(log.console)];
   notes.failed = [...new Set(log.failed)];
+  notes.focus = focusKept.log ?? []; focusKept.log = [];
   if (notes.console.length) notes.problems.push(`console: ${notes.console.length}`);
   if (notes.failed.length) notes.problems.push(`failed: ${notes.failed.length}`);
   await ctx.close();

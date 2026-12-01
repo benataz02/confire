@@ -1,9 +1,19 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantShellContext as Ctx, type ModelDraftHandle } from "./shell.ts";
 import { takeQueued, targetOf } from "./modelBridge.ts";
+import { toast } from "@confire/ui/toast.ts";
+import { useI18n } from "../i18n.ts";
+import { orFallback } from "../lazy.ts";
 
 // Fetched on the first open, not with every page: the chat brings TanStack AI, markdown and the cards.
-const AssistantPanel = lazy(() => import("./AssistantPanel.tsx").then((m) => ({ default: m.AssistantPanel })));
+// A chunk that fails to load says so and leaves the page alone.
+const AssistantPanel = lazy(orFallback<ComponentType>(() => import("./AssistantPanel.tsx").then((m) => ({ default: m.AssistantPanel })), PanelUnavailable));
+
+function PanelUnavailable() {
+  const i18n = useI18n();
+  useEffect(() => { toast(i18n.getText("ASSISTANT_LOAD_FAILED")); }, [i18n]);
+  return null;
+}
 
 // The panel is shell state, not page state (assistant spec §4.2): open or not, the page's unsaved
 // edit, and each configuration's open questions live here, around the whole app shell, so a thread
