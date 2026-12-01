@@ -1,7 +1,11 @@
 import "@confire/ui/global.css";
 import "@ui5/webcomponents-react/dist/Assets.js";
 import "@ui5/webcomponents-ai/dist/Assets.js"; // the AI components' own theme parameters and texts
-import "@ui5/webcomponents-icons/dist/AllIcons.js"; // registers the SAP-icons-v5 glyph loader (horizon); Assets.js only loads icon i18n. ponytail: AllIcons pulls the whole set — switch to per-icon imports if bundle size bites
+// AllIcons registers the SAP-icons glyph loader; Assets.js only loads icon i18n. Any icon not imported on its own
+// makes it fetch the whole set (~107 KB gz, the largest request of a first load), so the shell's and home's
+// icons are imported one by one (shellIcons.ts) and AllIcons stays the fallback: a missing one is late, never blank.
+import "@ui5/webcomponents-icons/dist/AllIcons.js";
+import "./shellIcons.ts";
 import "./i18n.ts"; // registers the texts and restores the chosen language; main awaits them below
 import { Modals, ThemeProvider } from "@ui5/webcomponents-react";
 import { StrictMode } from "react";
