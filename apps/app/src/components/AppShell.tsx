@@ -95,7 +95,8 @@ function Shell() {
   // SAP pages show. Settings shows for every member; it sends a non-admin to Notifications.
   const me = useQuery(meQuery);
   // Someone who is also a supplier's customer can switch to that portal (the /login chooser).
-  const lobby = useQuery(lobbyQuery);
+  // lobbyQuery's staleTime 0 is the sign-in page's; here a portal seat gained mid-session waits for a reload.
+  const lobby = useQuery({ ...lobbyQuery, staleTime: Infinity });
   const user = me.data?.user;
   const role = me.data?.role;
   const sap = me.data?.sap;

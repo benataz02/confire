@@ -69,9 +69,11 @@ export function useDetailView({ entity, routeKey, route, isNew = false, recordNa
   // known one makes the click a navigation without another read. A composite key has no order to
   // walk (the server answers null), so it is not asked.
   const walkable = recordNavigation && !isNew && (typeof key === "string" || typeof key === "number");
+  // Never refetched on its own: the click navigates and reads the record it lands on anyway, and each
+  // record has its own neighbor queries.
   const neighborOpts = (dir: "prev" | "next") => ({
     ...orpc.entities.neighbor.queryOptions({ input: { entity, dir, key: key as string | number } }),
-    staleTime: 30_000,
+    staleTime: Infinity,
   });
   const prevKey = useQuery({ ...neighborOpts("prev"), enabled: walkable, retry: false });
   const nextKey = useQuery({ ...neighborOpts("next"), enabled: walkable, retry: false });

@@ -27,6 +27,18 @@ const queryClient = new QueryClient({
   },
 });
 
+// What a return to the tab refetches (TanStack refetches every stale active query on focus), per query;
+// each line says how stale it may get. The rest keep staleTime 0. (perf plan Phase 5, approved 2026-12-01)
+queryClient.setQueryDefaults(orpc.configs.progress.key(), { staleTime: 60_000 }); // an SAP document walk: ≤60 s, as deals already
+queryClient.setQueryDefaults(orpc.timeline.documents.key(), { staleTime: 60_000 }); // live SAP documents: ≤60 s
+// The configurator's and the builder's whole views: until the page is opened again (writes check updated_at).
+queryClient.setQueryDefaults(orpc.configs.get.key(), { refetchOnWindowFocus: false });
+queryClient.setQueryDefaults(orpc.models.get.key(), { refetchOnWindowFocus: false });
+// Every write to these updates or invalidates the cache itself.
+queryClient.setQueryDefaults(orpc.views.getState.key(), { staleTime: Infinity });
+queryClient.setQueryDefaults(orpc.billing.profile.key(), { staleTime: Infinity });
+queryClient.setQueryDefaults(orpc.assistant.status.key(), { staleTime: 5 * 60_000 }); // another admin's switch: ≤5 min
+
 const router = createRouter({
   routeTree,
   context: {
