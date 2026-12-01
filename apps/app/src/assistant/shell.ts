@@ -26,8 +26,9 @@ export type AssistantShell = {
   openChat(text?: string): void;
   /** The last openChat: the panel goes back to the page's chat and fills its box each time `at` changes. */
   asked: { text?: string; at: number } | null;
-  /** the configuration page has an edit still on its way to the server */
-  dirty: boolean;
+  /** the configuration page has an edit still on its way to the server (read at send time; a ref, so
+   *  flipping it per edit does not re-render the page and the shell) */
+  dirty(): boolean;
   setDirty(b: boolean): void;
   /** per configuration: the fields with a question open in the panel (the page marks them) */
   questionKeys: Record<string, string[]>;

@@ -55,13 +55,13 @@ export type Chats = ReturnType<typeof useChats>;
 /** A row's menu: Pin/Unpin, Rename, Delete. It acts once it has closed: it hands focus back to its
  *  opener as it closes, which would take it from a rename field. */
 function ChatMenu({ opener, pinned, onAction }: {
-  opener: HTMLElement | null; pinned: boolean; onAction(a: string | null): void;
+  opener: HTMLElement; pinned: boolean; onAction(a: string | null): void;
 }) {
   const i18n = useI18n();
   const t = (k: string) => i18n.getText(k);
   const picked = useRef<string | null>(null);
   return (
-    <Menu open={!!opener} opener={opener ?? undefined}
+    <Menu open opener={opener}
       onItemClick={(e) => { picked.current = (e.detail.item as HTMLElement).dataset.action ?? null; }}
       onClose={() => { const a = picked.current; picked.current = null; onAction(a); }}>
       <MenuItem data-action="pin" icon={pinned ? "pushpin-off" : "pushpin-on"} text={t(pinned ? "ASSISTANT_UNPIN" : "ASSISTANT_PIN")} />
@@ -88,6 +88,8 @@ export function ChatDrawer({ open, mode, openId, chats, onPick, onHide, onRemove
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<{ el: HTMLElement; row: ChatRow } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The rows exist while the drawer shows or slides out: hidden, up to 100 of them stayed alive.
+  const [drawn, setDrawn] = useState(open);
 
   const onAction = async (a: string | null) => {
     const r = menu?.row;
@@ -127,8 +129,11 @@ export function ChatDrawer({ open, mode, openId, chats, onPick, onHide, onRemove
   );
 
   const card = mode === "card";
+  if (open && !drawn) setDrawn(true);
+  if (!open && drawn && (!card || reduced())) setDrawn(false); // no slide-out to wait for
   return (
     <nav aria-label={t("ASSISTANT_CHATS")} inert={!open}
+      onTransitionEnd={(e) => { if (e.target === e.currentTarget && !open) setDrawn(false); }}
       style={{
         width: "16rem", flex: "none", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "0.5rem",
         padding: "0 0.5rem 0.5rem", overflowY: "auto",
@@ -144,9 +149,9 @@ export function ChatDrawer({ open, mode, openId, chats, onPick, onHide, onRemove
           accessibilityAttributes={{ expanded: open }} onClick={onHide} />
         <span style={{ fontWeight: "bold", fontSize: "1rem" }}>{t("ASSISTANT_TITLE")}</span>
       </div>
-      {group("pinned", t("ASSISTANT_PINNED"), chats.rows.filter((r) => r.pinned))}
-      {group("chats", t("ASSISTANT_CHATS"), chats.rows.filter((r) => !r.pinned))}
-      <ChatMenu opener={menu?.el ?? null} pinned={!!menu?.row.pinned} onAction={(a) => void onAction(a)} />
+      {drawn ? group("pinned", t("ASSISTANT_PINNED"), chats.rows.filter((r) => r.pinned)) : null}
+      {drawn ? group("chats", t("ASSISTANT_CHATS"), chats.rows.filter((r) => !r.pinned)) : null}
+      {menu ? <ChatMenu opener={menu.el} pinned={menu.row.pinned} onAction={(a) => void onAction(a)} /> : null}
     </nav>
   );
 }

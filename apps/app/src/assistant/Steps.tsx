@@ -68,6 +68,8 @@ export function Steps({ steps, live, resultOf, ctx }: {
 function ToolStep({ call, result, live, ctx, t }: {
   call: ToolCall; result: StepResult; live: boolean; ctx: CardCtx; t: (k: string, ...a: string[]) => string;
 }) {
+  // The card renders while its row is open: collapsed, every past tool card stayed mounted in the thread.
+  const [open, setOpen] = useState(false);
   const doneKey = `ASSISTANT_TOOL_${call.name}`;
   const done = t(doneKey) === doneKey ? call.name : t(doneKey);
   // A call with no result after the run ended was stopped (the user's Stop, or a failed run).
@@ -89,11 +91,13 @@ function ToolStep({ call, result, live, ctx, t }: {
   );
   if (!result || result.error || !CARDS.has(call.name)) return <div style={LINE}>{line}</div>;
   return (
-    <details>
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary style={SUMMARY}>{line}</summary>
-      <div style={{ margin: "0.375rem 0 0.5rem", fontSize: "var(--sapFontSize)", color: "var(--sapTextColor)" }}>
-        {renderTool({ name: call.name, input: call.input, output: result.output }, ctx)}
-      </div>
+      {open ? (
+        <div style={{ margin: "0.375rem 0 0.5rem", fontSize: "var(--sapFontSize)", color: "var(--sapTextColor)" }}>
+          {renderTool({ name: call.name, input: call.input, output: result.output }, ctx)}
+        </div>
+      ) : null}
     </details>
   );
 }

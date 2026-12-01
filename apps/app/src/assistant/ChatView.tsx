@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { UIMessage } from "@tanstack/ai-react";
@@ -116,7 +116,9 @@ const MARKDOWN = {
  *  deltas (~150 characters) every ~350 ms (raw SSE, measured 2026-10-25), and drawing each burst as it
  *  lands shows blocks of text. A twelfth of the backlog per frame keeps up with it; at least two
  *  characters a frame finishes the tail. A stored answer (`live` false at mount) shows whole. */
-function AnswerText({ content, live }: { content: string; live: boolean }) {
+// memo: its props are two primitives, and the markdown is parsed on every render — without it each
+// keystroke in the box and each streamed delta re-parsed every answer of the thread.
+const AnswerText = memo(function AnswerText({ content, live }: { content: string; live: boolean }) {
   const [shown, setShown] = useState(() => (live ? 0 : content.length));
   useEffect(() => {
     if (shown >= content.length) return;
@@ -125,7 +127,7 @@ function AnswerText({ content, live }: { content: string; live: boolean }) {
     return () => cancelAnimationFrame(id);
   }, [shown, content.length]);
   return <TextPart content={content.slice(0, shown)} role="assistant" components={MARKDOWN} />;
-}
+});
 
 /** The user's message: Joule's bubble, its square bottom-right corner the tail. The answer has none. */
 const QUESTION: CSSProperties = {
@@ -222,7 +224,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     const definition = h?.definition();
     expected.current = h && definition ? { target: targetOf(h), definition } : null;
     return {
-      route: { routeId: route.routeId, params: route.params }, dirty: shell.dirty, language: LANGS.has(language) ? language : "en",
+      route: { routeId: route.routeId, params: route.params }, dirty: shell.dirty(), language: LANGS.has(language) ? language : "en",
       ...(h && definition ? { model: { id: h.id, definition, dirty: h.dirty() } } : {}),
       ...(refs?.length ? { refs } : {}),
     };

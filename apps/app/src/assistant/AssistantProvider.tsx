@@ -14,7 +14,9 @@ const AssistantPanel = lazy(() => import("./AssistantPanel.tsx").then((m) => ({ 
 export function AssistantProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const dirtyNow = useRef(false);
+  const dirty = useCallback(() => dirtyNow.current, []);
+  const setDirty = useCallback((b: boolean) => { dirtyNow.current = b; }, []);
   const [questionKeys, setAll] = useState<Record<string, string[]>>({});
   const toggle = useCallback(() => { setMounted(true); setOpen((o) => !o); }, []);
   const close = useCallback(() => setOpen(false), []);
@@ -40,7 +42,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   }, []);
   const clearModelQueue = useCallback(() => { queue.current = []; }, []);
   const value = useMemo(() => ({ open, toggle, close, openChat, asked, dirty, setDirty, questionKeys, setQuestionKeys, modelDraft, setModelDraft, onModel, clearModelQueue }),
-    [open, toggle, close, openChat, asked, dirty, questionKeys, setQuestionKeys, modelDraft, setModelDraft, onModel, clearModelQueue]);
+    [open, toggle, close, openChat, asked, dirty, setDirty, questionKeys, setQuestionKeys, modelDraft, setModelDraft, onModel, clearModelQueue]);
   return (
     <Ctx.Provider value={value}>
       {children}
