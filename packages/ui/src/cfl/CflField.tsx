@@ -258,7 +258,9 @@ export function CflField({
         accessibleName={accessibleName}
         disabled={disabled}
         maxlength={multi || labelMode ? undefined : maxLength}
-        showSuggestions
+        // Only while focused: an unfocused field drew its suggestions popover and list (a document's
+        // lines have two of these per row) though only the focused one can open it.
+        showSuggestions={focused}
         // The server already matched; re-filtering could only drop a row it chose, and inline
         // autocompletion would type the first match's key into the box for the user.
         filter="None"

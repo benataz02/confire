@@ -1,4 +1,4 @@
-import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Button, CheckBox, Input, Option, Select } from "@ui5/webcomponents-react";
 import {
   cellDefault, columnOptions, requiredColumn, COST_COL, ITEM_COL, PRICE_COL, QTY_COL,
@@ -179,19 +179,13 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
     if (c.cell.kind === "options") {
       const opts = columnOptions(c, tables);
       return (
-        <Select style={{ width: "100%" }} disabled={disabled} required={req}
+        <LazySelect opts={opts} style={{ width: "100%" }} disabled={disabled} required={req}
           valueState={blank ? "Negative" : "None"} valueStateMessage={<div>{i18n.getText("UI_REQUIRED", header(c))}</div>}
           value={value === undefined || value === null ? "" : JSON.stringify(value)}
           onChange={(e) => {
             const j = (e.detail.selectedOption as HTMLElement).dataset.j;
             set(j === undefined || j === "" ? null : (JSON.parse(j) as Val));
-          }}>
-          {/* A select with options always holds one: an empty choice would only snap back to the first. */}
-          {opts.length ? null : <Option value="" data-j="">—</Option>}
-          {opts.map((o, i) => (
-            <Option key={i} value={JSON.stringify(o.value)} data-j={JSON.stringify(o.value)}>{o.label}</Option>
-          ))}
-        </Select>
+          }} />
       );
     }
 
@@ -296,3 +290,25 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
     </div>
   );
 }
+
+/** A cell's Select with only its shown option until it is first focused: a table drew every row's
+ *  whole list (up to 200 options each) though one opens at a time. Focus comes before the click or key
+ *  that opens the list, so the list is whole by then. */
+function LazySelect({ opts, value, ...props }: Omit<ComponentProps<typeof Select>, "children"> & {
+  opts: { value: Val; label: string }[];
+  value: string;
+}) {
+  const [all, setAll] = useState(false);
+  // Each option keeps its index as its key, so the shown one stays the same element when the rest arrive.
+  const indexed = opts.map((o, i) => ({ o, i, j: JSON.stringify(o.value) }));
+  const picked = indexed.filter((x) => x.j === value).slice(0, 1);
+  const shown = all ? indexed : picked.length ? picked : indexed.slice(0, 1);
+  return (
+    <Select {...props} value={value} onFocus={(e) => { setAll(true); props.onFocus?.(e); }}>
+      {/* A select with options always holds one: an empty choice would only snap back to the first. */}
+      {opts.length ? null : <Option value="" data-j="">—</Option>}
+      {shown.map(({ o, i, j }) => <Option key={i} value={j} data-j={j}>{o.label}</Option>)}
+    </Select>
+  );
+}
+
