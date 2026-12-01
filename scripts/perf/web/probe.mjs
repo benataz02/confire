@@ -376,10 +376,13 @@ async function probeLeak(browser) {
     writeFileSync(join(REPO, `.perf/${name}.heapsnapshot`), chunks.join(""));
   };
   let first;
+  const series = []; // per cycle: is it growing, or a one-time warm-up?
   for (let i = 1; i <= 10; i++) {
     for (const id of route) await go(PAGES[id]);
     await sleep(1000);
-    if (i === 1) first = await snap();
+    const now = await snap();
+    series.push({ heap: Math.round(now.heap * 100) / 100, nodes: now.c.nodes, listeners: now.c.jsEventListeners });
+    if (i === 1) first = now;
     if (SNAPSHOTS && (i === 2 || i === 10)) await heapSnapshot(`heap-c${i}`);
   }
   const last = await snap();
@@ -391,8 +394,12 @@ async function probeLeak(browser) {
       "leak.dom_nodes_c1": first.dom.nodes, "leak.dom_nodes_c10": last.dom.nodes, "leak.ui5_elements_c1": first.dom.ui5, "leak.ui5_elements_c10": last.dom.ui5,
       "leak.counter_nodes_c1": first.c.nodes, "leak.counter_nodes_c10": last.c.nodes, "leak.documents_c1": first.c.documents, "leak.documents_c10": last.c.documents,
       "leak.listeners_c1": first.c.jsEventListeners, "leak.listeners_c10": last.c.jsEventListeners,
+      // After the first cycle's warm-up (UI5 popovers, React's alternate fibers, the query cache): what
+      // still grows per cycle is the leak. heap_slope keeps V8's code tier-up in it (~0.2 MB/cycle).
+      "leak.nodes_growth_after_warmup": series[9].nodes - series[1].nodes, "leak.listeners_growth_after_warmup": series[9].listeners - series[1].listeners,
+      "leak.heap_slope_mb": (series[9].heap - series[2].heap) / 7,
     },
-    notes: { reloaded, titles: [...titles], failed: [...new Set(log.failed)], console: [...new Set(log.console)] },
+    notes: { reloaded, series, titles: [...titles], failed: [...new Set(log.failed)], console: [...new Set(log.console)] },
   };
 }
 

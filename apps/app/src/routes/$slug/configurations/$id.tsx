@@ -8,10 +8,12 @@ import { RequestOverview } from "../../../components/configurator/RequestOvervie
 
 export const Route = createFileRoute("/$slug/configurations/$id")({
   // Warms the query the page reads (same key), so the tab can carry the name; a failed read stays the
-  // page's own error, not the route's.
+  // page's own error, not the route's. Only the name is the route's: the router keeps loader data for
+  // minutes, and the whole view (model, option tables, candidates) would stay alive beside the query's.
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(orpc.configs.get.queryOptions({ input: { id: params.id } })).catch(() => undefined),
-  head: ({ loaderData }) => title(loaderData?.project.name, t("NAV_CONFIGS")),
+    context.queryClient.ensureQueryData(orpc.configs.get.queryOptions({ input: { id: params.id } }))
+      .then((v) => ({ name: v.project.name }), () => undefined),
+  head: ({ loaderData }) => title(loaderData?.name, t("NAV_CONFIGS")),
   component: Process,
 });
 

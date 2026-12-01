@@ -7,7 +7,8 @@ import { ReportPage } from "../../../reports/ReportPage.tsx";
 export const Route = createFileRoute("/$slug/reports/$id")({
   // As configs/$id: the page's own query, warmed for the title.
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(orpc.reports.get.queryOptions({ input: { id: params.id } })).catch(() => undefined),
+    context.queryClient.ensureQueryData(orpc.reports.get.queryOptions({ input: { id: params.id } }))
+      .then((r) => ({ title: r.title }), () => undefined), // the title only: the router keeps loader data
   head: ({ loaderData }) => title(loaderData?.title, t("HOME_REPORTS")),
   component: Report,
 });

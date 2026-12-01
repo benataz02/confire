@@ -10,9 +10,9 @@ export const Route = createFileRoute("/$slug/configurations/$id_/configuration")
   loader: async ({ context, params }) => {
     const v = await context.queryClient.ensureQueryData(orpc.configs.get.queryOptions({ input: { id: params.id } })).catch(() => undefined);
     if (v && !v.request) throw redirect({ to: "/$slug/configurations/$id", params, replace: true });
-    return v;
+    return v && { name: v.project.name }; // the name only: the router keeps loader data (configurations/$id)
   },
-  head: ({ loaderData }) => title(loaderData?.project.name, t("NAV_CONFIGS")),
+  head: ({ loaderData }) => title(loaderData?.name, t("NAV_CONFIGS")),
   component: () => {
     const { id } = Route.useParams();
     return <ConfigProcessPage key={id} id={id} />;
