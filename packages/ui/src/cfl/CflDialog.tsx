@@ -134,7 +134,7 @@ export default function CflDialog({ config, initialSearch, multiSelect, onSelect
       }>
       <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "0.5rem" }}>
         <div className="confire-inset">
-          <FilterHeader pool={pool} showAdaptFilters={showAdapt}
+          <FilterHeader pool={pool} showAdaptFilters={showAdapt} reorder={false}
             state={{ adaptFilterKeys: state.adaptFilterKeys, filterValues: filters.filterValues, searchTerm: filters.searchTerm }}
             onApply={(next) => {
               setFilters({ filterValues: next.filterValues, searchTerm: next.searchTerm });

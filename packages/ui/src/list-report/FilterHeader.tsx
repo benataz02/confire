@@ -320,7 +320,7 @@ function FilterControl({ field, value, setValue }: {
 
 /** The filter bar. Owns the draft: values live here until Go, Clear or Adapt Filters apply them. */
 export const FilterHeader = memo(function FilterHeader({
-  slot, pool, state, onApply, onRestore, showSearch = true, showAdaptFilters = true, filterTemplates, searchPlaceholder,
+  slot, pool, state, onApply, onRestore, showSearch = true, showAdaptFilters = true, reorder = true, filterTemplates, searchPlaceholder,
 }: {
   slot?: string;
   pool: FilterField[];
@@ -331,6 +331,8 @@ export const FilterHeader = memo(function FilterHeader({
   onRestore?: () => void;
   showSearch?: boolean;
   showAdaptFilters?: boolean;
+  /** Adapt Filters offers reordering: four buttons a row, so a dialog over ~337 SAP fields turns it off */
+  reorder?: boolean;
   filterTemplates?: Record<string, FilterTemplate>;
   searchPlaceholder?: string;
 }) {
@@ -361,7 +363,7 @@ export const FilterHeader = memo(function FilterHeader({
     <FilterBar
       slot={slot}
       hideToolbar
-      enableReordering
+      enableReordering={reorder}
       showGoOnFB
       showClearOnFB
       showRestoreOnFB={!!onRestore}

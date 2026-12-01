@@ -176,6 +176,8 @@ export function GridSettingsDialog({ columns, state, onConfirm, onClose }: {
   const [items, setItems] = useState(() => toItems(state.columns));
   const [sortBy, setSortBy] = useState(state.sortBy);
   const [groupBy, setGroupBy] = useState(state.groupBy.map((field) => ({ field })));
+  // A rules tab draws only while it is selected: each rule row lists every field (~337 on a B1 entity).
+  const [tab, setTab] = useState("columns");
 
   const visibleKeys = items.filter((d) => d.visible).map((d) => d.key);
   // The declared defaults (`defaultState`), restored into the draft: OK still has to write them.
@@ -202,12 +204,13 @@ export function GridSettingsDialog({ columns, state, onConfirm, onClose }: {
             </>
           } />
       }>
-      <TabContainer className="confire-flush" style={{ height: "100%" }}>
-        <Tab text={i18n.getText("UI_COLUMNS")} selected>
+      <TabContainer className="confire-flush" style={{ height: "100%" }}
+        onTabSelect={(e) => setTab((e.detail.tab as HTMLElement).dataset.key ?? "columns")}>
+        <Tab data-key="columns" text={i18n.getText("UI_COLUMNS")} selected>
           <ColumnsTab items={items} onChange={setItems} />
         </Tab>
-        {sortable.length ? <Tab text={i18n.getText("UI_SORT")}>
-          <RulesTab rules={sortBy} fields={sortable}
+        {sortable.length ? <Tab data-key="sort" text={i18n.getText("UI_SORT")}>
+          {tab === "sort" && <RulesTab rules={sortBy} fields={sortable}
             add={(field) => ({ field, direction: "asc" as const })} onChange={setSortBy} addText={i18n.getText("UI_ADD_SORT")}
             render={(r, set) => (
               <Select style={{ width: "100%" }} value={r.direction}
@@ -215,11 +218,11 @@ export function GridSettingsDialog({ columns, state, onConfirm, onClose }: {
                 <Option value="asc">{i18n.getText("UI_ASCENDING")}</Option>
                 <Option value="desc">{i18n.getText("UI_DESCENDING")}</Option>
               </Select>
-            )} />
+            )} />}
         </Tab> : null}
-        {groupable.length ? <Tab text={i18n.getText("UI_GROUP")}>
-          <RulesTab rules={groupBy} fields={groupable}
-            add={(field) => ({ field })} onChange={setGroupBy} addText={i18n.getText("UI_ADD_GROUP")} render={() => null} />
+        {groupable.length ? <Tab data-key="group" text={i18n.getText("UI_GROUP")}>
+          {tab === "group" && <RulesTab rules={groupBy} fields={groupable}
+            add={(field) => ({ field })} onChange={setGroupBy} addText={i18n.getText("UI_ADD_GROUP")} render={() => null} />}
         </Tab> : null}
       </TabContainer>
     </Dialog>
