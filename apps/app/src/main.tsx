@@ -7,7 +7,7 @@ import { Modals, ThemeProvider } from "@ui5/webcomponents-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ORPCError } from "@orpc/client";
-import { QueryCache, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider, matchMutation, useQuery } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { connectionErrorBox } from "@confire/ui/confirm.ts";
 import { routeTree } from "./routeTree.gen.ts";
@@ -20,6 +20,13 @@ import { client, meQuery, orpc, useCurrency } from "./orpc.ts";
 const queryClient = new QueryClient({
   // SAP or Confire out of reach is one error box for the whole page; any other failure is the page's.
   queryCache: new QueryCache({ onError: (err) => void connectionErrorBox(err) }),
+  // B1 list rows stay 30 s (setQueryDefaults below); a record created or saved here refreshes them at once.
+  mutationCache: new MutationCache({
+    onSuccess: (_d, _v, _c, m) => {
+      if ([orpc.entities.create, orpc.entities.update].some((p) => matchMutation({ mutationKey: p.mutationKey() }, m)))
+        void queryClient.invalidateQueries({ queryKey: orpc.entities.rows.key() });
+    },
+  }),
   defaultOptions: {
     queries: {
       retry: (n, err) => !(err instanceof ORPCError && err.code === "UNAUTHORIZED") && n < 3,
@@ -38,6 +45,9 @@ queryClient.setQueryDefaults(orpc.models.get.key(), { refetchOnWindowFocus: fals
 queryClient.setQueryDefaults(orpc.views.getState.key(), { staleTime: Infinity });
 queryClient.setQueryDefaults(orpc.billing.profile.key(), { staleTime: Infinity });
 queryClient.setQueryDefaults(orpc.assistant.status.key(), { staleTime: 5 * 60_000 }); // another admin's switch: ≤5 min
+// B1 list rows: back from a record re-read every scrolled page through the agent. An edit made in SAP
+// itself shows within 30 s; ours invalidate them (the mutationCache above).
+queryClient.setQueryDefaults(orpc.entities.rows.key(), { staleTime: 30_000 });
 
 const router = createRouter({
   routeTree,

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import {
-  keepPreviousData, useInfiniteQuery,
-  type InfiniteData, type InfiniteQueryObserverResult, type UseInfiniteQueryResult,
+  keepPreviousData, useInfiniteQuery, useQueryClient,
+  type InfiniteData, type InfiniteQueryObserverResult, type QueryKey, type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
 import { useEntityNav } from "./EntityLink.tsx";
 import type { Row } from "./types.ts";
@@ -49,11 +49,18 @@ export function useListView(options: object, nav?: { route: string; keyOf: (row:
   } as never) as UseInfiniteQueryResult<InfiniteData<Page>, Error>;
   const rows = useMemo(() => flatten(page.data), [page.data]);
 
+  const qc = useQueryClient();
   const loadAll = useCallback(async () => {
+    const had = page.data?.pages.length ?? 0;
     let res: InfiniteQueryObserverResult<InfiniteData<Page>, Error> = page;
     while (res.hasNextPage && flatten(res.data).length < LOAD_ALL_CAP) res = await res.fetchNextPage();
-    return flatten(res.data).slice(0, LOAD_ALL_CAP);
-  }, [page]);
+    const all = flatten(res.data).slice(0, LOAD_ALL_CAP);
+    // The export's pages leave the list again: kept, up to 50 pages stayed in memory and in the grid,
+    // and every later refetch re-read all of them through the agent.
+    const key = (options as { queryKey?: QueryKey }).queryKey;
+    if (key && had) qc.setQueryData<InfiniteData<Page>>(key, (d) => d && { pages: d.pages.slice(0, had), pageParams: d.pageParams.slice(0, had) });
+    return all;
+  }, [page, qc, options]);
 
   const create = nav?.create;
   return {
