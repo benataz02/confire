@@ -9,10 +9,8 @@ import {
 } from "@ui5/webcomponents-react";
 import { Button as AiButton, ButtonState } from "@ui5/webcomponents-ai-react";
 import { useLanguage } from "@confire/ui/i18n.ts";
-import { FILE_MAX_MB } from "@confire/ui/files.ts";
 import { formatLocale } from "@confire/ui/format.ts";
 import { Composer } from "@confire/ui/Composer.tsx";
-import { ORPCError } from "@orpc/client";
 import { useI18n } from "../i18n.ts";
 import { client, orpc } from "../orpc.ts";
 import { useAssistantShell, type ModelDraftHandle } from "./shell.ts";
@@ -21,6 +19,7 @@ import { applyModelPatch, type ModelDef } from "@confire/config-engine";
 import { toast } from "@confire/ui/toast.ts";
 import { RESTORE_REFUSAL } from "../components/model-builder/versionDiff.ts";
 import { nextReplies } from "./replies.ts";
+import { refusalText } from "./refusal.ts";
 import { REPORT_ROUTE, routeContext, type RouteContext } from "./routeContext.ts";
 import { useAssistantChat, useAssistantInvalidate, type Refusal, type Thread } from "./useAssistant.ts";
 import { progressText, renderTool, useOpenForm, type CardCtx } from "./cards/registry.tsx";
@@ -63,14 +62,6 @@ export function useRoute(): RouteContext {
     const [routeId, params, search] = JSON.parse(key) as [string, Record<string, string>, Record<string, unknown>];
     return routeContext([{ routeId, params, search }]);
   }, [key]);
-}
-
-/** A refusal as the chat says it: its own text for a code it knows, else the server's words. */
-export function refusalText(i18n: ReturnType<typeof useI18n>, e: unknown): string {
-  const code = e instanceof ORPCError ? e.code : (e as { code?: string })?.code;
-  const key = `ASSISTANT_ERR_${code}`;
-  if (code && i18n.getText(key, String(FILE_MAX_MB)) !== key) return i18n.getText(key, String(FILE_MAX_MB));
-  return e instanceof Error ? e.message : i18n.getText("ASSISTANT_FAILED");
 }
 
 /** A failed run as the chat says it: the route's coded refusal, Claude overloaded, else "failed" with

@@ -8,7 +8,7 @@ import type { FilterValue } from "@confire/ui/types.ts";
 import { useI18n } from "../i18n.ts";
 import { client, orpc } from "../orpc.ts";
 import { useAssistantShell } from "../assistant/shell.ts";
-import { refusalText } from "../assistant/ChatView.tsx";
+import { refusalText } from "../assistant/refusal.ts";
 import type { Thread } from "../assistant/useAssistant.ts";
 import { ReportView } from "./ReportView.tsx";
 import type { Result } from "./widgets.ts";

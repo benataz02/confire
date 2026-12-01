@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { AssistantPanel } from "./AssistantPanel.tsx";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { AssistantShellContext as Ctx, type ModelDraftHandle } from "./shell.ts";
 import { takeQueued, targetOf } from "./modelBridge.ts";
+
+// Fetched on the first open, not with every page: the chat brings TanStack AI, markdown and the cards.
+const AssistantPanel = lazy(() => import("./AssistantPanel.tsx").then((m) => ({ default: m.AssistantPanel })));
 
 // The panel is shell state, not page state (assistant spec §4.2): open or not, the page's unsaved
 // edit, and each configuration's open questions live here, around the whole app shell, so a thread
@@ -42,7 +44,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      {mounted ? <AssistantPanel /> : null}
+      {mounted ? <Suspense fallback={null}><AssistantPanel /></Suspense> : null}
     </Ctx.Provider>
   );
 }

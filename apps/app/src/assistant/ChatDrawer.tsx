@@ -5,7 +5,7 @@ import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { useI18n } from "../i18n.ts";
 import { client, orpc } from "../orpc.ts";
-import { refusalText } from "./ChatView.tsx";
+import { refusalText } from "./refusal.ts";
 import { RenameField } from "./RenameField.tsx";
 import type { Thread } from "./useAssistant.ts";
 

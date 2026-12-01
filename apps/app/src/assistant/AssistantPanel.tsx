@@ -13,7 +13,8 @@ import { ChatDrawer, useChats, type ChatRow } from "./ChatDrawer.tsx";
 import { REPORT_ROUTE, threadInput } from "./routeContext.ts";
 import { paletteFor, paletteVars, type Palette } from "./palette.ts";
 import { cardBox, clampPos, type Pos } from "./geometry.ts";
-import { ChatView, kindOf, refusalText, useRoute } from "./ChatView.tsx";
+import { ChatView, kindOf, useRoute } from "./ChatView.tsx";
+import { refusalText } from "./refusal.ts";
 
 // The assistant panel (Joule spec): Joule's card, floating over the page's right edge — its header bar,
 // and the chat of the page's configuration or report (or one picked, or the general one). Styled inline
