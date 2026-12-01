@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkFields, initialRecord, recordReducer, type RecordState } from "./recordState.ts";
+import { checkFields, initialRecord, recordReducer, sameRecord, type RecordState } from "./recordState.ts";
 import type { FormField } from "../types.ts";
 
 const edit = (s: RecordState, key: string, v: unknown) => recordReducer(s, { type: "edit", fn: (r) => ({ ...r, [key]: v }) });
@@ -34,4 +34,20 @@ test("the refused count goes up on a refused Save, never on an edit", () => {
   expect(s.refused).toBe(1);
   // A reload keeps the count: a page reloaded after a refusal must not re-open the popover.
   expect(recordReducer(s, { type: "load", data: {}, edit: true }).refused).toBe(1);
+});
+
+test("a record and its edit's unchanged keys compare by reference, never stringified", () => {
+  const lines = [{ toJSON() { throw new Error("stringified"); } }];
+  const r = { name: "A", lines };
+  expect(sameRecord(r, r)).toBe(true);
+  expect(sameRecord(r, { ...r })).toBe(true);
+  expect(sameRecord(r, { ...r, name: "B" })).toBe(false);
+});
+
+test("sameRecord agrees with the canonical compare: key order, undefined and empty objects", () => {
+  expect(sameRecord({ a: { x: 1, y: [1, 2] } }, { a: { y: [1, 2], x: 1 } })).toBe(true);
+  expect(sameRecord({ a: 1, b: undefined, c: {} }, { a: 1 })).toBe(true);
+  expect(sameRecord({ a: { x: 1 } }, { a: { x: 2 } })).toBe(false);
+  expect(sameRecord({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
+  expect(sameRecord({ a: 1 }, { a: 1, b: 2 })).toBe(false);
 });

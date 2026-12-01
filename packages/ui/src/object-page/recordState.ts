@@ -54,6 +54,17 @@ export type RecordAction =
   | { type: "saved"; record: Row; keepEditing: boolean }
   | { type: "cancel" };
 
+/** sameState over a record, by key: an edit spreads, so every key it did not touch is the same reference
+ *  and needs no stringify. The record page asks on every render (its dirty flag), and a model or a
+ *  document with all its lines stringified twice per keystroke. Each key is compared wrapped, so an
+ *  undefined or empty value equals a missing one, as in the whole-record compare. */
+export function sameRecord(a: Row, b: Row): boolean {
+  if (a === b) return true;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+    if (a[k] !== b[k] && !sameState({ [k]: a[k] }, { [k]: b[k] })) return false;
+  return true;
+}
+
 export const initialRecord = (data: Row, edit: boolean): RecordState => ({
   formData: data, baseline: edit ? data : null, errors: {}, existence: {}, cellErrors: {}, saveError: null, tried: false, refused: 0, saving: false,
 });

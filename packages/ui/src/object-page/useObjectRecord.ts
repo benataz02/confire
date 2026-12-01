@@ -8,7 +8,7 @@ import { useUiSource } from "../source.tsx";
 import { validateCflCells } from "../list-report/EditGrid.tsx";
 import { isFieldEditable, resolveSections, sectionFields, sectionTables, udfSection, type EntityConstraints } from "../metadata.ts";
 import { evalDyn, getFieldValidationError, isEmptyValue, matchErrorFields } from "../validation.ts";
-import { checkFields, hasIssues, initialRecord, recordReducer, type CreateAction, type RecordIssues } from "./recordState.ts";
+import { checkFields, hasIssues, initialRecord, recordReducer, sameRecord, type CreateAction, type RecordIssues } from "./recordState.ts";
 import { sameState } from "../views.ts";
 import type { FormField, Row, Section } from "../types.ts";
 
@@ -70,7 +70,7 @@ export function useObjectRecord(o: RecordOptions) {
 
   const [s, dispatch] = useReducer(recordReducer, undefined, () => initialRecord(o.data, always));
   const isEditMode = s.baseline !== null;
-  const dirty = isEditMode && !sameState(s.formData, s.baseline);
+  const dirty = useMemo(() => isEditMode && !sameRecord(s.formData, s.baseline!), [isEditMode, s.formData, s.baseline]);
   const touched = useRef(new Set<string>());
   const pending = useRef<Promise<unknown>[]>([]);
   const saving = useRef(false);
