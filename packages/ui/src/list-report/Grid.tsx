@@ -230,10 +230,20 @@ export function Grid({
   };
 
   const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
+  // Keyed on the names, not the array: a caller that builds its state per render (a dialog's default)
+  // would otherwise rebuild every column, and remount every cell, on every render.
+  const visibleKey = state.columns.join("\u0000");
   const visible = useMemo(
-    () => state.columns.map((k) => byKey.get(k)).filter((c): c is ListColumn => !!c),
-    [state.columns, byKey],
+    () => visibleKey.split("\u0000").map((k) => byKey.get(k)).filter((c): c is ListColumn => !!c),
+    [visibleKey, byKey],
   );
+  // The callers' keyOf and cellTemplates are inline (a new function or object per render); read through
+  // refs, they no longer rebuild react-table's rows (getRowId) or remount the cells (renderers) each time.
+  const keyOfRef = useRef(keyOf);
+  keyOfRef.current = keyOf;
+  const templatesRef = useRef(cellTemplates);
+  templatesRef.current = cellTemplates;
+  const templateKeys = Object.keys(cellTemplates ?? {}).sort().join("\u0000");
 
   // One Cell and Header component per column, built once per column set: a fresh function per render
   // would be a new component type to React and remount every cell on every keystroke elsewhere on
@@ -241,7 +251,7 @@ export function Grid({
   const renderers = useMemo(
     () =>
       new Map(visible.map((c) => {
-        const template = cellTemplates?.[c.key];
+        const templated = templateKeys.split("\u0000").includes(c.key);
         // Inverted, as the local lists draw their status cells (configs, requests).
         const show = (v: unknown, unit?: unknown) => {
           const value = formatValue(v, c.type, c.options, c.integer);
@@ -255,7 +265,7 @@ export function Grid({
           if (cell.isGrouped) return show(cell.value);
           const r = ((cell.row as { original?: Row }).original ?? {}) as Row;
           const v = r[c.key];
-          if (template) return <>{template(r, c)}</>;
+          if (templated) return <>{templatesRef.current?.[c.key]?.(r, c)}</>;
           if (isLinkCell(c)) {
             const target = linkValue(v, c.linkConfig!, r);
             const route = c.linkConfig!.route;
@@ -273,7 +283,7 @@ export function Grid({
         const Header = c.required ? () => <Label required>{c.label ?? c.key}</Label> : c.label ?? c.key;
         return [c.key, { Cell, Header }] as const;
       })),
-    [visible, cellTemplates, canOpen],
+    [visible, templateKeys, canOpen],
   );
 
   // Every column has a floor and shares out the rest; one the user resized keeps that width (a
@@ -303,6 +313,7 @@ export function Grid({
   // the headers (including a multi-sort set in the settings dialog), and a header click comes back
   // through onSort/onGroup to change the view.
   const sortBy = useMemo(() => state.sortBy.map((s) => ({ id: s.field, desc: s.direction === "desc" })), [state.sortBy]);
+  const hasKeyOf = !!keyOf;
   const reactTableOptions = useMemo(
     () => ({
       autoResetSortBy: false, autoResetFilters: false, autoResetSelectedRows: false,
@@ -316,9 +327,9 @@ export function Grid({
       useControlledState: (s: Record<string, unknown>) => ({ ...s, sortBy, groupBy: state.groupBy }),
       // Row ids from the record's key, not its index: a selection then survives a page append,
       // and the value-help dialog can say which row is highlighted.
-      ...(keyOf ? { getRowId: (row: Row) => keyOf(row) } : {}),
+      ...(hasKeyOf ? { getRowId: (row: Row) => keyOfRef.current!(row) } : {}),
     }),
-    [sortBy, state.groupBy, keyOf],
+    [sortBy, state.groupBy, hasKeyOf],
   );
 
   // Widths are committed when a resize ends (useOnColumnResize watches state.columnResizing), not
