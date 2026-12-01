@@ -1,11 +1,8 @@
 ---
 import Base from "../../layouts/Base.astro";
 import Hero from "../../components/home/Hero.astro";
-import Strip from "../../components/home/Strip.astro";
-import Problem from "../../components/home/Problem.astro";
+import Pilot from "../../components/home/Pilot.astro";
 import Switcher from "../../components/home/Switcher.astro";
-import Ask from "../../components/home/Ask.astro";
-import Roles from "../../components/home/Roles.astro";
 import Work from "../../components/home/Work.astro";
 import Founder from "../../components/home/Founder.astro";
 import Faq from "../../components/home/Faq.astro";
@@ -35,11 +32,8 @@ const jsonLd = [
 ---
 <Base lang={lang} path="/" title={t.meta.title} description={t.meta.description} jsonLd={jsonLd}>
   <Hero lang={lang} />
-  <Strip lang={lang} />
-  <Problem lang={lang} />
+  <Pilot lang={lang} />
   <Switcher lang={lang} />
-  <Ask lang={lang} />
-  <Roles lang={lang} />
   <Work lang={lang} />
   <Founder lang={lang} />
   <Faq lang={lang} />

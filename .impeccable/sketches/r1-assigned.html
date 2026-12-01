@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}body{width:1440px;height:900px;background:#c9cdd0;color:#1b1e20;font-family:"Helvetica Neue",Arial,sans-serif;overflow:hidden;padding:22px 40px}
+nav{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin-bottom:16px}nav b{font-size:19px}nav span{margin-left:26px}
+.face{display:grid;grid-template-columns:1fr 250px;gap:22px}
+.screen{background:#eef1f2;border:10px solid #24282b;border-radius:6px;height:640px;display:grid;grid-template-rows:auto 1fr auto}
+.bar{background:#24282b;color:#c9cdd0;font-size:12px;letter-spacing:.08em;padding:6px 14px;display:flex;justify-content:space-between}
+.main{display:grid;grid-template-columns:1.1fr 1fr;gap:0}
+.l{padding:30px 34px;border-right:1px solid #c5cbce}h1{font-size:60px;line-height:1;letter-spacing:-.03em;margin-bottom:24px}
+.prog{font-family:"Courier New",monospace;font-size:16px;line-height:1.75}.prog i{font-style:normal;color:#5d36ff;font-weight:700}.prog .ok{color:#1f9d55}
+.r{padding:30px 34px}.lab{font-size:12px;letter-spacing:.08em;color:#5d666b;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:10px 0;border-bottom:1px solid #c5cbce}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.tot{font-size:54px;font-weight:700;text-align:right;margin-top:20px;letter-spacing:-.03em}
+.soft{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:8px;background:#24282b}.soft i{font-style:normal;background:#3a3f43;color:#eef1f2;text-align:center;padding:12px 0;font-size:13px;border-radius:2px}.soft i.on{background:#eef1f2;color:#1b1e20}
+.keys{display:flex;flex-direction:column;gap:18px}
+.dial{width:190px;height:190px;border-radius:50%;background:#24282b;margin:6px auto;position:relative}.dial:after{content:"";position:absolute;left:92px;top:14px;width:6px;height:60px;background:#f2b705}
+.dl{text-align:center;font-size:12px;letter-spacing:.08em}
+.start{background:#1f9d55;color:#fff;border-radius:6px;padding:28px 10px;text-align:center;font-weight:700;font-size:20px;box-shadow:0 6px 0 #146b39}
+.start small{display:block;font-weight:400;font-size:13px;margin-top:6px}
+.stop{width:84px;height:84px;border-radius:50%;background:#d7261e;margin:8px auto;border:8px solid #f2b705}
+</style></head><body>
+<nav><b>Confire</b><div><span>ES · EU · EN</span><span>Sign in</span></div></nav>
+<div class="face"><div class="screen"><div class="bar"><span>CONFIRE · QUOTE PROGRAM 10482</span><span>SAP B1 · CONNECTED</span></div>
+<div class="main"><div class="l"><h1>Customer request in. SAP quotation out.</h1>
+<div class="prog">N10 READ email "Quote: 4 conveyors"<br>N20 QTY <i>4</i> · LENGTH <i>12 m</i><br>N30 BELT <i>800 mm</i> · DRIVE <i>5.5 kW</i><br>N40 PRICE bom + routing + list 1<br><span class="ok">N50 POST quotation No. 10482 ✓</span></div></div>
+<div class="r"><div class="lab">OUTPUT · SALES QUOTATION</div><table><tr><td>CV-1200-F Frame 12 m</td><td>6 840,00</td></tr><tr><td>CV-DRV-55 Drive 5,5 kW</td><td>2 115,00</td></tr><tr><td>CV-BLT-800 Belt 800</td><td>1 312,00</td></tr></table><div class="tot">€ 41 068</div></div></div>
+<div class="soft"><i class="on">Quoting</i><i>Configurator</i><i>Projects</i><i>Portal</i><i>Ask SAP</i><i>Security</i></div></div>
+<div class="keys"><div class="dial"></div><div class="dl">QUANTITY 1 · 4 · 10 · 25</div><div class="start">CYCLE START<small>Book a 30-min demo on your product</small></div><div class="stop"></div></div></div>
+</body></html>

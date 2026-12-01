@@ -107,6 +107,27 @@ function McpCard() {
             </Button>
           </FlexBox>
           <Text style={{ color: "var(--sapContent_LabelColor)" }}>{i18n.getText("ASSISTANT_MCP_HOW")}</Text>
+          <FlexBox wrap="Wrap" style={{ gap: "0.5rem" }}>
+            {/* Claude's documented install link opens its add-connector dialog prefilled; the user confirms there. */}
+            <Button design="Emphasized" icon="add" onClick={() => window.open(
+              `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Confire&connectorUrl=${encodeURIComponent(q.data.mcpUrl)}`,
+              "_blank", "noopener")}>
+              {i18n.getText("ASSISTANT_MCP_CLAUDE")}
+            </Button>
+            {/* ChatGPT has no prefill link (openai-apps-sdk-examples#223): copy the address, open its Plugins page. */}
+            <Button icon="add" onClick={() => {
+              // Copy first: the write is refused once the new tab has taken focus.
+              void navigator.clipboard.writeText(q.data.mcpUrl).then(() => toast(i18n.getText("ASSISTANT_MCP_CHATGPT_COPIED")));
+              window.open("https://chatgpt.com/plugins", "_blank", "noopener");
+            }}>
+              {i18n.getText("ASSISTANT_MCP_CHATGPT")}
+            </Button>
+            <Button icon="command-line-interfaces" onClick={() => void navigator.clipboard
+              .writeText(`claude mcp add --transport http confire ${q.data.mcpUrl}`)
+              .then(() => toast(i18n.getText("ASSISTANT_MCP_CODE_COPIED")))}>
+              {i18n.getText("ASSISTANT_MCP_CODE")}
+            </Button>
+          </FlexBox>
         </FlexBox>
       ) : null}
     </Block>

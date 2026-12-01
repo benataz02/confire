@@ -1,0 +1,112 @@
+/* The product, redrawn (components/ui/View.astro): white app cards on the page; inside the SAP
+   quotation, and only there, Horizon's own face, blue and green. */
+
+.ui { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+  font-size: .875rem; line-height: 1.45; text-align: left; color: var(--ink) }
+.ui-bar { display: flex; align-items: center; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); font-weight: 600; font-size: .8125rem; color: var(--ink-2) }
+.ui-bar .ico { width: .875rem; height: .875rem; fill: var(--ink-3) }
+.ui-bar-meta { margin-left: auto; font-weight: 400; color: var(--hz-label) }
+.ui-body { padding: 1rem }
+.ui-note { display: flex; gap: .5rem; align-items: flex-start; padding: .75rem 1rem; border-top: 1px solid var(--line); color: var(--ink-3); font-size: .8125rem }
+.ui-note .ico { width: .8125rem; height: .8125rem; margin-top: .1875rem; fill: var(--ink-3) }
+.ui-actions { display: flex; gap: .5rem; padding: 0 1rem 1rem }
+.ui-btn { display: inline-flex; align-items: center; padding: .375rem .875rem; border-radius: 999px; background: var(--brand); color: var(--surface); font-weight: 600; font-size: .8125rem }
+.ui-btn--ghost { background: none; color: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2) inset }
+
+/* The customer's request */
+.mail-subject { font-weight: 650; font-size: .9375rem; margin-bottom: .5rem }
+.mail-text { color: var(--ink-2); margin-bottom: .875rem; font-size: .9375rem; line-height: 1.6 }
+/* The pill is a spread shadow, not padding, so punctuation sits tight against the value. */
+.mail-text mark { background: var(--brand-wash); color: var(--brand-ink); font-weight: 600; border-radius: 4px; padding: 0; white-space: nowrap;
+  box-shadow: 0 0 0 .1875em var(--brand-wash) }
+
+/* The configuration */
+.kv { margin: 0; display: grid }
+.kv div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1rem; padding: .5625rem 0; border-bottom: 1px solid var(--line) }
+.kv div:last-child { border-bottom: 0 }
+.kv dt { color: var(--ink-3) }
+.kv dd { margin: 0; display: flex; align-items: center; gap: .5rem; font-weight: 600 }
+
+/* The SAP quotation: Horizon, the accent */
+.ui-bar.sap { font-family: var(--hz-font); background: var(--hz-shell); border-color: var(--hz-line); color: var(--ink); font-weight: 700 }
+.ui-bar.sap .ico { fill: var(--hz-blue) }
+.ui-body.sap { font-family: var(--hz-font) }
+.sap-fields { margin: 0 0 .875rem; display: grid; grid-template-columns: repeat(3, auto); gap: .25rem 1rem; justify-content: start }
+.sap-fields dt { font-size: .75rem; color: var(--hz-label) }
+.sap-fields dd { margin: 0; font-size: .8125rem }
+.sap-lines { width: 100%; border-collapse: collapse }
+.sap-lines th { font-size: .75rem; font-weight: 400; color: var(--hz-label); text-align: left; padding: 0 0 .375rem; border-bottom: 1px solid var(--hz-line) }
+.sap-lines th.num { text-align: right }
+.sap-lines td { padding: .5rem 0; border-bottom: 1px solid var(--hz-line); vertical-align: top }
+.sap-lines td + td { padding-left: .75rem }
+.sap-lines b { display: block; color: var(--hz-blue); font-weight: 700 }
+.sap-lines small { color: var(--hz-label); font-size: .75rem }
+.sap-foot { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-top: .875rem }
+.sap-total { display: grid; text-align: right; font-weight: 700; font-size: 1.375rem; font-variant-numeric: tabular-nums; letter-spacing: -0.01em }
+.sap-total small { font-size: .75rem; font-weight: 400; color: var(--hz-label); letter-spacing: 0 }
+
+/* Price per quantity */
+.ui-table { width: 100%; border-collapse: collapse; padding: .5rem 1rem }
+.ui-table th { font-size: .75rem; font-weight: 500; color: var(--ink-3); text-align: left; padding: .75rem 1rem .5rem }
+.ui-table th.num { text-align: right }
+.ui-table td { padding: .5625rem 1rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums }
+.ui-table tr.on td { background: var(--brand-wash); color: var(--brand-ink); font-weight: 650 }
+
+/* Portal rows */
+.ui-list { list-style: none; margin: 0; display: grid }
+.ui-list li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .625rem 0; border-bottom: 1px solid var(--line) }
+.ui-list li:last-child { border-bottom: 0 }
+
+/* Timeline */
+.ui-steps { list-style: none; margin: 0; display: grid; gap: 0 }
+.ui-steps li { position: relative; display: grid; padding: 0 0 1rem 1.75rem; color: var(--ink-3) }
+.ui-steps li:last-child { padding-bottom: 0 }
+.ui-steps li::before { content: ""; position: absolute; left: 0; top: .3125rem; width: .75rem; height: .75rem; border-radius: 50%; box-shadow: 0 0 0 2px var(--line-2) inset; background: var(--surface) }
+.ui-steps li::after { content: ""; position: absolute; left: .3125rem; top: 1.25rem; bottom: .125rem; width: 2px; background: var(--line) }
+.ui-steps li:last-child::after { display: none }
+.ui-steps li.done { color: var(--ink) }
+.ui-steps li.done::before { background: var(--brand); box-shadow: none }
+.ui-steps li.done::after { background: var(--brand) }
+.ui-steps li.now::before { box-shadow: 0 0 0 4px var(--brand-wash) }
+.ui-steps li.now::after { background: var(--line) }
+.ui-steps b { font-weight: 600 }
+.ui-steps small { font-size: .8125rem; color: var(--ink-3) }
+
+/* Report */
+.ui-figure { display: grid; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-bottom: 1rem }
+.ui-figure small { font-size: .75rem; font-weight: 400; color: var(--ink-3); letter-spacing: 0 }
+.ui-bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: .625rem; align-items: end; height: 8.5rem; padding-bottom: 1.25rem }
+.ui-bars span { position: relative; height: var(--h); border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--brand) 22%, var(--surface)) }
+.ui-bars span:nth-child(5) { background: var(--brand) }
+.ui-bars i { position: absolute; left: 0; right: 0; bottom: -1.25rem; text-align: center; font-style: normal; font-size: .6875rem; color: var(--ink-3) }
+
+/* Chat */
+.ui-chat { display: grid; gap: .75rem }
+.bubble { max-width: 88%; padding: .625rem .875rem; border-radius: 14px }
+.bubble.you { justify-self: end; background: var(--ink); color: var(--surface); border-bottom-right-radius: 4px }
+.bubble.ai { background: var(--bg); border-bottom-left-radius: 4px; display: grid; gap: .125rem }
+.ui-figure-sm { font-size: 1.25rem; letter-spacing: -0.01em; font-variant-numeric: tabular-nums }
+.bubble small { color: var(--ink-3); font-size: .75rem }
+.proposal { display: grid; gap: .5rem; padding: .75rem; border-radius: 12px; border: 1px solid var(--stage-line); background: color-mix(in srgb, var(--brand-wash) 50%, var(--surface)) }
+.proposal-title { display: flex; align-items: center; gap: .375rem; font-weight: 600; color: var(--brand-ink) }
+.proposal-title .ico { width: .8125rem; height: .8125rem; fill: var(--brand) }
+.proposal-diff s { color: var(--ink-3) }
+.proposal .ui-actions { padding: 0 }
+
+/* How Confire reaches SAP, drawn: the server, the outbound tunnel, Confire */
+.diagram { display: grid; gap: 1rem; align-items: center; font-size: .875rem }
+@media (min-width: 700px) { .diagram { grid-template-columns: 1.2fr 1fr .8fr } }
+.dg-server { display: grid; gap: .5rem; padding: 1.25rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow) }
+.dg-title { display: flex; align-items: center; gap: .5rem; font-weight: 650 }
+.dg-chip { display: flex; align-items: center; gap: .375rem; padding: .5rem 0; border-bottom: 1px solid var(--line); font-family: var(--hz-font) }
+.dg-agent { color: var(--brand-ink); font-family: var(--font); font-weight: 600 }
+.dg-agent .ico { fill: var(--brand) }
+.dg-note { display: flex; align-items: center; gap: .375rem; font-size: .8125rem; color: var(--ink-3) }
+.dg-ports .ico { fill: var(--hz-pos) }
+.dg-tunnel { position: relative; text-align: center; font-size: .8125rem; color: var(--ink-2); padding: 1.5rem 0 }
+.dg-tunnel::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: repeating-linear-gradient(90deg, var(--brand) 0 .5rem, transparent .5rem .875rem) }
+.dg-tunnel span { position: relative; background: var(--stage); padding: .125rem .5rem }
+.dg-cloud { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1rem; border-radius: 12px; background: var(--brand-wash); color: var(--brand-ink); font-size: 1rem }
+
+/* Under every stage of drawn product */
+.stage-note { margin: .875rem .25rem 0; font-size: .75rem; color: var(--ink-3); text-align: right }

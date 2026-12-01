@@ -1,18 +1,18 @@
 <!doctype html>
-<!-- The placeholder brand assets (spec §13.1), rendered by scripts/assets.ts: share images, the logo
-     and the touch icon. Redone when the brand arrives. -->
+<!-- The brand assets, rendered by scripts/assets.ts: share images (the 2026-12-01 page: its palette,
+     its face, the working demo), and the placeholder logo and touch icon. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="stylesheet" href="/src/generated/sap.css">
 <style>
-@font-face { font-family: "72"; src: url(/public/fonts/72-Regular.woff2) format("woff2"); font-weight: 400 }
-@font-face { font-family: "72"; src: url(/public/fonts/72-Bold.woff2) format("woff2"); font-weight: 700 }
+/* The page's palette (src/styles/tokens.css) and face; the "C" mark keeps its placeholder blue
+   until the logo ships at full size. */
 @font-face { font-family: "72"; src: url(/public/fonts/72-Black.woff2) format("woff2"); font-weight: 900 }
+@font-face { font-family: "Mona Sans"; src: url(/node_modules/@confire/brand/fonts/mona-sans-latin.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125% }
 * { box-sizing: border-box; margin: 0 }
 html, body { width: 100%; height: 100% }
-body { font-family: "72", sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden }
-.mark { display: grid; place-items: center; background: var(--sapBrandColor); color: var(--sapButton_Emphasized_TextColor); font-weight: 900 }
+body { font-family: "Mona Sans", sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; color: #111216 }
+.mark { display: grid; place-items: center; background: #0070f2; color: #fff; font-weight: 900; font-family: "72", sans-serif }
 
 /* logo / touch: the "C" mark alone */
 [data-kind=logo] .og, [data-kind=touch] .og { display: none }
@@ -20,29 +20,29 @@ body { font-family: "72", sans-serif; -webkit-font-smoothing: antialiased; overf
 [data-kind=touch] .solo { width: 100%; height: 100%; font-size: 60vw; line-height: 1 }
 [data-kind=og] .solo { display: none }
 
-/* og: 1200×630, the hero in a frame */
-.og { position: relative; width: 100%; height: 100%; padding: 64px 80px; background: var(--sapShellColor); display: grid; align-content: space-between; isolation: isolate; overflow: hidden }
-.og::before { content: ""; position: absolute; inset: 0; z-index: -2; background-image: radial-gradient(color-mix(in oklab, var(--sapContent_LabelColor) 26%, transparent) 1.4px, transparent 1.8px); background-size: 26px 26px;
-  mask-image: radial-gradient(ellipse 80% 80% at 70% 40%, black 20%, transparent 80%) }
-.glow { position: absolute; z-index: -1; border-radius: 50%; filter: blur(20px) }
-.glow.b { width: 900px; height: 600px; left: -200px; bottom: -380px; background: radial-gradient(closest-side, color-mix(in oklab, var(--sapBrandColor) 30%, transparent), transparent) }
-.glow.a { width: 800px; height: 560px; right: -260px; bottom: -300px; background: radial-gradient(closest-side, color-mix(in oklab, var(--sapAssistant_Background) 26%, transparent), transparent) }
-.brand { display: flex; align-items: center; gap: 18px; font-size: 40px; font-weight: 900; letter-spacing: -0.02em; color: var(--sapTitleColor) }
-.brand .mark { width: 60px; height: 60px; border-radius: 18px; font-size: 34px }
-h1 { font-size: 76px; line-height: 1.03; font-weight: 900; letter-spacing: -0.03em; color: var(--sapTitleColor); max-width: 1000px; text-wrap: balance }
-.ai { background: var(--sapAssistant_BackgroundGradient); -webkit-background-clip: text; background-clip: text; color: transparent }
-.works { display: flex; gap: 32px; font-size: 24px; font-weight: 700; color: var(--sapTitleColor) }
-.works span { display: inline-flex; align-items: center; gap: 12px }
-.works span::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--sapPositiveElementColor) }
+/* og: 1200×630, the hero's promise over the start of the working demo */
+.og { position: relative; width: 100%; height: 100%; padding: 56px 72px 0; background: #f6f6f3; display: grid; grid-template-rows: auto auto 1fr; gap: 30px; overflow: hidden }
+.brand { display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 700; font-stretch: 108%; letter-spacing: -0.02em }
+.brand img { width: 48px; height: 48px }
+h1 { font-size: 72px; line-height: 1.02; font-weight: 720; font-stretch: 106%; letter-spacing: -0.038em; max-width: 1040px; text-wrap: balance }
+.ai { color: #5a3cf4 }
+.stage { align-self: end; margin: 0 -8px; height: 150px; border-radius: 28px 28px 0 0; background: #ecebf3; border: 1px solid #dcdaea; border-bottom: 0; padding: 22px 22px 0; display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 18px }
+.card { background: #fff; border: 1px solid #e3e3de; border-bottom: 0; border-radius: 14px 14px 0 0; box-shadow: 0 14px 34px -14px rgba(17,18,22,.22); padding: 16px 18px; font-size: 19px; color: #4a4e57 }
+.card b { display: block; color: #111216; font-weight: 650; margin-bottom: 8px }
+mark { background: #efecff; color: #4b2fd6; font-weight: 600; border-radius: 5px; padding: 0 5px }
+.sap { font-family: Arial, sans-serif } .sap b { color: #0064d9 }
 </style>
 </head>
 <body>
 <div class="mark solo">C</div>
 <div class="og">
-  <span class="glow b"></span><span class="glow a"></span>
-  <div class="brand"><span class="mark">C</span>Confire</div>
+  <div class="brand"><img src="/public/confire-logo.png" alt="">Confire</div>
   <h1><span id="t"></span> <span class="ai" id="ai"></span></h1>
-  <div class="works"><span>SAP Business One</span><span>Beas Manufacturing</span><span>SAP HANA</span><span>Microsoft SQL Server</span></div>
+  <div class="stage">
+    <div class="card"><mark>4</mark> <mark>12 m</mark> <mark>800 mm</mark> <mark>5.5 kW</mark></div>
+    <div class="card"><b>CV-1200-F</b>CV-DRV-55 · CV-BLT-800</div>
+    <div class="card sap"><b>10482</b>41,960.00 EUR</div>
+  </div>
 </div>
 <script>
 const q = new URLSearchParams(location.search);

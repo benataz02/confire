@@ -123,7 +123,7 @@ export function FormField({
     );
 
   const max = field.validators?.maxLength;
-  if (!inline && (field.controlType === "textarea" || (max !== undefined && max > LONG_TEXT)))
+  if (!inline && field.controlType !== "input" && (field.controlType === "textarea" || (max !== undefined && max > LONG_TEXT)))
     return (
       <TextArea growing growingMaxRows={5} rows={2} style={width} disabled={disabled} accessibleName={label}
         maxlength={max} placeholder={placeholder} valueState={state} valueStateMessage={message}

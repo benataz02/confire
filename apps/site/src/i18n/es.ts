@@ -12,6 +12,7 @@ export const es: Dict = {
   skip: "Ir al contenido",
   nav: {
     main: "Principal", product: "Producto", security: "Seguridad", signIn: "Iniciar sesión", demo: "Pedir una demo",
+    guides: "Guías",
     menu: "Menú", language: "Idioma", home: "Inicio de Confire", solutions: "Soluciones",
   },
   hero: {
@@ -19,9 +20,11 @@ export const es: Dict = {
     docNo: "N.º 10482 · SAP Business One",
     title: "De la petición del cliente a una oferta de SAP con precio.",
     titleAi: "En minutos.",
-    offer: ["Véalo con uno de sus propios productos.", "30 minutos.", "Traiga una petición real de un cliente."],
+    sub: "Confire lee el correo, PDF o plano de su cliente, configura el producto con sus reglas y lo valora con su lista de materiales, rutas y listas de precios de SAP. Después crea la oferta en SAP Business One, una sola vez.",
+    how: "Cómo funciona",
+    stepsLabel: "De la petición a la oferta en SAP",
+    steps: [["La petición", "La IA lee el correo y marca cada valor que encuentra."], ["Configurado", "Sus reglas comprueban cada opción, con el origen de cada valor."], ["En SAP", "Valorado con sus datos de SAP y creado una sola vez."]],
     demo: "Pedir una demo",
-    see: "Ver el producto",
     label: "Oferta de ventas 10482 para Nordic Handling AS: cuatro transportadores, tres líneas rellenadas a partir del correo del cliente, total 41.960,00 EUR, creada en SAP Business One.",
     fields: {
       customer: "Cliente",
@@ -56,30 +59,8 @@ export const es: Dict = {
     items: ["SAP Business One", "Beas Manufacturing", "Microsoft 365", "Claude", "ChatGPT"],
     note: "Confire no está afiliada a SAP.",
   },
-  problem: {
-    title: "Una oferta no debería depender del único ingeniero que conoce las reglas.",
-    pains: [
-      {
-        title: "Sacar la oferta",
-        body: "Un buzón, una hoja de cálculo y el único ingeniero que conoce las reglas. Después alguien la teclea a mano en SAP, y se ha ido una semana.",
-        attachment: {
-          label: "Petición del cliente",
-          subject: "RE: RE: ¿Oferta para 4 transportadores?",
-          body: "¿Hay novedades de nuestra oferta? Tenemos que decidir esta semana.",
-        },
-      },
-      {
-        title: "Y luego nadie ve en qué punto está",
-        body: "Una vez enviada, su equipo pregunta por los pasillos y su cliente escribe para preguntar. La respuesta está en SAP, para quien sepa dónde buscar.",
-        attachment: {
-          label: "Cliente",
-          subject: "¿Estado del pedido?",
-          body: "¿Ha salido ya nuestro pedido? ¿Nos pueden enviar el albarán?",
-        },
-      },
-    ],
-  },
   switcher: {
+    lead: "Todo empieza con la oferta. La misma petición sigue hasta el pedido, la entrega y la factura, para su equipo y para su cliente.",
     title: "Una petición. Todo lo que le pasa.",
   },
   ask: {
@@ -106,47 +87,6 @@ export const es: Dict = {
     },
     rule: "A través de MCP, Claude o ChatGPT leen y suman sus datos de SAP y proponen cambios que usted acepta; los informes se crean y se guardan en el propio asistente de Confire.",
   },
-  roles: {
-    title: "Lo que cambia para usted.",
-    items: [
-      {
-        role: "Gerencia",
-        pain: "Las ofertas dependen de dos personas y la cartera no se ve.",
-        shows: "Cada oferta con el mismo criterio de precio a partir de sus datos de SAP, y lo abierto, pedido y facturado de un vistazo.",
-        shot: {
-          name: "sap-quotations",
-          alt: "Una oferta de ventas lista para crearse en SAP Business One.",
-        },
-      },
-      {
-        role: "Dirección comercial",
-        pain: "El equipo pasa días con las ofertas y los clientes persiguen para saber el estado.",
-        shows: "Ofertas el mismo día, precios por cantidad a mano y clientes siguiendo sus propios pedidos en el portal.",
-        shot: {
-          name: "configurator-2",
-          alt: "Coste y precio por cantidad de un transportador configurado.",
-        },
-      },
-      {
-        role: "Ingeniería",
-        pain: "Todas las ofertas acaban en el único ingeniero que conoce las reglas.",
-        shows: "Sus reglas en un modelo que valida cada configuración, para que ventas oferte sin usted.",
-        shot: {
-          name: "configurator-3",
-          alt: "El modelador con los parámetros y reglas de un transportador.",
-        },
-      },
-      {
-        role: "Sistemas",
-        pain: "Otra herramienta que pide acceso a SAP y un agujero en el cortafuegos.",
-        shows: "Un agente que guarda el usuario de SAP en su servidor, reenvía una lista cerrada y no necesita puertos de entrada.",
-        shot: {
-          name: "security-1",
-          alt: "La configuración de Confire con el agente de SAP vinculado y en línea.",
-        },
-      },
-    ],
-  },
   work: {
     title: "Cómo trabajamos con usted.",
     cards: [
@@ -170,7 +110,7 @@ export const es: Dict = {
   founder: {
     title: "Hecho por alguien que implanta SAP Business One en plantas.",
     lead: "Hablará con la persona que ha creado Confire. Los problemas que hay detrás:",
-    role: "Empleado de ventas",
+    role: "Fundador. Hace cada demo.",
     solved: [
       "Implantar SAP Business One con Beas Manufacturing de principio a fin, del primer taller a la puesta en marcha.",
       "Calcular costes estándar a partir de las operaciones reales de producción.",
@@ -222,17 +162,8 @@ export const es: Dict = {
     ],
   },
   demo: {
-    docTitle: "Oferta de ventas",
-    to: "Para: su empresa",
     title: "Véalo con uno de sus propios productos.",
-    line: "Demo en directo con su producto",
-    duration: "30 min",
-    cols: {
-      text: "Descripción",
-      qty: "Duración",
-      price: "Precio",
-    },
-    total: "Total",
+    lead: "Traiga una petición real de un cliente. En 30 minutos modelamos uno de sus productos y lo ofertamos en directo, con su propia configuración delante.",
     terms: [
       "Respondemos en un día laborable para fijar una hora.",
       "Traiga una petición real de un cliente.",
@@ -280,6 +211,34 @@ export const es: Dict = {
     privacyLink: "Privacidad",
     submit: "Pedir una demo",
     sending: "Enviando…",
+  },
+  views: {
+    read: "Leído por IA",
+    config: {
+      title: "Transportador · configuración",
+      source: "correo",
+      fields: [["Cantidad", "4"], ["Longitud", "12 m"], ["Ancho de banda", "800 mm"], ["Accionamiento", "5,5 kW"]],
+      ruled: "Accionamiento de 4 kW descartado: insuficiente para 12 m",
+    },
+    price: {
+      title: "Precio por cantidad",
+      unit: "Precio unitario",
+      margin: "Margen",
+      from: "Con su lista de materiales, rutas de Beas y lista de precios 1 de SAP",
+    },
+    portal: {
+      title: "Nordic Handling · portal del cliente",
+      rows: [["Oferta 10482", "Pendiente de aprobar"], ["Pedido 20311", "Pedido"], ["Entrega 30544", "Entregado"], ["Factura 40917", "Facturado"]],
+      approve: "Aprobar oferta",
+    },
+    timeline: {
+      title: "Petición · 4 transportadores",
+      steps: [["Petición recibida", "Correo de Nordic Handling"], ["Ofertado", "Oferta 10482"], ["Pedido", "Pedido de cliente 20311"], ["Entregado", "Entrega 30544"], ["Facturado", "Pendiente en SAP"]],
+    },
+    report: {
+      title: "Facturado a Nordic Handling",
+      months: ["ene", "feb", "mar", "abr", "may", "jun"],
+    },
   },
   solutions: {
     "ai-quoting": {

@@ -1,24 +1,29 @@
 ---
-import { amount, dict, type Lang } from "../i18n/index.ts";
+import Icon from "./Icon.astro";
+import { dict, type Lang } from "../i18n/index.ts";
 import { localePath } from "../lib/urls.ts";
+import { SITE } from "../site.config.ts";
 
-// The offer (spec 2026-11-11 §6.10, §8): a quotation addressed to the visitor, whose header fields
-// are the demo form. It closes every page, so every "Book a demo" is #demo on the page it is on.
-// The select values are apps/server/src/demo-request.ts' ERP/VOLUME/ROLE (the dist test pins them).
+// The offer that closes every page: the pitch and who runs the demo beside the form, which qualifies
+// first. The select values are apps/server/src/demo-request.ts' ERP/VOLUME/ROLE (the dist test pins them).
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const t = dict[lang].demo;
+const d = dict[lang], t = d.demo;
 const selects = [["erp", t.erp], ["volume", t.volume], ["role", t.role]] as const;
+const initials = SITE.founder.split(/\s+/).map((w) => w[0]).join("").slice(0, 2);
 ---
-<div class="band offer-band">
+<section class="offer" aria-labelledby="demo-title">
   <div class="wrap">
-    <section class="sheet offer" id="demo" aria-labelledby="demo-title">
-      <header class="letterhead"><span class="lh-title">{t.docTitle}</span><span class="lh-no">{t.to}</span></header>
-      <h2 id="demo-title">{t.title}</h2>
-      <table class="lines">
-        <thead><tr><th>{t.cols.text}</th><th class="num">{t.cols.qty}</th><th class="num">{t.cols.price}</th></tr></thead>
-        <tbody><tr><td>{t.line}</td><td class="num">{t.duration}</td><td class="num">{amount(lang, 0, true)}</td></tr></tbody>
-      </table>
+    <div class="offer-card" id="demo">
+      <div class="offer-pitch">
+        <h2 id="demo-title">{t.title}</h2>
+        <p class="lead">{t.lead}</p>
+        <ul class="offer-terms">{t.terms.map((x) => <li><Icon name="sys-enter-2" /><span>{x}</span></li>)}</ul>
+        <p class="offer-who">
+          {SITE.founderPhoto ? <img class="avatar" src={SITE.founderPhoto} alt="" width="48" height="48" loading="lazy"> : <span class="avatar" aria-hidden="true">{initials}</span>}
+          <span><b>{SITE.founder}</b>{d.founder.role}</span>
+        </p>
+      </div>
       <form method="post" action="/api/demo-request">
         <input type="hidden" name="lang" value={lang}>
         <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -37,13 +42,12 @@ const selects = [["erp", t.erp], ["volume", t.volume], ["role", t.role]] as cons
         <label class="field full"><span>{t.message} <i>({t.optional})</i></span><textarea name="message" maxlength="5000" rows="3"></textarea></label>
         <div class="submit-row">
           <p class="muted small">{t.privacy} <a href={localePath(lang, "/privacy/")}>{t.privacyLink}</a></p>
-          <button class="btn btn--emph btn--lg" type="submit" data-sending={t.sending}><span>{t.submit}</span></button>
+          <button class="btn btn--primary btn--lg" type="submit" data-sending={t.sending}><span>{t.submit}</span></button>
         </div>
       </form>
-      <ul class="remarks">{t.terms.map((x) => <li>{x}</li>)}</ul>
-    </section>
+    </div>
   </div>
-</div>
+</section>
 <script>
   // Losing a demo request is the anti-goal (spec 2026-10-30 §4): until /thanks/ confirms it arrived,
   // this tab keeps what was typed, so /demo-error/'s "Back to the form" finds it filled in again. The

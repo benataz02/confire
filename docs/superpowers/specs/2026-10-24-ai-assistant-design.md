@@ -370,9 +370,9 @@ builders run under them, so the user's AI sees and does what the user may, in th
 Confire spends no AI tokens on it: the user's AI reads the drawing, Confire supplies the parameters and
 checks every edit.
 
-- **The address:** `https://mcp.<DOMAIN>` (`mcpUrl`, `tenant.ts`), the same for every workspace; dev
-  `http://mcp.localhost`. It is its own host, served by the staff process: `index.ts` sends a request for
-  it to `mcp.ts` before the staff app sees it, so the host answers MCP at `/` and its protected-resource
+- **The address:** `https://mcp.<DOMAIN>/mcp` (`mcpUrl`, `tenant.ts`; `/mcp` since 2026-12-01), the
+  same for every workspace; dev `http://mcp.localhost/mcp`. It is its own host, served by the staff process: `index.ts` sends a request for
+  it to `mcp.ts` before the staff app sees it, so the host answers MCP at `/mcp` and its protected-resource
   document, and nothing else (no SPA, no `/rpc`). Caddy's `mcp.` site only proxies. In dev, `*.localhost`
   is loopback and plain http is allowed there; `bun run dev` forwards port 80 to the staff server
   (`scripts/dev-mcp.ts`; port 80 needs `net.ipv4.ip_unprivileged_port_start=80` once). `@better-auth/mcp`
@@ -407,7 +407,11 @@ checks every edit.
   `requireSession`.
 - **Switch:** *External AI (MCP)*, `assistant_settings.mcp` (off by default, migration 0011), in Settings →
   Assistant beside the other two. The tab names where data goes (Confire data to the user's own AI
-  provider) and shows the connector address. Order of checks: token (401), staff membership (403), switch
+  provider) and shows the connector address, with one-click setup (2026-12-01): *Add to Claude* opens
+  Claude's documented install link (`claude.ai/customize/connectors?modal=add-custom-connector&connectorName=
+  &connectorUrl=`, prefilled; the user confirms there); *Add to ChatGPT* copies the address and opens
+  `chatgpt.com/plugins` (ChatGPT has no prefill link); Claude Code copies
+  `claude mcp add --transport http confire <url>`. Order of checks: token (401), staff membership (403), switch
   (403, `MCP_OFF`), all before the MCP handshake. `rateLimit` (20 calls a minute per user, shared with the
   chat) is checked per tool call.
 - **Server:** `@tanstack/ai-mcp/server`'s `createMCPServer` hosts the chat's own tools: `tools.ts`'
@@ -417,8 +421,8 @@ checks every edit.
   requires a source per value and has no `margin`, lists are capped at `LIST_CAP`, and business
   partners are customers only. It speaks MCP 2026-07-28 and 2025 (`sessions: "memory"`: one staff
   process; 2025 elicitation needs the open session). `server.handle(request, { authInfo, context })` runs
-  behind `requireMcpAuth`. On the MCP host: `/` (a 2 MB body limit) and
-  `/.well-known/oauth-protected-resource`, which Better Auth answers itself (the `mcp()` plugin's
+  behind `requireMcpAuth`. On the MCP host: `/mcp` (a 2 MB body limit) and
+  `/.well-known/oauth-protected-resource` (also at `…/mcp`, where the 401 challenge points), which Better Auth answers itself (the `mcp()` plugin's
   `onRequest`). On the staff app's host (the issuer's): the authorization server's two documents
   (`oauth-authorization-server`, `openid-configuration`, issuer-inserted `/api/auth`) from the plugin's
   metadata helpers. The verifier reads the JWKS over loopback. The MCP host refuses any request carrying

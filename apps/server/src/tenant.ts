@@ -38,10 +38,11 @@ export const authUrl = domain ? `https://app.${domain}` : "http://localhost:5173
 /** The MCP connector address (assistant spec §4.10), one for every workspace, and the token audience:
  *  its own host, served by the staff process (mcp.ts routes on the host). Dev is `http://mcp.localhost`
  *  — `*.localhost` is loopback, and OAuth allows plain http there — which `bun run dev` forwards from
- *  port 80 to the staff server (scripts/dev-mcp.ts). The trailing slash is load-bearing: clients send
- *  `resource` as `new URL(<the PRM's resource>).href`, which always has it, and Better Auth matches the
- *  identifier exactly — without it, authorize answers "invalid_target: … is not configured". */
-export const mcpUrl = domain ? `https://mcp.${domain}/` : "http://mcp.localhost/";
+ *  port 80 to the staff server (scripts/dev-mcp.ts). The endpoint is `/mcp`, the path clients expect. Its
+ *  form is load-bearing: clients send `resource` as `new URL(<the PRM's resource>).href` and Better Auth
+ *  matches the identifier exactly ("invalid_target: … is not configured" otherwise). A bare origin
+ *  would need its trailing slash; `/mcp` must have none. */
+export const mcpUrl = `${domain ? `https://mcp.${domain}` : "http://mcp.localhost"}/mcp`;
 
 /** The customer portal's origin. */
 export const portalUrl = domain ? `https://portal.${domain}` : "http://localhost:5180";

@@ -80,6 +80,12 @@
         "value": "helvetica-bold",
         "createdAt": "2026-11-16T12:22:32.856Z",
         "reason": "Claude: server-rendered invoice PDF (react-pdf) uses a PDF standard-14 font, unembedded; DESIGN.md covers the web UI"
+      },
+      {
+        "rule": "overused-font",
+        "value": "mona sans",
+        "createdAt": "2026-12-01T17:32:23.367Z",
+        "reason": "Chosen brand face (DESIGN.md, approved direction 2026-12-01); applies to packages/brand/brand.css too"
       }
     ]
   }

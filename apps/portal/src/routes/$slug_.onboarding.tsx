@@ -47,8 +47,8 @@ function Onboarding() {
       <AuthHead title={i18n.getText("PORTAL_ONBOARD_ASK", tenant)} />
       <AuthCard center>
         <AuthTile icon="locked" tone="ai" />
-        <p className="auth-body">{i18n.getText("PORTAL_ONBOARD_BODY", tenant, me.user.email)}</p>
-        <p className="auth-note">
+        <p className="text">{i18n.getText("PORTAL_ONBOARD_BODY", tenant, me.user.email)}</p>
+        <p className="note">
           {i18n.getText("PORTAL_ONBOARD_OTHER", tenant)}{" "}
           <a href="#" onClick={(e) => { e.preventDefault(); void signOut(); }}>{i18n.getText("PORTAL_SIGN_OUT")}</a>
           {" "}{i18n.getText("PORTAL_ONBOARD_THEN")}

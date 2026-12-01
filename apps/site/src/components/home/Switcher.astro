@@ -1,36 +1,42 @@
 ---
 import Icon from "../Icon.astro";
-import Snapshot from "../Snapshot.astro";
+import View from "../ui/View.astro";
+import SecurityDiagram from "../SecurityDiagram.astro";
 import { dict, type Lang } from "../../i18n/index.ts";
 import { localePath } from "../../lib/urls.ts";
-import { SOLUTIONS, SOLUTION_ICON, solutionPath } from "../../solutions.ts";
+import { SOLUTIONS, SOLUTION_ICON, SOLUTION_VIEWS, solutionPath } from "../../solutions.ts";
 
-// The solution switcher (spec 2026-11-11 §6.4): radio inputs and :checked, so it needs no script
-// and every tab's words are in the HTML. Hidden panels' images are lazy, so they load when shown.
+// The solutions as tabs: radio inputs and :checked, so it needs no script and every tab's words are
+// in the HTML. Each panel shows the product drawn, never a screenshot.
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const d = dict[lang];
 // One rule per solution: CSS cannot pair "the checked input" with "its panel" without naming both.
 const css = SOLUTIONS.map((s) => `#tab-${s}:checked~.panels #panel-${s}{display:grid}` +
-  `#tab-${s}:checked~.tabs label[for=tab-${s}]{background:var(--paper);color:var(--sapLinkColor)}` +
-  `#tab-${s}:focus-visible~.tabs label[for=tab-${s}]{outline:var(--sapContent_FocusWidth) solid var(--on-ground);outline-offset:2px}`).join("");
+  `#tab-${s}:checked~.tabs label[for=tab-${s}]{background:var(--ink);color:var(--surface)}` +
+  `#tab-${s}:checked~.tabs label[for=tab-${s}] .ico{fill:var(--surface)}` +
+  `#tab-${s}:focus-visible~.tabs label[for=tab-${s}]{outline:2px solid var(--brand);outline-offset:3px}`).join("");
 ---
-<section class="band" id="solutions" aria-labelledby="solutions-title">
+<section class="section" id="solutions" aria-labelledby="solutions-title">
   <style is:inline set:html={css}></style>
   <div class="wrap switcher">
-    <h2 class="band-title" id="solutions-title">{d.switcher.title}</h2>
+    <div class="head">
+      <h2 id="solutions-title">{d.switcher.title}</h2>
+      <p class="lead">{d.switcher.lead}</p>
+    </div>
     {SOLUTIONS.map((s, i) => <input type="radio" name="solution" id={`tab-${s}`} class="tab-input" checked={i === 0} />)}
     <div class="tabs">{SOLUTIONS.map((s) => <label for={`tab-${s}`}><Icon name={SOLUTION_ICON[s]} />{d.solutions[s].name}</label>)}</div>
     <div class="panels">
       {SOLUTIONS.map((s) => (
-        <div class="sheet panel" id={`panel-${s}`}>
+        <div class="panel" id={`panel-${s}`}>
           <div class="panel-text">
             <h3>{d.solutions[s].tab.headline}</h3>
             <p>{d.solutions[s].tab.body}</p>
-            <a href={localePath(lang, solutionPath(s))}>{d.solutions[s].more}<Icon name="arrow-right" /></a>
+            <a class="link" href={localePath(lang, solutionPath(s))}>{d.solutions[s].more}<Icon name="arrow-right" /></a>
           </div>
-          {/* Security's page leads with its diagram, so its tab shows the agent's settings shot. */}
-          <Snapshot name={s === "security" ? "security-1" : s} alt={d.solutions[s].shot} />
+          <div class:list={["panel-art", { "panel-art--pair": SOLUTION_VIEWS[s].length > 1 }]}>
+            {s === "security" ? <SecurityDiagram lang={lang} /> : SOLUTION_VIEWS[s].map((v) => <View lang={lang} view={v} />)}
+          </div>
         </div>
       ))}
     </div>

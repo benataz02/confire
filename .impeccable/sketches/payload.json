@@ -1,0 +1,59 @@
+{
+  "title": "Choose the visual world for confire.ai",
+  "question": "The roll assigned The Machine-Maker's Design Programme. Keep it, take my pick or the category standard, or re-roll. All six dealt challengers lost on both axes, so the hand is small; re-roll deals new ones.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "The Machine-Maker's Design Programme",
+      "kicker": "THE ROLL",
+      "lineage": "1960s European machine-builders' design programmes (Ulm school, Braun, Olivetti)",
+      "thesis": "Confire presented the way a great machine-builder presented a machine: the first viewport is a working device front where a request goes in and a priced SAP quotation comes out.",
+      "palette": ["#e4e5e1", "#f4f4f1", "#1d1f21", "#2f5bff", "#5d36ff", "#e8590c"],
+      "materials": ["matte painted sheet steel", "printed control legends", "orthographic line drawings", "real switches and a dial as form controls"],
+      "viewport": "Grotesk headline across the top. Below it, one wide panel in three bays: the customer's email (AI-extracted values in violet), a configurator you can operate (length, drive, belt), and the SAP quotation lines with the total and a 'Posted to SAP' bar. Book a demo sits in the nav and again on the panel.",
+      "risk": "Can tip into retro-product pastiche if the panel turns skeuomorphic; a grey ground reads dull unless the type and the one signal colour stay strong.",
+      "raised": [
+        {"from": "pop-culture-shelf-manga-screentone-page", "raise": "Solid is kept for the decisive beat: the only full-ink moment on the page is the quotation posting to SAP."},
+        {"from": "massin-stage-page", "raise": "Each source keeps its own voice: the customer's words in one face, SAP's values in another, across the whole page."},
+        {"from": "operate-c-cracktro-scroller-queue", "raise": "No enclosure: the grid and the rule carry structure, never cards or boxes."},
+        {"from": "signals-instruments-phosphor-terminal-midnight", "raise": "States print themselves: 'priced', 'missing, asked the customer', 'posted No. 10482' are set lines, never badges."},
+        {"from": "stagecraft-theater-lighting-cyclorama-dawn", "raise": "The lifecycle is named, deep-linkable phases: request, quoted, ordered, delivered, invoiced."},
+        {"from": "dream-surreal-impossible-worlds-luminescent-alien-understory", "raise": "Focus is the only highlight: nothing decorative ever lights up."}
+      ],
+      "html": ".impeccable/sketches/assigned.html"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "label": "The Industrial Component Catalogue",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "engineers' component catalogues: dimensioned drawings, part-number keys, price tables, thumb-index tabs",
+      "thesis": "A configured product is a part number built code by code from the customer's email and priced in the table beside its drawing: the catalogue page every engineer has thumbed, now quoting itself.",
+      "palette": ["#ffffff", "#111111", "#ffcc00", "#1f4fd8", "#e4572e", "#2a9d8f", "#7a4dff"],
+      "materials": ["coated catalogue paper", "dimensioned line drawings", "part-number key with callouts", "dense quantity-price tables", "colour thumb-index tabs as navigation"],
+      "viewport": "A catalogue spread. Left: section title as the H1 over the conveyor drawn in dimensioned line. Right: the part number assembled from the email's values, callouts under each code, a quantity-price table with the chosen row lit. Thumb tabs on the right edge are the solution menu.",
+      "risk": "The most familiar strong answer for an industrial subject; dense for a CEO on a phone unless the tables shrink to one row.",
+      "html": ".impeccable/sketches/pick.html"
+    },
+    {"id": "ch-manga", "kind": "challenger", "catalogId": "pop-culture-shelf-manga-screentone-page", "label": "Manga Screentone Page", "verdict": "declined", "lineage": "weekly manga", "thesis": "The quote told as panels.", "palette": ["#ffffff", "#000000", "#bdbdbd"], "materials": ["screentone", "newsprint"], "viewport": "Panels from email to SAP.", "case": "Fuses as a storyboard, but a manufacturing CEO doesn't see their world in it and it shows the quote no better.", "risk": "Reads as a gimmick to this buyer.", "kept": "Solid ink only for the decisive beat (posting to SAP)."},
+    {"id": "ch-massin", "kind": "challenger", "catalogId": "massin-stage-page", "label": "Massin Stage Page", "verdict": "declined", "lineage": "Massin's typographic theatre", "thesis": "Customer and SAP as voices.", "palette": ["#ffffff", "#000000", "#d12b2b"], "materials": ["ink stamps", "colliding type"], "viewport": "Dialogue across the spread.", "case": "Expressive, but the colliding type hides the figures a buyer needs to trust.", "risk": "Illegible prices.", "kept": "One typographic voice per source."},
+    {"id": "ch-cracktro", "kind": "challenger", "catalogId": "operate-c-cracktro-scroller-queue", "label": "Cracktro Scroller", "verdict": "declined", "lineage": "demoscene title screens", "thesis": "Depth as rank.", "palette": ["#000000", "#f2ecd9", "#ffb000"], "materials": ["bitmap type", "drifting dust"], "viewport": "Baselines over a void.", "case": "Wrong culture for the audience, and the dark void is the AI-startup rut.", "risk": "Generic AI dark.", "kept": "No enclosure: no cards or boxes."},
+    {"id": "ch-phosphor", "kind": "challenger", "catalogId": "signals-instruments-phosphor-terminal-midnight", "label": "Phosphor Terminal", "verdict": "declined", "lineage": "green-screen terminals", "thesis": "Quote as transcript.", "palette": ["#0a0f0a", "#39ff6a"], "materials": ["phosphor glow", "scanlines"], "viewport": "Typed transcript.", "case": "Reads as the AS/400 the buyer wants to leave, and as dark-neon AI.", "risk": "Legacy-ERP feel.", "kept": "States print themselves as lines."},
+    {"id": "ch-forest", "kind": "challenger", "catalogId": "dream-surreal-impossible-worlds-luminescent-alien-understory", "label": "Luminescent Understory", "verdict": "declined", "lineage": "surreal botany", "thesis": "Attention as light.", "palette": ["#0b0d0a", "#5ff2e6", "#c7a6ff"], "materials": ["spore glow", "root veins"], "viewport": "Glowing paths.", "case": "No connection to the factory, and it says nothing about quoting.", "risk": "Pure mood.", "kept": "Focus is the only highlight."},
+    {"id": "ch-cyc", "kind": "challenger", "catalogId": "stagecraft-theater-lighting-cyclorama-dawn", "label": "Cyclorama Dawn", "verdict": "declined", "lineage": "theatre lighting", "thesis": "Lifecycle as light phases.", "palette": ["#000000", "#1b3bbd", "#e7a0b0", "#ffffff"], "materials": ["light bands", "cue sheets"], "viewport": "Night to day as request to invoice.", "case": "Maps the request-to-invoice phases nicely, but a gradient shows the quote less clearly than a working panel.", "risk": "Atmosphere over product.", "kept": "Named, deep-linkable lifecycle phases."}
+  ],
+  "reroll": {"registers": ["safer", "bolder"]},
+  "buildPath": {"value": "code"},
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The category standard",
+    "thesis": "The B2B SaaS page, played straight: big headline, an interactive product demo in a browser frame, the pilot's logo and quote, feature rows, FAQ, demo form.",
+    "palette": ["#ffffff", "#0f172a", "#2563eb"],
+    "materials": ["clean grid", "browser-framed UI", "logo bar"],
+    "viewport": "Centred headline and Book a demo, an embedded click-through demo below, the pilot's logo under it.",
+    "risk": "Indistinguishable from every CPQ vendor by design."
+  },
+  "steer": true
+}

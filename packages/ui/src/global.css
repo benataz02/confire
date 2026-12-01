@@ -4,6 +4,18 @@ body {
   background: var(--sapBackgroundColor);
 }
 
+/* No underline on fields: Horizon draws it as a background (sapField_*BackgroundStyle; Select its own
+   gradient). Value states keep theirs. `:root:root` beats the theme's own `:root`, injected later. */
+:root:root {
+  --sapField_BackgroundStyle: none;
+  --sapField_Hover_BackgroundStyle: none;
+  --sapField_ReadOnly_BackgroundStyle: none;
+}
+/* Select's gradient is a component parameter, set on its own :host; a document rule beats that. */
+[ui5-select] {
+  --_ui5_select_bottom_border_gradient: none;
+}
+
 /* Toolbar's :host border-bottom; a document rule beats it without touching the shadow DOM. */
 [ui5-toolbar] {
   border-bottom: none;
@@ -25,6 +37,15 @@ body {
    an earlier tab); fix the highlight ourselves if that bites. */
 [data-component-name="ObjectPageContent"] > [aria-hidden="true"]:not(:first-child) {
   display: none;
+}
+
+/* On snap ObjectPage shrinks the title's font (24px → 20px, the title 5px shorter) in the same render
+   that hides the header, but moves the sticky anchor bar only once its ResizeObserver reports the new
+   title height a frame or two later: the page jumps 5px and a gap flashes under the title. The title
+   keeps its expanded size, so a snap moves nothing.
+   ponytail: private --_ui5wcr_ var on UI5's internal title node; recheck on a webcomponents-react upgrade. */
+[data-component-name="ObjectPageTitleHeader"] {
+  --_ui5wcr_ObjectPage_title_fontsize: var(--sapObjectHeader_Title_FontSize);
 }
 
 /* A pane beside every ObjectPageSection (the configuration page's insights rail). ObjectPage has no
@@ -101,6 +122,13 @@ body {
   .confire-wide-item::part(layout) {
     grid-template-columns: calc((100% - 2rem) / 9) 1fr;
   }
+}
+
+/* A field the assistant marked (ConfiguratorForm): the mark hangs past the field's end, in the
+   item's end padding (0.75rem) and the Form's 1rem column gap, which FormItem's content would clip.
+   ponytail: fits a 1rem icon in UI5's padding + gap restated by hand; recheck on a UI5 upgrade. */
+.confire-marked-item::part(content) {
+  overflow: visible;
 }
 
 /* Grid's CELL_TEXT: a cell wraps to two lines at most and cuts the rest with an ellipsis. Rows are
@@ -262,10 +290,6 @@ ui5-navigation-layout > :not([slot]),
     transform: translate(-50%, -50%);
     width: min(36rem, 40vw);
   }
-}
-/* Horizon draws the field's bottom border as a background-image (sapField_BackgroundStyle). */
-ui5-shellbar-search.confire-shellbar-search {
-  background-image: none;
 }
 /* The Confire mark beside its title (staff and admin shells). ShellBarBranding centres the boxes,
    but the "C" sits low in its PNG and "Confire" has no descenders, so the ink reads ~1.25px low. */

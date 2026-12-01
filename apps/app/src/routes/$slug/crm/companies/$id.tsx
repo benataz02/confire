@@ -42,9 +42,19 @@ function Loaded({ id }: { id: string }) {
 
 type Detail = Awaited<ReturnType<typeof client.crm.companies.get>>;
 
-const recordOf = (d?: Detail): Row => {
+/** reviewCompany's form, "not_b1: runs Navision", as a reader says it: "Not on SAP B1 — runs Navision". */
+const rejectText = (reason: string, t: T) => {
+  const at = reason.indexOf(": ");
+  const code = at < 0 ? reason : reason.slice(0, at);
+  const label = (REJECT_REASONS as readonly string[]).includes(code) ? t(`CRM_REJECT_${code.toUpperCase()}`) : code;
+  return at < 0 ? label : `${label} — ${reason.slice(at + 2)}`;
+};
+
+const recordOf = (t: T, d?: Detail): Row => {
   const c = d?.company;
   return {
+    // the header's facets only: no section field carries them, so a save never sends them
+    state: c?.state ?? "", rejectReason: c?.rejectReason ? rejectText(c.rejectReason, t) : "",
     name: c?.name ?? "", website: c?.website ?? "", domain: c?.domain ?? "", phone: c?.phone ?? "", country: c?.country ?? "",
     region: c?.region ?? "", cnae: c?.cnae ?? "", employees: c?.employees ?? "", cardCode: c?.cardCode ?? "", ownerId: c?.ownerId ?? "",
     recontactAt: c?.recontactAt ? new Date(c.recontactAt).toISOString().slice(0, 10) : null,
@@ -60,9 +70,9 @@ const sectionsOf = (t: T, staff: { userId: string; name: string }[]): Section[] 
       groups: [
         {
           id: "who", label: t("CRM_GROUP_COMPANY"), fields: [
-            { key: "name", label: t("CRM_NAME"), required: true, validators: { maxLength: 200 } },
-            { key: "website", label: t("CRM_WEBSITE"), placeholder: "https://", validators: { maxLength: 500 } },
-            { key: "domain", label: t("CRM_DOMAIN"), help: t("CRM_DOMAIN_HELP"), validators: { maxLength: 253 } },
+            { key: "name", label: t("CRM_NAME"), required: true, controlType: "input", validators: { maxLength: 200 } },
+            { key: "website", label: t("CRM_WEBSITE"), controlType: "input", placeholder: "https://", validators: { maxLength: 500 } },
+            { key: "domain", label: t("CRM_DOMAIN"), controlType: "input", help: t("CRM_DOMAIN_HELP"), validators: { maxLength: 253 } },
             { key: "phone", label: t("CRM_SWITCHBOARD"), validators: { maxLength: 40 } },
             { key: "cardCode", label: t("CRM_CARD_CODE"), help: t("CRM_CARD_CODE_HELP"), validators: { maxLength: 50 } },
           ],
@@ -105,7 +115,7 @@ function CompanyPage({ detail }: { detail?: Detail }) {
   const id = detail?.company.id;
   const staff = useQuery(orpc.requests.assignable.queryOptions());
   const sections = useMemo(() => sectionsOf(t, staff.data ?? []), [t("CRM_NAME"), staff.data]);
-  const data = useMemo(() => recordOf(detail), [detail]);
+  const data = useMemo(() => recordOf(t, detail), [detail, t("CRM_NAME")]);
   const [dealOpen, setDealOpen] = useState(false);
   const [rejectMenu, setRejectMenu] = useState<HTMLElement | null>(null);
   const research = useMutation(orpc.crm.companies.research.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_RESEARCHED")); } }));
@@ -146,16 +156,24 @@ function CompanyPage({ detail }: { detail?: Detail }) {
         titleField: "name",
         subtitleFields: ["domain"],
         createTitle: t("CRM_NEW_COMPANY"),
+        facets: [
+          { field: "state", label: t("CRM_STATE"), type: "status", statusMapping: {
+            proposed: { state: "Information", text: t("CRM_STATE_PROPOSED") },
+            active: { state: "Positive", text: t("CRM_STATE_ACTIVE") },
+            rejected: { state: "Negative", text: t("CRM_STATE_REJECTED") },
+          } },
+          { field: "rejectReason", label: t("CRM_REJECT_REASON"), type: "status" },
+          { field: "recontactAt", label: t("CRM_RECONTACT_AT"), type: "date" },
+        ],
         actions: id ? () => (
           <>
             {state === "proposed" ? (
               <>
-                <Button design="Emphasized" icon="accept" disabled={review.isPending} onClick={() => review.mutate({ id, accept: true })}>{t("CRM_ACCEPT")}</Button>
+                <Button design="Emphasized" icon="accept" disabled={review.isPending} tooltip={t("CRM_REVIEW_ACCEPT_HINT")} onClick={() => review.mutate({ id, accept: true })}>{t("CRM_ACCEPT")}</Button>
                 <Button design="Transparent" icon="decline" disabled={review.isPending} accessibilityAttributes={{ hasPopup: "menu" }}
                   onClick={(e) => setRejectMenu(e.currentTarget as HTMLElement)}>{t("CRM_REJECT")}</Button>
               </>
             ) : null}
-            {state === "rejected" ? <ObjectStatus state="Negative" showDefaultIcon>{t("CRM_STATE_REJECTED")}{detail!.company.rejectReason ? ` · ${detail!.company.rejectReason}` : ""}</ObjectStatus> : null}
             <Button design="Transparent" icon="ai" disabled={research.isPending} tooltip={t("CRM_RESEARCH_HINT")} onClick={() => research.mutate({ id })}>
               {t(research.isPending ? "CRM_RESEARCHING" : "CRM_RESEARCH")}
             </Button>
@@ -198,11 +216,11 @@ function CompanyPage({ detail }: { detail?: Detail }) {
                     <Link onClick={() => void navigate({ to: "/$slug/crm/deals/$id", params: { id: x.id } })}>{x.name}</Link>
                     <Text className="confire-crm-muted">{x.pipelineName}</Text>
                   </div>
-                  <div className="confire-crm-tags">
-                    <ObjectStatus state={x.stepDef && outcomeOf(x.stepDef) === "won" ? "Positive" : x.stepDef && outcomeOf(x.stepDef) === "lost" ? "Negative" : x.stalled ? "Critical" : "Information"}>
+                  <div className="confire-crm-tags" style={{ alignItems: "center", gap: "0.75rem" }}>
+                    <ObjectStatus inverted state={x.stepDef && outcomeOf(x.stepDef) === "won" ? "Positive" : x.stepDef && outcomeOf(x.stepDef) === "lost" ? "Negative" : x.stalled ? "Critical" : "Information"}>
                       {x.stepDef ? stepWords([x.stepDef], x.step, t) : x.step}{x.stalled ? ` · ${t("CRM_STALLED")}` : ""}
                     </ObjectStatus>
-                    {x.value != null ? <Text>{money(x.value, currency)}</Text> : null}
+                    {x.value != null ? <Text className="confire-crm-figure">{money(x.value, currency)}</Text> : null}
                   </div>
                 </header>
               </article>

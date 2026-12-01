@@ -1,11 +1,11 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { Icon } from "@ui5/webcomponents-react";
 import { LANGUAGES, useLanguage, useUiI18n } from "../i18n.ts";
-import "./AuthLayout.css";
+import "@confire/brand/brand.css";
 
-// The pages before an app — sign-in, setup, the portal's invitation pages — in confire.ai's own look
-// (spec 2026-10-31-auth-pages-redesign-design.md): the site's shell bar, hero background and one Fiori
-// card. Fields and buttons are native, in a real <form>: password managers fill and save those, and
+// The pages before an app — sign-in, setup, the portal's invitation pages — in confire.ai's own look:
+// @confire/brand's tokens and parts (the site's bar, buttons, fields), under .auth, and one card.
+// Fields and buttons are native, in a real <form>: password managers fill and save those, and
 // UI5's Input has no `autocomplete`. Each SPA brings its brand and footer.
 
 /** The frame: `brand` is the shell bar's left (Confire's, or the supplier's on the portal), `foot` the
@@ -18,8 +18,8 @@ export function AuthLayout({ brand, foot, wide, children }: {
 }) {
   return (
     <div className="auth">
-      <header className="auth-shell">
-        <div className="auth-shell__in">{brand}<LanguageMenu /></div>
+      <header className="shell">
+        <div className="wrap">{brand}<LanguageMenu /></div>
       </header>
       <main className="auth-main">
         <div className={wide ? "auth-col auth-col--wide" : "auth-col"}>{children}</div>
@@ -36,10 +36,10 @@ function LanguageMenu() {
   const id = useId();
   return (
     <>
-      <button type="button" className="auth-btn auth-btn--lite" popoverTarget={id} aria-label={i18n.getText("UI_AUTH_LANGUAGE")}>
+      <button type="button" className="btn" popoverTarget={id} aria-label={i18n.getText("UI_AUTH_LANGUAGE")}>
         <Icon name="globe" />{language.toUpperCase()}
       </button>
-      <div id={id} popover="auto" className="auth-menu">
+      <div id={id} popover="auto" className="lang-menu">
         {LANGUAGES.map((l) => (
           <button
             key={l.id}
@@ -80,13 +80,13 @@ export function AuthCard({ onSubmit, center, list, children }: {
 }) {
   const cls = `auth-pane${center ? " auth-pane--center" : ""}${list ? " auth-pane--list" : ""}`;
   return (
-    <div className="auth-rim">
+    <>
       {onSubmit ? (
         <form className={cls} noValidate onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>{children}</form>
       ) : (
         <div className={cls}>{children}</div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -103,20 +103,19 @@ export function AuthField({ label, aside, error, hint, prefix, ...input }: Input
   const field = (
     <input
       id={id}
-      className="auth-input"
-      aria-invalid={error ? true : undefined}
+            aria-invalid={error ? true : undefined}
       aria-describedby={error || hint ? `${id}-msg` : undefined}
       {...input}
     />
   );
   return (
-    <div className="auth-field">
-      <div className="auth-field__lab"><label htmlFor={id}>{label}</label>{aside}</div>
-      {prefix ? <div className="auth-prefix"><span>{prefix}</span>{field}</div> : field}
+    <div className="field">
+      <div className="field-label"><label htmlFor={id}>{label}</label>{aside}</div>
+      {prefix ? <div className="field-prefix"><span>{prefix}</span>{field}</div> : field}
       {error ? (
-        <span id={`${id}-msg`} className="auth-field__msg"><Icon name="error" />{error}</span>
+        <span id={`${id}-msg`} className="field-error"><Icon name="error" />{error}</span>
       ) : hint ? (
-        <div id={`${id}-msg`} className="auth-hint">{hint}</div>
+        <div id={`${id}-msg`} className="field-hint">{hint}</div>
       ) : null}
     </div>
   );
@@ -126,18 +125,19 @@ export type Tone = "brand" | "positive" | "negative" | "ai";
 
 /** Fiori's illustrated message, reduced to an icon in a soft tile: the confirmation states. */
 export function AuthTile({ icon, tone = "brand" }: { icon: string; tone?: Tone }) {
-  return <span className={`auth-tile auth-tile--${tone}`} aria-hidden="true"><Icon name={icon} /></span>;
+  return <span className={`tile tile--${tone}`} aria-hidden="true"><Icon name={icon} /></span>;
 }
 
 /** An object status chip. */
-export function AuthChip({ tone, icon, children }: { tone: "positive" | "negative" | "info" | "neutral"; icon?: string; children: ReactNode }) {
-  return <span className={`auth-chip auth-chip--${tone}`}>{icon ? <Icon name={icon} /> : null}{children}</span>;
+const CHIP = { positive: "pos", negative: "neg", info: "info", neutral: "plain" } as const;
+export function AuthChip({ tone, icon, children }: { tone: keyof typeof CHIP; icon?: string; children: ReactNode }) {
+  return <span className={`chip chip--${CHIP[tone]}`}>{icon ? <Icon name={icon} /> : null}{children}</span>;
 }
 
 /** A setup's steps above its headline; `current` counts from 0, the ones before it are done. */
 export function AuthSteps({ steps, current }: { steps: string[]; current: number }) {
   return (
-    <ol className="auth-steps">
+    <ol className="progress">
       {steps.map((s, i) => (
         <li key={s} className={i < current ? "done" : i === current ? "on" : undefined} aria-current={i === current ? "step" : undefined}>
           <span className="n">{i < current ? <Icon name="accept" /> : i + 1}</span>{s}

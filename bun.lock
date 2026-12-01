@@ -156,6 +156,7 @@
       "name": "@confire/site",
       "dependencies": {
         "@astrojs/sitemap": "^3.7.4",
+        "@confire/brand": "workspace:*",
         "@sap-theming/theming-base-content": "^11.36.4",
         "@ui5/webcomponents-base": "^2.29.0",
         "@ui5/webcomponents-icons": "^2.29.0",
@@ -174,6 +175,9 @@
       "devDependencies": {
         "@types/bun": "^1.4.0",
       },
+    },
+    "packages/brand": {
+      "name": "@confire/brand",
     },
     "packages/config-engine": {
       "name": "@confire/config-engine",
@@ -203,6 +207,7 @@
       "name": "@confire/ui",
       "dependencies": {
         "@confire/b1": "workspace:*",
+        "@confire/brand": "workspace:*",
         "@confire/config-engine": "workspace:*",
         "@confire/db": "workspace:*",
         "@confire/server": "workspace:*",
@@ -360,6 +365,8 @@
     "@confire/app": ["@confire/app@workspace:apps/app"],
 
     "@confire/b1": ["@confire/b1@workspace:packages/b1"],
+
+    "@confire/brand": ["@confire/brand@workspace:packages/brand"],
 
     "@confire/config-engine": ["@confire/config-engine@workspace:packages/config-engine"],
 

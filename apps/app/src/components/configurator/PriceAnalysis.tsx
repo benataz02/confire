@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Label, MultiComboBox, MultiComboBoxItem, ObjectStatus, Tag, Text, Title,
 } from "@ui5/webcomponents-react";
@@ -62,7 +62,7 @@ type Candidates = Awaited<ReturnType<typeof client.configs.get>>["candidates"];
 // quotation line. Each open parameter is a column and a filter. Below it, the same rows as bars:
 // what each unit price is made of. Every figure and the Lowest tag are the view's; the cap is a
 // message-popover warning.
-export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, selection, onSelect, disabled, loading }: {
+export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, selection, onSelect, disabled, loading, lead }: {
   model: ModelDef;
   candidates: Candidates;
   selection: Sel[];
@@ -71,6 +71,8 @@ export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, s
   disabled?: boolean;
   /** being recalculated: the chart's figures are on their way */
   loading?: boolean;
+  /** a field drawn first in the filter row, in line with the parameters (the page's margin) */
+  lead?: ReactNode;
 }) {
   const currency = useCurrency();
   const i18n = useI18n();
@@ -199,8 +201,9 @@ export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, s
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-      {domains.length ? (
+      {domains.length || lead ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem 1rem" }}>
+          {lead}
           {domains.map((d) => (
             <div key={d.key} style={{ display: "flex", flexDirection: "column", width: "14rem" }}>
               <Label for={`flt-${d.key}`} showColon>{d.label}</Label>

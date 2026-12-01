@@ -22,6 +22,7 @@ import { formatLocale } from "@confire/ui/format.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { configuratorSections } from "@confire/ui/configurator/ConfiguratorForm.tsx";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
+import { GridForm } from "@confire/ui/list-report/Grid.tsx";
 import { useI18n } from "../../i18n.ts";
 import { PriceAnalysis } from "./PriceAnalysis.tsx";
 import { CostRail } from "./CostRail.tsx";
@@ -283,6 +284,22 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
     locked: locked && cur ? { step: cur, request: !!request } : false,
   });
 
+  // The model's margin until this configuration sets its own. An engine input like the batches: a
+  // change recalculates every candidate. Drawn in line with the candidates' parameter filters.
+  const marginField = (
+    <div style={{ display: "flex", flexDirection: "column", width: "14rem" }}>
+      <Label for="cfg-margin" showColon>{t("CONFIG_MARGIN_PCT")}</Label>
+      {/* Not a StepInput: with a decimal precision it flags a whole number as invalid. */}
+      <Input id="cfg-margin" type="Number" value={String(margin)} readonly={locked}
+        valueState={marginBad ? "Negative" : "None"} valueStateMessage={<div>{t("CONFIG_MARGIN_RANGE")}</div>}
+        onInput={(e) => { const v = e.target.value; setMarginBad(v === "" || !(Number(v) >= 0 && Number(v) < 100)); }}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (e.target.value !== "" && v >= 0 && v < 100 && v !== margin) proc.commit({ margin: v });
+        }} />
+    </div>
+  );
+
   const rail = railShown
     ? <CostRail page={page} cost={cost} rows={itemRows} cur={currency} busy={queue.busy} footerUp={footerUp} />
     : null;
@@ -429,30 +446,21 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
         // The count rides in the anchor, like the model builder's issue counts — the Fiori
         // anchor-bar counter.
         <ObjectPageSection key="candidates" id="candidates" titleText={candidates.rows.length ? t("CONFIG_CANDIDATES_COUNT", String(candidates.rows.length)) : t("CONFIG_SECTION_CANDIDATES")}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            {/* The model's margin until this configuration sets its own. An engine input like the
-                batches: a change recalculates every candidate. */}
-            <div style={{ display: "flex", flexDirection: "column", width: "14rem" }}>
-              <Label for="cfg-margin" showColon>{t("CONFIG_MARGIN_PCT")}</Label>
-              {/* Not a StepInput: with a decimal precision it flags a whole number as invalid. */}
-              <Input id="cfg-margin" type="Number" value={String(margin)} readonly={locked}
-                valueState={marginBad ? "Negative" : "None"} valueStateMessage={<div>{t("CONFIG_MARGIN_RANGE")}</div>}
-                onInput={(e) => { const v = e.target.value; setMarginBad(v === "" || !(Number(v) >= 0 && Number(v) < 100)); }}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (e.target.value !== "" && v >= 0 && v < 100 && v !== margin) proc.commit({ margin: v });
-                }} />
-            </div>
+          {/* One Form like General and the model's sections: the analysis a full-width table item. */}
+          <GridForm name={t("CONFIG_SECTION_CANDIDATES")}>
             {/* The prices are the calculation's own, so they render with the agent off. A pending edit
                 is about to replace these candidates, so they stop taking picks. */}
             {candidates.rows.length > 0 ? (
-              <PriceAnalysis model={model.definition} candidates={candidates} selection={selection}
+              <PriceAnalysis model={model.definition} candidates={candidates} selection={selection} lead={marginField}
                 onSelect={proc.pick} disabled={locked || queue.editing} loading={queue.editing && queue.sending} />
             ) : (
-              <IllustratedMessage name="NoData" design="Medium" titleText={t("CONFIG_NO_CANDIDATES")}
-                subtitleText={t("CONFIG_NO_CANDIDATES_SUB")} />
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", inlineSize: "100%" }}>
+                {marginField}
+                <IllustratedMessage name="NoData" design="Medium" titleText={t("CONFIG_NO_CANDIDATES")}
+                  subtitleText={t("CONFIG_NO_CANDIDATES_SUB")} />
+              </div>
             )}
-          </div>
+          </GridForm>
         </ObjectPageSection>,
         // No mappings means the History tab was never filled in — an empty "not set up" section is
         // just noise. Copy is an edit, so it waits for General and is gone once the page is locked.

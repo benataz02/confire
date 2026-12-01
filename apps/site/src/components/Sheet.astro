@@ -1,9 +1,0 @@
----
-// A sheet of the quotation (spec 2026-11-11 §5): paper on the ground, and a letterhead when titled.
-interface Props { title?: string; number?: string; id?: string; class?: string }
-const { title, number, id, class: cls } = Astro.props;
----
-<section class:list={["sheet", cls]} id={id}>
-  {title && <header class="letterhead"><span class="lh-title">{title}</span>{number && <span class="lh-no">{number}</span>}</header>}
-  <slot />
-</section>

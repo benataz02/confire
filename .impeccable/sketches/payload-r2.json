@@ -1,0 +1,56 @@
+{
+  "title": "Choose the direction for confire.ai (safer round)",
+  "question": "No metaphors this time: modern product sites at the craft level of factorial.es and enginy.ai. Pick one, or re-roll.",
+  "options": [
+    {
+      "id": "g-demo",
+      "kind": "grounded",
+      "label": "The Working Demo",
+      "lineage": "enginy.ai's tabs over live UI, factorial's recomposed fragments",
+      "thesis": "The headline makes the promise, and directly beneath it a staged three-step demo (request, configured, SAP quotation) plays itself and can be clicked through: proof right under the offer.",
+      "palette": ["#f6f6f4", "#111111", "#6a3dff", "#ecebf6", "#e8f6ee"],
+      "materials": ["recomposed UI cards (not screenshots)", "soft tinted stage", "pill buttons", "one brand violet from the logo"],
+      "viewport": "Big left-aligned headline and subhead, demo action and 'How it works', then a full-width tinted stage with three UI cards (email with violet extracted values, configured options, SAP quotation with total and 'Posted No. 10482').",
+      "risk": "Closest to the category; the demo has to be really good or it reads as another SaaS template.",
+      "html": ".impeccable/sketches/r2-a.html"
+    },
+    {
+      "id": "g-dark",
+      "kind": "grounded",
+      "label": "Warm Ink & Orange",
+      "lineage": "the palette you liked in Struck Cathode, without the tubes",
+      "thesis": "A warm near-black hero with one cathode-orange accent and floating product cards: premium and unmistakable, then light sections below for the reading.",
+      "palette": ["#141311", "#f3efe8", "#ff7a1a", "#6a3dff", "#ffffff"],
+      "materials": ["warm ink ground in the hero only", "white UI cards floating at slight angles", "orange reserved for the action and the result"],
+      "viewport": "Headline 'Quotes your SAP would write. In minutes.' with the result in orange; demo action; a proof line (pilot, SAP B1 · Beas, credentials stay on your server). On the right, the email card, the SAP quotation card and an 'Ask your SAP' card.",
+      "risk": "A dark hero can drift toward AI-startup dark; warm ink, not blue-black, and no glow keep it off that look.",
+      "html": ".impeccable/sketches/r2-b.html"
+    },
+    {
+      "id": "g-plant",
+      "kind": "grounded",
+      "label": "The Plant",
+      "lineage": "industrial brands that lead with the shop floor",
+      "thesis": "A full-bleed photograph of a real assembly bay with a configured machine mid-build, product cards laid over it: the buyer sees their own plant first and Confire's output second.",
+      "palette": ["#0d0f0f", "#ffffff", "#6a3dff", "#f4f4f2"],
+      "materials": ["one decisive documentary photo", "white UI cards over it", "light sections below"],
+      "viewport": "Photo fills the viewport, darkened at left for the headline 'Your plant builds to order. Your quotes should keep up.', white demo action; extracted-values and SAP quotation cards sit on the photo's right.",
+      "risk": "Needs one excellent real photo (yours, or verified stock); a weak one turns it into a corporate ERP site.",
+      "html": ".impeccable/sketches/r2-c.html"
+    }
+  ],
+  "reroll": {"registers": ["safer", "bolder"]},
+  "buildPath": {"value": "code"},
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The category standard (factorial.es / enginy.ai)",
+    "thesis": "Played straight at their craft: eyebrow pill, centred headline, two CTAs, pilot logo strip, app frame with UI, module tabs, role tabs, how we work, FAQ, demo form, mega menu.",
+    "palette": ["#ffffff", "#0f172a", "#4f46e5", "#eef2ff"],
+    "materials": ["clean grid", "framed app UI", "logo strip", "mega menu"],
+    "viewport": "Centred headline and 'Pedir una demo' over a framed app with request and quotation cards; the pilot's logo beneath.",
+    "risk": "Indistinguishable from every SaaS vendor by design.",
+    "html": ".impeccable/sketches/r2-canon.html"
+  },
+  "steer": true
+}

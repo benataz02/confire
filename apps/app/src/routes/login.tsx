@@ -109,7 +109,7 @@ function SignIn() {
       <AuthCard onSubmit={submit}>
         {error ? <MessageStrip design="Negative" hideCloseButton>{error}</MessageStrip> : null}
         <SocialButtons redirect={redirectTo} />
-        <div className="auth-or">{i18n.getText("SHELL_AUTH_OR")}</div>
+        <div className="or">{i18n.getText("SHELL_AUTH_OR")}</div>
         <AuthField
           label={i18n.getText("SHELL_AUTH_EMAIL")} type="email" name="email" autoComplete="username" required
           value={email} onChange={(e) => setEmail(e.target.value)}
@@ -119,11 +119,11 @@ function SignIn() {
           aside={<Link to="/forgot-password">{i18n.getText("SHELL_AUTH_FORGOT")}</Link>}
           value={password} onChange={(e) => setPassword(e.target.value)}
         />
-        <button type="submit" className="auth-btn auth-btn--em" disabled={signIn.isPending}>
+        <button type="submit" className="btn btn--primary" disabled={signIn.isPending}>
           {signIn.isPending ? i18n.getText("SHELL_AUTH_SIGN_IN_PENDING") : i18n.getText("SHELL_AUTH_SIGN_IN")}
         </button>
       </AuthCard>
-      <p className="auth-alt">
+      <p className="note">
         {i18n.getText("SHELL_AUTH_NEW")} <Link to="/signup" search={{ redirect: redirectTo, email: invited }}>{i18n.getText("SHELL_AUTH_CREATE_ACCOUNT_LINK")}</Link>
       </p>
     </AuthLayout>
@@ -147,17 +147,17 @@ function WhereTo({ places, email }: { places: Place[]; email: string }) {
         {places.map((p) => {
           const roleKey = p.role ? ROLE_KEY[p.role] : undefined;
           return (
-            <a key={p.url} className="auth-place" href={p.url}>
+            <a key={p.url} className="place" href={p.url}>
               {p.kind === "workspace"
-                ? <span className="auth-avatar auth-avatar--ws"><Icon name="building" /></span>
-                : <span className="auth-avatar">{initials(p.title)}</span>}
+                ? <span className="avatar avatar--ws"><Icon name="building" /></span>
+                : <span className="avatar">{initials(p.title)}</span>}
               <span>
                 <b>{p.title}</b>
                 <small>{p.kind === "workspace"
                   ? i18n.getText("SHELL_AUTH_YOUR_WORKSPACE")
                   : i18n.getText("SHELL_AUTH_CUSTOMER_PORTAL", p.cardName ?? "")}</small>
               </span>
-              <span className="auth-place__chips">
+              <span className="place-chips">
                 {p.role ? <AuthChip tone="neutral">{roleKey ? i18n.getText(roleKey) : p.role}</AuthChip> : null}
                 {p.active ? <AuthChip tone="info">{i18n.getText("SHELL_AUTH_LAST_USED")}</AuthChip> : null}
               </span>
@@ -166,7 +166,7 @@ function WhereTo({ places, email }: { places: Place[]; email: string }) {
           );
         })}
       </AuthCard>
-      <p className="auth-alt">
+      <p className="note">
         {i18n.getText("SHELL_AUTH_NOT_YOU")} <a href="/login" onClick={(e) => { e.preventDefault(); void signOut(); }}>{i18n.getText("SHELL_AUTH_SIGN_OUT")}</a>
       </p>
     </AuthLayout>

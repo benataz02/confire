@@ -1,0 +1,234 @@
+/* Confire's look, shared by the marketing site (apps/site, under .site) and the pages before an app
+   (sign-in, setup, invitations: @confire/ui/auth, under .auth). The one place a raw colour lives
+   (DESIGN.md: The Raw-Colour Rule). Everything is scoped to those two roots, so importing this into
+   an app restyles nothing outside them. Light only: read at a desk or on a phone, by day. */
+
+/* Mona Sans, variable (weight 200–900, width 75–125). */
+@font-face { font-family: "Mona Sans"; font-style: normal; font-weight: 200 900; font-stretch: 75% 125%; font-display: swap;
+  src: url(./fonts/mona-sans-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD }
+@font-face { font-family: "Mona Sans"; font-style: normal; font-weight: 200 900; font-stretch: 75% 125%; font-display: swap;
+  src: url(./fonts/mona-sans-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF }
+
+.site, .auth {
+  color-scheme: light;
+  /* The page */
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --ink: #111216;
+  --ink-2: #4a4e57;
+  --ink-3: #686d77;
+  --line: #e3e3de;
+  --line-2: #d3d3cd;
+  /* The brand: the logo's violet. The action, and what the AI read. */
+  --brand: #5a3cf4;
+  --brand-hover: #4a2bdf;
+  --brand-ink: #4b2fd6;
+  --brand-wash: #efecff;
+  --stage: #ecebf3;
+  --stage-line: #dcdaea;
+  /* Horizon, the accent: inside drawn SAP screens, and the status colours */
+  --hz-blue: #0064d9;
+  --hz-shell: #f5f6f7;
+  --hz-label: #556b82;
+  --hz-line: #d9dee3;
+  --hz-pos: #256f3a;
+  --hz-pos-wash: #f5fae5;
+  --hz-crit: #aa5808;
+  --hz-crit-wash: #fff8d6;
+  --hz-neg: #aa0808;
+  --hz-neg-wash: #ffeaf4;
+  --hz-font: "72", "72full", Arial, Helvetica, sans-serif;
+
+  --font: "Mona Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --pad: 1.25rem; --max: 76rem;
+  --radius: 14px; --radius-lg: 22px;
+  --shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent), 0 14px 34px -14px color-mix(in srgb, var(--ink) 22%, transparent);
+  --shadow-lift: 0 2px 4px color-mix(in srgb, var(--ink) 6%, transparent), 0 26px 50px -20px color-mix(in srgb, var(--ink) 30%, transparent);
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  interpolate-size: allow-keywords;
+}
+@media (min-width: 600px) { .site, .auth { --pad: 2rem } }
+@media (min-width: 1440px) { .site, .auth { --pad: 3rem } }
+
+:where(.site, .auth) .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad) }
+:where(.site, .auth) .muted { color: var(--ink-3) }
+:where(.site, .auth) .small { font-size: .9375rem }
+
+/* ---------- Buttons and links ---------- */
+:where(.site, .auth) .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 999px;
+  font: 600 .9375rem/1 var(--font); text-decoration: none; cursor: pointer; border: 1px solid transparent; background: none; color: var(--ink);
+  transition: background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease), translate .2s var(--ease), box-shadow .2s var(--ease) }
+:where(.site, .auth) .btn--primary { background: var(--brand); color: var(--surface); box-shadow: 0 1px 0 color-mix(in srgb, var(--surface) 25%, transparent) inset, 0 6px 14px -8px color-mix(in srgb, var(--ink) 45%, transparent) }
+:where(.site, .auth) .btn--primary:hover:not(:disabled) { background: var(--brand-hover) }
+:where(.site, .auth) .btn--primary:active { translate: 0 1px }
+:where(.site, .auth) .btn--quiet { border-color: var(--line-2); background: var(--surface) }
+:where(.site, .auth) .btn--quiet:hover:not(:disabled) { border-color: var(--ink-3) }
+:where(.site, .auth) .btn--lg { min-height: 3.25rem; padding: 0 1.625rem; font-size: 1.0625rem }
+:where(.site, .auth) .btn--sm { min-height: 2rem; padding: 0 .75rem; font-size: .8125rem }
+:where(.site, .auth) .btn .ico, :where(.site, .auth) .btn svg { width: .875rem; height: .875rem; flex: none }
+:where(.site, .auth) .btn:disabled { opacity: .55; cursor: progress }
+:where(.site, .auth) .link { display: inline-flex; align-items: center; gap: .375rem; color: var(--brand-ink); font-weight: 600; text-decoration: none }
+:where(.site, .auth) .link:hover { text-decoration: underline }
+:where(.site, .auth) .link .ico { width: .8125rem; height: .8125rem; transition: translate .2s var(--ease) }
+:where(.site, .auth) .link:hover .ico { translate: 3px 0 }
+
+/* ---------- Status chips ---------- */
+:where(.site, .auth) .chip { display: inline-flex; align-items: center; gap: .3125rem; padding: .1875rem .5625rem; border-radius: 999px; font-size: .75rem; font-weight: 600; white-space: nowrap; line-height: 1.4 }
+:where(.site, .auth) .chip :is(.ico, [ui5-icon]) { width: .6875rem; height: .6875rem }
+:where(.site, .auth) .chip--ai, :where(.site, .auth) .chip--info { color: var(--brand-ink); background: var(--brand-wash) }
+:where(.site, .auth) .chip--pos { color: var(--hz-pos); background: var(--hz-pos-wash) }
+:where(.site, .auth) .chip--crit { color: var(--hz-crit); background: var(--hz-crit-wash) }
+:where(.site, .auth) .chip--neg { color: var(--hz-neg); background: var(--hz-neg-wash) }
+:where(.site, .auth) .chip--plain { color: var(--ink-2); background: var(--bg) }
+
+/* ---------- Fields ---------- */
+:where(.site, .auth) .field { display: grid; gap: .375rem; min-width: 0; font-size: .9375rem; font-weight: 500 }
+:where(.site, .auth) :is(input, select, textarea) { font: inherit; font-weight: 400; font-size: 1rem; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line-2); border-radius: 10px; padding: .6875rem .875rem; min-height: 3rem; width: 100%; min-width: 0; transition: border-color .2s, box-shadow .2s }
+:where(.site, .auth) :is(input, select, textarea):hover { border-color: var(--ink-3) }
+:where(.site, .auth) :is(input, select, textarea):focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-wash) }
+:where(.site, .auth) :is(input, textarea)[readonly] { background: var(--bg) }
+:where(.site, .auth) textarea { min-height: 6rem; resize: vertical }
+:where(.site, .auth) ::placeholder { color: var(--ink-3); opacity: 1 }
+:where(.site, .auth) :is(input, select, textarea):user-invalid, :where(.site, .auth) [aria-invalid="true"] { border-color: var(--hz-neg) }
+
+/* ---------- Menus (native popovers) ---------- */
+:where(.site, .auth) [popover] { border: 1px solid var(--line); padding: .5rem; border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: var(--shadow) }
+:where(.site, .auth) [popover] :is(a, button) { display: flex; justify-content: space-between; align-items: center; gap: .75rem; width: 100%; padding: .75rem; border: 0;
+  border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer }
+:where(.site, .auth) [popover] :is(a, button):hover { background: var(--bg) }
+:where(.site, .auth) [popover] [aria-current] { font-weight: 600 }
+
+/* ---------- The bar and the brand ---------- */
+:where(.site, .auth) .shell { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid var(--line) }
+:where(.site, .auth) .shell .wrap { display: flex; align-items: center; gap: .25rem; height: 4rem }
+:where(.site, .auth) .shell .btn { min-height: 2.5rem; padding: 0 .875rem; font-weight: 500 }
+:where(.site, .auth) .shell .btn:not(.btn--primary):hover { background: color-mix(in srgb, var(--ink) 5%, transparent) }
+:where(.site, .auth) .brand { display: flex; align-items: center; gap: .5rem; min-width: 0; margin-right: auto; color: var(--ink);
+  font-weight: 700; font-size: 1.1875rem; letter-spacing: -0.02em; font-stretch: 108%; text-decoration: none }
+:where(.site, .auth) .brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+:where(.site, .auth) .brand img { width: 1.75rem; height: 1.75rem; flex: none; object-fit: contain }
+:where(.site, .auth) .avatar { width: 3rem; height: 3rem; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--brand-wash);
+  color: var(--brand-ink); font-weight: 700; object-fit: cover }
+:where(.site, .auth) .brand .avatar { width: 1.75rem; height: 1.75rem; border-radius: 8px; font-size: .6875rem }
+
+/* ---------- The pages before an app: the bar, one card, the small print ---------- */
+.auth { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 400 1rem/1.55 var(--font);
+  -webkit-font-smoothing: antialiased; overflow-wrap: break-word; overflow-x: clip;
+  /* SAP's components on these pages (messages, links, busy) read Morning Horizon in Mona Sans, whatever
+     theme the app has loaded. */
+  --sapFontFamily: var(--font); --sapFontBoldFamily: var(--font); --sapTextColor: var(--ink); --sapContent_IconColor: var(--ink-2);
+  --sapLinkColor: var(--brand-ink); --sapLink_Hover_Color: var(--brand-hover); --sapLink_Active_Color: var(--brand-hover); --sapContent_FocusColor: var(--brand);
+  --sapErrorBackground: #ffeaf4; --sapMessage_ErrorBorderColor: #ff8ec4; --sapNegativeElementColor: #f53232;
+  --sapInformationBackground: #e1f4ff; --sapMessage_InformationBorderColor: #7bcfff; --sapInformativeElementColor: #0070f2;
+  --sapSuccessBackground: #f5fae5; --sapMessage_SuccessBorderColor: #cee67e; --sapPositiveElementColor: #30914c;
+  --sapWarningBackground: #fff8d6; --sapMessage_WarningBorderColor: #ffe770; --sapCriticalElementColor: #e76500 }
+body:has(.auth) { margin: 0 }
+.auth *, .auth *::before, .auth *::after { box-sizing: border-box }
+.auth :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px }
+.auth p { margin: 0; text-wrap: pretty }
+.auth a:not(.btn, .brand, .place) { color: var(--brand-ink); font-weight: 600; text-decoration: none }
+.auth a:not(.btn, .brand, .place):hover { text-decoration: underline }
+.auth [ui5-icon] { width: 1rem; height: 1rem; color: inherit; flex: none }
+.auth .lang-menu { inset: 4.5rem max(var(--pad), calc((100vw - var(--max)) / 2 + var(--pad))) auto auto; margin: 0; min-width: 11rem }
+.auth-main { flex: 1; display: grid; place-items: center; padding: 2.5rem var(--pad) }
+.auth-col { width: min(29rem, 100%); display: grid; gap: 1.5rem; padding: clamp(1.5rem, 1rem + 2vw, 2.5rem); border-radius: var(--radius-lg);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow) }
+.auth-col--wide { width: min(34rem, 100%) }
+.auth-head { display: grid; gap: .625rem; text-align: center }
+.auth-head h1 { margin: 0; font-size: clamp(1.875rem, 1.5rem + 1.4vw, 2.375rem); line-height: 1.08; font-weight: 700; font-stretch: 114%; letter-spacing: -0.032em; text-wrap: balance; hyphens: auto }
+.auth-head p { color: var(--ink-2); font-size: 1.0625rem }
+.auth-foot { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; justify-content: center; align-items: center; padding: 0 var(--pad) 1.5rem; font-size: .8125rem; color: var(--ink-3) }
+.auth .auth-foot a { color: inherit; font-weight: 400; text-decoration: underline }
+.auth .powered { display: inline-flex; gap: .375rem; align-items: center }
+.auth .powered img { width: 1rem; height: 1rem }
+@media (max-width: 599px) { .auth-main { padding: 1.25rem .75rem } }
+
+/* The card's content: a form or a plain pane; buttons fill it unless told otherwise. */
+.auth-pane { margin: 0; display: grid; gap: 1rem; text-align: left }
+.auth-pane--center { text-align: center; justify-items: center }
+.auth-pane--center > * { width: 100% }
+.auth-pane--list { gap: 0 }
+.auth-col .btn { width: 100%; min-height: 3rem; white-space: nowrap }
+.auth-col .btn--fit, .auth-col .btn--sm { width: auto }
+.auth-col .btn--sm { min-height: 2rem }
+.auth .text { color: var(--ink) }
+.auth .text b, .auth .text strong { font-weight: 650 }
+.auth .note { font-size: .9375rem; color: var(--ink-3) }
+.auth-col > .note { text-align: center }
+.auth .pair { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)) }
+.auth .or { display: flex; align-items: center; gap: .75rem; color: var(--ink-3); font-size: .8125rem }
+.auth .or::before, .auth .or::after { content: ""; flex: 1; height: 1px; background: var(--line) }
+.auth .field-label { display: flex; justify-content: space-between; gap: .5rem }
+.auth .field-error { display: flex; gap: .375rem; align-items: center; font-size: .8125rem; font-weight: 400; color: var(--hz-neg) }
+.auth .field-error [ui5-icon] { width: .75rem; height: .75rem }
+.auth .field-hint { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .875rem; font-weight: 400; color: var(--ink-3) }
+.auth .field-prefix { display: flex; min-width: 0 }
+.auth .field-prefix > span { display: flex; align-items: center; padding: 0 .875rem; border: 1px solid var(--line-2); border-right: 0; border-radius: 10px 0 0 10px;
+  background: var(--bg); color: var(--ink-3); font-weight: 400; white-space: nowrap }
+.auth .field-prefix > input { border-radius: 0 10px 10px 0 }
+
+/* A confirmation's icon, and a setup's steps */
+.auth .tile { width: 4rem; height: 4rem; border-radius: 50%; display: grid; place-items: center; margin-bottom: .25rem; background: var(--brand-wash); color: var(--brand-ink) }
+.auth .tile [ui5-icon] { width: 1.75rem; height: 1.75rem }
+.auth .tile--positive { background: var(--hz-pos-wash); color: var(--hz-pos) }
+.auth .tile--negative { background: var(--hz-neg-wash); color: var(--hz-neg) }
+.auth-pane--center > .tile { width: 4rem }
+.auth .progress { display: flex; justify-content: center; align-items: center; margin: 0; padding: 0; list-style: none; font-size: .8125rem; color: var(--ink-3); white-space: nowrap }
+.auth .progress li { display: inline-flex; align-items: center; gap: .375rem }
+.auth .progress li + li::before { content: ""; width: 1rem; height: 2px; margin: 0 .5rem; background: var(--line) }
+/* Phones: only the current step keeps its name; the others are their numbers. */
+@media (max-width: 599px) { .auth .progress li:not(.on) { font-size: 0; gap: 0 } .auth .progress .n { font-size: .75rem } }
+.auth .progress .n { width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 600; font-size: .75rem; box-shadow: 0 0 0 1.5px var(--line-2) inset }
+.auth .progress .n [ui5-icon] { width: .75rem; height: .75rem }
+.auth .progress .on { color: var(--ink); font-weight: 600 }
+.auth .progress :is(.on, .done) .n { background: var(--brand); color: var(--surface); box-shadow: none }
+
+/* Where to? */
+.auth .place { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .375rem .875rem; align-items: center; padding: .875rem; border-radius: var(--radius);
+  color: inherit; text-decoration: none; transition: background-color .2s }
+.auth .place:hover { background: var(--bg) }
+.auth .place + .place { border-top: 1px solid var(--line) }
+.auth .place > .avatar { width: 2.5rem; height: 2.5rem; border-radius: 12px; font-size: .8125rem; background: var(--bg); color: var(--ink-2) }
+.auth .place > .avatar--ws { background: var(--brand-wash); color: var(--brand-ink) }
+.auth .place > .avatar [ui5-icon] { width: 1.125rem; height: 1.125rem }
+.auth .place b { display: block; font-weight: 650 }
+.auth .place small { display: block; color: var(--ink-3); font-size: .875rem }
+.auth .place-chips { display: flex; flex-wrap: wrap; gap: .375rem; justify-content: flex-end }
+.auth .place > [ui5-icon] { color: var(--ink-3) }
+@media (max-width: 599px) {
+  .auth .place { grid-template-columns: auto minmax(0, 1fr) auto }
+  .auth .place > .avatar, .auth .place > [ui5-icon] { grid-row: 1 / span 2 }
+  .auth .place-chips { grid-column: 2; grid-row: 2; justify-content: flex-start }
+}
+
+/* The SAP server step */
+.auth .numbered { display: grid; gap: 1.25rem; margin: 0; padding: 0; list-style: none; counter-reset: step }
+.auth .numbered > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .875rem; counter-increment: step }
+.auth .numbered > li::before { content: counter(step); width: 1.625rem; height: 1.625rem; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 600; font-size: .75rem; background: var(--brand-wash); color: var(--brand-ink) }
+.auth .numbered > li > div { display: grid; gap: .5rem; min-width: 0 }
+.auth .numbered b { font-weight: 650 }
+.auth .download { display: flex; align-items: center; gap: .5rem; padding: .5rem .5rem .5rem .875rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: .9375rem }
+.auth .download a { flex: 1; min-width: 0; font-weight: 400; overflow-wrap: anywhere }
+.auth .code { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap }
+.auth .code code { padding: .75rem 1rem; border-radius: var(--radius); background: var(--brand-wash); color: var(--ink);
+  font: 700 2rem/1 var(--font); font-stretch: 110%; letter-spacing: .14em; font-variant-numeric: tabular-nums }
+.auth .code code.expired { text-decoration: line-through; opacity: .5 }
+.auth .wait { display: flex; align-items: center; gap: .75rem; padding: .875rem 1rem; border-radius: var(--radius); background: var(--bg); font-size: .9375rem; color: var(--ink-2) }
+.auth .pulse { position: relative; width: .75rem; height: .75rem; border-radius: 50%; background: var(--brand); flex: none }
+.auth .pulse--done { background: var(--hz-pos) }
+
+/* An invitation's company */
+.auth .who { display: flex; gap: .875rem; align-items: center; padding: .875rem; border-radius: var(--radius); background: var(--bg) }
+.auth .who > .avatar { width: 2.75rem; height: 2.75rem; border-radius: 12px; font-size: .875rem }
+.auth .who b { flex: 1; min-width: 0; font-weight: 650 }
+
+/* Life, kept quiet: still when the OS asks for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .auth .pulse:not(.pulse--done)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--brand); animation: auth-ping 1.6s var(--ease) infinite }
+}
+@keyframes auth-ping { from { opacity: .6; scale: 1 } to { opacity: 0; scale: 2.6 } }

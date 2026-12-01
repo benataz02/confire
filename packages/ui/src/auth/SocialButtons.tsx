@@ -1,7 +1,7 @@
 import { useUiI18n } from "../i18n.ts";
 
-// Brand glyphs as inline SVG (no icon dependency), in their owners' colours — the one exception to the
-// auth pages' Horizon-variables-only rule. The sign-in host's login + signup.
+// Brand glyphs as inline SVG (no icon dependency), in their owners' colours — the one exception to
+// @confire/brand's palette. The sign-in host's login + signup.
 const GoogleGlyph = () => (
   <svg viewBox="0 0 48 48" aria-hidden="true">
     <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.6 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.2 13.5 17.6 9.5 24 9.5z" />
@@ -26,11 +26,11 @@ export type SocialProvider = "google" | "microsoft";
 export function SocialButtons({ signIn }: { signIn: (provider: SocialProvider) => void }) {
   const i18n = useUiI18n();
   return (
-    <div className="auth-row">
-      <button type="button" className="auth-btn" aria-label={i18n.getText("UI_CONTINUE_GOOGLE")} onClick={() => signIn("google")}>
+    <div className="pair">
+      <button type="button" className="btn btn--quiet" aria-label={i18n.getText("UI_CONTINUE_GOOGLE")} onClick={() => signIn("google")}>
         <GoogleGlyph />Google
       </button>
-      <button type="button" className="auth-btn" aria-label={i18n.getText("UI_CONTINUE_MICROSOFT")} onClick={() => signIn("microsoft")}>
+      <button type="button" className="btn btn--quiet" aria-label={i18n.getText("UI_CONTINUE_MICROSOFT")} onClick={() => signIn("microsoft")}>
         <MicrosoftGlyph />Microsoft
       </button>
     </div>

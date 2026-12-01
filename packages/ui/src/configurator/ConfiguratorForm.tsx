@@ -327,7 +327,7 @@ function SectionForm({ model, form, tables, rows, onChange, onRowsChange, disabl
     const ruleNote = !readOnly && !p.readonly && f.conflicts
       && (p.ui === "radio" || p.ui === "checkbox" || p.ui === "slider" || (p.type === "boolean" && p.ui !== "select" && p.ui !== "dropdown"));
     return (
-      <FormItem key={k} labelContent={
+      <FormItem key={k} className={marks?.[k] ? "confire-marked-item" : undefined} labelContent={
         <Label required={f.required && !readOnly && !p.readonly} showColon>
           {p.label + (p.unit ? ` (${p.unit})` : "")}
           {p.help ? <Icon name="message-information" accessibleName={p.help} title={p.help}
@@ -337,9 +337,10 @@ function SectionForm({ model, form, tables, rows, onChange, onRowsChange, disabl
         {/* data-param is what a conflict message in the page's popover scrolls to —
             the controls themselves vary too much to each carry an id. */}
         <div data-param={k} style={{ display: "flex", flexDirection: "column", gap: "0.125rem", width: "100%" }}>
-          {/* The label sits beside the field, so the assistant's mark closes the control's own row. */}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", width: "100%" }}>
-            <div style={{ flex: 1, minInlineSize: 0, display: "flex" }}>{control(k)}</div>
+          {/* The assistant's mark hangs past the control's end (global.css' confire-marked-item), so
+              the field keeps the width of every unmarked one. */}
+          <div style={{ position: "relative", display: "flex", flexDirection: "column" }}>
+            {control(k)}
             {marks?.[k] ? <MarkIcon mark={marks[k]!} label={i18n.getText("UI_MARK_QUESTION")}
               onPress={(el) => onMarkPress?.(k, el)} /> : null}
           </div>
@@ -509,7 +510,7 @@ function MarkIcon({ mark, label, onPress }: { mark: FieldMark; label: string; on
   const tip = mark.kind === "assistant" ? mark.tip : label;
   return (
     <Icon name={mark.kind === "assistant" ? "ai" : "discussion"} mode="Interactive" accessibleName={tip} title={tip}
-      style={{ flex: "none", color: mark.kind === "assistant" ? "var(--sapBrandColor)" : "var(--sapContent_IconColor)" }}
+      style={{ position: "absolute", insetInlineStart: "calc(100% + 0.375rem)", top: "50%", transform: "translateY(-50%)", color: mark.kind === "assistant" ? "var(--sapBrandColor)" : "var(--sapContent_IconColor)" }}
       onClick={(e) => onPress(e.currentTarget as HTMLElement)} />
   );
 }

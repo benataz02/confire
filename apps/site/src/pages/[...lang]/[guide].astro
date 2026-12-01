@@ -1,0 +1,96 @@
+---
+import Base from "../../layouts/Base.astro";
+import View from "../../components/ui/View.astro";
+import DemoSheet from "../../components/DemoSheet.astro";
+import Icon from "../../components/Icon.astro";
+import "../../styles/solution.css";
+import { dict, type Lang } from "../../i18n/index.ts";
+import { localePath } from "../../lib/urls.ts";
+import { SITE } from "../../site.config.ts";
+import { GUIDES, GUIDE_CHROME, GUIDE_LANGS, GUIDE_TEXT, GUIDE_UPDATED, GUIDE_VIEWS, guidePath, type GuideLang, type GuideSlug } from "../../guides.ts";
+
+// A search-intent page (surface brief 2026-12-01): the query answered in the first paragraph, the
+// product drawn, an honest comparison with no figures, the questions, and the demo. English and
+// Spanish only, so hreflang names only those two.
+export const getStaticPaths = () => GUIDE_LANGS.flatMap((lang) => GUIDES.map((guide) =>
+  ({ params: { lang: lang === "en" ? undefined : lang, guide }, props: { lang, guide } })));
+
+const { lang, guide } = Astro.props as { lang: GuideLang; guide: GuideSlug };
+const t = dict[lang as Lang], g = GUIDE_TEXT[lang][guide], c = GUIDE_CHROME[lang];
+const site = Astro.site!.href.replace(/\/$/, "");
+const home = localePath(lang, "/"), path = guidePath(guide), url = site + localePath(lang, path);
+const updated = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { dateStyle: "long" }).format(new Date(GUIDE_UPDATED));
+const others = GUIDES.filter((x) => x !== guide);
+const jsonLd = [
+  { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Confire", item: site + home },
+    { "@type": "ListItem", position: 2, name: g.name, item: url },
+  ] },
+  { "@context": "https://schema.org", "@type": "Article", headline: g.h1, description: g.description, inLanguage: lang, url,
+    dateModified: GUIDE_UPDATED, author: { "@type": "Person", name: SITE.founder }, publisher: { "@type": "Organization", name: "Confire", url: `${site}/` },
+    about: { "@type": "SoftwareApplication", name: "Confire", applicationCategory: "BusinessApplication" } },
+  { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: lang,
+    mainEntity: g.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
+];
+---
+<Base lang={lang} path={path} langs={GUIDE_LANGS} title={`${g.title} · Confire`} description={g.description} jsonLd={jsonLd}>
+  <article>
+    <section class="art-head">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href={home}>Confire</a> / <span aria-current="page">{g.name}</span></nav>
+        <div class="head">
+          <h1>{g.h1}</h1>
+          <p class="lead answer">{g.answer}</p>
+          <p class="byline">{c.updated} <time datetime={GUIDE_UPDATED}>{updated}</time> · {c.by} {SITE.founder}</p>
+          <a class="btn btn--primary btn--lg" href="#demo">{c.cta}<Icon name="arrow-right" /></a>
+        </div>
+        <div class="art-stage art-stage--pair">{GUIDE_VIEWS[guide].map((v) => <View lang={lang} view={v} />)}</div>
+        <p class="stage-note">{t.footer.illustrative}</p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="steps-title">
+      <div class="wrap">
+        <div class="head"><h2 id="steps-title">{g.stepsTitle}</h2></div>
+        <ol class="steps-list">{g.steps.map((s) => <li><h3>{s.title}</h3><p>{s.body}</p></li>)}</ol>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="compare-title">
+      <div class="wrap compare-wrap">
+        <div class="head"><h2 id="compare-title">{g.compareTitle}</h2></div>
+        <div class="compare-scroll">
+          <table class="compare">
+            <thead><tr>{g.compareCols.map((h, i) => i === 0 ? <td></td> : <th scope="col" class:list={{ us: i === 2 }}>{h}</th>)}</tr></thead>
+            <tbody>{g.compare.map(([k, a, b]) => <tr><th scope="row">{k}</th><td>{a}</td><td class="us">{b}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="needs-title">
+      <div class="wrap needs">
+        <h2 id="needs-title">{g.needsTitle}</h2>
+        <ul>{g.needs.map((n) => <li>{n}</li>)}</ul>
+      </div>
+    </section>
+
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap faq">
+        <div class="head"><h2 id="faq-title">{c.faq}</h2></div>
+        <div class="qa">{g.faq.map((f) => <details><summary>{f.q}<Icon name="navigation-down-arrow" /></summary><p>{f.a}</p></details>)}</div>
+      </div>
+    </section>
+  </article>
+
+  <section class="section" aria-labelledby="related-title">
+    <div class="wrap">
+      <h2 class="h3 related-title" id="related-title">{c.related}</h2>
+      <div class="neighbours">
+        {others.map((o) => <a href={localePath(lang, guidePath(o))} class="neighbour"><Icon name="document-text" /><span><b>{GUIDE_TEXT[lang][o].name}</b><small>{GUIDE_TEXT[lang][o].description.split(". ")[0]}.</small></span><Icon name="arrow-right" /></a>)}
+      </div>
+    </div>
+  </section>
+
+  <DemoSheet lang={lang} />
+</Base>

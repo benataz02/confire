@@ -9,7 +9,7 @@ import { authClient } from "../auth-client.ts";
 
 function Frame({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   return (
-    <AuthLayout brand={<span className="auth-brand"><img src="/confire-logo.png" alt="" /><span>Confire admin</span></span>} foot={<span>Confire</span>}>
+    <AuthLayout brand={<span className="brand"><img src="/confire-logo.png" alt="" /><span>Confire admin</span></span>} foot={<span>Confire</span>}>
       <AuthHead title={title} lead={lead} />
       <AuthCard center>{children}</AuthCard>
     </AuthLayout>
@@ -26,7 +26,7 @@ export function GoogleRequired() {
   return (
     <Frame title="Sign in with Google Workspace."
       lead="The admin panel opens only for a Google Workspace sign-in on your own domain: its 2-Step Verification is the panel's second factor.">
-      <button type="button" className="auth-btn auth-btn--em" onClick={() => void go()}>Sign out and continue with Google</button>
+      <button type="button" className="btn btn--primary" onClick={() => void go()}>Sign out and continue with Google</button>
     </Frame>
   );
 }
@@ -42,7 +42,7 @@ export function Impersonating({ name }: { name: string }) {
   };
   return (
     <Frame title={`Signed in as ${name}.`} lead="You are still signed in as this user. Go back to your own session to use the panel.">
-      <button type="button" className="auth-btn auth-btn--em" onClick={() => void back()}>Back to admin</button>
+      <button type="button" className="btn btn--primary" onClick={() => void back()}>Back to admin</button>
     </Frame>
   );
 }
@@ -55,7 +55,7 @@ export function NotOperator() {
   };
   return (
     <Frame title="This panel is for Confire's operators." lead="Your account cannot open it. Your own workspace is on the sign-in page.">
-      <button type="button" className="auth-btn" onClick={() => void signOut()}>Sign out</button>
+      <button type="button" className="btn btn--quiet" onClick={() => void signOut()}>Sign out</button>
     </Frame>
   );
 }

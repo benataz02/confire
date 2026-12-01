@@ -64,8 +64,9 @@ What a neighbour could not truthfully copy:
   mailbox; printing through SAP's own layouts.
 - The marketing site is static HTML and CSS with no framework runtime and **no UI5 Web Components**
   (they render only in a browser). The auth pages are React inside the two SPAs.
-- Every colour is a SAP Horizon variable or a `color-mix()` of them; the site's prebuild fails the
-  build on a raw colour.
+- Every colour is a token in `apps/site/src/styles/tokens.css` (the site's palette, plus Horizon's
+  variables for the drawn SAP UI) or a `color-mix()` of them; the prebuild fails on a raw colour
+  anywhere else.
 - Nothing may track before consent. The apex is same-site with the app and receives its session
   cookie.
 - The demo request must never be silently lost.
@@ -76,8 +77,11 @@ What a neighbour could not truthfully copy:
 ## Brand Commitments
 
 - Name: Confire. Logo: the blue-to-violet folded "C" (`apps/site/public/confire-logo.png`).
-- The design system is **SAP Fiori Horizon** (Morning and Evening, by the visitor's system setting),
-  with the 72 typeface and SAP's icon set, drawn in plain HTML and CSS.
+- The marketing site has **its own identity**, a modern product site at the craft level of factorial.es
+  and enginy.ai (owner, 2026-12-01, after three direction rounds: no metaphors, no blue ground, no raw
+  screenshots). SAP Fiori Horizon is the accent: it appears inside the drawn product UI, where it
+  says "this is your SAP". The pages before an app (sign-in, onboarding, invitations) wear the site's
+  own look through `@confire/brand` (owner, 2026-12-01). The app and the auth pages stay Horizon.
 - Vocabulary is SAP Business One's and Beas's own: quotation, BOM, routing, price list, Service Layer.
 - Confire is not affiliated with SAP and says so.
 

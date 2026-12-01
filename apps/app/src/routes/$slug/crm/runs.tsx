@@ -35,16 +35,23 @@ function Runs() {
     { key: "costUsd", label: t("CRM_RUN_COST"), type: "number", width: 110 },
     { key: "error", label: t("CRM_RUN_NOTE") },
   ], [t("CRM_RUN_BRIEF")]);
-  const [state, setState] = useState<GridState>({ columns: columns.map((c) => c.key), sortBy: [], groupBy: [], columnWidths: {} });
+  // The grid shares its width out evenly: fix the short columns so the brief and the note get the rest.
+  const [state, setState] = useState<GridState>({
+    columns: columns.map((c) => c.key), sortBy: [], groupBy: [], columnWidths: { createdAt: 170, status: 130, found: 110, costUsd: 100 },
+  });
   const rows = useMemo(() => sortRows((q.data ?? []) as unknown as Row[], state.sortBy), [q.data, state.sortBy]);
   const cells = useMemo(() => ({
-    createdAt: (r: Row) => <Text>{dateTime(r.createdAt as string)}</Text>,
+    createdAt: (r: Row) => <Text className="confire-crm-figure">{dateTime(r.createdAt as string)}</Text>,
+    brief: (r: Row) => <Text title={String(r.brief)}>{String(r.brief)}</Text>,
     status: (r: Row) => (
       <ObjectStatus showDefaultIcon state={r.status === "done" ? "Positive" : r.status === "failed" ? "Negative" : "Information"}>
         {t(`CRM_RUN_${String(r.status).toUpperCase()}`)}
       </ObjectStatus>
     ),
+    // a run counts what it proposed when it ends: no 0 while it is still looking
+    found: (r: Row) => <Text className="confire-crm-figure">{r.status === "running" ? "—" : String(r.found)}</Text>,
     costUsd: (r: Row) => <Text className="confire-crm-figure">{money(Number(r.costUsd), "USD")}</Text>,
+    error: (r: Row) => (r.error ? <Text title={String(r.error)}>{String(r.error)}</Text> : null),
   }), [t("CRM_RUN_DONE")]);
 
   return (

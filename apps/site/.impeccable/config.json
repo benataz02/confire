@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "mona sans",
+        "createdAt": "2026-12-01T15:46:43.717Z",
+        "reason": "finish reviewer accepted the face (contract choice, width axis used at 114%); DESIGN.md 2026-12-01 documents it"
+      }
+    ]
+  }
+}

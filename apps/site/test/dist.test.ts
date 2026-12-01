@@ -93,9 +93,10 @@ t("no inline executable script", () => {
   }
 });
 
-t("no raw colour in built CSS", () => {
-  // The minifier writes `transparent` as #0000 and a mask's `black` as #000: the same allowed values.
-  const allowed = (css: string) => css.replace(/#0000(?![0-9a-f])/gi, "transparent")
+t("no raw colour in built CSS outside the palette's own blocks", () => {
+  // @confire/brand's .site/.auth blocks are the palette; everything else names its tokens. The
+  // minifier writes `transparent` as #0000 and a mask's `black` as #000: the same allowed values.
+  const allowed = (css: string) => css.replace(/(^|\})(\.site,\.auth|\.auth)\{[^{}]*\}/g, "$1").replace(/#0000(?![0-9a-f])/gi, "transparent")
     .replace(/mask-image:[^;}]*/g, (m) => m.replace(/#000(?![0-9a-f])/gi, "black"));
   for (const f of files("_astro/").filter((f) => f.endsWith(".css"))) expect([f, rawColours(allowed(read(f)))]).toEqual([f, []]);
 });
@@ -176,19 +177,22 @@ t("solution pages are in the sitemap and llms.txt", () => {
   expect(read("llms.txt")).toContain("(https://confire.ai/product/ask-your-sap/)");
 });
 
-t("the hero's headline is on the sheet and both actions are links", () => {
+t("the hero holds the headline, both actions as links and the working demo", () => {
   const h = read("es/index.html");
-  const sheet = h.slice(h.indexOf('class="sheet hero'), h.indexOf("</section>", h.indexOf('class="sheet hero')));
-  expect(sheet).toMatch(/<h1[\s>]/);
-  expect(h).toContain('href="#demo"');
-  expect(h).toContain('href="#solutions"');
+  const hero = h.slice(h.indexOf('class="hero"'), h.indexOf("</section>", h.indexOf('class="hero"')));
+  expect(hero).toMatch(/<h1[\s>]/);
+  expect(hero).toContain('href="#demo"');
+  expect(hero).toContain('href="#how"');
+  expect((hero.match(/<input type="radio" name="step"/g) ?? []).length).toBe(3);
+  // every step's card is in the HTML, so the demo works with JavaScript off
+  for (const v of ["mail", "config", "quote"]) expect(hero).toContain(`ui--${v}`);
   expect(h).not.toMatch(/<video|youtube|vimeo/i);
 });
 
-t("the strip names products in words and disclaims SAP", () => {
+t("the trust line names products in words and disclaims SAP", () => {
   const h = read("index.html");
-  const strip = h.slice(h.indexOf('class="strip'), h.indexOf("</section>", h.indexOf('class="strip')));
-  expect(strip).not.toMatch(/<img|<svg/);
+  const strip = h.slice(h.indexOf('class="trust'), h.indexOf("</p>", h.indexOf('class="trust')));
+  expect(strip).not.toMatch(/<svg/);
   expect(strip).toContain("not affiliated with SAP");
 });
 
@@ -204,15 +208,10 @@ t("the founder shows no private contact", () => {
 
 t("the switcher holds every solution's text and link without scripts", () => {
   const h = read("es/index.html");
-  const sw = h.slice(h.indexOf('id="solutions"'), h.indexOf('id="ask"'));
+  const sw = h.slice(h.indexOf('id="solutions"'), h.indexOf('id="work"'));
   expect((sw.match(/<input type="radio" name="solution"/g) ?? []).length).toBe(8);
   expect((sw.match(/ checked/g) ?? []).length).toBe(1);
   for (const s of SLUGS) expect(sw).toContain(`href="/es/product/${s}/"`);
-});
-
-t("roles are one exclusive group of four", () => {
-  const h = read("index.html");
-  expect((h.match(/<details name="role"/g) ?? []).length).toBe(4);
 });
 
 t("no sentence builds reports over MCP", () => {
@@ -254,4 +253,17 @@ t("every #demo link has its target on the same page", () => {
 t("without popover support the menus hide instead of spilling over the page", () => {
   const css = files("_astro/").filter((f) => f.endsWith(".css")).map(read).join("");
   expect(css).toMatch(/@supports not selector\(:popover-open\)\s*\{\s*\[popover\],\s*\[popovertarget\]\s*\{\s*display:\s*none/);
+});
+
+t("every guide has its page in English and Spanish only, with an answer first and its schema", () => {
+  for (const g of ["sap-business-one-cpq", "beas-quoting", "ai-for-sap-business-one"]) {
+    for (const f of [`${g}/index.html`, `es/${g}/index.html`]) {
+      const h = read(f);
+      const types = ldJson(h).map((o) => o["@type"]);
+      expect([f, types]).toEqual([f, ["BreadcrumbList", "Article", "FAQPage"]]);
+      expect([f, /<p class="lead answer">[^<]{200,}/.test(h)]).toEqual([f, true]);
+      expect([f, h.includes('hreflang="eu"')]).toEqual([f, false]);
+    }
+    expect([g, existsSync(`${DIST}eu/${g}/index.html`)]).toEqual([g, false]);
+  }
 });

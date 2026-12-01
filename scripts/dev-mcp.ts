@@ -1,4 +1,4 @@
-// Dev only (`bun run dev`): the MCP connector address is http://mcp.localhost (tenant.ts `mcpUrl`), which
+// Dev only (`bun run dev`): the MCP connector address is http://mcp.localhost/mcp (tenant.ts `mcpUrl`), which
 // is port 80; this forwards it, Host kept, to the staff server on :3000, which serves MCP on that host
 // (mcp.ts). Production needs none of it: Caddy's mcp.<DOMAIN> site proxies to the staff process.
 const forward = (req: Request) => {

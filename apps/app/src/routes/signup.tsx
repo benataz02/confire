@@ -62,9 +62,9 @@ function Signup() {
         <AuthHead title={i18n.getText("SHELL_AUTH_CHECK_INBOX")} />
         <AuthCard center>
           <AuthTile icon="email-read" />
-          <p className="auth-body">{emph(i18n.getText("SHELL_AUTH_VERIFY_SENT", "\u0000"), email)}</p>
-          <p className="auth-note">{i18n.getText("SHELL_AUTH_VERIFY_RETRY")}</p>
-          <Link className="auth-btn" to="/login" search={{ redirect: redirectTo, email }}>{i18n.getText("SHELL_AUTH_BACK_SIGN_IN")}</Link>
+          <p className="text">{emph(i18n.getText("SHELL_AUTH_VERIFY_SENT", "\u0000"), email)}</p>
+          <p className="note">{i18n.getText("SHELL_AUTH_VERIFY_RETRY")}</p>
+          <Link className="btn btn--quiet" to="/login" search={{ redirect: redirectTo, email }}>{i18n.getText("SHELL_AUTH_BACK_SIGN_IN")}</Link>
         </AuthCard>
       </AuthLayout>
     );
@@ -76,13 +76,13 @@ function Signup() {
       <AuthCard onSubmit={submit}>
         {signUp.error ? <MessageStrip design="Negative" hideCloseButton>{signUp.error.message}</MessageStrip> : null}
         <SocialButtons redirect={redirectTo} />
-        <div className="auth-or">{i18n.getText("SHELL_AUTH_OR")}</div>
+        <div className="or">{i18n.getText("SHELL_AUTH_OR")}</div>
         <AuthField label={i18n.getText("SHELL_AUTH_NAME")} name="name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} />
         <AuthField
           label={i18n.getText("SHELL_AUTH_WORK_EMAIL")} type="email" name="email" autoComplete="username" required
           readOnly={invited !== undefined} value={email} onChange={(e) => setEmail(e.target.value)}
         />
-        <div className="auth-row">
+        <div className="pair">
           <AuthField
             label={i18n.getText("SHELL_AUTH_PASSWORD")} type="password" name="password" autoComplete="new-password" required
             value={password} onChange={(e) => setPassword(e.target.value)}
@@ -93,11 +93,11 @@ function Signup() {
             value={repeat} onChange={(e) => setRepeat(e.target.value)}
           />
         </div>
-        <button type="submit" className="auth-btn auth-btn--em" disabled={signUp.isPending || mismatch}>
+        <button type="submit" className="btn btn--primary" disabled={signUp.isPending || mismatch}>
           {signUp.isPending ? i18n.getText("SHELL_AUTH_CREATING") : i18n.getText("SHELL_AUTH_CREATE_ACCOUNT")}
         </button>
       </AuthCard>
-      <p className="auth-alt">
+      <p className="note">
         {i18n.getText("SHELL_AUTH_HAVE_ACCOUNT")} <Link to="/login" search={{ redirect: redirectTo, email: invited }}>{i18n.getText("SHELL_AUTH_SIGN_IN")}</Link>
       </p>
     </AuthLayout>

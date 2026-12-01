@@ -1,48 +1,50 @@
-/* A solution's page (spec 2026-11-11 §7), drawn with document.css's parts. */
-.sol-head { padding-top: clamp(1.5rem, 1rem + 2vw, 3rem) }
-.sol-sheet { max-width: 53.75rem }
-.sol-sheet h1 { font-size: clamp(2rem, 1.2rem + 2.4vw, 3.25rem); line-height: 1.05; letter-spacing: -0.015em; margin-bottom: 1rem }
-.sol-sheet .lead { margin-bottom: 1.75rem }
-.band-title, .sol-see .band-title { max-width: 44rem }
-.sol-shot { max-width: 64rem }
-.sol-shot .snap { box-shadow: 0 1.5rem 3rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 60%, transparent) }
-
-.benefits { display: grid; gap: clamp(2.5rem, 1.5rem + 4vw, 5rem) }
-.benefit { display: grid; gap: 1.5rem; align-items: center }
-@media (min-width: 900px) {
-  .benefit { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) }
-  .benefit:nth-child(even) .benefit-text { order: 2 }
-  .benefit--text { grid-template-columns: minmax(0, 40rem) }
+/* Solution pages and guides: the claim centred, the product drawn on the stage, then the reading. */
+.art-head { padding-top: clamp(1.5rem, 1rem + 2vw, 3rem) }
+.art-head .crumbs { text-align: center }
+.art-head h1 { font-size: clamp(2.25rem, 1.4rem + 3.2vw, 4rem); max-width: 18em }
+.art-head .head { gap: 1.25rem; margin-bottom: clamp(2.5rem, 2rem + 2vw, 3.5rem) }
+.art-head .answer { max-width: 46rem; font-size: clamp(1.0625rem, 1rem + .3vw, 1.1875rem); color: var(--ink-2) }
+.byline { font-size: .875rem; color: var(--ink-3) }
+.art-stage { padding: clamp(1rem, .5rem + 2.5vw, 2.5rem); border-radius: 28px; background: var(--stage); border: 1px solid var(--stage-line);
+  display: grid; gap: 1.25rem; justify-content: center; grid-template-columns: minmax(0, 36rem) }
+@media (min-width: 800px) {
+  .art-stage--pair { grid-template-columns: minmax(0, 28rem) minmax(0, 32rem); align-items: start }
+  .art-stage--pair > .ui:last-child { margin-top: 3rem }
 }
-.benefit-text h2 { font-size: clamp(1.375rem, 1.1rem + .9vw, 1.875rem); margin-bottom: .75rem }
-.benefit-text p { color: var(--sapContent_LabelColor) }
+.art-stage .diagram { width: min(100%, 56rem) }
+.art-stage:has(.diagram) { grid-template-columns: minmax(0, 56rem) }
 
+.h3 { font-size: 1.375rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.02em }
+.related-title { margin-bottom: 1.25rem }
 .neighbours { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)) }
-.neighbour { display: flex; align-items: center; gap: 1rem; text-decoration: none; padding: 1.25rem 1.5rem; transition: translate .2s var(--ease) }
-.neighbour:hover { translate: 0 -2px }
-.neighbour > .ico:first-child { width: 1.5rem; height: 1.5rem; fill: var(--sapBrandColor) }
-.neighbour > .ico:last-child { margin-left: auto; fill: var(--sapLinkColor) }
-.neighbour b { display: block; color: var(--sapTitleColor) }
-.neighbour small { display: block; color: var(--sapContent_LabelColor); font-size: var(--sapFontSize) }
+.neighbour { display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center; padding: 1.25rem 1.375rem; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--line); text-decoration: none; transition: border-color .2s, box-shadow .2s var(--ease) }
+.neighbour:hover { border-color: var(--brand); box-shadow: var(--shadow) }
+.neighbour .ico { fill: var(--brand); width: 1.125rem; height: 1.125rem }
+.neighbour b { display: block; font-weight: 650 }
+.neighbour small { display: block; color: var(--ink-3); font-size: .875rem; line-height: 1.4 }
 
-/* The security diagram: the customer's server, one tunnel out, Confire. */
-.diagram { display: grid; gap: 1rem; align-items: center; max-width: 64rem }
-@media (min-width: 900px) { .diagram { grid-template-columns: minmax(0, 1.2fr) minmax(8rem, 1fr) minmax(0, .7fr) } }
-.dg-server, .dg-cloud { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 1.5rem; display: grid; gap: .625rem;
-  box-shadow: 0 1rem 2rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 55%, transparent) }
-.dg-title { display: flex; align-items: center; gap: .5rem; font: 900 1.125rem var(--sapFontFamily); color: var(--sapTitleColor); padding-bottom: .5rem; border-bottom: 3px solid var(--rule) }
-.dg-chip { display: flex; align-items: center; gap: .5rem; padding: .625rem .875rem; border: 1px solid var(--sapList_BorderColor); border-radius: 4px; font-weight: 700 }
-.dg-agent { border-color: var(--sapBrandColor) }
-.dg-note { display: flex; align-items: center; gap: .375rem; font-size: var(--sapFontSize); color: var(--sapContent_LabelColor) }
-.dg-ports { color: var(--sapPositiveColor); font-weight: 700 }
-.dg-ports .ico { fill: currentColor }
-.dg-tunnel { position: relative; display: grid; place-items: center; min-height: 3rem; text-align: center; font-size: var(--sapFontSize); font-weight: 700; color: var(--on-ground) }
-.dg-tunnel::before { content: ""; position: absolute; inset: 50% 0 auto; border-top: 2px dashed var(--on-ground-2) }
-.dg-tunnel::after { content: ""; position: absolute; right: -2px; top: calc(50% - 6px); width: 9px; height: 12px; background: var(--on-ground-2); clip-path: polygon(0 0, 100% 50%, 0 100%) }
-.dg-tunnel span { position: relative; background: var(--ground); padding: .25rem .75rem }
-@media (max-width: 899px) { .dg-tunnel::before { inset: 0 auto 0 50%; border-top: 0; border-left: 2px dashed var(--on-ground-2) } .dg-tunnel::after { display: none } }
-.dg-cloud { justify-items: center; text-align: center }
-.dg-cloud b { font: 900 1.25rem var(--sapFontFamily); color: var(--sapTitleColor) }
-/* A tall, narrow screen (a side panel) keeps its proportions instead of filling the column. */
-.benefit .snap { width: fit-content; max-width: 100%; justify-self: center }
-.benefit .snap img { width: auto; max-width: 100%; max-height: 32rem }
+/* A guide's steps: the order is the information, so they are numbered. */
+.steps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2rem; counter-reset: step }
+@media (min-width: 860px) { .steps-list { grid-template-columns: repeat(4, 1fr); gap: 2rem } }
+.steps-list li { counter-increment: step; display: grid; gap: .625rem; align-content: start; padding-top: 1.25rem; border-top: 2px solid var(--ink) }
+.steps-list li::before { content: counter(step); font-weight: 700; font-size: .875rem; color: var(--brand-ink); font-variant-numeric: tabular-nums }
+.steps-list p { color: var(--ink-2) }
+
+.compare-wrap { max-width: 60rem }
+.compare-scroll { overflow-x: auto; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow) }
+.compare { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: .9375rem }
+.compare th, .compare td { text-align: left; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); vertical-align: top }
+.compare tr:last-child > * { border-bottom: 0 }
+.compare thead th { font-size: .875rem; color: var(--ink-3); font-weight: 600 }
+.compare thead th.us { color: var(--brand-ink) }
+.compare tbody th { font-weight: 650; width: 22% }
+.compare td { color: var(--ink-2) }
+.compare td.us { color: var(--ink); background: color-mix(in srgb, var(--brand-wash) 45%, var(--surface)); font-weight: 500 }
+
+.needs { max-width: 50rem; display: grid; gap: 1.5rem }
+.needs h2 { font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem) }
+.needs ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line) }
+.needs li { padding: 1rem 0 1rem 2rem; border-bottom: 1px solid var(--line); position: relative }
+.needs li::before { content: ""; position: absolute; left: .25rem; top: 1.375rem; width: .5rem; height: .875rem; border: solid var(--brand); border-width: 0 2px 2px 0; rotate: 45deg }
+.benefit .h3 { font-size: 1.375rem }

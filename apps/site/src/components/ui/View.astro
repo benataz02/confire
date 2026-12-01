@@ -1,0 +1,98 @@
+---
+import Icon from "../Icon.astro";
+import { amount, dict, type Lang } from "../../i18n/index.ts";
+import type { ViewName } from "../../solutions.ts";
+
+// The product, redrawn (owner 2026-12-01: no raw screenshots): each view is the one moment of a
+// screen that matters, in HTML so it translates and stays sharp. One conveyor runs through all of
+// them. Figures are illustrative and add up: 4 × (6,840 + 2,115 + 1,535) = 41,960.
+interface Props { lang: Lang; view: ViewName; class?: string }
+const { lang, view, class: cls } = Astro.props;
+const d = dict[lang], h = d.hero, v = d.views, a = d.ask;
+const CODES = ["CV-1200-F", "CV-DRV-55", "CV-BLT-800"], PRICES = [6840, 2115, 1535], QTY = 4;
+const total = QTY * PRICES.reduce((x, y) => x + y, 0);
+const PER_QTY: [number, number][] = [[1, 11240], [4, 10490], [10, 9860], [25, 9415]];
+const BARS = [62, 48, 71, 55, 84, 77];
+/** "[800 mm belt|3]" → the value, marked. */
+const mail = h.mail.body.split(/(\[[^\]]+\])/).map((p) => {
+  const m = p.match(/^\[([^|\]]+)(?:\|\d)?\]$/);
+  return m ? { mark: m[1]! } : { text: p };
+});
+---
+<div class:list={["ui", `ui--${view}`, cls]}>
+  {view === "mail" && <>
+    <div class="ui-bar"><Icon name="email" /><span>{h.mail.label}</span></div>
+    <div class="ui-body">
+      <p class="mail-subject">{h.mail.subject}</p>
+      <p class="mail-text">{mail.map((p) => p.mark ? <mark>{p.mark}</mark> : p.text)}</p>
+      <span class="chip chip--ai"><Icon name="ai" />{v.read}</span>
+    </div>
+  </>}
+
+  {view === "config" && <>
+    <div class="ui-bar"><Icon name="product" /><span>{v.config.title}</span></div>
+    <dl class="ui-body kv">
+      {v.config.fields.map(([k, val]) => <div><dt>{k}</dt><dd>{val}<span class="chip chip--ai">{v.config.source}</span></dd></div>)}
+    </dl>
+    <p class="ui-note"><Icon name="decision" />{v.config.ruled}</p>
+  </>}
+
+  {view === "quote" && <>
+    <div class="ui-bar sap"><Icon name="sales-quote" /><span>{h.docTitle}</span><span class="ui-bar-meta">{h.docNo}</span></div>
+    <div class="ui-body sap">
+      <dl class="sap-fields">
+        {(["customer", "validUntil", "priceList"] as const).map((k) => <div><dt>{h.fields[k]}</dt><dd>{h.values[k]}</dd></div>)}
+      </dl>
+      <table class="sap-lines">
+        <thead><tr><th>{h.cols.item}</th><th class="num">{h.cols.qty}</th><th class="num">{h.cols.price}</th></tr></thead>
+        <tbody>{h.lines.map((text, i) => <tr><td><b>{CODES[i]}</b><small>{text}</small></td><td class="num">{QTY}</td><td class="num">{amount(lang, PRICES[i]!)}</td></tr>)}</tbody>
+      </table>
+      <div class="sap-foot"><span class="chip chip--pos"><Icon name="sys-enter-2" />{h.posted}</span><span class="sap-total"><small>{h.total}</small>{amount(lang, total, true)}</span></div>
+    </div>
+  </>}
+
+  {view === "price" && <>
+    <div class="ui-bar"><Icon name="bar-chart" /><span>{v.price.title}</span></div>
+    <table class="ui-body ui-table">
+      <thead><tr><th>{h.cols.qty}</th><th class="num">{v.price.unit}</th><th class="num">{v.price.margin}</th></tr></thead>
+      <tbody>{PER_QTY.map(([q, p]) => <tr class:list={{ on: q === QTY }}><td>{q}</td><td class="num">{amount(lang, p)}</td><td class="num">{Math.round((1 - 7135 / p) * 100)} %</td></tr>)}</tbody>
+    </table>
+    <p class="ui-note"><Icon name="process" />{v.price.from}</p>
+  </>}
+
+  {view === "portal" && <>
+    <div class="ui-bar"><Icon name="customer" /><span>{v.portal.title}</span></div>
+    <ul class="ui-body ui-list">
+      {v.portal.rows.map(([doc, status], i) => <li><span>{doc}</span><span class:list={["chip", i === 0 ? "chip--crit" : "chip--pos"]}>{status}</span></li>)}
+    </ul>
+    <div class="ui-actions"><span class="ui-btn">{v.portal.approve}</span></div>
+  </>}
+
+  {view === "timeline" && <>
+    <div class="ui-bar"><Icon name="process" /><span>{v.timeline.title}</span></div>
+    <ol class="ui-body ui-steps">
+      {v.timeline.steps.map(([step, doc], i) => <li class:list={{ done: i < 4, now: i === 3 }}><b>{step}</b><small>{doc}</small></li>)}
+    </ol>
+  </>}
+
+  {view === "report" && <>
+    <div class="ui-bar"><Icon name="bar-chart" /><span>{v.report.title}</span></div>
+    <div class="ui-body">
+      <p class="ui-figure">{a.figure}<small>{a.figureNote}</small></p>
+      <div class="ui-bars" aria-hidden="true">{BARS.map((b, i) => <span style={`--h:${b}%`}><i>{v.report.months[i]}</i></span>)}</div>
+    </div>
+  </>}
+
+  {view === "chat" && <>
+    <div class="ui-bar"><Icon name="da" /><span>{a.assistant}</span></div>
+    <div class="ui-body ui-chat">
+      <p class="bubble you">{a.question}</p>
+      <div class="bubble ai"><span>{a.answer}</span><b class="ui-figure-sm">{a.figure}</b><small>{a.figureNote}</small></div>
+      <div class="proposal">
+        <span class="proposal-title"><Icon name="ai" />{a.proposal.title}</span>
+        <span class="proposal-diff">{a.proposal.field}: <s>{a.proposal.before}</s> → <b>{a.proposal.after}</b></span>
+        <span class="ui-actions"><span class="ui-btn">{a.proposal.post}</span><span class="ui-btn ui-btn--ghost">{a.proposal.discard}</span></span>
+      </div>
+    </div>
+  </>}
+</div>

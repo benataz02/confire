@@ -42,7 +42,7 @@ function Consent() {
         <AuthHead title={i18n.getText("SHELL_OAUTH_INVALID_TITLE")} />
         <AuthCard center>
           <AuthTile icon="error" tone="negative" />
-          <p className="auth-body">{i18n.getText("SHELL_OAUTH_INVALID")}</p>
+          <p className="text">{i18n.getText("SHELL_OAUTH_INVALID")}</p>
         </AuthCard>
       </AuthLayout>
     );
@@ -56,15 +56,15 @@ function Consent() {
         {answer.error ? <MessageStrip design="Negative" hideCloseButton>{answer.error.message}</MessageStrip> : null}
         {workspace ? (
           <>
-            <p className="auth-body">{i18n.getText("SHELL_OAUTH_LEAD", client.name, email, workspace.name)}</p>
-            <p className="auth-body">{i18n.getText("SHELL_OAUTH_WRITES")}</p>
-            {client.uri ? <p className="auth-body">{i18n.getText("SHELL_OAUTH_SITE", client.uri)}</p> : null}
-            <button type="button" className="auth-btn auth-btn--em" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
+            <p className="text">{i18n.getText("SHELL_OAUTH_LEAD", client.name, email, workspace.name)}</p>
+            <p className="text">{i18n.getText("SHELL_OAUTH_WRITES")}</p>
+            {client.uri ? <p className="text">{i18n.getText("SHELL_OAUTH_SITE", client.uri)}</p> : null}
+            <button type="button" className="btn btn--primary" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
               {i18n.getText("SHELL_OAUTH_ALLOW")}
             </button>
           </>
-        ) : <p className="auth-body">{i18n.getText("SHELL_OAUTH_NO_WORKSPACE")}</p>}
-        <button type="button" className="auth-btn" disabled={answer.isPending} onClick={() => answer.mutate(false)}>
+        ) : <p className="text">{i18n.getText("SHELL_OAUTH_NO_WORKSPACE")}</p>}
+        <button type="button" className="btn btn--quiet" disabled={answer.isPending} onClick={() => answer.mutate(false)}>
           {i18n.getText("SHELL_OAUTH_DENY")}
         </button>
       </AuthCard>

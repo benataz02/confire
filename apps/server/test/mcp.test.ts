@@ -61,7 +61,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     const app = (await import("../src/index.ts")).default;
     srv = Bun.serve({ port: Number(process.env.PORT), fetch: app.fetch });
     // The MCP host is its own (mcpUrl, mcp.localhost in dev and here): *.localhost is loopback.
-    endpoint = `http://${new URL(mcpUrl).hostname}:${srv.port}/`;
+    endpoint = Object.assign(new URL(mcpUrl), { port: String(srv.port) }).href;
   });
   afterAll(() => { srv?.stop(true); agent?.stop(); });
 
@@ -100,7 +100,12 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
   });
 
   test("discovery: the protected resource names its authorization server", async () => {
-    const res = await fetch(new URL("/.well-known/oauth-protected-resource", endpoint));
+    // The 401 challenge's resource_metadata (RFC 9728 path-inserted), and the bare name.
+    const challenge = (await post(null, LIST)).headers.get("www-authenticate") ?? "";
+    const pointer = /resource_metadata="([^"]+)"/.exec(challenge)?.[1] ?? "";
+    expect(new URL(pointer).pathname).toBe("/.well-known/oauth-protected-resource/mcp");
+    expect((await fetch(new URL("/.well-known/oauth-protected-resource", endpoint))).status).toBe(200);
+    const res = await fetch(Object.assign(new URL(pointer), { port: String(srv.port) }));
     expect(res.status).toBe(200);
     const doc = await res.json() as { resource: string; authorization_servers: string[] };
     expect(doc.resource).toBe(mcpUrl);

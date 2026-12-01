@@ -1,0 +1,8 @@
+{
+  "name": "@confire/brand",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./*": "./*"
+  }
+}

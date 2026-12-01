@@ -10,6 +10,7 @@ export const eu: Dict = {
   skip: "Joan edukira",
   nav: {
     main: "Nagusia", product: "Produktua", security: "Segurtasuna", signIn: "Hasi saioa", demo: "Eskatu demo bat",
+    guides: "Gidak",
     menu: "Menua", language: "Hizkuntza", home: "Confireren hasiera", solutions: "Soluzioak",
   },
   hero: {
@@ -17,9 +18,11 @@ export const eu: Dict = {
     docNo: "10482 zk. · SAP Business One",
     title: "Bezeroaren eskaeratik prezioa duen SAP eskaintzara.",
     titleAi: "Minututan.",
-    offer: ["Ikusi zure produktu batekin.", "30 minutu.", "Ekarri bezero baten benetako eskaera bat."],
+    sub: "Confirek zure bezeroaren posta, PDFa edo planoa irakurtzen du, produktua zure arauekin konfiguratzen du eta zure materialen zerrenda, ibilbide eta SAPeko prezio-zerrendekin balioesten du. Gero eskaintza SAP Business One-en sortzen du, behin bakarrik.",
+    how: "Nola dabilen",
+    stepsLabel: "Eskaeratik SAPeko eskaintzara",
+    steps: [["Eskaera", "IAk posta irakurtzen du eta aurkitzen duen balio bakoitza markatzen du."], ["Konfiguratuta", "Zure arauek aukera bakoitza egiaztatzen dute, balio bakoitzaren jatorriarekin."], ["SAPen", "Zure SAPeko datuekin balioetsita eta behin bakarrik sortuta."]],
     demo: "Eskatu demo bat",
-    see: "Ikusi produktua",
     label: "Nordic Handling AS-rentzako 10482 salmenta-eskaintza: lau garraiagailu, hiru lerro bezeroaren postatik beteak, guztira 41.960,00 EUR, SAP Business Onen sortua.",
     fields: {
       customer: "Bezeroa",
@@ -54,30 +57,8 @@ export const eu: Dict = {
     items: ["SAP Business One", "Beas Manufacturing", "Microsoft 365", "Claude", "ChatGPT"],
     note: "Confire ez dago SAPekin lotuta.",
   },
-  problem: {
-    title: "Eskaintza batek ez luke arauak ezagutzen dituen ingeniari bakarraren menpe egon behar.",
-    pains: [
-      {
-        title: "Eskaintza ateratzea",
-        body: "Postontzi bat, kalkulu-orri bat eta arauak ezagutzen dituen ingeniari bakarra. Gero norbaitek eskuz idazten du SAPen, eta aste bat joan da.",
-        attachment: {
-          label: "Bezeroaren eskaera",
-          subject: "ERANT: ERANT: 4 garraiagailuren eskaintza?",
-          body: "Gure eskaintzaren berririk? Aste honetan erabaki behar dugu.",
-        },
-      },
-      {
-        title: "Gero inork ez daki non dagoen",
-        body: "Bidali ondoren, zure taldeak galdezka ibili behar du eta bezeroak idatzi egiten du galdetzeko. Erantzuna SAPen dago, non begiratu dakienarentzat.",
-        attachment: {
-          label: "Bezeroa",
-          subject: "Eskaeraren egoera?",
-          body: "Bidali al da gure eskaera? Bidal diezagukezue albarana?",
-        },
-      },
-    ],
-  },
   switcher: {
+    lead: "Dena eskaintzarekin hasten da. Eskaera berak salmenta-eskaerara, entregara eta fakturara jarraitzen du, zure taldearentzat eta zure bezeroarentzat.",
     title: "Eskaera bat. Gertatzen zaion guztia.",
   },
   ask: {
@@ -104,47 +85,6 @@ export const eu: Dict = {
     },
     rule: "MCP bidez, Claudek edo ChatGPTk zure SAPeko datuak irakurri eta batzen dituzte, eta zuk onartzen dituzun aldaketak proposatzen dituzte; txostenak Confireren laguntzailean bertan egin eta gordetzen dira.",
   },
-  roles: {
-    title: "Zer aldatzen den zuretzat.",
-    items: [
-      {
-        role: "Zuzendaritza",
-        pain: "Eskaintzak bi pertsonaren menpe daude, eta ez da ikusten zer dagoen bidean.",
-        shows: "Eskaintza guztiak irizpide berarekin preziatuak zure SAPeko datuetatik, eta irekita, eskatuta eta fakturatuta dagoena begi-kolpe batean.",
-        shot: {
-          name: "sap-quotations",
-          alt: "SAP Business Onen sortzeko prest dagoen salmenta-eskaintza bat.",
-        },
-      },
-      {
-        role: "Salmenta-zuzendaritza",
-        pain: "Taldeak egunak ematen ditu eskaintzekin, eta bezeroak atzetik dabiltza egoera jakiteko.",
-        shows: "Eskaintzak egun berean, prezioak kopuruka eskura, eta bezeroak beren eskaerak atarian jarraitzen.",
-        shot: {
-          name: "configurator-2",
-          alt: "Garraiagailu konfiguratu baten kostua eta prezioa kopuruka.",
-        },
-      },
-      {
-        role: "Ingeniaritza",
-        pain: "Eskaintza guztiak arauak ezagutzen dituen ingeniari bakarrarengana iristen dira.",
-        shows: "Zure arauak konfigurazio guztiak egiaztatzen dituen modelo batean, salmentak zu gabe eskaintza egin dezan.",
-        shot: {
-          name: "configurator-3",
-          alt: "Modelatzailea, garraiagailu baten parametro eta arauekin.",
-        },
-      },
-      {
-        role: "IT",
-        pain: "Beste tresna bat, SAPerako sarbidea eta suebakian zulo bat eskatzen dituena.",
-        shows: "SAPeko saioa zure zerbitzarian gordetzen duen agente bat, zerrenda itxi bat birbidaltzen duena eta sarrerako atakarik behar ez duena.",
-        shot: {
-          name: "security-1",
-          alt: "Confireren ezarpenak, SAP agentea lotuta eta linean dagoela.",
-        },
-      },
-    ],
-  },
   work: {
     title: "Nola egiten dugun lan zurekin.",
     cards: [
@@ -168,7 +108,7 @@ export const eu: Dict = {
   founder: {
     title: "SAP Business One lantegietan ezartzen duen norbaitek egina.",
     lead: "Confire sortu duen pertsonarekin hitz egingo duzu. Atzean dauden arazoak:",
-    role: "Salmenta-langilea",
+    role: "Sortzailea. Demo guztiak berak egiten ditu.",
     solved: [
       "SAP Business One Beas Manufacturingekin hasieratik bukaerara ezartzea, lehen tailerretik martxan jarri arte.",
       "Kostu estandarrak benetako ekoizpen-eragiketetatik kalkulatzea.",
@@ -220,17 +160,8 @@ export const eu: Dict = {
     ],
   },
   demo: {
-    docTitle: "Salmenta-eskaintza",
-    to: "Nori: zure enpresa",
     title: "Ikusi zure produktu batekin.",
-    line: "Zuzeneko demoa zure produktuarekin",
-    duration: "30 min",
-    cols: {
-      text: "Deskribapena",
-      qty: "Iraupena",
-      price: "Prezioa",
-    },
-    total: "Guztira",
+    lead: "Ekarri bezero baten benetako eskaera bat. 30 minututan zure produktuetako bat modelatu eta zuzenean eskaintzen dugu, zure konfigurazioa aurrean dugula.",
     terms: [
       "Lanegun batean erantzuten dugu ordua finkatzeko.",
       "Ekarri bezero baten benetako eskaera bat.",
@@ -278,6 +209,34 @@ export const eu: Dict = {
     privacyLink: "Pribatutasuna",
     submit: "Eskatu demo bat",
     sending: "Bidaltzen…",
+  },
+  views: {
+    read: "IAk irakurria",
+    config: {
+      title: "Garraiagailua · konfigurazioa",
+      source: "posta",
+      fields: [["Kopurua", "4"], ["Luzera", "12 m"], ["Banda-zabalera", "800 mm"], ["Eragingailua", "5,5 kW"]],
+      ruled: "4 kW-ko eragingailua baztertuta: txikiegia 12 m-rako",
+    },
+    price: {
+      title: "Prezioa kopuruaren arabera",
+      unit: "Unitateko prezioa",
+      margin: "Marjina",
+      from: "Zure materialen zerrenda, Beaseko ibilbideak eta SAPeko 1. prezio-zerrendatik",
+    },
+    portal: {
+      title: "Nordic Handling · bezeroaren ataria",
+      rows: [["10482 eskaintza", "Onartzeko zain"], ["20311 salmenta-eskaera", "Eskatuta"], ["30544 entrega", "Entregatuta"], ["40917 faktura", "Fakturatuta"]],
+      approve: "Eskaintza onartu",
+    },
+    timeline: {
+      title: "Eskaera · 4 garraiagailu",
+      steps: [["Eskaera jasota", "Nordic Handlingen posta"], ["Eskainita", "10482 eskaintza"], ["Eskatuta", "20311 salmenta-eskaera"], ["Entregatuta", "30544 entrega"], ["Fakturatuta", "SAPen zain"]],
+    },
+    report: {
+      title: "Nordic Handlingi fakturatua",
+      months: ["urt", "ots", "mar", "api", "mai", "eka"],
+    },
   },
   solutions: {
     "ai-quoting": {

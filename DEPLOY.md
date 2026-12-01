@@ -339,7 +339,7 @@ workspace at `ASSISTANT_MONTHLY_LIMIT_USD` is refused until the month turns. Ass
 proposals a person posts, unless a workspace admin allows auto mode (Settings → Assistant) and the user
 switches it on; a chat holding client content and a copy to an invoice still ask.
 
-**External AI (MCP):** `https://mcp.confire.ai` is one connector for every workspace; users add it to
+**External AI (MCP):** `https://mcp.confire.ai/mcp` is one connector for every workspace; users add it to
 Claude or ChatGPT and sign in, and a workspace admin turns it on in Settings → Assistant (off answers
 `MCP_OFF`). No SAP write over MCP happens without the user confirming in their AI. Who connected:
 `select k.reference_id, c.name, count(distinct k.user_id), max(k.updated_at) from oauth_consent k join oauth_client c on c.client_id = k.client_id group by 1, 2`.

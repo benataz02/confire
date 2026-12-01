@@ -3,19 +3,24 @@ import { dict, LANG_NAMES, LANGS, type Lang } from "../i18n/index.ts";
 import { appUrl, localePath } from "../lib/urls.ts";
 import { SITE } from "../site.config.ts";
 import { SOLUTIONS, solutionPath } from "../solutions.ts";
+import { GUIDES, GUIDE_LANGS, GUIDE_TEXT, guidePath, type GuideLang } from "../guides.ts";
 
 interface Props { lang: Lang; path: string; langs: readonly Lang[]; consent: boolean }
 const { lang, path, langs, consent } = Astro.props;
 const d = dict[lang], t = d.footer, home = localePath(lang, "/");
+const guides = (GUIDE_LANGS as readonly Lang[]).includes(lang) ? GUIDE_TEXT[lang as GuideLang] : null;
 ---
 <footer>
   <div class="wrap">
     <div class="foot">
-      <div class="about"><a class="brand" href={home}><img class="mark" src="/confire-logo.png" alt="" width="30" height="30">Confire</a><p class="muted" style="margin-top:1rem">{t.about}</p></div>
+      <div class="about"><a class="brand" href={home}><img class="mark" src="/confire-logo.png" alt="" width="28" height="28">Confire</a><p>{t.about}</p></div>
       {/* Every solution: the Product menu's fallback where popovers are missing. */}
       <div><h2>{t.product}</h2><ul>
         {SOLUTIONS.map((s) => <li><a href={localePath(lang, solutionPath(s))}>{d.solutions[s].name}</a></li>)}
       </ul></div>
+      {guides && <div><h2>{d.nav.guides}</h2><ul>
+        {GUIDES.map((g) => <li><a href={localePath(lang, guidePath(g))}>{guides[g].name}</a></li>)}
+      </ul></div>}
       <div><h2>{t.company}</h2><ul>
         <li><a href={`${home}#demo`}>{d.nav.demo}</a></li><li><a href={`${appUrl()}/login`}>{d.nav.signIn}</a></li>
         {SITE.contactEmail && <li><a href={`mailto:${SITE.contactEmail}`}>{t.contact}</a></li>}

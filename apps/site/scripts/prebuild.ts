@@ -3,7 +3,8 @@ import { mkdir, copyFile } from "node:fs/promises";
 // The site's theme, from SAP's own files (spec 2026-10-30 §5): Horizon's ~1,500 variables pruned to
 // the ones the site's CSS uses, emitted for Morning, Evening (by media) and the `.evening` scope; the
 // 72 fonts copied to public/; the icons' SVG paths. The variables used are the brand contract: a
-// future brand.css overrides exactly that list. The build fails on a raw colour or an unknown name.
+// future brand.css overrides exactly that list. The build fails on a raw colour (the palette is @confire/brand's) or an
+// unknown name.
 
 /** The mockup's sprite, plus what pages have needed since. */
 export const ICONS = [
@@ -79,7 +80,8 @@ if (import.meta.main) {
     if (file.startsWith("src/generated/")) continue;
     const text = await Bun.file(root + file).text();
     const own = file.endsWith(".astro") ? cssOf(text) : text;
-    for (const c of rawColours(own)) offences.push(`${file}: raw colour in "${c}" — use a SAP variable or a color-mix() of them`);
+    // The palette is @confire/brand's brand.css, the one place a raw colour may live.
+    for (const c of rawColours(own)) offences.push(`${file}: raw colour in "${c}" — use a @confire/brand token or a color-mix() of them`);
     css += own + "\n";
   }
   const theme = async (id: string) => themeVars(await Bun.file(

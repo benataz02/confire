@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium, type Browser } from "playwright-core";
 
-// The built site in a real browser (spec 2026-10-30 §12): no horizontal scroll at any Fiori width in
-// either theme, a page that works with JavaScript off, and reduced motion showing end states.
+// The built site in a real browser (spec 2026-10-30 §12): no horizontal scroll at any width, a
+// page that works with JavaScript off, and reduced motion showing end states.
 // Needs `bun run build:site` and CHROME=<a Chromium executable>; skips otherwise.
 
 const DIST = new URL("../dist/", import.meta.url).pathname;
@@ -46,12 +46,12 @@ afterAll(async () => {
   server?.stop();
 });
 
-t("no horizontal scroll at any width, in Morning or Evening", async () => {
+t("no horizontal scroll at any width", async () => {
   const overflows: string[] = [];
-  for (const colorScheme of ["light", "dark"] as const) {
+  for (const colorScheme of ["light"] as const) {
     for (const width of [360, 390, 768, 1024, 1440, 1920]) {
       const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme });
-      for (const path of ["/", "/es/", "/eu/", "/privacy/", "/eu/cookies/", "/eu/thanks/", ...["ai-quoting", "configurator", "sap-quotations", "customer-portal", "project-tracking", "reports", "ask-your-sap", "security"].map((s) => `/eu/product/${s}/`), "/product/security/", "/es/product/customer-portal/"]) {
+      for (const path of ["/", "/es/", "/eu/", "/privacy/", "/eu/cookies/", "/eu/thanks/", ...["ai-quoting", "configurator", "sap-quotations", "customer-portal", "project-tracking", "reports", "ask-your-sap", "security"].map((s) => `/eu/product/${s}/`), "/product/security/", "/es/product/customer-portal/", "/sap-business-one-cpq/", "/es/ai-for-sap-business-one/"]) {
         await page.goto(new URL(path, server.url).href);
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (extra > 0) overflows.push(`${path} at ${width}px, ${colorScheme}: ${extra}px too wide`);
@@ -77,57 +77,63 @@ t("with JavaScript off the page and the form work, and nothing asks for consent"
   await context.close();
 });
 
-t("reduced motion shows the finished quotation", async () => {
+t("reduced motion shows every value the AI read, and the posted quotation", async () => {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   await page.goto(`${origin}/`);
-  expect(await page.locator(".hero .stamp").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-  expect(await page.locator(".hero .line--writing").evaluate((e) => getComputedStyle(e).clipPath)).toBe("none");
+  await page.locator('label[for="step-3"]').click();
+  expect(await page.locator(".stage [data-step='3'] .chip--pos").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
   await page.close();
 });
 
-t("the stamp and the assistant's violet reach 4.5:1 on paper in both schemes", async () => {
-  for (const colorScheme of ["light", "dark"] as const) {
-    const page = await browser.newPage({ colorScheme, reducedMotion: "reduce" });
-    await page.goto(`${origin}/`);
-    const pairs = await page.evaluate((src) => {
-      const rgbOf = eval(src) as (c: string) => string;
-      const paper = rgbOf(getComputedStyle(document.querySelector(".hero")!).backgroundColor);
-      return [".hero .stamp", ".hero h1 .accent", ".hero .ai-text"].map((s) => [s, rgbOf(getComputedStyle(document.querySelector(s)!).color), paper] as const);
-    }, RGB_OF);
-    for (const [s, fg, paper] of pairs) expect([colorScheme, s, contrast(fg, paper) >= 4.5]).toEqual([colorScheme, s, true]);
-    await page.close();
-  }
+t("text, the brand's violet and the drawn SAP blue reach 4.5:1", async () => {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  await page.goto(`${origin}/`);
+  const pairs = await page.evaluate((src) => {
+    const rgbOf = eval(src) as (c: string) => string;
+    const bg = (e: Element): string => { const c = getComputedStyle(e).backgroundColor; return c === "rgba(0, 0, 0, 0)" && e.parentElement ? bg(e.parentElement) : c };
+    return [".hero .lead", ".hero h1 .accent", ".trust", ".mail-text mark", ".sap-lines b", ".chip--pos", ".btn--primary"].map((s) => {
+      const e = document.querySelector(s)!;
+      return [s, rgbOf(getComputedStyle(e).color), rgbOf(bg(e))] as const;
+    });
+  }, RGB_OF);
+  for (const [s, fg, bg] of pairs) expect([s, contrast(fg, bg) >= 4.5]).toEqual([s, true]);
+  await page.close();
 });
 
-t("on a phone the actions sit above the line table", async () => {
+t("on a phone the actions come before the demo", async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto(`${origin}/eu/`);
   const y = (s: string) => page.locator(s).first().evaluate((e) => e.getBoundingClientRect().top);
-  expect(await y(".hero .btn--primary, .hero .btn--emph")).toBeLessThan(await y(".hero .lines"));
+  expect(await y(".hero .btn--primary")).toBeLessThan(await y(".stage"));
   await page.close();
 });
 
-t("the ground and the sheet reach 4.5:1 in both schemes", async () => {
-  for (const colorScheme of ["light", "dark"] as const) {
-    const page = await browser.newPage({ colorScheme });
-    await page.goto(new URL("/product/security/", server.url).href);
-    const pairs = await page.evaluate((src) => {
-      const rgbOf = eval(src) as (c: string) => string;
-      return [".ground", ".sheet"].map((s) => {
-        const cs = getComputedStyle(document.querySelector(s)!);
-        return [s, rgbOf(cs.color), rgbOf(cs.backgroundColor)] as const;
-      });
-    }, RGB_OF);
-    for (const [s, fg, bg] of pairs) expect([colorScheme, s, contrast(fg, bg) >= 4.5]).toEqual([colorScheme, s, true]);
-    await page.close();
-  }
+t("the demo's steps switch cards with JavaScript off", async () => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto(`${origin}/`);
+  expect(await page.locator(".stage [data-step='1']").isVisible()).toBe(true);
+  await page.locator('label[for="step-2"]').click();
+  expect(await page.locator(".stage [data-step='2']").isVisible()).toBe(true);
+  expect(await page.locator(".stage [data-step='1']").isVisible()).toBe(false);
+  await context.close();
 });
 
-t("without JavaScript the Product menu opens and the pill is visible at 360", async () => {
+t("without JavaScript the phone menu lists the solutions and the demo action is visible at 360", async () => {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 360, height: 800 } });
   const page = await context.newPage();
   await page.goto(server.url.href);
-  expect(await page.locator(".pill").isVisible()).toBe(true);
+  expect(await page.locator(".shell .btn--primary").isVisible()).toBe(true);
+  expect(await page.locator(".shell .brand span").isVisible()).toBe(true);
+  await page.locator("[popovertarget=menu]").click();
+  expect(await page.locator('#menu a[href="/product/ai-quoting/"]').isVisible()).toBe(true);
+  await context.close();
+});
+
+t("without JavaScript the Product menu opens on a desktop", async () => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto(server.url.href);
   await page.locator("[popovertarget=product-menu]").click();
   expect(await page.locator("#product-menu a").first().isVisible()).toBe(true);
   await context.close();

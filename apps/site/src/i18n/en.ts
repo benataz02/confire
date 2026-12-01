@@ -11,6 +11,7 @@ export const en = {
   skip: "Skip to content",
   nav: {
     main: "Main", product: "Product", security: "Security", signIn: "Sign in", demo: "Book a demo",
+    guides: "Guides",
     menu: "Menu", language: "Language", home: "Confire home", solutions: "Solutions",
   },
   hero: {
@@ -18,9 +19,11 @@ export const en = {
     docNo: "No. 10482 · SAP Business One",
     title: "From a customer's request to a priced SAP quotation.",
     titleAi: "In minutes.",
-    offer: ["See it on one of your own products.", "30 minutes.", "Bring a real customer request."],
+    sub: "Confire reads your customer's email, PDF or drawing, configures the product by your rules and prices it from your BOM, routing and SAP price lists. Then it posts the quotation to SAP Business One, once.",
+    how: "How it works",
+    stepsLabel: "From request to SAP quotation",
+    steps: [["The request", "AI reads the email and marks every value it finds."], ["Configured", "Your rules check every option, with a source on each value."], ["In SAP", "Priced from your SAP data and posted once."]],
     demo: "Book a demo",
-    see: "See the product",
     label: "Sales quotation 10482 for Nordic Handling AS: four conveyors, three lines filled from the customer's email, total EUR 41,960.00, posted to SAP Business One.",
     fields: {
       customer: "Customer",
@@ -55,30 +58,8 @@ export const en = {
     items: ["SAP Business One", "Beas Manufacturing", "Microsoft 365", "Claude", "ChatGPT"],
     note: "Confire is not affiliated with SAP.",
   },
-  problem: {
-    title: "A quotation shouldn't need the one engineer who knows the rules.",
-    pains: [
-      {
-        title: "Getting the quotation out",
-        body: "An inbox, a spreadsheet and the one engineer who knows the rules. Then someone types it into SAP by hand, and a week has gone.",
-        attachment: {
-          label: "Customer request",
-          subject: "Re: Re: Quote for 4 conveyors?",
-          body: "Any news on our quote? We need to decide this week.",
-        },
-      },
-      {
-        title: "Then nobody sees where it stands",
-        body: "Once it is sent, your team asks around and your customer writes to ask. The answer is in SAP, for whoever knows where to look.",
-        attachment: {
-          label: "Customer",
-          subject: "Order status?",
-          body: "Has our order shipped? Could you send the delivery note?",
-        },
-      },
-    ],
-  },
   switcher: {
+    lead: "Quoting is where it starts. The same request carries on to order, delivery and invoice, for your team and for your customer.",
     title: "One request. Everything that happens to it.",
   },
   ask: {
@@ -105,47 +86,6 @@ export const en = {
     },
     rule: "Over MCP, Claude or ChatGPT read and total your SAP data and propose changes you accept; reports are built and saved in Confire's own assistant.",
   },
-  roles: {
-    title: "What it changes for you.",
-    items: [
-      {
-        role: "Owner or CEO",
-        pain: "Quotes depend on two people, and the pipeline is hard to see.",
-        shows: "Every quotation priced the same way from your SAP data, and what is open, ordered and invoiced at a glance.",
-        shot: {
-          name: "sap-quotations",
-          alt: "A sales quotation ready to post to SAP Business One.",
-        },
-      },
-      {
-        role: "Head of sales",
-        pain: "The team spends days on quotes, and customers chase for the status.",
-        shows: "Quotations out the same day, prices per quantity at hand, and customers following their own orders in the portal.",
-        shot: {
-          name: "configurator-2",
-          alt: "Cost and price per quantity for a configured conveyor.",
-        },
-      },
-      {
-        role: "Engineering",
-        pain: "Every quote lands on the one engineer who knows the rules.",
-        shows: "Your rules in a model that checks every configuration, so sales can quote without you.",
-        shot: {
-          name: "configurator-3",
-          alt: "The model builder with a conveyor's parameters and rules.",
-        },
-      },
-      {
-        role: "IT",
-        pain: "Another tool asking for SAP access and a hole in the firewall.",
-        shows: "An agent that keeps the SAP login on your server, forwards an allowlist and needs no inbound port.",
-        shot: {
-          name: "security-1",
-          alt: "Confire's settings showing the SAP agent paired and online.",
-        },
-      },
-    ],
-  },
   work: {
     title: "How we work with you.",
     cards: [
@@ -169,7 +109,7 @@ export const en = {
   founder: {
     title: "Built by someone who implements SAP Business One in plants.",
     lead: "You will talk to the person who built Confire. The problems behind it:",
-    role: "Sales employee",
+    role: "Founder. Runs every demo.",
     solved: [
       "Implemented SAP Business One with Beas Manufacturing end to end, from the first workshop to go-live.",
       "Worked out standard costs from real production operations.",
@@ -221,17 +161,8 @@ export const en = {
     ],
   },
   demo: {
-    docTitle: "Sales Quotation",
-    to: "To: your company",
     title: "See it on one of your own products.",
-    line: "Live demo on your product",
-    duration: "30 min",
-    cols: {
-      text: "Description",
-      qty: "Duration",
-      price: "Price",
-    },
-    total: "Total",
+    lead: "Bring a real customer request. In 30 minutes we model one of your products and quote it live, with your own setup in front of us.",
     terms: [
       "We reply within one working day to set a time.",
       "Bring a real customer request.",
@@ -279,6 +210,34 @@ export const en = {
     privacyLink: "Privacy",
     submit: "Book a demo",
     sending: "Sending…",
+  },
+  views: {
+    read: "Read by AI",
+    config: {
+      title: "Conveyor · configuration",
+      source: "email",
+      fields: [["Quantity", "4"], ["Length", "12 m"], ["Belt width", "800 mm"], ["Drive", "5.5 kW"]],
+      ruled: "4 kW drive ruled out: too small for 12 m",
+    },
+    price: {
+      title: "Price per quantity",
+      unit: "Unit price",
+      margin: "Margin",
+      from: "From your BOM, Beas routing and SAP price list 1",
+    },
+    portal: {
+      title: "Nordic Handling · customer portal",
+      rows: [["Quotation 10482", "Awaiting approval"], ["Sales order 20311", "Ordered"], ["Delivery 30544", "Delivered"], ["Invoice 40917", "Invoiced"]],
+      approve: "Approve quotation",
+    },
+    timeline: {
+      title: "Request · 4 conveyors",
+      steps: [["Request received", "Email from Nordic Handling"], ["Quoted", "Quotation 10482"], ["Ordered", "Sales order 20311"], ["Delivered", "Delivery 30544"], ["Invoiced", "Waiting for SAP"]],
+    },
+    report: {
+      title: "Invoiced to Nordic Handling",
+      months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+    },
   },
   solutions: {
     "ai-quoting": {

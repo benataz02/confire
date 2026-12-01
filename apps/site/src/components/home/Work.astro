@@ -1,24 +1,23 @@
 ---
+import Icon from "../Icon.astro";
 import { dict, type Lang } from "../../i18n/index.ts";
 import { localePath } from "../../lib/urls.ts";
 import { solutionPath } from "../../solutions.ts";
 
-// How we work with you (spec 2026-11-11 §6.7): the demo, security, setup. No pricing card.
+// How we work with you: the demo, security, setup. No pricing.
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const d = dict[lang], t = d.work;
 const security = localePath(lang, solutionPath("security"));
 const links = ["#demo", security, security];
 ---
-<section class="band" id="work" aria-labelledby="work-title">
+<section class="section" id="work" aria-labelledby="work-title">
   <div class="wrap">
-    <h2 class="band-title" id="work-title">{t.title}</h2>
-    <div class="sheet work">
-      <ol class="work-rows">
-        {t.cards.map((c, i) => (
-          <li><h3>{c.title}</h3><p>{c.body}</p><a href={links[i]}>{c.link}</a></li>
-        ))}
-      </ol>
-    </div>
+    <div class="head"><h2 id="work-title">{t.title}</h2></div>
+    <ul class="work">
+      {t.cards.map((c, i) => (
+        <li><h3>{c.title}</h3><p>{c.body}</p><a class="link" href={links[i]}>{c.link}<Icon name="arrow-right" /></a></li>
+      ))}
+    </ul>
   </div>
 </section>

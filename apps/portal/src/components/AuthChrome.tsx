@@ -17,14 +17,14 @@ export function PortalAuthLayout({ tenant, children }: { tenant: Tenant; childre
   return (
     <AuthLayout
       brand={
-        <span className="auth-brand">
-          {tenant.logo ? <img src={tenant.logo} alt="" /> : <span className="auth-avatar" aria-hidden="true">{initials(tenant.name)}</span>}
+        <span className="brand">
+          {tenant.logo ? <img src={tenant.logo} alt="" /> : <span className="avatar" aria-hidden="true">{initials(tenant.name)}</span>}
           <span>{tenant.name}</span>
         </span>
       }
       foot={
         <>
-          <span className="auth-powered"><img src="/confire-logo.png" alt="" />{i18n.getText("PORTAL_AUTH_POWERED")}</span>
+          <span className="powered"><img src="/confire-logo.png" alt="" />{i18n.getText("PORTAL_AUTH_POWERED")}</span>
           <a href={siteUrl("/privacy/", language)}>{ui.getText("UI_AUTH_PRIVACY")}</a>
         </>
       }
@@ -38,7 +38,7 @@ export function PortalAuthLayout({ tenant, children }: { tenant: Tenant; childre
 export function SignedInAs({ email, onOtherAccount }: { email: string; onOtherAccount: () => void }) {
   const i18n = useI18n();
   return (
-    <p className="auth-alt">
+    <p className="note">
       {i18n.getText("PORTAL_SIGNED_IN_AS", email)}{" "}
       <a href="#" onClick={(e) => { e.preventDefault(); onOtherAccount(); }}>{i18n.getText("PORTAL_OTHER_ACCOUNT")}</a>
     </p>
@@ -62,9 +62,9 @@ export function InvitationUnusable({ tenant, message, email, onOtherAccount, goP
         <AuthTile icon="message-error" tone="negative" />
         <MessageStrip design="Negative" hideCloseButton>{message}</MessageStrip>
         {goPortal ? (
-          <button type="button" className="auth-btn auth-btn--em" onClick={goPortal}>{i18n.getText("PORTAL_INVITE_GO_PORTAL", tenant.name)}</button>
+          <button type="button" className="btn btn--primary" onClick={goPortal}>{i18n.getText("PORTAL_INVITE_GO_PORTAL", tenant.name)}</button>
         ) : (
-          <p className="auth-body">{i18n.getText("PORTAL_INVITE_ASK_NEW", tenant.name)}</p>
+          <p className="text">{i18n.getText("PORTAL_INVITE_ASK_NEW", tenant.name)}</p>
         )}
       </AuthCard>
       <SignedInAs email={email} onOtherAccount={onOtherAccount} />

@@ -39,10 +39,10 @@ function ResetPassword() {
         <AuthHead title={i18n.getText("SHELL_AUTH_LINK_DEAD")} />
         <AuthCard center>
           <AuthTile icon="message-error" tone="negative" />
-          <p className="auth-body">{i18n.getText("SHELL_AUTH_LINK_DEAD_SUB")}</p>
-          <Link className="auth-btn auth-btn--em" to="/forgot-password">{i18n.getText("SHELL_AUTH_SEND_NEW_LINK")}</Link>
+          <p className="text">{i18n.getText("SHELL_AUTH_LINK_DEAD_SUB")}</p>
+          <Link className="btn btn--primary" to="/forgot-password">{i18n.getText("SHELL_AUTH_SEND_NEW_LINK")}</Link>
         </AuthCard>
-        <p className="auth-alt"><Link to="/login">{i18n.getText("SHELL_AUTH_BACK_SIGN_IN")}</Link></p>
+        <p className="note"><Link to="/login">{i18n.getText("SHELL_AUTH_BACK_SIGN_IN")}</Link></p>
       </AuthLayout>
     );
   }
@@ -53,8 +53,8 @@ function ResetPassword() {
         <AuthHead title={i18n.getText("SHELL_AUTH_PASSWORD_CHANGED")} />
         <AuthCard center>
           <AuthTile icon="accept" tone="positive" />
-          <p className="auth-body">{i18n.getText("SHELL_AUTH_PASSWORD_CHANGED_SUB")}</p>
-          <Link className="auth-btn auth-btn--em" to="/login">{i18n.getText("SHELL_AUTH_SIGN_IN")}</Link>
+          <p className="text">{i18n.getText("SHELL_AUTH_PASSWORD_CHANGED_SUB")}</p>
+          <Link className="btn btn--primary" to="/login">{i18n.getText("SHELL_AUTH_SIGN_IN")}</Link>
         </AuthCard>
       </AuthLayout>
     );
@@ -77,7 +77,7 @@ function ResetPassword() {
           error={mismatch ? i18n.getText("SHELL_AUTH_PASSWORD_MISMATCH") : null}
           value={repeat} onChange={(e) => setRepeat(e.target.value)}
         />
-        <button type="submit" className="auth-btn auth-btn--em" disabled={!password || !repeat || mismatch || reset.isPending}>
+        <button type="submit" className="btn btn--primary" disabled={!password || !repeat || mismatch || reset.isPending}>
           {reset.isPending ? i18n.getText("SHELL_AUTH_SAVING") : i18n.getText("SHELL_AUTH_CHANGE_PASSWORD")}
         </button>
       </AuthCard>

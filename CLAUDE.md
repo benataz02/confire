@@ -14,7 +14,7 @@ docker compose up -d db      # Postgres 17 on :5432
 bun install
 bun run dev                  # sign in at localhost:5173/login. staff :5173/<slug>/ (server :3000),
                              # portal :5180/<slug>/ (:3001), admin :5190 (:3002), site :4321,
-                             # agent :4000, MCP http://mcp.localhost (port 80 → :3000)
+                             # agent :4000, MCP http://mcp.localhost/mcp (port 80 → :3000)
 bun run dev:pair             # pair a real SAP server's agent with dev via a quick tunnel (once)
 bun run db:push              # dev schema sync (never production)
 bun run db:test              # create/sync `confire_test` (bun test uses it); rerun after schema changes
@@ -149,8 +149,9 @@ Write these only through their module; both processes import them.
   figure.
 - **Printing** (`print.ts`, `2026-11-05-print-service-design.md`): the agent renders via the SAP API
   Gateway or Crystal (`apps/agent/print`, C#).
-- **Marketing site** (`apps/site`, Astro, static, **no UI5**): every colour is a SAP variable or a
-  `color-mix()` of them (the prebuild fails on a raw colour). Copy in `src/i18n/{en,es,eu}.ts`.
+- **Marketing site** (`apps/site`, Astro, static, **no UI5**): raw colours live only in
+  `packages/brand/brand.css` (`@confire/brand`, shared with the auth pages under `.auth`; the prebuild
+  fails on one in the site). Copy in `src/i18n/{en,es,eu}.ts`.
   Snapshots: `bun run seed:demo`, then `CHROME=… bun --cwd apps/site snapshots`. Deploys separately.
 - **Deployment**: `DOMAIN` is the whole deployment (`tenant.ts`); unset = dev. `confire.ai` is a demo
   VM (`deploy/vm.sh`, Cloudflare Tunnel), not production; runbook `DEPLOY.md`. A commit on `main`

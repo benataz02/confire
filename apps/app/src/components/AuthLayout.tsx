@@ -12,7 +12,7 @@ export function AuthLayout({ wide, children }: { wide?: boolean; children: React
   return (
     <Frame
       wide={wide}
-      brand={<a className="auth-brand" href={site("/")}><img src="/confire-logo.png" alt="" /><span>Confire</span></a>}
+      brand={<a className="brand" href={site("/")}><img src="/confire-logo.png" alt="" /><span>Confire</span></a>}
       foot={
         <>
           <span>© {new Date().getFullYear()} Confire</span>

@@ -1,0 +1,21 @@
+---
+import { SITE } from "../../site.config.ts";
+import { dict, type Lang } from "../../i18n/index.ts";
+
+// The pilot customer's own words (owner 2026-12-01), beside the action. Nothing renders until
+// site.config.ts carries a quote they approved: never a placeholder, never an invented one.
+interface Props { lang: Lang }
+const p = SITE.pilot;
+---
+{p.quote && (
+  <section class="pilot wrap" aria-label={p.company}>
+    <figure>
+      <blockquote><p>{p.quote}</p></blockquote>
+      <figcaption>
+        {p.logo && <img src={p.logo} alt="" height="32" />}
+        <span><b>{p.person}</b>{[p.role, p.company].filter(Boolean).join(", ")}</span>
+      </figcaption>
+    </figure>
+    <a class="btn btn--primary btn--lg" href="#demo">{dict[Astro.props.lang].nav.demo}</a>
+  </section>
+)}

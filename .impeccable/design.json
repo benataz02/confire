@@ -1,365 +1,532 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-12T07:45:16.066Z",
+  "generatedAt": "2026-12-01T15:46:05.236Z",
   "title": "Design System: Confire",
   "extensions": {
     "colorMeta": {
-      "ground": {
-        "role": "primary",
-        "displayName": "Deep Quotation Blue",
-        "canonical": "color-mix(in srgb, var(--sapBrandColor) 50%, var(--sapContent_ShadowColor))",
+      "bg": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
         "tonalRamp": [
-          "oklch(15% 0.058 255)",
-          "oklch(25% 0.082 255)",
-          "oklch(35% 0.105 255)",
-          "oklch(45% 0.128 255)",
-          "oklch(55% 0.128 255)",
-          "oklch(70% 0.093 255)",
-          "oklch(85% 0.058 255)",
-          "oklch(95% 0.035 255)"
+          "oklch(15% 0.002 100)",
+          "oklch(26% 0.003 100)",
+          "oklch(38% 0.004 100)",
+          "oklch(50% 0.005 100)",
+          "oklch(62% 0.005 100)",
+          "oklch(74% 0.004 100)",
+          "oklch(86% 0.003 100)",
+          "oklch(95% 0.002 100)"
         ]
       },
-      "on-ground": {
+      "surface": {
         "role": "neutral",
-        "displayName": "On-ground White",
-        "canonical": "var(--sapButton_Emphasized_TextColor)"
-      },
-      "on-ground-2": {
-        "role": "neutral",
-        "displayName": "On-ground Mist",
-        "canonical": "color-mix(in srgb, var(--on-ground) 78%, var(--ground))"
-      },
-      "ground-line": {
-        "role": "neutral",
-        "displayName": "Ground Line",
-        "canonical": "color-mix(in srgb, var(--on-ground) 22%, var(--ground))"
-      },
-      "paper": {
-        "role": "neutral",
-        "displayName": "Paper",
-        "canonical": "var(--sapGroup_ContentBackground)"
+        "displayName": "White",
+        "tonalRamp": [
+          "oklch(15% 0.001 100)",
+          "oklch(26% 0.002 100)",
+          "oklch(38% 0.003 100)",
+          "oklch(50% 0.004 100)",
+          "oklch(62% 0.004 100)",
+          "oklch(74% 0.003 100)",
+          "oklch(86% 0.002 100)",
+          "oklch(95% 0.001 100)"
+        ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "var(--sapTextColor)",
         "tonalRamp": [
-          "oklch(15% 0.012 250)",
-          "oklch(25% 0.017 250)",
-          "oklch(35% 0.022 250)",
-          "oklch(45% 0.027 250)",
-          "oklch(55% 0.027 250)",
-          "oklch(70% 0.020 250)",
-          "oklch(85% 0.012 250)",
-          "oklch(95% 0.007 250)"
+          "oklch(15% 0.003 270)",
+          "oklch(26% 0.005 270)",
+          "oklch(38% 0.007 270)",
+          "oklch(50% 0.009 270)",
+          "oklch(62% 0.009 270)",
+          "oklch(74% 0.007 270)",
+          "oklch(86% 0.005 270)",
+          "oklch(95% 0.003 270)"
         ]
       },
-      "label": {
+      "ink-2": {
         "role": "neutral",
-        "displayName": "Label Slate",
-        "canonical": "var(--sapContent_LabelColor)"
-      },
-      "brand-blue": {
-        "role": "primary",
-        "displayName": "Horizon Brand Blue",
-        "canonical": "var(--sapBrandColor)",
+        "displayName": "Ink 2",
         "tonalRamp": [
-          "oklch(15% 0.083 255)",
-          "oklch(25% 0.117 255)",
-          "oklch(35% 0.150 255)",
-          "oklch(45% 0.183 255)",
-          "oklch(55% 0.183 255)",
-          "oklch(70% 0.133 255)",
-          "oklch(85% 0.083 255)",
-          "oklch(95% 0.050 255)"
+          "oklch(15% 0.007 265)",
+          "oklch(26% 0.010 265)",
+          "oklch(38% 0.014 265)",
+          "oklch(50% 0.018 265)",
+          "oklch(62% 0.018 265)",
+          "oklch(74% 0.014 265)",
+          "oklch(86% 0.010 265)",
+          "oklch(95% 0.007 265)"
         ]
       },
-      "link-blue": {
-        "role": "primary",
-        "displayName": "Link Blue",
-        "canonical": "var(--sapLinkColor)"
-      },
-      "highlight-blue": {
-        "role": "primary",
-        "displayName": "Highlight Blue",
-        "canonical": "var(--sapHighlightColor)"
-      },
-      "hairline": {
+      "ink-3": {
         "role": "neutral",
-        "displayName": "List Hairline",
-        "canonical": "var(--sapList_BorderColor)"
+        "displayName": "Ink 3",
+        "tonalRamp": [
+          "oklch(15% 0.007 265)",
+          "oklch(26% 0.010 265)",
+          "oklch(38% 0.014 265)",
+          "oklch(50% 0.018 265)",
+          "oklch(62% 0.018 265)",
+          "oklch(74% 0.014 265)",
+          "oklch(86% 0.010 265)",
+          "oklch(95% 0.007 265)"
+        ]
       },
-      "field-wash": {
+      "line": {
         "role": "neutral",
-        "displayName": "Field Wash",
-        "canonical": "var(--sapBackgroundColor)"
+        "displayName": "Hairline",
+        "tonalRamp": [
+          "oklch(15% 0.002 100)",
+          "oklch(26% 0.003 100)",
+          "oklch(38% 0.004 100)",
+          "oklch(50% 0.005 100)",
+          "oklch(62% 0.005 100)",
+          "oklch(74% 0.004 100)",
+          "oklch(86% 0.003 100)",
+          "oklch(95% 0.002 100)"
+        ]
       },
-      "posting-green": {
+      "line-2": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "tonalRamp": [
+          "oklch(15% 0.003 100)",
+          "oklch(26% 0.004 100)",
+          "oklch(38% 0.006 100)",
+          "oklch(50% 0.007 100)",
+          "oklch(62% 0.007 100)",
+          "oklch(74% 0.005 100)",
+          "oklch(86% 0.004 100)",
+          "oklch(95% 0.003 100)"
+        ]
+      },
+      "brand": {
+        "role": "primary",
+        "displayName": "Logo Violet",
+        "tonalRamp": [
+          "oklch(15% 0.080 283)",
+          "oklch(26% 0.124 283)",
+          "oklch(38% 0.172 283)",
+          "oklch(50% 0.220 283)",
+          "oklch(62% 0.212 283)",
+          "oklch(74% 0.164 283)",
+          "oklch(86% 0.116 283)",
+          "oklch(95% 0.080 283)"
+        ]
+      },
+      "brand-hover": {
+        "role": "primary",
+        "displayName": "Pressed Violet",
+        "tonalRamp": [
+          "oklch(15% 0.080 283)",
+          "oklch(26% 0.124 283)",
+          "oklch(38% 0.172 283)",
+          "oklch(50% 0.220 283)",
+          "oklch(62% 0.212 283)",
+          "oklch(74% 0.164 283)",
+          "oklch(86% 0.116 283)",
+          "oklch(95% 0.080 283)"
+        ]
+      },
+      "brand-ink": {
+        "role": "primary",
+        "displayName": "Violet Ink",
+        "tonalRamp": [
+          "oklch(15% 0.073 283)",
+          "oklch(26% 0.114 283)",
+          "oklch(38% 0.158 283)",
+          "oklch(50% 0.202 283)",
+          "oklch(62% 0.194 283)",
+          "oklch(74% 0.150 283)",
+          "oklch(86% 0.106 283)",
+          "oklch(95% 0.073 283)"
+        ]
+      },
+      "brand-wash": {
+        "role": "primary",
+        "displayName": "Violet Wash",
+        "tonalRamp": [
+          "oklch(15% 0.033 283)",
+          "oklch(26% 0.052 283)",
+          "oklch(38% 0.072 283)",
+          "oklch(50% 0.092 283)",
+          "oklch(62% 0.088 283)",
+          "oklch(74% 0.068 283)",
+          "oklch(86% 0.048 283)",
+          "oklch(95% 0.033 283)"
+        ]
+      },
+      "stage": {
+        "role": "secondary",
+        "displayName": "Stage Lilac-Grey",
+        "tonalRamp": [
+          "oklch(15% 0.010 290)",
+          "oklch(26% 0.015 290)",
+          "oklch(38% 0.021 290)",
+          "oklch(50% 0.027 290)",
+          "oklch(62% 0.026 290)",
+          "oklch(74% 0.021 290)",
+          "oklch(86% 0.014 290)",
+          "oklch(95% 0.010 290)"
+        ]
+      },
+      "stage-line": {
+        "role": "secondary",
+        "displayName": "Stage Rule",
+        "tonalRamp": [
+          "oklch(15% 0.012 290)",
+          "oklch(26% 0.018 290)",
+          "oklch(38% 0.025 290)",
+          "oklch(50% 0.032 290)",
+          "oklch(62% 0.031 290)",
+          "oklch(74% 0.024 290)",
+          "oklch(86% 0.017 290)",
+          "oklch(95% 0.012 290)"
+        ]
+      },
+      "hz-blue": {
         "role": "tertiary",
-        "displayName": "Posting Green",
-        "canonical": "var(--sapPositiveColor)",
+        "displayName": "SAP Blue (Horizon, drawn SAP UI only)",
         "tonalRamp": [
-          "oklch(15% 0.054 145)",
-          "oklch(25% 0.076 145)",
-          "oklch(35% 0.098 145)",
-          "oklch(45% 0.119 145)",
-          "oklch(55% 0.119 145)",
-          "oklch(70% 0.087 145)",
-          "oklch(85% 0.054 145)",
-          "oklch(95% 0.033 145)"
+          "oklch(15% 0.063 255)",
+          "oklch(26% 0.098 255)",
+          "oklch(38% 0.136 255)",
+          "oklch(50% 0.174 255)",
+          "oklch(62% 0.168 255)",
+          "oklch(74% 0.130 255)",
+          "oklch(86% 0.092 255)",
+          "oklch(95% 0.063 255)"
         ]
       },
-      "assistant-violet": {
-        "role": "secondary",
-        "displayName": "Assistant Violet",
-        "canonical": "var(--sapAssistant_Background)",
+      "hz-shell": {
+        "role": "tertiary",
+        "displayName": "Horizon Shell",
         "tonalRamp": [
-          "oklch(15% 0.104 285)",
-          "oklch(25% 0.146 285)",
-          "oklch(35% 0.188 285)",
-          "oklch(45% 0.229 285)",
-          "oklch(55% 0.229 285)",
-          "oklch(70% 0.167 285)",
-          "oklch(85% 0.104 285)",
-          "oklch(95% 0.063 285)"
+          "oklch(15% 0.002 250)",
+          "oklch(26% 0.003 250)",
+          "oklch(38% 0.004 250)",
+          "oklch(50% 0.005 250)",
+          "oklch(62% 0.004 250)",
+          "oklch(74% 0.003 250)",
+          "oklch(86% 0.002 250)",
+          "oklch(95% 0.002 250)"
         ]
       },
-      "ai-ink": {
-        "role": "secondary",
-        "displayName": "AI Ink",
-        "canonical": "color-mix(in oklab, var(--sapAssistant_Background) 62%, var(--sapTitleColor))"
+      "hz-label": {
+        "role": "tertiary",
+        "displayName": "Horizon Label",
+        "tonalRamp": [
+          "oklch(15% 0.013 250)",
+          "oklch(26% 0.021 250)",
+          "oklch(38% 0.029 250)",
+          "oklch(50% 0.037 250)",
+          "oklch(62% 0.035 250)",
+          "oklch(74% 0.027 250)",
+          "oklch(86% 0.019 250)",
+          "oklch(95% 0.013 250)"
+        ]
+      },
+      "hz-line": {
+        "role": "tertiary",
+        "displayName": "Horizon Rule",
+        "tonalRamp": [
+          "oklch(15% 0.004 250)",
+          "oklch(26% 0.006 250)",
+          "oklch(38% 0.009 250)",
+          "oklch(50% 0.011 250)",
+          "oklch(62% 0.011 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(95% 0.004 250)"
+        ]
+      },
+      "hz-pos": {
+        "role": "tertiary",
+        "displayName": "Posted Green",
+        "tonalRamp": [
+          "oklch(15% 0.040 148)",
+          "oklch(26% 0.062 148)",
+          "oklch(38% 0.086 148)",
+          "oklch(50% 0.110 148)",
+          "oklch(62% 0.106 148)",
+          "oklch(74% 0.082 148)",
+          "oklch(86% 0.058 148)",
+          "oklch(95% 0.040 148)"
+        ]
+      },
+      "hz-pos-wash": {
+        "role": "tertiary",
+        "displayName": "Posted Green Wash",
+        "tonalRamp": [
+          "oklch(15% 0.017 120)",
+          "oklch(26% 0.026 120)",
+          "oklch(38% 0.036 120)",
+          "oklch(50% 0.046 120)",
+          "oklch(62% 0.044 120)",
+          "oklch(74% 0.034 120)",
+          "oklch(86% 0.024 120)",
+          "oklch(95% 0.017 120)"
+        ]
+      },
+      "hz-crit": {
+        "role": "tertiary",
+        "displayName": "Critical Amber",
+        "tonalRamp": [
+          "oklch(15% 0.050 60)",
+          "oklch(26% 0.077 60)",
+          "oklch(38% 0.107 60)",
+          "oklch(50% 0.137 60)",
+          "oklch(62% 0.132 60)",
+          "oklch(74% 0.102 60)",
+          "oklch(86% 0.072 60)",
+          "oklch(95% 0.050 60)"
+        ]
+      },
+      "hz-crit-wash": {
+        "role": "tertiary",
+        "displayName": "Critical Amber Wash",
+        "tonalRamp": [
+          "oklch(15% 0.023 95)",
+          "oklch(26% 0.036 95)",
+          "oklch(38% 0.050 95)",
+          "oklch(50% 0.064 95)",
+          "oklch(62% 0.062 95)",
+          "oklch(74% 0.048 95)",
+          "oklch(86% 0.034 95)",
+          "oklch(95% 0.023 95)"
+        ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "The page h1 on the ground."
-      },
-      "headline-sheet": {
-        "displayName": "Sheet headline",
-        "purpose": "An h1 set on a sheet: home hero, solution heads, plain pages, sign-in."
+        "purpose": "Page h1. Mona Sans at width 114, set tight. Hero caps at 4.25rem, articles 4rem, plain pages 3.5rem."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Section h2s on the ground."
-      },
-      "total": {
-        "displayName": "Total",
-        "purpose": "Grand totals and large answer figures."
-      },
-      "letterhead": {
-        "displayName": "Letterhead",
-        "purpose": "A sheet's document title."
+        "purpose": "Section h2, centred over a lead."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "h3."
+        "purpose": "h3: card, list and column titles, width 106."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "The ink-2 line under every headline."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Running text."
-      },
-      "small": {
-        "displayName": "Small",
-        "purpose": "Table cells, buttons, notes."
+        "purpose": "Reading text, 68-70ch."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Field labels and table headers, sentence case, above their values."
+        "purpose": "Chips and drawn-UI captions."
+      },
+      "sap-text": {
+        "displayName": "SAP 72",
+        "purpose": "Inside drawn SAP screens only."
       }
     },
     "shadows": [
       {
-        "name": "sheet",
-        "value": "0 1px 2px color-mix(in srgb, var(--sapContent_ShadowColor) 30%, transparent), 0 1.5rem 3rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 55%, transparent)",
-        "purpose": "Every sheet and the sign-in column."
+        "name": "card",
+        "value": "0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent), 0 14px 34px -14px color-mix(in srgb, var(--ink) 22%, transparent)",
+        "purpose": "Drawn UI cards, offer card, popovers, active step tab, compare table."
       },
       {
-        "name": "attachment",
-        "value": "0 1rem 2rem -.75rem color-mix(in srgb, var(--sapContent_ShadowColor) 60%, transparent), 0 0 0 1px var(--sapList_BorderColor)",
-        "purpose": "A card leaning on a sheet's edge."
+        "name": "lift",
+        "value": "0 2px 4px color-mix(in srgb, var(--ink) 6%, transparent), 0 26px 50px -20px color-mix(in srgb, var(--ink) 30%, transparent)",
+        "purpose": "The current card on the hero stage."
       },
       {
-        "name": "snapshot",
-        "value": "0 0 0 1px var(--sapList_BorderColor), 0 1rem 2rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor) 50%, transparent)",
-        "purpose": "A real product screen on the ground."
+        "name": "button-primary",
+        "value": "0 1px 0 color-mix(in srgb, var(--surface) 25%, transparent) inset, 0 6px 14px -8px color-mix(in srgb, var(--ink) 45%, transparent)",
+        "purpose": "Primary buttons only."
       },
       {
-        "name": "popover",
-        "value": "var(--sapContent_Shadow2)",
-        "purpose": "Menus, language list, consent slip."
+        "name": "focus-ring-field",
+        "value": "0 0 0 4px var(--brand-wash)",
+        "purpose": "Input focus, with a violet border."
       }
     ],
     "motion": [
       {
         "name": "ease",
-        "value": "cubic-bezier(.2, .7, .2, 1)",
-        "purpose": "Hover, arrow nudge, settle."
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Every transition and the demo's entrances."
       },
       {
-        "name": "rise",
-        "value": "view-timeline reveal: opacity 0, translate 0 2rem, blur 4px to none; entry 5% to cover 28%",
-        "purpose": "CSS-only scroll reveal of sheets, off under reduced motion."
+        "name": "state",
+        "value": ".2s",
+        "purpose": "Button, link, field state changes."
       },
       {
-        "name": "hero-write",
-        "value": "write 1.6s steps(16) at 1s; settle .5s at 2.8s; land .45s cubic-bezier(.16, 1, .3, 1) at 3.9s",
-        "purpose": "The one authored moment: a line written under the violet caret, the total settles, the stamp lands. Reduced motion shows the end state."
+        "name": "stage-step",
+        "value": "4.8s",
+        "purpose": "Auto-advance interval and progress bar of the hero stage."
+      },
+      {
+        "name": "reveal",
+        "value": ".6s row-in (opacity .15, 6px rise, 2px blur), .5-.6s pop (scale .85)",
+        "purpose": "Per-step replay in the working demo; off under reduced motion."
       }
     ],
     "breakpoints": [
       {
-        "name": "tablet",
+        "name": "pad-tablet",
         "value": "600px"
       },
       {
-        "name": "shell-desk",
-        "value": "768px"
+        "name": "stage-pad",
+        "value": "700px"
       },
       {
-        "name": "split",
+        "name": "art-pair",
+        "value": "800px"
+      },
+      {
+        "name": "columns",
+        "value": "860px"
+      },
+      {
+        "name": "nav-desktop",
         "value": "900px"
       },
       {
-        "name": "hero-offer",
-        "value": "1024px"
+        "name": "stage-three",
+        "value": "960px"
       },
       {
-        "name": "hero-mail",
-        "value": "1280px"
-      },
-      {
-        "name": "wide",
+        "name": "pad-wide",
         "value": "1440px"
       }
     ]
   },
   "components": [
     {
-      "name": "Sheet with letterhead",
-      "kind": "card",
-      "refersTo": "sheet",
-      "description": "Paper on the ground; every page's content lives on one.",
-      "html": "<div class=\"ds-ground\"><section class=\"ds-sheet\"><header class=\"ds-lh\"><span class=\"ds-lh-title\">Sales Quotation</span><span class=\"ds-lh-no\">No. 10482 · SAP Business One</span></header><dl class=\"ds-fields\"><div><dt>Customer</dt><dd>Nordic Handling AS</dd></div><div><dt>Valid until</dt><dd>30 Nov 2026</dd></div></dl></section></div>",
-      "css": ".ds-ground { background: color-mix(in srgb, var(--sapBrandColor, #0070f2) 50%, var(--sapContent_ShadowColor, #223548)); padding: 2rem; font-family: \"72\", Arial, sans-serif } .ds-sheet { background: var(--sapGroup_ContentBackground, #fff); color: var(--sapTextColor, #131e29); border-radius: 4px; padding: 2rem; box-shadow: 0 1px 2px color-mix(in srgb, var(--sapContent_ShadowColor, #223548) 30%, transparent), 0 1.5rem 3rem -1rem color-mix(in srgb, var(--sapContent_ShadowColor, #223548) 55%, transparent); } .ds-lh { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: .625rem; margin-bottom: 1.5rem; border-bottom: 3px solid var(--sapTextColor, #131e29) } .ds-lh-title { font-weight: 900; font-size: 1.25rem; letter-spacing: -0.01em } .ds-lh-no { font-size: .875rem; color: var(--sapContent_LabelColor, #556b82); font-variant-numeric: tabular-nums } .ds-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem 1.5rem; margin: 0 } .ds-fields dt { font: 700 .75rem/1.3 \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82) } .ds-fields dd { margin: 0; font-size: 1rem }"
-    },
-    {
-      "name": "Lines and totals",
-      "kind": "custom",
-      "refersTo": "sheet",
-      "description": "The ruled line table with right-aligned tabular figures, closed by the totals over a heavy rule.",
-      "html": "<div class=\"ds-doc\"><table class=\"ds-lines\"><thead><tr><th>Item</th><th>Description</th><th class=\"ds-num\">Price</th></tr></thead><tbody><tr><td>CV-1200-F</td><td>Frame 12 m, stainless</td><td class=\"ds-num\">6,840.00</td></tr><tr class=\"ds-ai\"><td>CV-BLT-800</td><td>Belt 800 mm PV</td><td class=\"ds-num\">1,535.00</td></tr></tbody></table><div class=\"ds-totals\"><span>Total</span><b>EUR 41,960.00</b></div></div>",
-      "css": ".ds-doc { background: #fff; color: var(--sapTextColor, #131e29); padding: 1.5rem; font-family: \"72\", Arial, sans-serif } .ds-lines { width: 100%; border-collapse: collapse; font-size: .875rem } .ds-lines th { text-align: left; font: 700 .75rem \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82); padding: .5rem .5rem .5rem 0; border-bottom: 1px solid var(--sapTextColor, #131e29) } .ds-lines td { padding: .625rem .5rem .625rem 0; border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5) } .ds-num { text-align: right; font-variant-numeric: tabular-nums } .ds-ai td { background: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 14%, transparent) } .ds-totals { display: flex; justify-content: flex-end; align-items: baseline; gap: 1.5rem; margin-top: 1rem; padding-top: .75rem; border-top: 3px solid var(--sapTextColor, #131e29) } .ds-totals b { font-weight: 900; font-size: 2rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums }"
-    },
-    {
-      "name": "Posting stamp",
-      "kind": "custom",
-      "refersTo": "stamp",
-      "description": "Marks a document posted: positive green ink, turned -6deg.",
-      "html": "<span class=\"ds-stamp\">Posted to SAP</span>",
-      "css": ".ds-stamp { display: inline-flex; align-items: center; padding: .375rem .75rem; border: 2px solid currentColor; border-radius: 4px; color: var(--sapPositiveColor, #256f3a); font: 900 .875rem/1 \"72\", Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; rotate: -6deg }"
-    },
-    {
-      "name": "Attachment",
-      "kind": "card",
-      "description": "A card leaning on a sheet's edge; extracted values marked violet.",
-      "html": "<aside class=\"ds-att\"><span class=\"ds-att-l\">Customer request</span><strong>Quote: 4 conveyors</strong><p>We need <mark>4 conveyors</mark>, <mark>12 m</mark> long.</p></aside>",
-      "css": ".ds-att { --tilt: -2deg; rotate: var(--tilt); max-width: 18rem; background: var(--sapGroup_ContentBackground, #fff); color: var(--sapTextColor, #131e29); border-radius: 4px; padding: 1rem 1.125rem; font: .875rem/1.55 \"72\", Arial, sans-serif; box-shadow: 0 1rem 2rem -.75rem color-mix(in srgb, var(--sapContent_ShadowColor, #223548) 60%, transparent), 0 0 0 1px var(--sapList_BorderColor, #e5e5e5) } .ds-att-l { display: block; font: 700 .75rem \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82) } .ds-att strong { display: block; margin: .125rem 0 .375rem } .ds-att p { margin: 0 } .ds-att mark { background: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 14%, transparent); color: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 62%, var(--sapTitleColor, #131e29)); font-weight: 700; padding: 0 .25rem; border-radius: 3px }"
-    },
-    {
-      "name": "Buttons on the ground",
+      "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Primary is paper with a link-blue label; ghost is a ground-line outline.",
-      "html": "<div class=\"ds-g\"><a class=\"ds-btn ds-btn-p\" href=\"#\">Book a demo</a> <a class=\"ds-btn ds-btn-g\" href=\"#\">See the product</a> <a class=\"ds-pill\" href=\"#\">Book a demo</a></div>",
-      "css": ".ds-g { background: color-mix(in srgb, var(--sapBrandColor, #0070f2) 50%, var(--sapContent_ShadowColor, #223548)); color: #fff; padding: 1.5rem; display: flex; gap: .75rem; flex-wrap: wrap; align-items: center } .ds-btn { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 4px; border: 1px solid transparent; font: 700 .875rem \"72\", Arial, sans-serif; text-decoration: none; transition: background .2s, transform .2s cubic-bezier(.2,.7,.2,1) } .ds-btn:active { transform: scale(.98) } .ds-btn-p { background: var(--sapGroup_ContentBackground, #fff); color: var(--sapLinkColor, #0064d9) } .ds-btn-p:hover { background: color-mix(in srgb, var(--sapGroup_ContentBackground, #fff) 88%, var(--sapBrandColor, #0070f2)) } .ds-btn-g { border-color: color-mix(in srgb, #fff 22%, transparent); color: #fff } .ds-btn-g:hover { background: color-mix(in srgb, #fff 10%, transparent) } .ds-btn:focus-visible, .ds-pill:focus-visible { outline: 2px solid #fff; outline-offset: 2px } .ds-pill { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 2rem; background: var(--sapGroup_ContentBackground, #fff); color: var(--sapLinkColor, #0064d9); font: 700 .875rem \"72\", Arial, sans-serif; text-decoration: none }"
+      "description": "The action: Book a demo. Violet pill.",
+      "html": "<button class=\"ds-btn-primary\">Book a demo <svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"currentColor\"><path d=\"M9 3l5 5-5 5-1-1 3.3-3.3H2V7.3h9.3L8 4z\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 999px; border: 1px solid transparent; font: 600 .9375rem/1 var(--font, 'Mona Sans', system-ui, sans-serif); background: var(--brand, #5a3cf4); color: var(--surface, #fff); cursor: pointer; box-shadow: 0 1px 0 rgb(255 255 255 / .25) inset, 0 6px 14px -8px rgb(17 18 22 / .45); transition: background-color .2s cubic-bezier(.16,1,.3,1), translate .2s cubic-bezier(.16,1,.3,1); } .ds-btn-primary:hover { background: var(--brand-hover, #4a2bdf); } .ds-btn-primary:active { translate: 0 1px; } .ds-btn-primary:focus-visible { outline: 2px solid var(--brand, #5a3cf4); outline-offset: 3px; }"
     },
     {
-      "name": "Emphasized button on a sheet",
+      "name": "Quiet Button",
       "kind": "button",
-      "refersTo": "button-emphasized",
-      "description": "Fiori's emphasized button, the one strong action on paper.",
-      "html": "<button class=\"ds-emph\">Book a demo</button>",
-      "css": ".ds-emph { min-height: 2.75rem; padding: 0 1.125rem; border-radius: 4px; border: 1px solid var(--sapButton_Emphasized_BorderColor, #0070f2); background: var(--sapButton_Emphasized_Background, #0070f2); color: var(--sapButton_Emphasized_TextColor, #fff); font: 700 .875rem \"72\", Arial, sans-serif; cursor: pointer; transition: background .2s, transform .2s } .ds-emph:hover { background: var(--sapButton_Emphasized_Hover_Background, #0064d9) } .ds-emph:active { transform: scale(.98) } .ds-emph:focus-visible { outline: 2px solid var(--sapContent_FocusColor, #0032a5); outline-offset: 2px }"
+      "refersTo": "button-quiet",
+      "description": "The second action beside the primary: How it works.",
+      "html": "<button class=\"ds-btn-quiet\">How it works</button>",
+      "css": ".ds-btn-quiet { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 999px; border: 1px solid var(--line-2, #d3d3cd); background: var(--surface, #fff); color: var(--ink, #111216); font: 600 .9375rem/1 var(--font, 'Mona Sans', system-ui, sans-serif); cursor: pointer; transition: border-color .2s cubic-bezier(.16,1,.3,1); } .ds-btn-quiet:hover { border-color: var(--ink-3, #686d77); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--brand, #5a3cf4); outline-offset: 3px; }"
     },
     {
-      "name": "Field input",
+      "name": "Text Field",
       "kind": "input",
       "refersTo": "input",
-      "description": "Label over a Horizon field; brand-wash ring on focus.",
-      "html": "<label class=\"ds-f\"><span>Work email</span><input placeholder=\"you@company.com\"></label>",
-      "css": ".ds-f { display: grid; gap: .375rem; font-family: \"72\", Arial, sans-serif } .ds-f span { font: 700 .75rem \"72-Bold\", \"72\", Arial, sans-serif; color: var(--sapContent_LabelColor, #556b82) } .ds-f input { font: inherit; font-size: 1rem; min-height: 2.75rem; padding: .625rem .75rem; border: 1px solid var(--sapField_BorderColor, #556b81); border-radius: 4px; background: var(--sapField_Background, #fff); color: var(--sapTextColor, #131e29); transition: border-color .2s, box-shadow .2s } .ds-f input:hover { border-color: var(--sapField_Hover_BorderColor, #0064d9) } .ds-f input:focus { outline: none; border-color: var(--sapField_Focus_BorderColor, #0064d9); box-shadow: 0 0 0 3px color-mix(in oklab, var(--sapBrandColor, #0070f2) 12%, transparent) }"
+      "description": "The demo form's field.",
+      "html": "<label class=\"ds-field\">Work email<input class=\"ds-input\" placeholder=\"name@company.com\"></label>",
+      "css": ".ds-field { display: grid; gap: .375rem; font: 500 .9375rem var(--font, 'Mona Sans', system-ui, sans-serif); color: var(--ink, #111216); } .ds-input { font: 400 1rem var(--font, 'Mona Sans', system-ui, sans-serif); color: var(--ink, #111216); background: var(--surface, #fff); border: 1px solid var(--line-2, #d3d3cd); border-radius: 10px; padding: .6875rem .875rem; min-height: 3rem; transition: border-color .2s, box-shadow .2s; } .ds-input:hover { border-color: var(--ink-3, #686d77); } .ds-input:focus { outline: none; border-color: var(--brand, #5a3cf4); box-shadow: 0 0 0 4px var(--brand-wash, #efecff); } .ds-input::placeholder { color: var(--ink-3, #686d77); }"
     },
     {
-      "name": "Status chips",
+      "name": "Chips",
       "kind": "chip",
-      "refersTo": "status-ai",
-      "description": "Horizon object status as a tinted wash; violet only for the AI.",
-      "html": "<span class=\"ds-os ds-pos\">Posted</span> <span class=\"ds-os ds-ai\">Filled by AI</span>",
-      "css": ".ds-os { display: inline-flex; align-items: center; padding: .1875rem .5rem; border-radius: 1rem; font: 700 .75rem \"72\", Arial, sans-serif } .ds-pos { color: var(--sapPositiveTextColor, #256f3a); background: color-mix(in oklab, var(--sapPositiveElementColor, #30914c) 14%, transparent) } .ds-ai { color: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 62%, var(--sapTitleColor, #131e29)); background: color-mix(in oklab, var(--sapAssistant_Background, #5d36ff) 14%, transparent) }"
+      "refersTo": "chip-ai",
+      "description": "AI (what the AI read), Posted and Critical (Horizon states), Plain.",
+      "html": "<span class=\"ds-chip ds-chip-ai\">Read by AI</span> <span class=\"ds-chip ds-chip-pos\">Posted to SAP</span> <span class=\"ds-chip ds-chip-crit\">Check</span> <span class=\"ds-chip ds-chip-plain\">Draft</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; padding: .1875rem .5625rem; border-radius: 999px; font: 600 .75rem/1.4 var(--font, 'Mona Sans', system-ui, sans-serif); white-space: nowrap; } .ds-chip-ai { color: var(--brand-ink, #4b2fd6); background: var(--brand-wash, #efecff); } .ds-chip-pos { color: var(--hz-pos, #256f3a); background: var(--hz-pos-wash, #f5fae5); } .ds-chip-crit { color: var(--hz-crit, #aa5808); background: var(--hz-crit-wash, #fff8d6); } .ds-chip-plain { color: var(--ink-2, #4a4e57); background: var(--bg, #f6f6f3); }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "description": "Sticky translucent bar: logo, quiet links, violet pill.",
+      "html": "<nav class=\"ds-nav\"><b class=\"ds-brand\">Confire</b><a class=\"ds-nav-link\" href=\"#\">Product</a><a class=\"ds-nav-link\" href=\"#\">Security</a><a class=\"ds-nav-link\" href=\"#\">Sign in</a><a class=\"ds-nav-cta\" href=\"#\">Book a demo</a></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; gap: .25rem; height: 4rem; padding: 0 1.25rem; background: rgb(246 246 243 / .88); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line, #e3e3de); font-family: var(--font, 'Mona Sans', system-ui, sans-serif); } .ds-brand { margin-right: auto; font-size: 1.1875rem; font-weight: 700; letter-spacing: -0.02em; font-stretch: 108%; } .ds-nav-link { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 .875rem; border-radius: 999px; color: var(--ink, #111216); text-decoration: none; font-weight: 500; font-size: .9375rem; } .ds-nav-link:hover { background: rgb(17 18 22 / .05); } .ds-nav-cta { margin-left: .5rem; display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 .875rem; border-radius: 999px; background: var(--brand, #5a3cf4); color: #fff; text-decoration: none; font-weight: 600; font-size: .9375rem; } .ds-nav-cta:hover { background: var(--brand-hover, #4a2bdf); } .ds-nav a:focus-visible { outline: 2px solid var(--brand, #5a3cf4); outline-offset: 3px; }"
+    },
+    {
+      "name": "App Card (drawn UI)",
+      "kind": "card",
+      "refersTo": "ui-card",
+      "description": "One moment of a product screen, redrawn in HTML; violet marks what the AI read.",
+      "html": "<div class=\"ds-ui\"><div class=\"ds-ui-bar\">Customer request</div><div class=\"ds-ui-body\"><p class=\"ds-subj\">Quote: 4 conveyors</p><p class=\"ds-text\">Hi, we need <mark>4 conveyors</mark>, <mark>12 m long</mark> with an <mark>800 mm belt</mark>.</p></div></div>",
+      "css": ".ds-ui { max-width: 22rem; background: var(--surface, #fff); border: 1px solid var(--line, #e3e3de); border-radius: 14px; box-shadow: 0 1px 2px rgb(17 18 22 / .06), 0 14px 34px -14px rgb(17 18 22 / .22); overflow: hidden; font: .875rem/1.45 var(--font, 'Mona Sans', system-ui, sans-serif); color: var(--ink, #111216); } .ds-ui-bar { padding: .75rem 1rem; border-bottom: 1px solid var(--line, #e3e3de); font-weight: 600; font-size: .8125rem; color: var(--ink-2, #4a4e57); } .ds-ui-body { padding: 1rem; } .ds-subj { margin: 0 0 .5rem; font-weight: 650; font-size: .9375rem; } .ds-text { margin: 0; color: var(--ink-2, #4a4e57); line-height: 1.6; } .ds-text mark { background: var(--brand-wash, #efecff); color: var(--brand-ink, #4b2fd6); font-weight: 600; border-radius: 4px; box-shadow: 0 0 0 .1875em var(--brand-wash, #efecff); }"
+    },
+    {
+      "name": "SAP Quotation Card",
+      "kind": "custom",
+      "refersTo": "ui-bar-sap",
+      "description": "The drawn SAP document: Horizon's 72 face, SAP blue codes, posted green. Horizon lives only here.",
+      "html": "<div class=\"ds-sap\"><div class=\"ds-sap-bar\">Sales Quotation <span>No. 10482</span></div><div class=\"ds-sap-body\"><table><tr><th>Item</th><th>Qty</th><th>Price</th></tr><tr><td><b>CV-1200-F</b><small>Frame 12 m</small></td><td>4</td><td>6,840.00</td></tr></table><div class=\"ds-sap-foot\"><span class=\"ds-posted\">Posted to SAP</span><strong>EUR 41,960.00</strong></div></div></div>",
+      "css": ".ds-sap { max-width: 24rem; background: #fff; border: 1px solid var(--line, #e3e3de); border-radius: 14px; box-shadow: 0 1px 2px rgb(17 18 22 / .06), 0 14px 34px -14px rgb(17 18 22 / .22); overflow: hidden; font: .8125rem/1.45 var(--hz-font, '72', Arial, sans-serif); color: var(--ink, #111216); } .ds-sap-bar { display: flex; padding: .75rem 1rem; background: var(--hz-shell, #f5f6f7); border-bottom: 1px solid var(--hz-line, #d9dee3); font-weight: 700; } .ds-sap-bar span { margin-left: auto; font-weight: 400; color: var(--hz-label, #556b82); } .ds-sap-body { padding: 1rem; } .ds-sap table { width: 100%; border-collapse: collapse; } .ds-sap th { font-size: .75rem; font-weight: 400; color: var(--hz-label, #556b82); text-align: left; border-bottom: 1px solid var(--hz-line, #d9dee3); padding-bottom: .375rem; } .ds-sap td { padding: .5rem 0; border-bottom: 1px solid var(--hz-line, #d9dee3); font-variant-numeric: tabular-nums; } .ds-sap b { display: block; color: var(--hz-blue, #0064d9); } .ds-sap small { color: var(--hz-label, #556b82); font-size: .75rem; } .ds-sap-foot { display: flex; justify-content: space-between; align-items: center; margin-top: .875rem; } .ds-sap-foot strong { font-size: 1.375rem; } .ds-posted { padding: .1875rem .5625rem; border-radius: 999px; font-size: .75rem; font-weight: 600; color: var(--hz-pos, #256f3a); background: var(--hz-pos-wash, #f5fae5); }"
+    },
+    {
+      "name": "Stage",
+      "kind": "card",
+      "refersTo": "stage",
+      "description": "The tinted ground under drawn product; active step tab white with card shadow.",
+      "html": "<div class=\"ds-stage\"><div class=\"ds-tabs\"><button class=\"ds-tab ds-on\"><b>The request</b></button><button class=\"ds-tab\"><b>Configured</b></button><button class=\"ds-tab\"><b>In SAP</b></button></div></div>",
+      "css": ".ds-stage { padding: 1.25rem; border-radius: 28px; background: var(--stage, #ecebf3); border: 1px solid var(--stage-line, #dcdaea); font-family: var(--font, 'Mona Sans', system-ui, sans-serif); } .ds-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; } .ds-tab { text-align: left; padding: .875rem 1rem 1.125rem; border: 0; border-radius: 16px; background: none; cursor: pointer; font: inherit; color: var(--ink, #111216); transition: background-color .3s cubic-bezier(.16,1,.3,1), box-shadow .3s cubic-bezier(.16,1,.3,1); } .ds-tab:hover { background: rgb(255 255 255 / .55); } .ds-tab.ds-on { background: #fff; box-shadow: 0 1px 2px rgb(17 18 22 / .06), 0 14px 34px -14px rgb(17 18 22 / .22); } .ds-tab.ds-on b { color: var(--brand-ink, #4b2fd6); } .ds-tab:focus-visible { outline: 2px solid var(--brand, #5a3cf4); outline-offset: 2px; }"
     }
   ],
   "narrative": {
-    "northStar": "The Posted Quotation",
-    "overview": "Every surface is a SAP Business One sales quotation: a sheet of white paper lying on a deep blue ground, with a letterhead over a heavy ink rule, label-over-value header fields, a ruled line table with right-aligned figures, a totals block in 72 Black and a green posting stamp. Content sits on sheets. Headlines, navigation and the offer sit on the ground, in white. Visitors should recognise the document, because it is the one SAP itself would hold.\n\nThe material is SAP's own. Every colour is a SAP Horizon theme variable or a `color-mix()` of them, so Morning and Evening follow the OS (the sign-in pages follow UI5's loaded theme) and a rebrand overrides variables rather than code. The site's prebuild fails the build on a raw colour, and `brand-contract.txt` lists the variables a future `brand.css` may override. The hex values in the frontmatter are Morning's resolved values, given for portability. Code always uses the variable expression recorded in the sidecar's `canonical`.\n\nDensity is that of a business document: tabular numbers, small bold labels, ruled rows, little decoration. Depth comes from paper resting on the ground and from attachments leaning on a sheet's edge. Proof is the product itself. Screens are real captures, and figures inside a document are illustrative and labelled as illustrative.",
+    "northStar": "The Working Demo on a Quiet Desk",
+    "overview": "A calm, light product page that a manufacturer's CEO or sales head reads by day, at a desk or on a phone. The ground is a warm near-white grey, type is near-black ink, and content sits on white cards lifted by long, soft shadows. One violet, taken from the logo, carries every action and marks every value the AI read. Everything else is neutral, so the violet always means something.\n\nThe product is the proof, so it is drawn, never screenshotted: each view is the one moment of a screen that matters, rebuilt in HTML as a white app card (it translates, stays sharp, and the figures add up). Those cards rest on a tinted violet-grey stage. Inside the drawn SAP quotation, and only there, SAP's own Horizon look appears (the 72 face, SAP blue item codes, a shell-grey title bar, the green \"posted\" chip) as the accent that says \"this is your SAP\".\n\nDisplay type is Mona Sans pushed wide on its width axis and set tight; body type is the same face at normal width. Headings are centred over their sections; the page reads top to bottom as one centred column of claims, each proven by a drawn card under it.",
     "keyCharacteristics": [
-      "One deep ground in both themes, mixed from brand blue and Horizon's shadow colour.",
-      "White paper sheets with 4px corners and a soft two-layer drop shadow.",
-      "Heavy 3px ink rules under letterheads and over totals. Lighter rules divide rows.",
-      "72 throughout, with 72 Black for display, headlines, letterheads and totals.",
-      "Assistant violet appears only where the AI does the work.",
-      "Real product screenshots, each with recorded provenance."
+      "Light only (`color-scheme: light`), warm grey ground, white cards, ink type.",
+      "One brand violet for the action and for AI-extracted values; nothing decorative is violet.",
+      "Product drawn as recomposed UI cards on a tinted stage; no screenshots.",
+      "Horizon's face and blue only inside drawn SAP screens.",
+      "Mona Sans, display at width 114 with negative tracking.",
+      "Soft, long, ink-tinted shadows; no glow, no gradient chrome."
     ],
     "rules": [
       {
-        "name": "The Variable-Only Rule",
-        "body": "Every colour is a Horizon variable or a `color-mix()` of them. A hex, `rgb()` or named colour fails the site's build. The only exceptions are the Google and Microsoft glyphs on sign-in.",
+        "name": "The Raw-Colour Rule",
+        "body": "Raw colour values live only in `packages/brand/brand.css` (`@confire/brand`); everything else is a variable or a `color-mix()` of variables. `scripts/prebuild.ts` fails the build otherwise.",
         "section": "colors"
       },
       {
-        "name": "The Violet Means AI Rule",
-        "body": "Assistant violet appears only where the AI does the work: what it extracted, what it wrote, the assistant itself. Never use it for decoration or emphasis.",
+        "name": "The Violet Means Something Rule",
+        "body": "Violet is the action or what the AI extracted. It is never a decorative fill, a section ground, or a heading colour.",
         "section": "colors"
       },
       {
-        "name": "The One Ground Rule",
-        "body": "The ground is the same formula in Morning and Evening. Never use a separate dark band or a second ground colour for a section.",
+        "name": "The Horizon-Inside Rule",
+        "body": "The 72 face, SAP blue and the Horizon shell appear only inside drawn SAP UI (the quotation card, the server in the security diagram). The page around them is Confire's own.",
         "section": "colors"
       },
       {
-        "name": "The Black-Is-Display Rule",
-        "body": "900 weight is for display, headlines, letterheads, totals and the brand name. Body text never uses it.",
+        "name": "The Wide Claim Rule",
+        "body": "h1 and h2 take `font-stretch: 114%` with negative tracking; h3/h4 take 106%; body and UI text stay at 100%.",
         "section": "typography"
       },
       {
-        "name": "The Tabular Figures Rule",
-        "body": "Every money figure, document number and quantity uses `tabular-nums` and is right-aligned in tables.",
+        "name": "The No Eyebrow Rule",
+        "body": "Headings stand alone: no kicker or small-caps label above them. Footer column titles are plain ink-3 at .875rem, sentence case.",
         "section": "typography"
       },
       {
-        "name": "The Paper-On-Ground Rule",
-        "body": "Only paper casts a shadow: sheets, attachments, snapshots and popovers. Text, rules and chips stay flat.",
+        "name": "The No Glow Rule",
+        "body": "No coloured shadows, glows or gradient fills as chrome. The only gradient in the build is the dashed tunnel line in the security diagram, drawn with a repeating gradient.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** put content on sheets and keep headlines, navigation and the offer on the ground in white.",
-      "**Do** draw every new surface with the document parts: letterhead, fields, lines, totals, stamp, attachment, remarks, buttons, pill, snapshot.",
-      "**Do** use only Horizon variables and `color-mix()` of them, so Morning and Evening come for free.",
-      "**Do** use 72 Black for display, headlines, letterheads and totals, and 72-Bold for 0.75rem labels.",
-      "**Do** keep violet to where the AI works: extracted values, AI-written lines, the assistant.",
-      "**Do** show the product with real captures and record each one's provenance in `snapshots.json`.",
-      "**Do** keep motion to one authored moment and a CSS scroll reveal, both ending in the default state under reduced motion."
+      "Do draw the product as white app cards on the lilac-grey stage, one moment per card, with figures that add up.",
+      "Do keep violet for the action and AI-extracted values; use violet-ink for violet text.",
+      "Do put new colours in `packages/brand/brand.css` and reach them through variables or `color-mix()`.",
+      "Do set h1/h2 at width 114 with negative tracking, and centre section heads over their lead.",
+      "Do use the two-part ink-tinted shadows (card, lift) and the radius scale (10, 14, 18, 22, 28, pill).",
+      "Do mark illustrative figures as illustrative under each stage."
     ],
     "donts": [
-      "**Don't** use a raw colour. The prebuild fails on one.",
-      "**Don't** add a dark band or a second ground. The ground is one formula in both themes.",
-      "**Don't** use violet for anything the AI did not do.",
-      "**Don't** pair a split hero with a screenshot, or use feature cards that show no product. Show the real screen on the ground, or a document part.",
-      "**Don't** draw side stripes or vertical accent bars. The document's rules are horizontal.",
-      "**Don't** rotate anything but attachments (about ±2deg) and the stamp (-6deg).",
-      "**Don't** use uppercase anywhere but the stamp.",
-      "**Don't** invent customers, logos, testimonials or measured figures. Label figures in a document as illustrative."
+      "Don't use screenshots of the product.",
+      "Don't use the 72 face, SAP blue or the Horizon shell outside drawn SAP UI.",
+      "Don't use a blue or dark ground, a dark mode, or a split hero.",
+      "Don't add gradient fills, glows or coloured shadows as chrome.",
+      "Don't put eyebrows or kickers above headings.",
+      "Don't write a raw colour outside `packages/brand/brand.css`."
     ]
   }
 }

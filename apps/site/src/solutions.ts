@@ -11,6 +11,15 @@ export const SOLUTION_ICON: Record<SolutionSlug, IconName> = {
   "project-tracking": "process", reports: "bar-chart", "ask-your-sap": "da", security: "shield",
 };
 
+/** The product, redrawn (components/ui/View.astro): one view per screen moment. */
+export type ViewName = "mail" | "config" | "quote" | "price" | "portal" | "timeline" | "report" | "chat";
+
+/** The product views that show each solution (security draws its diagram instead). */
+export const SOLUTION_VIEWS: Record<SolutionSlug, ViewName[]> = {
+  "ai-quoting": ["mail", "config"], configurator: ["config", "price"], "sap-quotations": ["quote"], "customer-portal": ["portal"],
+  "project-tracking": ["timeline"], reports: ["report"], "ask-your-sap": ["chat"], security: [],
+};
+
 /** Language-neutral, like every `path` the layout takes: localePath() adds the language. */
 export const solutionPath = (s: SolutionSlug) => `/product/${s}/`;
 

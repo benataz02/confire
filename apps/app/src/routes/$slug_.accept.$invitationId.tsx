@@ -40,7 +40,7 @@ function Accept() {
     void hardRedirect(window.location.href);
   };
   const signedInAs = (
-    <p className="auth-alt">
+    <p className="note">
       {i18n.getText("SHELL_AUTH_SIGNED_IN_AS", email)}{" "}
       <a href="#" onClick={(e) => { e.preventDefault(); void switchAccount(); }}>{i18n.getText("ACCESS_JOIN_OTHER_ACCOUNT")}</a>
     </p>
@@ -59,7 +59,7 @@ function Accept() {
         <AuthHead title={i18n.getText("ACCESS_JOIN_UNUSABLE")} />
         <AuthCard>
           <MessageStrip design="Negative" hideCloseButton>{inv.error.message}</MessageStrip>
-          <a className="auth-btn" href={authUrl("/login")}>{i18n.getText("ACCESS_JOIN_CONTINUE")}</a>
+          <a className="btn btn--quiet" href={authUrl("/login")}>{i18n.getText("ACCESS_JOIN_CONTINUE")}</a>
         </AuthCard>
         {signedInAs}
       </AuthLayout>
@@ -76,12 +76,12 @@ function Accept() {
       />
       <AuthCard onSubmit={() => accept.mutate({ id: d.id })}>
         {accept.error ? <MessageStrip design="Negative" hideCloseButton>{accept.error.message}</MessageStrip> : null}
-        <div className="auth-who">
-          <span className="auth-avatar" aria-hidden="true">{initials(d.workspace)}</span>
+        <div className="who">
+          <span className="avatar" aria-hidden="true">{initials(d.workspace)}</span>
           <b>{d.workspace}</b>
           <AuthChip tone="info">{role}</AuthChip>
         </div>
-        <button type="submit" className="auth-btn auth-btn--em" disabled={accept.isPending}>
+        <button type="submit" className="btn btn--primary" disabled={accept.isPending}>
           {accept.isPending ? i18n.getText("ACCESS_JOINING") : i18n.getText("ACCESS_JOIN_ACCEPT")}
         </button>
       </AuthCard>

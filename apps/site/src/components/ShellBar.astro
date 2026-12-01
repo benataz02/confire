@@ -3,34 +3,39 @@ import Icon from "./Icon.astro";
 import { dict, LANG_NAMES, type Lang } from "../i18n/index.ts";
 import { appUrl, localePath } from "../lib/urls.ts";
 import { SOLUTIONS, SOLUTION_ICON, solutionPath } from "../solutions.ts";
+import { GUIDES, GUIDE_LANGS, GUIDE_TEXT, guidePath, type GuideLang } from "../guides.ts";
 
-// The nav, on the ground (spec 2026-11-11 §7). Product, the language and the phone menu are native
-// popovers: no JS. The demo pill is on every width; below 768 px Security and Sign in go in the menu.
+// The nav. Product, the language and the phone menu are native popovers: no JS. The demo action is on
+// every width; below 900 px Security and Sign in go in the menu.
 interface Props { lang: Lang; path: string; langs: readonly Lang[] }
 const { lang, path, langs } = Astro.props;
 const d = dict[lang], t = d.nav;
 const home = localePath(lang, "/");
 const security = localePath(lang, solutionPath("security"));
 const signIn = `${appUrl()}/login`;
-// The offer sheet closes the home and the solution pages; elsewhere the pill goes to the home's.
-const demo = path === "/" || path.startsWith("/product/") ? "#demo" : `${home}#demo`;
+const guides = (GUIDE_LANGS as readonly Lang[]).includes(lang) ? GUIDE_TEXT[lang as GuideLang] : null;
+// The offer closes the home, the solution pages and the guides; elsewhere the action goes to the home's.
+const hasOffer = path === "/" || path.startsWith("/product/") || GUIDES.some((g) => path === guidePath(g));
+const demo = hasOffer ? "#demo" : `${home}#demo`;
 ---
 <header class="shell">
   <nav class="wrap" aria-label={t.main}>
-    <a class="brand" href={home} aria-label={t.home}><img class="mark" src="/confire-logo.png" alt="" width="30" height="30">Confire</a>
-    <button class="btn btn--lite" popovertarget="product-menu">{t.product}<Icon name="navigation-down-arrow" /></button>
+    <a class="brand" href={home} aria-label={t.home}><img class="mark" src="/confire-logo.png" alt="" width="28" height="28"><span>Confire</span></a>
+    <button class="btn desk" popovertarget="product-menu">{t.product}<Icon name="navigation-down-arrow" /></button>
     <div id="product-menu" popover>
       <ul>{SOLUTIONS.map((s) => <li><a href={localePath(lang, solutionPath(s))}><Icon name={SOLUTION_ICON[s]} /><span><b>{d.solutions[s].name}</b><small>{d.solutions[s].line}</small></span></a></li>)}</ul>
+      {guides && <ul class="menu-guides" aria-label={t.guides}>{GUIDES.map((g) => <li><a href={localePath(lang, guidePath(g))}><Icon name="document-text" />{guides[g].name}</a></li>)}</ul>}
     </div>
-    <a class="btn btn--lite desk" href={security}>{t.security}</a>
-    <button class="btn btn--lite desk" popovertarget="lang" aria-label={`${t.language}: ${LANG_NAMES[lang]}`}><Icon name="globe" />{lang.toUpperCase()}</button>
-    <a class="btn btn--lite desk" href={signIn}>{t.signIn}</a>
-    <a class="pill" href={demo}>{t.demo}</a>
-    <button class="btn btn--lite phone" popovertarget="menu" aria-label={t.menu}><Icon name="menu2" /></button>
+    <a class="btn desk" href={security}>{t.security}</a>
+    <button class="btn desk" popovertarget="lang" aria-label={`${t.language}: ${LANG_NAMES[lang]}`}><Icon name="globe" />{lang.toUpperCase()}</button>
+    <a class="btn desk" href={signIn}>{t.signIn}</a>
+    <a class="btn btn--primary" href={demo}>{t.demo}</a>
+    <button class="btn phone" popovertarget="menu" aria-label={t.menu}><Icon name="menu2" /></button>
     <div id="lang" popover>
       {langs.map((l) => <a href={localePath(l, path)} hreflang={l} lang={l} aria-current={l === lang ? "page" : undefined}>{LANG_NAMES[l]}{l === lang && <Icon name="sys-enter-2" />}</a>)}
     </div>
     <div id="menu" popover>
+      {SOLUTIONS.map((s) => <a href={localePath(lang, solutionPath(s))}>{d.solutions[s].name}</a>)}<hr>
       <a href={security}>{t.security}</a><a href={signIn}>{t.signIn}</a><hr>
       {langs.map((l) => <a href={localePath(l, path)} hreflang={l} lang={l} aria-current={l === lang ? "page" : undefined}>{LANG_NAMES[l]}{l === lang && <Icon name="sys-enter-2" />}</a>)}
     </div>

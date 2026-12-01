@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",
+    "@confire/brand": "workspace:*",
     "@sap-theming/theming-base-content": "^11.36.4",
     "@ui5/webcomponents-base": "^2.29.0",
     "@ui5/webcomponents-icons": "^2.29.0",

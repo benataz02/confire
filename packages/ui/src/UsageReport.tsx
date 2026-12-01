@@ -25,7 +25,7 @@ const CHART_HEIGHT = "16rem";
 const grid = (min: string): CSSProperties => ({ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${min}, 1fr))`, gap: "1rem" });
 const PAGE: CSSProperties = { padding: "1rem 1.5rem 2rem", fontFamily: "var(--sapFontFamily)" };
 const CHART = { noAnimation: true, chartConfig: { resizeDebounce: 0 }, style: { height: CHART_HEIGHT } };
-const STEP_KEY: Record<string, string> = { reply: "USAGE_STEP_REPLY", tools: "USAGE_STEP_TOOLS", intake: "USAGE_KIND_INTAKE", extract: "USAGE_KIND_EXTRACT" };
+const STEP_KEY: Record<string, string> = { reply: "USAGE_STEP_REPLY", tools: "USAGE_STEP_TOOLS", intake: "USAGE_KIND_INTAKE", extract: "USAGE_KIND_EXTRACT", research: "USAGE_KIND_RESEARCH", notes: "USAGE_KIND_NOTES" };
 const SKILL_KEY: Record<string, string> = { configure: "USAGE_SKILL_CONFIGURE", report: "USAGE_SKILL_REPORT" };
 const usd = (v: number) => money(v, "USD");
 

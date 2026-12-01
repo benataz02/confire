@@ -113,7 +113,7 @@ function Onboarding() {
           onChange={(e) => { setSlugEdited(true); setSlug(sanitizeSlug(e.target.value)); }}
           hint={<><span>{i18n.getText("SHELL_AUTH_SLUG_HINT")}</span>{slugChip}</>}
         />
-        <button type="submit" className="auth-btn auth-btn--em" disabled={!canCreate}>
+        <button type="submit" className="btn btn--primary" disabled={!canCreate}>
           {create.isPending ? i18n.getText("SHELL_AUTH_SETTING_UP") : i18n.getText("SHELL_AUTH_CREATE_COMPANY")}
         </button>
       </AuthCard>
@@ -132,7 +132,7 @@ function SetupSteps({ current }: { current: number }) {
 function NotNow({ signOut }: { signOut: () => Promise<void> }) {
   const i18n = useI18n();
   return (
-    <p className="auth-alt">
+    <p className="note">
       {i18n.getText("SHELL_AUTH_NOT_NOW")} <a href="/login" onClick={(e) => { e.preventDefault(); void signOut(); }}>{i18n.getText("SHELL_AUTH_SIGN_OUT")}</a>
     </p>
   );
@@ -168,7 +168,7 @@ function BillingStep({ company, signOut, onDone }: { company: string; signOut: (
             error={fields?.[key] ? i18n.getText(`BILLING_ERR_${fields[key]}`) : null}
             onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
         ))}
-        <button type="submit" className="auth-btn auth-btn--em" disabled={!ready}>
+        <button type="submit" className="btn btn--primary" disabled={!ready}>
           {i18n.getText(save.isPending ? "BILLING_SAVING" : "BILLING_CONTINUE")}
         </button>
       </AuthCard>
@@ -200,38 +200,38 @@ function AgentStep({ slug, signOut }: { slug: string; signOut: () => Promise<voi
         {code.error ? <MessageStrip design="Negative" hideCloseButton>{code.error.message}</MessageStrip> : null}
         {/* A paired agent whose SAP refuses it: say why rather than wait forever. */}
         {status.data?.paired && status.data.error ? <MessageStrip design="Critical" hideCloseButton>{status.data.error}</MessageStrip> : null}
-        <ol className="auth-ol">
+        <ol className="numbered">
           <li>
             <div>
               <b>{i18n.getText("ADMIN_PAIR_DOWNLOAD")}</b>
-              <div className="auth-dl">
+              <div className="download">
                 <Icon name="download" />
                 <a href={DOWNLOAD}>{DOWNLOAD}</a>
-                <button type="button" className="auth-btn auth-btn--sm" onClick={copy}>
+                <button type="button" className="btn btn--quiet btn--sm" onClick={copy}>
                   <Icon name={copied ? "accept" : "copy"} />{i18n.getText(copied ? "SHELL_AUTH_COPIED" : "SHELL_AUTH_COPY")}
                 </button>
               </div>
-              <p className="auth-note">{i18n.getText("ADMIN_PAIR_SMARTSCREEN")}</p>
+              <p className="note">{i18n.getText("ADMIN_PAIR_SMARTSCREEN")}</p>
             </div>
           </li>
           <li>
             <div>
               <b>{i18n.getText("ADMIN_PAIR_CODE")}</b>
-              <div className="auth-code">
+              <div className="code">
                 <code aria-live="polite" className={expired ? "expired" : undefined}>{code.data?.code ?? "····-····"}</code>
-                <button type="button" className="auth-btn auth-btn--fit" disabled={code.isPending} onClick={() => code.mutate(undefined)}>
+                <button type="button" className="btn btn--quiet btn--fit" disabled={code.isPending} onClick={() => code.mutate(undefined)}>
                   <Icon name="refresh" />{i18n.getText("ADMIN_PAIR_NEW_CODE")}
                 </button>
               </div>
               {code.data ? (
-                <p className="auth-note">{expired ? i18n.getText("ADMIN_PAIR_EXPIRED")
+                <p className="note">{expired ? i18n.getText("ADMIN_PAIR_EXPIRED")
                   : i18n.getText("ADMIN_PAIR_VALID", code.data.expiresAt.toLocaleTimeString(formatLocale(), { hour: "2-digit", minute: "2-digit" }))}</p>
               ) : null}
             </div>
           </li>
         </ol>
-        <div className="auth-wait" role="status">
-          <span className={connected ? "auth-pulse auth-pulse--done" : "auth-pulse"} />
+        <div className="wait" role="status">
+          <span className={connected ? "pulse pulse--done" : "pulse"} />
           {connected ? i18n.getText("SHELL_AUTH_AGENT_CONNECTED") : i18n.getText("SHELL_AUTH_AGENT_WAITING")}
         </div>
       </AuthCard>

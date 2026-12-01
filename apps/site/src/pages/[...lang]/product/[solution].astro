@@ -1,17 +1,16 @@
 ---
 import Base from "../../../layouts/Base.astro";
-import Sheet from "../../../components/Sheet.astro";
-import Snapshot from "../../../components/Snapshot.astro";
+import View from "../../../components/ui/View.astro";
 import SecurityDiagram from "../../../components/SecurityDiagram.astro";
 import DemoSheet from "../../../components/DemoSheet.astro";
 import Icon from "../../../components/Icon.astro";
 import "../../../styles/solution.css";
 import { dict, LANGS, type Lang } from "../../../i18n/index.ts";
 import { localePath } from "../../../lib/urls.ts";
-import { NEIGHBOURS, SOLUTIONS, SOLUTION_ICON, solutionPath, type SolutionSlug } from "../../../solutions.ts";
+import { NEIGHBOURS, SOLUTIONS, SOLUTION_ICON, SOLUTION_VIEWS, solutionPath, type SolutionSlug } from "../../../solutions.ts";
 
-// One page per solution (spec 2026-11-11 §7): the claim on a sheet, the real screen, three benefits
-// each with its own screen, two neighbours, the questions, and the offer that closes every page.
+// One page per solution: the claim, the product drawn, three benefits, two neighbours, the
+// questions, and the offer that closes every page.
 export const getStaticPaths = () => LANGS.flatMap((lang) => SOLUTIONS.map((solution) =>
   ({ params: { lang: lang === "en" ? undefined : lang, solution }, props: { lang, solution } })));
 
@@ -19,6 +18,7 @@ const { lang, solution } = Astro.props as { lang: Lang; solution: SolutionSlug }
 const t = dict[lang], s = t.solutions[solution], page = t.solutionPage;
 const site = Astro.site!.href.replace(/\/$/, "");
 const home = localePath(lang, "/"), path = solutionPath(solution);
+const views = SOLUTION_VIEWS[solution];
 const jsonLd = [
   { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
     { "@type": "ListItem", position: 1, name: "Confire", item: site + home },
@@ -29,49 +29,41 @@ const jsonLd = [
 ];
 ---
 <Base lang={lang} path={path} title={`${s.title} · Confire`} description={s.metaDescription} jsonLd={jsonLd}>
-  <div class="sol-head wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href={home}>Confire</a> / <span aria-current="page">{s.name}</span></nav>
-    <Sheet title={s.name} class="sol-sheet">
-      <h1>{s.title}</h1>
-      <p class="lead">{s.lead}</p>
-      <a class="btn btn--emph btn--lg" href="#demo">{t.nav.demo}</a>
-    </Sheet>
-  </div>
-
-  <section class="band sol-see" aria-labelledby="see-title">
+  <section class="art-head">
     <div class="wrap">
-      <h2 class="band-title" id="see-title">{page.see}</h2>
-      {solution === "security" ? <SecurityDiagram lang={lang} /> : <div class="sol-shot"><Snapshot name={solution} alt={s.shot} eager /></div>}
+      <nav class="crumbs" aria-label="Breadcrumb"><a href={home}>Confire</a> / <span aria-current="page">{s.name}</span></nav>
+      <div class="head">
+        <h1>{s.title}</h1>
+        <p class="lead">{s.lead}</p>
+        <a class="btn btn--primary btn--lg" href="#demo">{t.nav.demo}<Icon name="arrow-right" /></a>
+      </div>
+      <div class:list={["art-stage", { "art-stage--pair": views.length > 1 }]} aria-label={page.see} role="group">
+        {solution === "security" ? <SecurityDiagram lang={lang} /> : views.map((v) => <View lang={lang} view={v} />)}
+      </div>
+      <p class="stage-note">{t.footer.illustrative}</p>
     </div>
   </section>
 
-  <section class="band" aria-label={s.name}>
-    <div class="wrap benefits">
-      {s.benefits.map((b, i) => (
-        <article class:list={["benefit", { "benefit--text": !("alt" in b) }]}>
-          <div class="sheet benefit-text"><h2>{b.title}</h2><p>{b.body}</p></div>
-          {"alt" in b && b.alt && <Snapshot name={`${solution}-${i + 1}`} alt={b.alt} sizes="(min-width: 900px) 40rem, 100vw" />}
-        </article>
-      ))}
+  <section class="section" aria-label={s.name}>
+    <div class="wrap">
+      <ul class="work">{s.benefits.map((b) => <li class="benefit"><h2 class="h3">{b.title}</h2><p>{b.body}</p></li>)}</ul>
     </div>
   </section>
 
-  <section class="band" aria-labelledby="related-title">
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="wrap faq">
+      <div class="head"><h2 id="faq-title">{page.faq}</h2></div>
+      <div class="qa">{s.faq.map((f) => <details><summary>{f.q}<Icon name="navigation-down-arrow" /></summary><p>{f.a}</p></details>)}</div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="related-title">
     <div class="wrap">
-      <h2 class="band-title" id="related-title">{page.related}</h2>
+      <h2 class="h3 related-title" id="related-title">{page.related}</h2>
       <div class="neighbours">
         {NEIGHBOURS[solution].map((n) => (
-          <a href={localePath(lang, solutionPath(n))} class="neighbour sheet"><Icon name={SOLUTION_ICON[n]} /><span><b>{t.solutions[n].name}</b><small>{t.solutions[n].line}</small></span><Icon name="arrow-right" /></a>
+          <a href={localePath(lang, solutionPath(n))} class="neighbour"><Icon name={SOLUTION_ICON[n]} /><span><b>{t.solutions[n].name}</b><small>{t.solutions[n].line}</small></span><Icon name="arrow-right" /></a>
         ))}
-      </div>
-    </div>
-  </section>
-
-  <section class="band" id="faq" aria-labelledby="faq-title">
-    <div class="wrap">
-      <div class="sheet faq">
-        <h2 id="faq-title">{page.faq}</h2>
-        <div class="qa">{s.faq.map((f) => <details><summary>{f.q}<Icon name="navigation-down-arrow" /></summary><p>{f.a}</p></details>)}</div>
       </div>
     </div>
   </section>

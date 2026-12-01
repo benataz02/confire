@@ -16,6 +16,10 @@ export const SITE = {
   founder: "Beñat Azkarate",
   /** The founder sheet's portrait (a path under public/); empty draws his initials (spec 2026-11-11 §6.8). */
   founderPhoto: "",
+  /** The pilot customer (owner 2026-12-01: named, with a quote they approved). Empty renders nothing:
+   *  the hero's trust line and the quote beside it. `logo` is a path under public/; `quote` is shown
+   *  as written, in the customer's own language. */
+  pilot: { company: "", logo: "", person: "", role: "", quote: "" },
   /** Company profile URLs: the footer and Organization.sameAs. */
   social: { linkedin: "", instagram: "" },
 };

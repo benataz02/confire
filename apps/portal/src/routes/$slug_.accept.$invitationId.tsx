@@ -47,7 +47,7 @@ function Accept() {
       <PortalAuthLayout tenant={me.tenant}>
         <AuthCard center>
           <BusyIndicator active />
-          <p className="auth-note">{i18n.getText("PORTAL_INVITE_OPENING")}</p>
+          <p className="note">{i18n.getText("PORTAL_INVITE_OPENING")}</p>
         </AuthCard>
       </PortalAuthLayout>
     );
@@ -74,13 +74,13 @@ function Accept() {
       />
       <AuthCard onSubmit={() => accept.mutate({ id: d.id })}>
         {accept.error ? <MessageStrip design="Negative" hideCloseButton>{accept.error.message}</MessageStrip> : null}
-        <div className="auth-who">
-          <span className="auth-avatar" aria-hidden="true">{initials(company)}</span>
+        <div className="who">
+          <span className="avatar" aria-hidden="true">{initials(company)}</span>
           <b>{company}</b>
           <AuthChip tone="info">{i18n.getText(ROLE_KEY[d.role])}</AuthChip>
         </div>
-        <p className="auth-note">{i18n.getText("PORTAL_ACCEPT_ROLE_NOTE", i18n.getText(ROLE_KEY[d.role]), i18n.getText(ROLE_HELP_KEY[d.role]))}</p>
-        <button type="submit" className="auth-btn auth-btn--em" disabled={accept.isPending}>
+        <p className="note">{i18n.getText("PORTAL_ACCEPT_ROLE_NOTE", i18n.getText(ROLE_KEY[d.role]), i18n.getText(ROLE_HELP_KEY[d.role]))}</p>
+        <button type="submit" className="btn btn--primary" disabled={accept.isPending}>
           {accept.isPending ? i18n.getText("PORTAL_JOINING") : i18n.getText("PORTAL_ACCEPT_INVITATION")}
         </button>
       </AuthCard>

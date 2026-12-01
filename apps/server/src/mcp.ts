@@ -86,6 +86,7 @@ const handle = (request: Request) => requireMcpAuth(auth, serveMcp, {
 })(request);
 
 const MCP_HOST = new URL(mcpUrl).hostname;
+const MCP_PATH = new URL(mcpUrl).pathname;
 
 /** Whether a request is for the MCP host. index.ts sends those here before the staff app sees them. */
 export const isMcpHost = (req: Request) => new URL(req.url).hostname === MCP_HOST;
@@ -97,9 +98,12 @@ export const mcpHost = new Hono()
   // spec "Security Warning") carries one, and is refused.
   .use("*", async (c, next) => (c.req.header("origin") ? c.text("Forbidden origin", 403) : next()))
   .use("*", (c, next) => withLang(langOf(c.req.header("accept-language")), next))
+  // RFC 9728 puts the document at the path-inserted name (`…/oauth-protected-resource/mcp`), which the
+  // 401 challenge points to; the bare name too, for clients that only try the root.
   .get("/.well-known/oauth-protected-resource", (c) => auth.handler(c.req.raw))
+  .get(`/.well-known/oauth-protected-resource${MCP_PATH}`, (c) => auth.handler(c.req.raw))
   // As /rpc (serve.ts): a tool call is JSON, never a file.
-  .on(["GET", "POST", "DELETE"], "/", bodyLimit({ maxSize: 2 * 1024 * 1024 }), (c) => handle(c.req.raw));
+  .on(["GET", "POST", "DELETE"], MCP_PATH, bodyLimit({ maxSize: 2 * 1024 * 1024 }), (c) => handle(c.req.raw));
 
 /** The authorization server's discovery, on the staff app's host (the issuer's). */
 export function oauthDiscoveryRoutes() {

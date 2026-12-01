@@ -1,54 +1,61 @@
 ---
+import View from "../ui/View.astro";
 import Icon from "../Icon.astro";
-import { amount, dict, type Lang } from "../../i18n/index.ts";
+import { dict, type Lang } from "../../i18n/index.ts";
+import { SITE } from "../../site.config.ts";
 
-// The first viewport (spec 2026-11-11 §6.1): the page is the quotation being written. Its figures
-// are illustrative and add up: 4 × (6,840 + 2,115 + 1,535) = 41,960.
+// The first viewport (surface brief 2026-12-01): the promise said once, centred, and proven right
+// under it by the working demo. The steps are radio inputs, so every card is in the HTML and works
+// without a script; the script only advances them while the stage is on screen.
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const t = dict[lang].hero;
-const CODES = ["CV-1200-F", "CV-DRV-55", "CV-BLT-800"], PRICES = [6840, 2115, 1535], QTY = 4;
-const total = QTY * PRICES.reduce((a, b) => a + b, 0);
-/** "[800 mm belt|3]" → the value, marked, with the line it filled. */
-const parts = t.mail.body.split(/(\[[^\]]+\])/).map((p) => {
-  const m = p.match(/^\[([^|\]]+)(?:\|(\d))?\]$/);
-  return m ? { mark: m[1]!, line: m[2] } : { text: p };
-});
+const d = dict[lang], t = d.hero;
+const VIEWS = ["mail", "config", "quote"] as const;
 ---
-<div class="hero-band">
-  <section class="sheet hero" aria-labelledby="hero-title">
-    <header class="letterhead"><span class="lh-title">{t.docTitle}</span><span class="lh-no">{t.docNo}</span></header>
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap hero-head">
     <h1 id="hero-title">{t.title} <span class="accent">{t.titleAi}</span></h1>
-
-    <div class="hero-offer">
-      <p><b>{t.offer[0]}</b> {t.offer[1]} {t.offer[2]}</p>
-      <a class="btn btn--emph btn--lg" href="#demo">{t.demo}</a>
-      <a class="btn btn--ghost btn--lg" href="#solutions">{t.see}</a>
+    <p class="lead">{t.sub}</p>
+    <div class="hero-actions">
+      <a class="btn btn--primary btn--lg" href="#demo">{t.demo}<Icon name="arrow-right" /></a>
+      <a class="btn btn--quiet btn--lg" href="#how">{t.how}</a>
     </div>
+    <p class="trust">
+      {SITE.pilot.logo && <img class="trust-pilot" src={SITE.pilot.logo} alt={SITE.pilot.company} height="28" />}
+      <span>{d.strip.items.join(" · ")}</span>
+      <span class="trust-note">{d.strip.note}</span>
+    </p>
+  </div>
 
-    <aside class="attachment hero-mail">
-      <span class="mail-label">{t.mail.label}</span>
-      <strong>{t.mail.subject}</strong>
-      <p>{parts.map((p) => p.mark ? <mark>{p.mark}{p.line && <sup>{p.line}</sup>}</mark> : p.text)}</p>
-    </aside>
-
-    <div class="hero-doc" role="img" aria-label={t.label}>
-      <dl class="fields">
-        {(["customer", "date", "validUntil", "priceList"] as const).map((k) => <div class="field"><dt>{t.fields[k]}</dt><dd>{t.values[k]}</dd></div>)}
-      </dl>
-      <table class="lines">
-        <thead><tr><th class="n">#</th><th>{t.cols.item}</th><th>{t.cols.text}</th><th class="num">{t.cols.qty}</th><th class="num">{t.cols.price}</th></tr></thead>
-        <tbody>
-          {t.lines.map((text, i) => i < 2
-            ? <tr><td class="n">{i + 1}</td><td>{CODES[i]}</td><td>{text}</td><td class="num">{QTY}</td><td class="num">{amount(lang, PRICES[i]!)}</td></tr>
-            : <tr class="is-ai"><td class="n">{i + 1}</td><td>{CODES[i]}</td><td><span class="line--writing">{text}</span><span class="ai-text filled"><Icon name="ai" />{t.filled}</span></td><td class="num">{QTY}</td><td class="num"><span class="price-new">{amount(lang, PRICES[i]!)}</span></td></tr>)}
-          <tr class="empty"><td class="n">4</td><td></td><td></td><td></td><td></td></tr>
-        </tbody>
-      </table>
-      <div class="hero-foot">
-        <span class="stamp"><Icon name="sys-enter-2" />{t.posted}</span>
-        <div class="totals"><div><span class="muted">{t.total}</span><span class="grand num">{amount(lang, total, true)}</span></div><small class="muted">{dict[lang].footer.illustrative}</small></div>
+  <div class="wrap">
+    <div class="stage" id="how" role="group" aria-label={t.stepsLabel}>
+      {VIEWS.map((_, i) => <input type="radio" name="step" id={`step-${i + 1}`} class="step-input" checked={i === 0} />)}
+      <div class="steps">
+        {t.steps.map(([title, body], i) => <label for={`step-${i + 1}`}><b>{title}</b><span>{body}</span><i class="step-bar" aria-hidden="true"></i></label>)}
+      </div>
+      <p class="stage-note">{d.footer.illustrative}</p>
+      <div class="stage-cards">
+        {VIEWS.map((v, i) => <div class="stage-card" data-step={i + 1}><View lang={lang} view={v} /></div>)}
       </div>
     </div>
-  </section>
-</div>
+  </div>
+</section>
+
+<script>
+  // Advance the steps while the stage is visible, until the visitor picks one themselves.
+  const stage = document.querySelector<HTMLElement>(".stage")!;
+  const inputs = [...stage.querySelectorAll<HTMLInputElement>(".step-input")];
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let timer = 0, user = false;
+  const next = () => {
+    const i = inputs.findIndex((x) => x.checked);
+    inputs[(i + 1) % inputs.length]!.checked = true;
+  };
+  const stop = () => { clearInterval(timer); timer = 0; stage.removeAttribute("data-auto") };
+  stage.querySelector(".steps")!.addEventListener("pointerdown", () => { user = true; stop() });
+  stage.addEventListener("keydown", () => { user = true; stop() });
+  if (!still) new IntersectionObserver(([e]) => {
+    if (e!.isIntersecting && !user && !timer) { stage.setAttribute("data-auto", ""); timer = setInterval(next, 4800) }
+    else if (!e!.isIntersecting) stop();
+  }, { threshold: 0.35 }).observe(stage);
+</script>

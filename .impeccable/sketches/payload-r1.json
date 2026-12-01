@@ -1,0 +1,72 @@
+{
+  "title": "Choose the visual world for confire.ai (round 2)",
+  "question": "The roll assigned The Machine Control. Keep it, take the Nixie challenger, my pick, or the category standard, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "The Machine Control",
+      "kicker": "THE ROLL",
+      "lineage": "CNC control panels on the visitor's own shop floor (screen, soft keys, override dial, cycle start)",
+      "thesis": "The page is the control of a machine that makes quotations: load a customer's request, the program runs, a priced SAP quotation comes out, and the visitor works the keys.",
+      "palette": ["#c9cdd0", "#eef1f2", "#24282b", "#1f9d55", "#f2b705", "#5d36ff", "#d7261e"],
+      "materials": ["powder-coated panel", "membrane keys with printed legends", "a light control screen as the content field", "soft-key row as navigation", "override dial for quantity"],
+      "viewport": "One control face: the screen holds the headline, the request parsed line by line into a 'program' (extracted values in violet) and the quotation output with its total. Soft keys under the screen are the solution menu; the quantity dial reprices live; the green CYCLE START key is Book a demo.",
+      "risk": "A costume of the tool if it turns skeuomorphic. Must stay flat and printed, and a CEO may read it as too shop-floor.",
+      "raised": [
+        {"from": "operate-a-cutting-bench-select-rail", "raise": "State is a mark, not a hue: done is struck, missing is flagged, posted is stamped."},
+        {"from": "reefs-bioluminescent-nocturnal-chromatophore-skin-language", "raise": "Annotations are drawn on the object itself, never in tooltips."},
+        {"from": "clouds-storms-auroras-iridescent-cloud-edge", "raise": "Text fields stay achromatic; colour lives only on edges, keys and the values the AI extracted."},
+        {"from": "wayfinding-cartography-signage-midnight-transit-diagram", "raise": "The request-to-invoice lifecycle is a line with named stations that bends only at 45 and 90 degrees."},
+        {"from": "kraftwerk-man-machine", "raise": "Current reaches the node: each stage lights only when the one before it completes."}
+      ],
+      "html": ".impeccable/sketches/r1-assigned.html"
+    },
+    {
+      "id": "ch-nixie",
+      "kind": "challenger",
+      "catalogId": "operate-b-struck-cathode-gauze",
+      "label": "Struck Cathode",
+      "verdict": "competitive",
+      "lineage": "Nixie-tube counters on old test benches",
+      "thesis": "Every variant of the product is present as a dark ghost; the values from the customer's request are struck forward in cathode orange, and the price snaps.",
+      "palette": ["#11151c", "#2a241c", "#efe9df", "#ff7a1a"],
+      "materials": ["bronze anode gauze", "ghost numerals in depth", "glowing struck values"],
+      "viewport": "Headline over four tube stacks (quantity, length, belt, drive): all options as ghosts, the requested one glowing. Below, the SAP quotation number and the total in orange.",
+      "case": "Wins product clarity: configuring is literally striking one value out of every possible one. Loses audience identification to the machine control.",
+      "risk": "A dark ground drifts toward the dark AI-startup look you ruled out; it needs warmth and real light pages below.",
+      "html": ".impeccable/sketches/r1-nixie.html"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "label": "The Drawing Sheet",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "ISO engineering drawing sheets: zone border, title block, revision table, dimension lines",
+      "thesis": "The page is a drawing from the visitor's own engineering office: the request's values become dimensions, the title block is the quotation, the revision table is the project's lifecycle.",
+      "palette": ["#ffffff", "#151515", "#d9dde0", "#5d36ff", "#d3302f"],
+      "materials": ["drawing paper with zone border as the page grid", "orthographic line drawing", "dimension lines and leaders", "title block", "revision clouds"],
+      "viewport": "Zone border frames the viewport. Headline top left, the customer's quote at left with violet leaders into the drawn conveyor's dimensions. The revision table top right shows the lifecycle. The title block bottom right holds customer, document no., total and Book a demo.",
+      "risk": "The familiar strong answer for an industrial subject, and a drawing can feel like the engineer's world rather than the CEO's.",
+      "html": ".impeccable/sketches/r1-pick.html"
+    },
+    {"id": "ch-bench", "kind": "challenger", "catalogId": "operate-a-cutting-bench-select-rail", "label": "Cutting Bench", "verdict": "declined", "lineage": "film editing benches", "thesis": "Steps as frames on a rail.", "palette": ["#000000", "#ff6a13", "#ffffff"], "materials": ["film grain", "perforation"], "viewport": "A rail of punched frames.", "case": "Clear steps, but film editing isn't this buyer's world and the black-and-orange field fights the figures.", "risk": "Off-audience.", "kept": "State is a mark, not a hue."},
+    {"id": "ch-ceph", "kind": "challenger", "catalogId": "reefs-bioluminescent-nocturnal-chromatophore-skin-language", "label": "Chromatophore Skin", "verdict": "declined", "lineage": "cephalopod skin", "thesis": "Signals drawn on the body.", "palette": ["#efe4d2", "#8a3b2a", "#2bb5a0"], "materials": ["pigment cells"], "viewport": "A living textile.", "case": "No link to manufacturing, and the shader work would hide the quote.", "risk": "Pure spectacle.", "kept": "Annotations drawn on the object itself."},
+    {"id": "ch-cloud", "kind": "challenger", "catalogId": "clouds-storms-auroras-iridescent-cloud-edge", "label": "Iridescent Cloud Edge", "verdict": "declined", "lineage": "atmospheric optics", "thesis": "Colour only at edges.", "palette": ["#ffffff", "#5a6470", "#9be3c4", "#e7a3b5", "#8e7cff"], "materials": ["thin humanist sans", "spectral fringes"], "viewport": "White field, hairline colour.", "case": "Pretty, but the pastel fringes drift toward generic AI SaaS.", "risk": "Generic AI.", "kept": "Text stays achromatic; colour on edges only."},
+    {"id": "ch-transit", "kind": "challenger", "catalogId": "wayfinding-cartography-signage-midnight-transit-diagram", "label": "Midnight Transit Diagram", "verdict": "declined", "lineage": "metro maps", "thesis": "Lifecycle as a line map.", "palette": ["#14214a", "#ffffff", "#d7263d", "#2f6fd6", "#f2a900", "#2a9d5c"], "materials": ["enamel"], "viewport": "Lines meeting at an SAP interchange.", "case": "Good for the request-to-invoice story, but it needs the blue ground you ruled out and shows the quote itself weakly.", "risk": "Blue ground.", "kept": "Lifecycle as a 45/90-degree line with named stations."},
+    {"id": "ch-kraftwerk", "kind": "challenger", "catalogId": "kraftwerk-man-machine", "label": "Man-Machine Schematic", "verdict": "declined", "lineage": "Kraftwerk's identity", "thesis": "Wiring diagram of the flow.", "palette": ["#000000", "#ffffff", "#e3241b", "#f5b800", "#1f9d55"], "materials": ["neon rules", "grid"], "viewport": "Request wired to SAP.", "case": "A band's identity reads as costume to a factory owner, and the request-to-SAP wiring is less clear than a working panel.", "risk": "Costume.", "kept": "Each stage lights when current reaches it."}
+  ],
+  "reroll": {"registers": ["safer", "bolder"]},
+  "buildPath": {"value": "code"},
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The category standard",
+    "thesis": "The B2B SaaS page, played straight: big headline, an interactive product demo in a browser frame, the pilot's logo and quote, feature rows, FAQ, demo form.",
+    "palette": ["#ffffff", "#0f172a", "#2563eb"],
+    "materials": ["clean grid", "browser-framed UI", "logo bar"],
+    "viewport": "Centred headline and Book a demo, an embedded click-through demo below, the pilot's logo under it.",
+    "risk": "Indistinguishable from every CPQ vendor by design."
+  },
+  "steer": true
+}

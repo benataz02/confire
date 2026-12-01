@@ -156,8 +156,9 @@ export type FormField = {
   };
   /** runs in updateField; what it returns is merged into the record too (`previous`: before the edit) */
   onChange?: (value: unknown, formData: Row, previous: Row) => Row | void;
-  /** a built-in control, or a key of the page's `controls` */
-  controlType?: "textarea" | "checkbox" | "combobox" | "fieldGroup" | (string & {});
+  /** a built-in control, or a key of the page's `controls`. `input`: one line whatever its maxLength
+   *  (a name or a URL, not a long text) */
+  controlType?: "textarea" | "input" | "checkbox" | "combobox" | "fieldGroup" | (string & {});
   /** the ⓘ beside the label: what the field means */
   help?: string;
   placeholder?: string;

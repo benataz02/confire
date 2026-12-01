@@ -1,8 +1,8 @@
 ---
-import sap from "../generated/sap.css?raw";
+import monaSans from "@confire/brand/fonts/mona-sans-latin.woff2?url";
 import "../styles/tokens.css";
-import "../styles/document.css";
 import "../styles/components.css";
+import "../styles/ui.css";
 import ShellBar from "../components/ShellBar.astro";
 import Footer from "../components/Footer.astro";
 import Consent from "../components/Consent.astro";
@@ -11,8 +11,8 @@ import { alternates, localePath } from "../lib/urls.ts";
 import { dict } from "../i18n/index.ts";
 import { SITE } from "../site.config.ts";
 
-// Every page's frame and head (spec 2026-10-30 §12): canonical, hreflang, Open Graph, the theme's
-// variables inlined (§5.1), the two preloaded fonts, JSON-LD. `path` is language-neutral.
+// Every page's frame and head (spec 2026-10-30 §12): canonical, hreflang, Open Graph, the preloaded
+// face, JSON-LD. `path` is language-neutral.
 interface Props {
   lang: Lang;
   path: string;
@@ -37,7 +37,8 @@ const consent = Boolean(SITE.metaPixelId || SITE.linkedinPartnerId);
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f6f6f3">
   <title>{title}</title>
   <meta name="description" content={description}>
   {noindex && <meta name="robots" content="noindex">}
@@ -47,9 +48,7 @@ const consent = Boolean(SITE.metaPixelId || SITE.linkedinPartnerId);
   <script is:inline src="/lang.js"></script>
   <link rel="icon" href="/confire-logo.png" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="preload" href="/fonts/72-Regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/72-Black.woff2" as="font" type="font/woff2" crossorigin>
-  <style is:inline set:html={sap}></style>
+  <link rel="preload" href={monaSans} as="font" type="font/woff2" crossorigin>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Confire">
   <meta property="og:title" content={title}>
@@ -66,7 +65,7 @@ const consent = Boolean(SITE.metaPixelId || SITE.linkedinPartnerId);
   {/* Cookieless and EU-hosted: counts every visitor without consent (spec §10). */}
   {SITE.plausibleScript && <script is:inline defer data-domain="confire.ai" src={SITE.plausibleScript}></script>}
 </head>
-<body class="ground" data-conversion={conversion ? "" : undefined}>
+<body class="site" data-conversion={conversion ? "" : undefined}>
   <a class="skip" href="#main">{dict[lang].skip}</a>
   <ShellBar lang={lang} path={path} langs={langs} />
   <main id="main"><slot /></main>

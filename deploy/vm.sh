@@ -100,11 +100,11 @@ deploy)
     $SSH deploy@127.0.0.1 confire/deploy/update.sh
     shipped=app
   fi
-  # The site ships when apps/site changed since the build that is live (its release is named by sha).
+  # The site ships when apps/site or its look (packages/brand) changed since the live build (named by sha).
   live=$($SSH deploy@127.0.0.1 'basename "$(readlink site/current)"' 2>/dev/null || true)
-  if [ -z "$live" ] || ! git cat-file -e "$live^{commit}" 2>/dev/null || ! git diff --quiet "$live" "$head" -- apps/site; then
+  if [ -z "$live" ] || ! git cat-file -e "$live^{commit}" 2>/dev/null || ! git diff --quiet "$live" "$head" -- apps/site packages/brand; then
     # It is built from this working tree, so only when that is main's apps/site exactly.
-    if git diff --quiet "$head" -- apps/site && [ -z "$(git ls-files -o --exclude-standard apps/site)" ]; then
+    if git diff --quiet "$head" -- apps/site packages/brand && [ -z "$(git ls-files -o --exclude-standard apps/site packages/brand)" ]; then
       "$ROOT/deploy/vm.sh" site; shipped="${shipped:+$shipped + }site"
     else
       echo "apps/site here is not main's: site not shipped (vm.sh deploy again from a clean main)"

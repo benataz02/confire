@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-// The first paint before React (both index.html): the site's blue ground only on the pages before an
-// app, where it meets confire.ai; the app's own shell colour everywhere else, so a reload is not blue.
+// The first paint before React (both index.html): the site's ground only on the pages before an
+// app, where it meets confire.ai; the app's own shell colour everywhere else, so a reload keeps it.
 const run = (app: "app" | "portal", path: string) => {
   const html = require("node:fs").readFileSync(new URL(`../../${app}/index.html`, import.meta.url), "utf8") as string;
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
