@@ -142,7 +142,8 @@ export function ExprInput({
           data-expr-input
         />
         <span className="confire-expr-help-anchor">{icon}</span>
-        <ResponsivePopover className="confire-expr-pop" open={shown} opener={area.current} placement="Bottom"
+        {/* The list mounts while it shows: a rules grid has two of these boxes per row. */}
+        {shown ? <ResponsivePopover className="confire-expr-pop" open opener={area.current} placement="Bottom"
           horizontalAlign="Start" hideArrow preventInitialFocus preventFocusRestore tabIndex={-1}
           style={{ minWidth: width || undefined, maxWidth: `max(40rem, ${width}px)` }}
           onClose={() => setOpen(false)}>
@@ -159,7 +160,7 @@ export function ExprInput({
                 }} />
             ))}
           </List>
-        </ResponsivePopover>
+        </ResponsivePopover> : null}
       </>
   ) : (
     <Input
@@ -184,7 +185,8 @@ export function ExprInput({
       onChange={(e) => emit(e.target.value)}
       data-expr-input
     >
-      {sugg.map((s) => (
+      {/* Only for the focused field: an unfocused one never opens its list. */}
+      {focused && sugg.map((s) => (
         // text drives autocomplete/insertion (the full completed expression, preserving
         // mid-expression completion); children render key + label only.
         // ponytail: secondary blank for non-param kinds; functions still identify by the inserted "(".

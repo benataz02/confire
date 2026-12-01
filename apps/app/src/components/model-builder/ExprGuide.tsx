@@ -35,8 +35,9 @@ export function ExprHelp({ children }: { children: (icon: ReactElement) => React
           accessibleName={title} data-expr-guide
           onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }} />,
       )}
-      <Popover className="confire-expr-guide" headerText={title} placement="Bottom" horizontalAlign="End"
-        opener={icon.current ?? undefined} open={open && !!icon.current} onClose={() => setOpen(false)}>
+      {/* Mounted only while open: every expression field carries one, about 20 list items each. */}
+      {open && icon.current ? <Popover className="confire-expr-guide" headerText={title} placement="Bottom" horizontalAlign="End"
+        opener={icon.current} open onClose={() => setOpen(false)}>
         <div style={{ width: "min(30rem, 80vw)" }}>
           <Text style={{ display: "block", padding: "0.75rem 1rem", ...MUTED }}>{t("MODEL_EXPR_GUIDE_LEAD")}</Text>
           <List headerText={t("MODEL_EXPR_GUIDE_FUNCS")} separators="Inner">
@@ -61,7 +62,7 @@ export function ExprHelp({ children }: { children: (icon: ReactElement) => React
             ))}
           </List>
         </div>
-      </Popover>
+      </Popover> : null}
     </div>
   );
 }
