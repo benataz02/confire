@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
   Label, MultiComboBox, MultiComboBoxItem, ObjectStatus, Tag, Text, Title,
 } from "@ui5/webcomponents-react";
@@ -62,6 +62,8 @@ type Candidates = Awaited<ReturnType<typeof client.configs.get>>["candidates"];
 // quotation line. Each open parameter is a column and a filter. Below it, the same rows as bars:
 // what each unit price is made of. Every figure and the Lowest tag are the view's; the cap is a
 // message-popover warning.
+const EMPTY: never[] = [];
+
 export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, selection, onSelect, disabled, loading, lead }: {
   model: ModelDef;
   candidates: Candidates;
@@ -119,9 +121,12 @@ export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, s
   const sig = columns.map((c) => c.key).join();
   const [view, setView] = useState<{ sig: string; state: GridState } | null>(null);
   // Several quantities read as one block each; one quantity has nothing to group.
-  const state: GridState = view?.sig === sig
+  // Memoized, as everything derived below: the page renders this 3-5 times per edit, and each pass
+  // re-derived, filtered and sorted up to 600 rows and redrew the chart.
+  const multiBatch = batches.length > 1;
+  const state: GridState = useMemo(() => (view?.sig === sig
     ? view.state
-    : { columns: columns.map((c) => c.key), sortBy: DEFAULT_SORT, groupBy: batches.length > 1 ? [QTY] : [] };
+    : { columns: columns.map((c) => c.key), sortBy: DEFAULT_SORT, groupBy: multiBatch ? [QTY] : [] }), [view, sig, columns, multiBatch]);
 
   // A grid template must outlive the render (a new one is a new component type), so it reads only
   // its row and the currency.
@@ -153,21 +158,22 @@ export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, s
   const labelled = (assignment: Entries): Entries =>
     Object.fromEntries(keys.map((k) => [k, boolKeys.has(k) ? (boolText(assignment[k], yes, no) ?? "—") : (assignment[k] ?? "—")]));
 
-  const all = candidates.flatMap((c, i) => c.perBatch.map((b): Row => ({
+  const keysSig = keys.join();
+  const all = useMemo(() => candidates.flatMap((c, i) => c.perBatch.map((b): Row => ({
     ...Object.fromEntries(keys.map((k) => [k, boolKeys.has(k)
       ? (c.assignment[k] === true || c.assignment[k] === false ? c.assignment[k] : "—")
       : String(c.assignment[k] ?? "—")])),
     [IDX]: i, [QTY]: b.batchQty, [PRICE]: b.unitPrice, [TOTAL]: b.total, [LOWEST]: b.lowest,
     "#mat": b.material, "#ops": b.operations, "#oth": b.other, "#mrg": b.unitPrice - b.unitCost,
-  })));
+  }))), [candidates, keysSig, boolKeys]);
   // One filter per column that actually varies — a single value has nothing to narrow.
-  const domains = [...keys.map((k) => ({ key: k, label: paramLabel(k) })), { key: QTY, label: qtyText }]
+  const domains = useMemo(() => [...keys.map((k) => ({ key: k, label: paramLabel(k) })), { key: QTY, label: qtyText }]
     .map((d) => ({ ...d, values: [...new Set(all.map((r) => String(r[d.key])))] }))
-    .filter((d) => d.values.length > 1);
-  const rows = sortRows(
+    .filter((d) => d.values.length > 1), [all, keysSig, model.parameters, qtyText]);
+  const rows = useMemo(() => sortRows(
     all.filter((r) => Object.entries(filters).every(([k, vs]) => !vs.length || vs.includes(String(r[k])))),
     state.sortBy,
-  );
+  ), [all, filters, state.sortBy]);
 
   // Rebuilt on a refused click too: AnalyticalTable re-syncs its ticks when this object changes,
   // which is how a disabled grid puts a click back — it has no disabled selection of its own.
@@ -181,23 +187,45 @@ export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, s
   // how another row gets charted. One quantity needs no quantity in the label.
   // Each bar is its unit price split into shares, so every bar is one length and reads as a mix; the
   // price itself closes the row. A part no row has is left out, legend included.
-  const charted = rows.slice(0, CHART_MAX);
-  const parts = SEGMENTS.filter(([k]) => charted.some((r) => r[k] !== 0));
-  const dataset = charted.map((r) => ({
+  const charted = useMemo(() => rows.slice(0, CHART_MAX), [rows]);
+  const parts = useMemo(() => SEGMENTS.filter(([k]) => charted.some((r) => r[k] !== 0)), [charted]);
+  const dataset = useMemo(() => charted.map((r) => ({
     row: r,
     label: [candidateLabel(t, keys, labelled(candidates[r[IDX] as number]!.assignment)),
-      ...(batches.length > 1 ? [t("CONFIG_QTY_AXIS", fmt(r[QTY] as number))] : [])].join(" · "),
+      ...(multiBatch ? [t("CONFIG_QTY_AXIS", fmt(r[QTY] as number))] : [])].join(" · "),
     ...Object.fromEntries(parts.map(([k]) => [k, (r[k] as number) / ((r[PRICE] as number) || 1)])),
-  }));
+  })), [charted, parts, candidates, keysSig, boolKeys, multiBatch, i18n, yes, no]);
   // A recharts label: `index` is the row, the box is the last part's, which ends at the plot's edge.
-  const Total = ({ index, viewBox: b }: { index: number; viewBox: { x: number; y: number; width: number; height: number } }) => (
-    <text x={b.x + b.width + 12} y={b.y + b.height / 2} dominantBaseline="central"
-      style={{ fill: "var(--sapTextColor)", fontWeight: "bold" }}>
-      {money(dataset[index]!.row[PRICE] as number, currency)}
-    </text>
-  );
   // ponytail: room for the widest total by its length (~0.6em a character), not a text measurement.
   const totalRoom = 24 + 9 * Math.max(0, ...dataset.map((d) => money(d.row[PRICE] as number, currency).length));
+  // The chart's props, stable while its figures are: new ones made recharts redraw every bar per render.
+  const chart = useMemo((): Required<Pick<ComponentProps<typeof BarChart>, "dimensions" | "chartConfig" | "tooltipConfig" | "measures">> => {
+    const Total = ({ index, viewBox: b }: { index: number; viewBox: { x: number; y: number; width: number; height: number } }) => (
+      <text x={b.x + b.width + 12} y={b.y + b.height / 2} dominantBaseline="central"
+        style={{ fill: "var(--sapTextColor)", fontWeight: "bold" }}>
+        {money(dataset[index]!.row[PRICE] as number, currency)}
+      </text>
+    );
+    return {
+      dimensions: [{ accessor: "label" }],
+      chartConfig: {
+        resizeDebounce: 0, gridHorizontal: false,
+        margin: { left: 0, right: totalRoom },
+        xAxisConfig: { hide: true, domain: [0, 1], allowDataOverflow: true },
+        yAxisConfig: { axisLine: false, tickLine: false },
+        legendConfig: {
+          iconType: "square", iconSize: 12,
+          formatter: (v: string) => <span style={{ color: "var(--sapContent_LabelColor)" }}>{v}</span>,
+        },
+      },
+      tooltipConfig: { cursor: false, formatter: (_v, _n, item) => money(item.payload.row[item.dataKey as string], currency) },
+      measures: parts.map(([accessor, key, color], n) => ({
+        accessor, label: i18n.getText(key), stackId: "price", width: BAR,
+        color: `var(--sapChart_OrderedColor_${color})`,
+        ...(n === parts.length - 1 ? { hideDataLabel: false, DataLabel: Total } : { hideDataLabel: true }),
+      })),
+    };
+  }, [dataset, parts, totalRoom, currency, i18n]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
@@ -242,23 +270,8 @@ export function PriceAnalysis({ model, candidates: { keys, rows: candidates }, s
           <Title level="H6" style={{ marginBlockStart: "1.25rem" }}>{t("CONFIG_CHART")}</Title>
           {rows.length > CHART_MAX ? <Text>{t("CONFIG_CHART_CAPPED", String(CHART_MAX), String(rows.length))}</Text> : null}
           <BarChart className="confire-price-chart" style={{ height: `${dataset.length * BAR_ROW + 72}px` }}
-            dataset={loading ? [] : dataset} loading={loading} noAnimation dimensions={[{ accessor: "label" }]}
-            chartConfig={{
-              resizeDebounce: 0, gridHorizontal: false,
-              margin: { left: 0, right: totalRoom },
-              xAxisConfig: { hide: true, domain: [0, 1], allowDataOverflow: true },
-              yAxisConfig: { axisLine: false, tickLine: false },
-              legendConfig: {
-                iconType: "square", iconSize: 12,
-                formatter: (v: string) => <span style={{ color: "var(--sapContent_LabelColor)" }}>{v}</span>,
-              },
-            }}
-            tooltipConfig={{ cursor: false, formatter: (_v, _n, item) => money(item.payload.row[item.dataKey as string], currency) }}
-            measures={parts.map(([accessor, key, color], n) => ({
-              accessor, label: t(key), stackId: "price", width: BAR,
-              color: `var(--sapChart_OrderedColor_${color})`,
-              ...(n === parts.length - 1 ? { hideDataLabel: false, DataLabel: Total } : { hideDataLabel: true }),
-            }))} />
+            dataset={loading ? EMPTY : dataset} loading={loading} noAnimation dimensions={chart.dimensions}
+            chartConfig={chart.chartConfig} tooltipConfig={chart.tooltipConfig} measures={chart.measures} />
         </>
       ) : null}
     </div>
