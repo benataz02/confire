@@ -13,6 +13,17 @@ export function formatLocale(): string {
   return browser && browser.split("-")[0] === ui.split("-")[0] ? browser : ui;
 }
 
+const formats = new Map<string, Intl.NumberFormat>();
+/** One Intl.NumberFormat per locale and options: building one costs far more than using it, and a
+ *  board or grid formats hundreds of figures per render. Throws, uncached, as Intl does on a bad code.
+ *  Bounded by the locales × currencies × option sets the app uses (a handful). */
+export function numberFormat(locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = `${locale}|${JSON.stringify(opts)}`;
+  let f = formats.get(key);
+  if (!f) formats.set(key, (f = new Intl.NumberFormat(locale, opts)));
+  return f;
+}
+
 // Beas `Uc`, the column type table: how a value of each type reads in a cell, a facet, a display
 // field and the .xlsx export.
 
@@ -56,7 +67,7 @@ export function formatValue(v: unknown, type?: FieldType, options?: Option[], in
       return d ? d.toLocaleDateString(formatLocale()) : String(v);
     }
     case "number":
-      return typeof v === "number" && !integer ? v.toLocaleString(formatLocale(), { maximumFractionDigits: 6 }) : String(v);
+      return typeof v === "number" && !integer ? numberFormat(formatLocale(), { maximumFractionDigits: 6 }).format(v) : String(v);
     default:
       return typeof v === "object" ? JSON.stringify(v) : String(v);
   }

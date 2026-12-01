@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { money } from "./money.ts";
+import { numberFormat } from "./format.ts";
 
 test("no currency renders a plain number, not an invented symbol", () => {
   const out = money(1234.5);
@@ -23,4 +24,11 @@ test("always two decimals, whatever the currency's own digit count is", () => {
   expect(money(1234.5, "JPY")).toMatch(/50$/);
   expect(money(1234.5678, "KWD")).toMatch(/57$/);
   expect(money(1234.5)).toMatch(/50$/);
+});
+
+test("one formatter per locale and options, and never one locale's or currency's for another", () => {
+  const eur = { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
+  expect(numberFormat("es-ES", eur)).toBe(numberFormat("es-ES", { ...eur }));
+  expect(numberFormat("es-ES", eur).format(1234.5)).not.toBe(numberFormat("en-US", eur).format(1234.5));
+  expect(numberFormat("en-US", eur).format(1)).not.toBe(numberFormat("en-US", { ...eur, currency: "USD" }).format(1));
 });
