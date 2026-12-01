@@ -105,16 +105,16 @@ export function DealBoard({ query, pipelines, pipelineId, onPipeline, title, tog
               </header>
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.375rem 0.5rem 0.5rem" }}>
                 {here.map((c) => (
-                  <Card key={c.id} accessibleName={c.name}>
+                  <Card key={c.id} className="confire-board-card-host" accessibleName={c.name}>
                     <div className="confire-board-card" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
                             <button type="button" className="confire-board-card-open"
                               onClick={() => void navigate({ to: "/$slug/crm/deals/$id", params: { id: c.id } })}>{c.name}</button>
-                            {c.value != null ? <Text style={{ ...SMALL, flex: "none", fontVariantNumeric: "tabular-nums" }}>{money(c.value, currency)}</Text> : null}
+                            {c.value != null ? <span className="confire-board-small" style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>{money(c.value, currency)}</span> : null}
                           </div>
-                          <Text style={SMALL}>{c.companyName}</Text>
+                          <span className="confire-board-small">{c.companyName}</span>
                         </div>
                         <div className="confire-board-card-action">
                           <DealMoveMenu compact steps={steps} current={c.step} disabled={move.isPending}
@@ -125,7 +125,7 @@ export function DealBoard({ query, pipelines, pipelineId, onPipeline, title, tog
                         {c.stalled === "yes"
                           ? <ObjectStatus state="Critical" icon={<Icon name="lateness" mode="Decorative" />}>{t("CRM_STALLED")}</ObjectStatus>
                           : <span />}
-                        <Text title={t("BOARD_DAYS_IN_STEP", String(c.inStep))} style={SMALL}>{t("BOARD_DAYS", String(c.inStep))}</Text>
+                        <span className="confire-board-small" title={t("BOARD_DAYS_IN_STEP", String(c.inStep))}>{t("BOARD_DAYS", String(c.inStep))}</span>
                       </div>
                     </div>
                   </Card>

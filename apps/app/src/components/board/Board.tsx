@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bar, BusyIndicator, Card, Icon, MessageStrip, ObjectStatus, Text, Title } from "@ui5/webcomponents-react";
+import { Bar, BusyIndicator, Card, Icon, MessageStrip, ObjectStatus, Title } from "@ui5/webcomponents-react";
 import { lifecycleOf, movesFor, stepColor, stepState, type Step } from "@confire/db/lifecycle";
 import { retryError } from "@confire/ui/confirm.ts";
 import { formatLocale, parseIsoDate } from "@confire/ui/format.ts";
@@ -29,7 +29,6 @@ type BoardCard = {
 const TOP = 500;
 /** A due date this close is Critical. ponytail: one week for everyone; a workspace setting if lead times differ. */
 const DUE_SOON_DAYS = 7;
-const SMALL = { fontSize: "var(--sapFontSmallSize)", color: "var(--sapContent_LabelColor)" };
 
 /** An ordered or in-production card's due date (progressMany's `due`: SAP's ShipDate, Beas's DeliveryDate)
  *  as its status: past it Negative, within DUE_SOON_DAYS Critical. */
@@ -136,7 +135,7 @@ export function Board({ source, title, query, toggle }: {
                   return (
                     // One part: the title is the card's button, stretched over it (global.css' confire-board-card),
                     // the Move menu above. Who and how much, then when it is due and days in step.
-                    <Card key={c.id} accessibleName={c.name || t("CONFIG_NEW")}>
+                    <Card key={c.id} className="confire-board-card-host" accessibleName={c.name || t("CONFIG_NEW")}>
                       <div className="confire-board-card" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                         <div style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
@@ -145,9 +144,9 @@ export function Board({ source, title, query, toggle }: {
                                 onClick={() => void navigate({ to: "/$slug/configurations/$id", params: { id: c.id } })}>
                                 {c.name || t("CONFIG_NEW")}
                               </button>
-                              {c.value != null ? <Text style={{ ...SMALL, flex: "none" }}>{money(c.value, currency)}</Text> : null}
+                              {c.value != null ? <span className="confire-board-small" style={{ flex: "none" }}>{money(c.value, currency)}</span> : null}
                             </div>
-                            {c.customer ? <Text style={SMALL}>{c.customer}</Text> : null}
+                            {c.customer ? <span className="confire-board-small">{c.customer}</span> : null}
                           </div>
                           {moves.length ? (
                             <div className="confire-board-card-action">
@@ -170,7 +169,7 @@ export function Board({ source, title, query, toggle }: {
                               <span aria-hidden="true" className="confire-op-skel-bar" style={{ width: "6rem", height: "1rem" }} />
                             ) : <span />}
                             {c.inStep != null ? (
-                              <Text title={t("BOARD_DAYS_IN_STEP", String(c.inStep))} style={SMALL}>{t("BOARD_DAYS", String(c.inStep))}</Text>
+                              <span className="confire-board-small" title={t("BOARD_DAYS_IN_STEP", String(c.inStep))}>{t("BOARD_DAYS", String(c.inStep))}</span>
                             ) : null}
                           </div>
                         ) : null}
