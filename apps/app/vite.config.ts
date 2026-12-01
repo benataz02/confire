@@ -13,6 +13,9 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom", "@tanstack/react-query", "@tanstack/react-router", "@ui5/webcomponents-react", "@ui5/webcomponents", "@ui5/webcomponents-base"],
   },
+  // UI5's asset registrations (Assets.js: CLDR, texts, themes, icons) in one chunk beside the registries they
+  // fill, so they run before any component chunk asks for CLDR or texts; in the entry chunk they ran last.
+  build: { rolldownOptions: { output: { codeSplitting: { groups: [{ name: "ui5-assets", test: /\/@ui5\/webcomponents[a-z-]*\/dist\/(generated\/)?json-imports\/|\/@ui5\/webcomponents-base\/dist\/(prod\/)?asset-registries\// }] } } } },
   server: {
     // http://localhost:5173 is the sign-in host with no DOMAIN set (tenant.ts, @confire/ui/host.ts):
     // its OAuth callbacks and mailed links name this port, so another one would break them.

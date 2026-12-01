@@ -30,14 +30,16 @@ export function messageLoaders(files: Files) {
   }
   for (const group of Object.values(byLocale)) group.sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const read = async (load: () => Promise<string>) => parse(await load()) as Record<string, string>;
-  const merged = async (locale: string) => {
-    const out: Record<string, string> = {};
-    for (const [, load] of byLocale[locale] ?? []) Object.assign(out, await read(load));
-    return out;
-  };
+  // Every file requested at once (the first render waits on them), merged in path order.
+  const merged = async (locale: string) =>
+    Object.assign({}, ...(await Promise.all((byLocale[locale] ?? []).map(([, load]) => read(load))))) as Record<string, string>;
   const loaders: Record<string, () => Promise<Record<string, string>>> = {};
   for (const locale of Object.keys(byLocale)) {
-    loaders[locale] = async () => (locale === "en" ? merged("en") : { ...(await merged("en")), ...(await merged(locale)) });
+    loaders[locale] = async () => {
+      if (locale === "en") return merged("en");
+      const [en, own] = await Promise.all([merged("en"), merged(locale)]);
+      return { ...en, ...own };
+    };
   }
   return loaders;
 }

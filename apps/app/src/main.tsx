@@ -2,7 +2,7 @@ import "@confire/ui/global.css";
 import "@ui5/webcomponents-react/dist/Assets.js";
 import "@ui5/webcomponents-ai/dist/Assets.js"; // the AI components' own theme parameters and texts
 import "@ui5/webcomponents-icons/dist/AllIcons.js"; // registers the SAP-icons-v5 glyph loader (horizon); Assets.js only loads icon i18n. ponytail: AllIcons pulls the whole set — switch to per-icon imports if bundle size bites
-import "./i18n.ts"; // registers the texts, restores the chosen language and loads both before anything renders
+import "./i18n.ts"; // registers the texts and restores the chosen language; main awaits them below
 import { Modals, ThemeProvider } from "@ui5/webcomponents-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -14,6 +14,7 @@ import { routeTree } from "./routeTree.gen.ts";
 import { RouteError, RouteNotFound } from "@confire/ui/Boundaries.tsx";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
 import { applyStoredTheme } from "@confire/ui/appearance.ts";
+import { textsLoaded } from "@confire/ui/i18n.ts";
 import { client, meQuery, orpc, useCurrency } from "./orpc.ts";
 
 const queryClient = new QueryClient({
@@ -51,7 +52,10 @@ declare module "@tanstack/react-router" {
   }
 }
 
-await applyStoredTheme();
+// Awaited here, not in i18n.ts: a top-level await there let UI5 components in the shared chunks ask for
+// their texts and CLDR before this chunk had registered the Assets.js loaders (English fallback, en.json
+// from UI5's CDN). The first render still has its texts and theme.
+await Promise.all([textsLoaded(), applyStoredTheme()]);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
