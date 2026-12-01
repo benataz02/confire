@@ -1,0 +1,23 @@
+diff --git i/packages/ui/src/Boundaries.tsx w/packages/ui/src/Boundaries.tsx
+index f4a03aa..67dc477 100644
+--- i/packages/ui/src/Boundaries.tsx
++++ w/packages/ui/src/Boundaries.tsx
+@@ -2,9 +2,15 @@ import { useNavigate, useParams, useRouter, type ErrorComponentProps, type NotFo
+ import { Button, IllustratedMessage } from "@ui5/webcomponents-react";
+ import { useUiI18n } from "./i18n.ts";
+ import { useAppearance } from "./appearance.ts";
+-import "@ui5/webcomponents-fiori/dist/illustrations/ErrorScreen.js";
+-import "@ui5/webcomponents-fiori/dist/illustrations/PageNotFound.js";
+-import "@ui5/webcomponents-fiori/dist/illustrations/tnt/CodePlaceholder.js";
++import { registerIllustrationLoader } from "@ui5/webcomponents-base/dist/asset-registries/Illustrations.js";
++
++// The pictures load when a boundary first draws, not with every app's entry: each is four SVG sizes
++// (~50 KB gz together). The import registers the picture itself; UI5 reads it back from its registry.
++const lazyIllustration = (key: string, load: () => Promise<unknown>) =>
++  registerIllustrationLoader(key, () => load() as never);
++lazyIllustration("fiori/V4/ErrorScreen", () => import("@ui5/webcomponents-fiori/dist/illustrations/ErrorScreen.js"));
++lazyIllustration("fiori/V4/PageNotFound", () => import("@ui5/webcomponents-fiori/dist/illustrations/PageNotFound.js"));
++lazyIllustration("tnt/V4/CodePlaceholder", () => import("@ui5/webcomponents-fiori/dist/illustrations/tnt/CodePlaceholder.js"));
+ 
+ // Router-wide boundaries, wired as createRouter defaults in each app's main.tsx. Any route can still
+ // override with its own errorComponent/notFoundComponent. Each applies the saved theme and density

@@ -1,0 +1,116 @@
+diff --git i/packages/b1/package.json w/packages/b1/package.json
+index 487a8ba..52b1cc4 100644
+--- i/packages/b1/package.json
++++ w/packages/b1/package.json
+@@ -2,6 +2,7 @@
+   "name": "@confire/b1",
+   "type": "module",
+   "private": true,
++  "sideEffects": false,
+   "exports": {
+     ".": "./src/index.ts"
+   },
+diff --git i/packages/b1/src/metadata.ts w/packages/b1/src/metadata.ts
+index f170d31..183c4e6 100644
+--- i/packages/b1/src/metadata.ts
++++ w/packages/b1/src/metadata.ts
+@@ -64,7 +64,8 @@ const KIND: Record<string, B1FieldKind> = {
+ 
+ // Attributes come through prefixed with "@"; single children are objects, repeated ones arrays,
+ // so every access goes through `many()`.
+-const parser = new XMLParser({
++// Pure: the browser imports decodeBool from here and never parses, so the bundler drops the parser.
++const parser = /* @__PURE__ */ new XMLParser({
+   ignoreAttributes: false,
+   attributeNamePrefix: "@",
+   removeNSPrefix: true,
+diff --git i/packages/config-engine/package.json w/packages/config-engine/package.json
+index fe94fe5..c2c057d 100644
+--- i/packages/config-engine/package.json
++++ w/packages/config-engine/package.json
+@@ -2,6 +2,7 @@
+   "name": "@confire/config-engine",
+   "type": "module",
+   "private": true,
++  "sideEffects": false,
+   "exports": {
+     ".": "./src/index.ts"
+   },
+diff --git i/packages/config-engine/src/columns.ts w/packages/config-engine/src/columns.ts
+new file mode 100644
+index 0000000..83a9c7b
+--- /dev/null
++++ w/packages/config-engine/src/columns.ts
+@@ -0,0 +1,32 @@
++import type { LookupRef, ResolvedTable, Val } from "./model";
++
++// Apart from model.ts so a picker (cfl-configs.ts, on the staff app's first page) does not bring zod.
++
++/** Effective key/label columns, by convention for both named sources: 1st column = key, 2nd =
++ *  label. A ref that names them explicitly still wins — the builder stopped writing them. */
++export function refKeyCols(ref: LookupRef, all: string[] | undefined): { valueCol: string; labelCol?: string } {
++  if (ref.source === "manual") return { valueCol: "" };
++  return { valueCol: ref.valueCol || (all?.[0] ?? ""), labelCol: ref.labelCol ?? all?.[1] };
++}
++
++/** The rows of `t` a ref offers: all of them, or those its `where` keeps. */
++export function refRows(ref: LookupRef, t: Pick<ResolvedTable, "columns" | "rows">): Val[][] {
++  if (ref.source === "manual" || !ref.where) return t.rows;
++  const ci = t.columns.indexOf(ref.where.col);
++  const keep = new Set(ref.where.values.map(String));
++  return ci < 0 ? [] : t.rows.filter((r) => r[ci] !== null && r[ci] !== undefined && keep.has(String(r[ci])));
++}
++
++/** Source columns bound as `<param>_<col>`, the key column included (it is the code an author
++ *  sees in the source, so `<param>_<key>` must resolve too); ignores `ref.columns`. */
++export function derivedColumns(ref: LookupRef, all: string[] | undefined): string[] {
++  if (ref.source === "manual") return [];
++  return all ?? [];
++}
++
++/** Extra columns shown in pickers; `ref.columns` is the visibility subset. */
++export function displayColumns(ref: LookupRef, all: string[] | undefined): string[] {
++  if (ref.source === "manual") return [];
++  if (ref.columns) return ref.columns;
++  return derivedColumns(ref, all);
++}
+diff --git i/packages/config-engine/src/model.ts w/packages/config-engine/src/model.ts
+index 7405b56..49ec7aa 100644
+--- i/packages/config-engine/src/model.ts
++++ w/packages/config-engine/src/model.ts
+@@ -363,34 +363,7 @@ export type CatalogOperation = { desc: string; resource: string; setupMin: numbe
+ /** User-entered values only; absent key = open parameter. */
+ export type Entries = Record<string, Val>;
+ 
+-/** Effective key/label columns, by convention for both named sources: 1st column = key, 2nd =
+- *  label. A ref that names them explicitly still wins — the builder stopped writing them. */
+-export function refKeyCols(ref: LookupRef, all: string[] | undefined): { valueCol: string; labelCol?: string } {
+-  if (ref.source === "manual") return { valueCol: "" };
+-  return { valueCol: ref.valueCol || (all?.[0] ?? ""), labelCol: ref.labelCol ?? all?.[1] };
+-}
+-
+-/** The rows of `t` a ref offers: all of them, or those its `where` keeps. */
+-export function refRows(ref: LookupRef, t: Pick<ResolvedTable, "columns" | "rows">): Val[][] {
+-  if (ref.source === "manual" || !ref.where) return t.rows;
+-  const ci = t.columns.indexOf(ref.where.col);
+-  const keep = new Set(ref.where.values.map(String));
+-  return ci < 0 ? [] : t.rows.filter((r) => r[ci] !== null && r[ci] !== undefined && keep.has(String(r[ci])));
+-}
+-
+-/** Source columns bound as `<param>_<col>`, the key column included (it is the code an author
+- *  sees in the source, so `<param>_<key>` must resolve too); ignores `ref.columns`. */
+-export function derivedColumns(ref: LookupRef, all: string[] | undefined): string[] {
+-  if (ref.source === "manual") return [];
+-  return all ?? [];
+-}
+-
+-/** Extra columns shown in pickers; `ref.columns` is the visibility subset. */
+-export function displayColumns(ref: LookupRef, all: string[] | undefined): string[] {
+-  if (ref.source === "manual") return [];
+-  if (ref.columns) return ref.columns;
+-  return derivedColumns(ref, all);
+-}
++export { derivedColumns, displayColumns, refKeyCols, refRows } from "./columns.ts";
+ 
+ /** Derived value key for a param's source column, e.g. material_density. */
+ export const derivedKey = (paramKey: string, col: string) => `${paramKey}_${col}`;

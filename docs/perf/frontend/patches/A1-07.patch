@@ -1,0 +1,56 @@
+diff --git i/apps/app/src/main.tsx w/apps/app/src/main.tsx
+index f7c025c..4440260 100644
+--- i/apps/app/src/main.tsx
++++ w/apps/app/src/main.tsx
+@@ -2,6 +2,7 @@ import "@confire/ui/global.css";
+ import "@ui5/webcomponents-react/dist/Assets.js";
+ import "@ui5/webcomponents-ai/dist/Assets.js"; // the AI components' own theme parameters and texts
+ import "@ui5/webcomponents-icons/dist/AllIcons.js"; // registers the SAP-icons-v5 glyph loader (horizon); Assets.js only loads icon i18n. ponytail: AllIcons pulls the whole set — switch to per-icon imports if bundle size bites
++import "./shellIcons.ts";
+ import "./i18n.ts"; // registers the texts, restores the chosen language and loads both before anything renders
+ import { Modals, ThemeProvider } from "@ui5/webcomponents-react";
+ import { StrictMode } from "react";
+diff --git i/apps/app/src/shellIcons.ts w/apps/app/src/shellIcons.ts
+new file mode 100644
+index 0000000..59a7a8a
+--- /dev/null
++++ w/apps/app/src/shellIcons.ts
+@@ -0,0 +1,38 @@
++// The icons the shell and home draw, registered up front: one unregistered name makes AllIcons fetch the
++// whole SAP-icons set (~107 KB gz) before it paints. AllIcons stays the loader for every other page.
++// shortcut: the list is what a headless home load drew (lane A1 probe), upgrade to a lint when it drifts.
++import "@ui5/webcomponents-icons/dist/action-settings.js";
++import "@ui5/webcomponents-icons/dist/add.js";
++import "@ui5/webcomponents-icons/dist/alert.js";
++import "@ui5/webcomponents-icons/dist/area-chart.js";
++import "@ui5/webcomponents-icons/dist/bell.js";
++import "@ui5/webcomponents-icons/dist/business-objects-experience.js";
++import "@ui5/webcomponents-icons/dist/customer.js";
++import "@ui5/webcomponents-icons/dist/da.js";
++import "@ui5/webcomponents-icons/dist/edit.js";
++import "@ui5/webcomponents-icons/dist/employee.js";
++import "@ui5/webcomponents-icons/dist/error.js";
++import "@ui5/webcomponents-icons/dist/home.js";
++import "@ui5/webcomponents-icons/dist/inbox.js";
++import "@ui5/webcomponents-icons/dist/log.js";
++import "@ui5/webcomponents-icons/dist/menu2.js";
++import "@ui5/webcomponents-icons/dist/monitor-payments.js";
++import "@ui5/webcomponents-icons/dist/nav-back.js";
++import "@ui5/webcomponents-icons/dist/navigation-down-arrow.js";
++import "@ui5/webcomponents-icons/dist/overflow.js";
++import "@ui5/webcomponents-icons/dist/paper-plane.js";
++import "@ui5/webcomponents-icons/dist/person-placeholder.js";
++import "@ui5/webcomponents-icons/dist/product.js";
++import "@ui5/webcomponents-icons/dist/puzzle.js";
++import "@ui5/webcomponents-icons/dist/sales-document.js";
++import "@ui5/webcomponents-icons/dist/sales-order.js";
++import "@ui5/webcomponents-icons/dist/sales-quote.js";
++import "@ui5/webcomponents-icons/dist/search.js";
++import "@ui5/webcomponents-icons/dist/shipping-status.js";
++import "@ui5/webcomponents-icons/dist/slim-arrow-down.js";
++import "@ui5/webcomponents-icons/dist/slim-arrow-right.js";
++import "@ui5/webcomponents-icons/dist/slim-arrow-up.js";
++import "@ui5/webcomponents-icons/dist/sys-enter.js";
++import "@ui5/webcomponents-icons/dist/table-view.js";
++import "@ui5/webcomponents-icons/dist/translate.js";
++import "@ui5/webcomponents-icons/dist/tree.js";

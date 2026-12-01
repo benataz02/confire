@@ -31,3 +31,4 @@ apps/site/.astro/
 
 # Local exports of customer data (models, dumps): never in the public repo
 /backup/
+.perf/
