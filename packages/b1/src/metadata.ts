@@ -64,7 +64,8 @@ const KIND: Record<string, B1FieldKind> = {
 
 // Attributes come through prefixed with "@"; single children are objects, repeated ones arrays,
 // so every access goes through `many()`.
-const parser = new XMLParser({
+// Pure: the browser imports decodeBool from here and never parses, so the bundler drops the parser.
+const parser = /* @__PURE__ */ new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@",
   removeNSPrefix: true,

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ModelDefZ, ParamZ, TableDefZ, VisualZ, type ModelDef } from "./model";
+import { canonicalJson } from "./canonical.ts";
+export { canonicalJson };
 
 // A model is saved as what changed since the last save, not as the whole document: the builder
 // diffs its draft against the definition it loaded (`diffModel`) and the server lays that over the
@@ -43,18 +45,6 @@ export type ModelPatch = z.infer<typeof ModelPatchZ>;
 type Keyed = { key: string };
 type KeyedPatch<T> = { upsert?: T[]; remove?: string[]; order?: string[] };
 
-/** JSON with object keys sorted and `undefined` dropped. Postgres reorders jsonb keys and a spread
- *  reorders them too, so plain JSON.stringify would call an untouched item changed. */
-export function canonicalJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
-  if (v && typeof v === "object") {
-    const entries = Object.entries(v as Record<string, unknown>)
-      .filter(([, x]) => x !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, x]) => `${JSON.stringify(k)}:${canonicalJson(x)}`).join(",")}}`;
-  }
-  return JSON.stringify(v ?? null);
-}
 
 const sameJson = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
 
