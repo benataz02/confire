@@ -6,7 +6,7 @@ import { useUiI18n } from "../i18n.ts";
 
 /** One shimmer bar, `w` wide. Inside a UI5 text component (Title, Label, Text) it stands in for a
  *  glyph run, so that component's own line box sets the row height and the page keeps its rhythm. */
-const Bar = ({ w, h }: { w: string; h?: string }) => (
+export const Bar = ({ w, h }: { w: string; h?: string }) => (
   <span className="confire-op-skel-bar" style={{ width: w, height: h }} />
 );
 

@@ -11,6 +11,7 @@ import { sectionFields, sectionTables } from "../metadata.ts";
 import { negativeCount, PageMessages, type PageMessage } from "../PageMessages.tsx";
 import { evalDyn } from "../validation.ts";
 import { useViews } from "../views.ts";
+import { ObjectPageSkeleton } from "./ObjectPageSkeleton.tsx";
 import { applyObjectView, resolveObjectState, withTableColumns } from "./objectView.ts";
 import { objectPageHeaderArea, objectPageTitle, recordTitle, type RecordNavigation } from "./ObjectPageHeader.tsx";
 import type { Crumb } from "../PageBreadcrumbs.tsx";
@@ -27,7 +28,7 @@ import type { FormField, HeaderConfig, ObjectViewState, Section } from "../types
 export type { CreateAction } from "./useObjectRecord.ts";
 
 /** Object views are stored under `<entity>::object` (OBJECT_TABLE_SUFFIX on the server). */
-const objectTableId = (entity: string) => `${entity}::object`;
+export const objectTableId = (entity: string) => `${entity}::object`;
 
 type PageProps = Templates & {
   /** names the layout views and the remembered create action */
@@ -178,6 +179,9 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
         disabled={!layout.state} onClick={() => setLayoutOpen(true)} />
     </>
   );
+
+  // The saved layout reorders and hides sections: drawn before it lands, the page would jump.
+  if (!p.localViews && !layout.state) return <ObjectPageSkeleton />;
 
   return (
     <>

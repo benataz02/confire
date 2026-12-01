@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Button, DynamicPage, DynamicPageHeader, DynamicPageTitle, MessageStrip, Toolbar, ToolbarButton,
 } from "@ui5/webcomponents-react";
+import { Bar } from "../object-page/ObjectPageSkeleton.tsx";
 import { resolveColumns, resolveFilters, udfColumns, type Constraints } from "../metadata.ts";
 import {
   buildPool, decodeFilters, encodeFilters, resolveListState, toQuery, useViews, viewLabel,
@@ -163,6 +164,12 @@ export function ListReport({
   const phone = usePhone();
   const [snapped, setSnapped] = useState(phone);
 
+  // One placeholder until the view and its first rows are in, then the whole page at once — not a
+  // title, then a filter bar, then an empty table, then rows. A board (`content`) loads its own. The
+  // placeholder lives in this very DynamicPage: a fresh one has not drawn when the table mounts, and
+  // the table would count its rows off a zero height and fill in a beat later.
+  const loading = !state || (data.pending && !content);
+
   return (
     <DynamicPage
       hidePinButton
@@ -170,8 +177,8 @@ export function ListReport({
       onTitleToggle={(e) => setSnapped(e.target.headerSnapped)}
       titleArea={
         <DynamicPageTitle
-          heading={<ViewTitle title={feature.title} views={views} style={headingStyle} />}
-          snappedHeading={<ViewTitle title={feature.title} views={views} style={headingStyle} />}
+          heading={loading ? <SkeletonHeading /> : <ViewTitle title={feature.title} views={views} style={headingStyle} />}
+          snappedHeading={loading ? <SkeletonHeading /> : <ViewTitle title={feature.title} views={views} style={headingStyle} />}
           style={titleStyle}
           actionsBar={headerActions || source.homeTiles ? (
             <Toolbar design="Transparent">
@@ -185,12 +192,14 @@ export function ListReport({
           ) : undefined}
         />
       }
-      headerArea={state ? (
+      headerArea={
         <DynamicPageHeader>
-          <FilterHeader pool={pool} state={state} onApply={applyFilters} onRestore={restore}
-            showSearch={showSearch} filterTemplates={filterTemplates} />
+          {loading || !state ? <SkeletonFilters /> : (
+            <FilterHeader pool={pool} state={state} onApply={applyFilters} onRestore={restore}
+              showSearch={showSearch} filterTemplates={filterTemplates} />
+          )}
         </DynamicPageHeader>
-      ) : undefined}
+      }
     >
       {/* Flex column so the table gets exactly the leftover height and the page never scrolls.
           DynamicPage's content padding is `1rem 1rem 0`, so the bottom gap is ours to add: the top's. */}
@@ -200,9 +209,9 @@ export function ListReport({
             {connectionError(err, (k) => i18n.getText(k))?.message ?? err.message}
           </MessageStrip>
         ) : null}
-        {/* The leftover height. The Card (global.css) is the table itself, else the frame (the board). */}
-        <div className={state && content ? "confire-list-frame confire-list-card" : "confire-list-frame"}>
-          {state && content ? content : state ? (
+        {/* The leftover height. The Card (global.css) is the table itself, else the frame (the placeholder, the board). */}
+        <div className={loading || content ? "confire-list-frame confire-list-card" : "confire-list-frame"}>
+          {loading || !state ? <SkeletonTable /> : content ? content : (
             <Grid
               title={feature.title}
               className="confire-list-card"
@@ -233,10 +242,61 @@ export function ListReport({
                 </>
               )}
             />
-          ) : null}
+          )}
         </div>
         {footer}
       </div>
     </DynamicPage>
   );
 }
+
+// The placeholder's parts, the real page's geometry: the view selector's line, the filter bar's row
+// of 16.5rem fields and its Go / Clear / Adapt Filters row, the table card's toolbar and rows (enough for
+// any height: the card clips them). Bars are ObjectPageSkeleton's (global.css confire-op-skel-*, confire-lr-skel-*).
+const SkeletonHeading = ({ slot }: { slot?: string }) => (
+  <div slot={slot} style={{ ...headingStyle, display: "flex" }}><Bar w="7rem" h="1.25rem" /></div>
+);
+
+const SkeletonFilters = () => (
+  <div className="confire-lr-skel-filters" aria-hidden="true">
+    {[0, 1, 2, 3].map((i) => (
+      <div key={i} className="confire-lr-skel-field">
+        {i ? <span className="confire-lr-skel-label"><Bar w={`${4 + i}rem`} /></span> : null}
+        <span className="confire-op-skel-bar confire-lr-skel-control" style={{ width: "100%" }} />
+      </div>
+    ))}
+    <div className="confire-lr-skel-buttons">
+      {["2.5rem", "3rem", "6rem"].map((w) => <span key={w} className="confire-op-skel-bar confire-lr-skel-control" style={{ width: w }} />)}
+    </div>
+  </div>
+);
+
+function SkeletonTable() {
+  const i18n = useUiI18n();
+  return (
+    <div role="progressbar" aria-valuetext={i18n.getText("UI_BUSY")} title={i18n.getText("UI_PLEASE_WAIT")}>
+      <div aria-hidden="true">
+        <div className="confire-lr-skel-row confire-lr-skel-toolbar"><Bar w="10rem" h="1.125rem" /></div>
+        {Array.from({ length: 20 }, (_, r) => (
+          <div key={r} className="confire-lr-skel-row">
+            {[5, 8, 5, 6, 7].map((w, c) => <Bar key={c} w={`${r ? w : w - 1}rem`} />)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A list page before its ListReport can mount (its metadata on the way): the placeholder ListReport
+ *  itself draws while its view and first rows load, so the hand-over shows nothing new. */
+export const ListReportSkeleton = () => (
+  <DynamicPage
+    hidePinButton
+    titleArea={<DynamicPageTitle heading={<SkeletonHeading />} snappedHeading={<SkeletonHeading />} style={titleStyle} />}
+    headerArea={<DynamicPageHeader><SkeletonFilters /></DynamicPageHeader>}
+  >
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", paddingBottom: "1rem", boxSizing: "border-box" }}>
+      <div className="confire-list-frame confire-list-card"><SkeletonTable /></div>
+    </div>
+  </DynamicPage>
+);

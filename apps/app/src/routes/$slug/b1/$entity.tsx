@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, notFound, redirect, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BusyIndicator, MessageStrip, ToolbarButton } from "@ui5/webcomponents-react";
+import { MessageStrip, ToolbarButton } from "@ui5/webcomponents-react";
 import { client, orpc, useIsAdmin } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
 import { canRead } from "@confire/db/sap-access";
 import { b1Feature } from "../../../features/b1/index.ts";
 import { b1Label, localizedB1Feature, useCodeNames } from "../../../features/b1/localize.ts";
-import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
+import { ListReport, ListReportSkeleton } from "@confire/ui/list-report/ListReport.tsx";
 import { viewsQuery } from "@confire/ui/views.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
@@ -96,15 +96,16 @@ function EntityList({ feature }: { feature: EntityFeature }) {
   // Inviting a client writes a portal invitation (adminProcedure). Opening the partner does not.
   const isAdmin = useIsAdmin();
 
-  if (meta.isPending) return <BusyIndicator active delay={0} style={{ width: "100%", marginTop: "4rem" }} />;
   if (meta.error) return <PageError error={meta.error} />;
+  // The code names too: landing after the rows, they would rebuild every column under the user.
+  if (meta.isPending || !constraints) return <ListReportSkeleton />;
   const printable = meta.data.printable;
 
   return (
     <>
       <ListReport
         feature={feature.list}
-        constraints={constraints!.fields}
+        constraints={constraints.fields}
         data={data}
         onQuery={setQuery}
         keyOf={(r) => String(r[feature.keyField] ?? "")}
@@ -149,7 +150,7 @@ function EntityCreate({ feature }: { feature: EntityFeature }) {
   const constraints = useCodeNames(feature, d.constraints);
   const notifyClient = useNotifyClient(feature.entity);
 
-  if (d.loading) return <ObjectPageSkeleton />;
+  if (d.loading || (d.constraints && !constraints)) return <ObjectPageSkeleton />;
   if (d.error || !constraints) return <PageError error={d.error ?? new Error(i18n.getText("ADMIN_NO_METADATA"))} />;
   if (!constraints.writable) return <PageError error={new Error(i18n.getText("ADMIN_READONLY", constraints.label))} />;
   return (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUiSource, type UiSource } from "./source.tsx";
 import { isEmptyValue } from "./validation.ts";
@@ -329,7 +329,8 @@ export function useViews<S>({ tableId, systemViews, resolve, initial, local = fa
   // internal resize/sort state is rebuilt from the view instead of fighting it.
   const [epoch, setEpoch] = useState(0);
 
-  useEffect(() => {
+  // Before paint: with the list already cached, the first frame has the view, not a page without it.
+  useLayoutEffect(() => {
     if (!loaded || activeId !== null) return;
     const v = pickInitial(views, q.data?.activeId);
     setActiveId(v.id);

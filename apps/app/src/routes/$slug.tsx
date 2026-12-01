@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ORPCError } from "@orpc/client";
-import { meQuery } from "../orpc.ts";
+import { meQuery, orpc } from "../orpc.ts";
 import { authUrl, guardRedirect, isSlug, loginUrl } from "@confire/ui/host.ts";
 import { AppShell } from "../components/AppShell.tsx";
 
@@ -16,18 +16,24 @@ export const Route = createFileRoute("/$slug")({
     // beforeLoad re-runs on every navigation, so it's cached — an in-app route change costs
     // no network. Retry is off so a rejection bounces immediately.
     // The server re-checks membership on every procedure regardless — this is UX, not the boundary.
-    const me = await context.queryClient
-      .ensureQueryData({ ...meQuery, retry: false })
-      .catch((e: unknown) => {
-        const code = e instanceof ORPCError ? e.code : undefined;
-        // Auth lives on the sign-in host. FORBIDDEN means this workspace isn't theirs (a customer
-        // of it, say), so the dispatcher sends them to a place that is — it only ever picks a
-        // workspace they are a member of, which is what keeps this from ping-ponging. Anything else
-        // (a 500, a dead server) is a real failure: let it hit the error boundary rather than loop.
-        if (code === "UNAUTHORIZED") return loginUrl();
-        if (code === "FORBIDDEN") return authUrl("/login");
-        throw e;
-      });
+    const [me] = await Promise.all([
+      context.queryClient
+        .ensureQueryData({ ...meQuery, retry: false })
+        .catch((e: unknown) => {
+          const code = e instanceof ORPCError ? e.code : undefined;
+          // Auth lives on the sign-in host. FORBIDDEN means this workspace isn't theirs (a customer
+          // of it, say), so the dispatcher sends them to a place that is — it only ever picks a
+          // workspace they are a member of, which is what keeps this from ping-ponging. Anything else
+          // (a 500, a dead server) is a real failure: let it hit the error boundary rather than loop.
+          if (code === "UNAUTHORIZED") return loginUrl();
+          if (code === "FORBIDDEN") return authUrl("/login");
+          throw e;
+        }),
+      // Beside it, not after: whether the ShellBar's assistant toggle is on, so the shell's first
+      // frame has it. A failure only leaves the toggle to the shell's own read; no retry, so a
+      // refused `me` (redirected above) is not held up by this one's retries.
+      context.queryClient.ensureQueryData({ ...orpc.assistant.status.queryOptions(), retry: false }).catch(() => {}),
+    ]);
     if (typeof me === "string") return guardRedirect(me, preload);
     return { me };
   },

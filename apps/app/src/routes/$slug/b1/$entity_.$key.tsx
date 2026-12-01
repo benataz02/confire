@@ -33,7 +33,7 @@ function EntityRecord() {
   const d = useDetailView({ entity, routeKey: key, route: `/b1/${entity}`, recordNavigation: true });
   const constraints = useCodeNames(feature, d.constraints);
 
-  if (d.loading) return <ObjectPageSkeleton />;
+  if (d.loading || (d.constraints && !constraints)) return <ObjectPageSkeleton />;
   if (d.error || !constraints || !d.row) return <PageError error={d.error ?? new Error(i18n.getText("ADMIN_NOT_FOUND"))} />;
   return (
     <ObjectPage {...feature.detail.templates} entity={entity} constraints={constraints} data={d.row}

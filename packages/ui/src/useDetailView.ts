@@ -7,7 +7,8 @@ import { toast } from "./toast.ts";
 import { withMail } from "./mailToast.ts";
 import { useFieldConstraints, type EntityConstraints } from "./metadata.ts";
 import { useEntityNav } from "./EntityLink.tsx";
-import type { CreateAction } from "./object-page/ObjectPage.tsx";
+import { objectTableId, type CreateAction } from "./object-page/ObjectPage.tsx";
+import { viewsQuery } from "./views.ts";
 import type { Row } from "./types.ts";
 
 // BaseDetailView (LIST-REPORT-OBJECT-PAGE.md §2): one B1 record by its route key, with its ETag;
@@ -34,6 +35,9 @@ export function useDetailView({ entity, routeKey, route, isNew = false, recordNa
   const i18n = useUiI18n();
   const meta = useFieldConstraints(entity);
   const constraints = meta.data;
+  // The page's saved layout, read beside the record: ObjectPage waits for it, and asked only once
+  // the record is in it would be a second round trip on the skeleton.
+  useQuery(viewsQuery(orpc, objectTableId(entity)));
 
   const key = useMemo(() => {
     if (!constraints || isNew || routeKey === undefined) return undefined;

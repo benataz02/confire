@@ -87,4 +87,6 @@ export const businessPartners: EntityFeature = {
       },
     },
   },
+  // The documents' own: the form shows the name on its first frame, not the code then a lookup.
+  codeNames: { SalesPersonCode: { entitySet: "SalesPersons", value: "SalesEmployeeCode", label: "SalesEmployeeName" } },
 };

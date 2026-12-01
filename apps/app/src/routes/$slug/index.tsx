@@ -26,7 +26,17 @@ import { formatValue } from "../../reports/widgets.ts";
 // filtered to exactly those rows (the list reads its filters off the URL), so the number and the list
 // never disagree. Each user edits their own home (B1 Web Client's Edit Home Page): the tiles pinned
 // from a list (Save as Tile), which built-in ones show, and the order (homeLayout.ts).
-export const Route = createFileRoute("/$slug/")({ head: () => title(t("NAV_HOME")), component: Home });
+export const Route = createFileRoute("/$slug/")({
+  head: () => title(t("NAV_HOME")),
+  // What the page waits on (Postgres only, so a hover may warm it too), started with the route's
+  // code rather than once it has mounted. Not awaited: a click never waits for it. Only what is not
+  // cached yet (staleTime here decides the prefetch alone); the page's own reads refresh the rest.
+  loader: ({ context: { queryClient } }) => {
+    for (const q of [orpc.home.overview.queryOptions(), orpc.reports.tiles.queryOptions(), orpc.views.getState.queryOptions({ input: { key: HOME_KEY } })])
+      void queryClient.prefetchQuery({ ...q, staleTime: Infinity } as never);
+  },
+  component: Home,
+});
 
 const flag = (n: number | undefined, state: "Critical" | "Negative") => (n ? state : undefined);
 
@@ -60,9 +70,11 @@ function Home() {
   const currency = useCurrency();
   const me = useQuery(meQuery).data;
   const { greeting, today } = useGreeting(me?.user);
-  const { data: o } = useQuery(orpc.home.overview.queryOptions());
+  const overview = useQuery(orpc.home.overview.queryOptions());
+  const o = overview.data;
   // The user's saved reports, each its last run's headline: no SAP call here (reports spec §6.1).
-  const { data: reports } = useQuery(orpc.reports.tiles.queryOptions());
+  const reportTiles = useQuery(orpc.reports.tiles.queryOptions());
+  const reports = reportTiles.data;
   // Open documents per SAP list: one read through the agent, its own query, so the page never waits
   // on it and an agent that is down just leaves the tiles without a number. Once per sign-in: neither
   // coming back home nor refocusing the window reads it again (sign-out clears the cache), and the
@@ -181,6 +193,11 @@ function Home() {
     : { ...l, hidden: l.hidden?.includes(id) ? l.hidden.filter((x) => x !== id) : [...(l.hidden ?? []), id] });
   const drag = useRef<string | null>(null);
 
+  // The tiles appear together once the Postgres reads that decide them are in (which tiles, their
+  // order, their figures), not tile by tile with the layout shuffling them after. The SAP counts
+  // still come later, each tile already in its place with its own shimmer.
+  const ready = !saved.isPending && !overview.isPending && !reportTiles.isPending && !(isAdmin && billing.isPending);
+
   return (
     <ObjectPage hidePinButton
       titleArea={
@@ -194,14 +211,14 @@ function Home() {
                   <ToolbarButton design="Transparent" text={ui.getText("UI_CANCEL")} onClick={() => setDraft(null)} />
                 </>
               ) : (
-                <ToolbarButton design="Transparent" icon="edit" tooltip={t("HOME_EDIT")} accessibleName={t("HOME_EDIT")} onClick={() => setDraft(layout)} />
+                <ToolbarButton design="Transparent" icon="edit" tooltip={t("HOME_EDIT")} accessibleName={t("HOME_EDIT")} disabled={!ready} onClick={() => setDraft(layout)} />
               )}
             </Toolbar>
           } />
       }
       // Admins, until the workspace has billing details (admin-panel spec §5.4).
-      headerArea={billingMissing ? <ObjectPageHeader><BillingNotice onAdd={() => void navigate({ to: "/$slug/settings", search: { tab: "billing" } })} /></ObjectPageHeader> : undefined}>
-      {shown.map((g) => {
+      headerArea={ready && billingMissing ? <ObjectPageHeader><BillingNotice onAdd={() => void navigate({ to: "/$slug/settings", search: { tab: "billing" } })} /></ObjectPageHeader> : undefined}>
+      {!ready ? undefined : shown.map((g) => {
         const ids = g.tiles.map(idOf);
         return (
           <ObjectPageSection key={g.id} id={g.id} titleText={g.title}>

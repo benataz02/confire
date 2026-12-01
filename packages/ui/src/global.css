@@ -165,23 +165,6 @@ body {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none }
 }
 
-/* A new page, and a tab-mode ObjectPage's new tab, fade in the way a UI5 popup opens (Popup.css:
-   `.ui5-popup-opening` starts it at opacity .1). Plain CSS on mount, not a router view transition:
-   the ObjectPage swaps its tab before it reports the change, so a transition started by the
-   `?section=` navigate would capture the new tab on both sides. Opacity only — a transform would make
-   the page the containing block of its `position: fixed` / sticky children while it ran. */
-@keyframes confire-fade-in {
-  from { opacity: 0.1 }
-}
-ui5-navigation-layout > :not([slot]),
-.confire-tabs [data-component-name="ObjectPageSection"] {
-  animation: confire-fade-in 200ms cubic-bezier(0.2, 0, 0, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-  ui5-navigation-layout > :not([slot]),
-  .confire-tabs [data-component-name="ObjectPageSection"] { animation: none }
-}
-
 /* ObjectPage loading skeleton. Bars are AnalyticalTable's TablePlaceholder cells
    (placeholderShimmer, sapFontSize, sapElement_BorderCornerRadius); the page around them is UI5's. */
 @keyframes confire-op-skel-shimmer {
@@ -221,6 +204,36 @@ ui5-navigation-layout > :not([slot]),
   box-shadow: var(--sapContent_HeaderShadow);
 }
 .confire-op-skel-section { padding: 0 2rem 2rem }
+/* The List Report placeholder, measured against the real page in both densities: FilterBar's 1rem
+   padding, its 16.5rem fields (a 1rem label line over an input; the search has no label) and its
+   button row; the table card's toolbar and rows at the table's row height. */
+.confire-lr-skel-filters, .confire-lr-skel-row {
+  --confire-lr-skel-control: var(--sapElement_Height);
+  --confire-lr-skel-line: var(--sapElement_LineHeight);
+  --confire-lr-skel-toolbar: 2.75rem;
+  --confire-lr-skel-gap: 0.25rem;
+}
+.ui5-content-density-compact :is(.confire-lr-skel-filters, .confire-lr-skel-row) {
+  --confire-lr-skel-control: var(--sapElement_Compact_Height);
+  --confire-lr-skel-line: var(--sapElement_Compact_LineHeight);
+  --confire-lr-skel-toolbar: 2.5rem;
+  --confire-lr-skel-gap: 0.1875rem;
+}
+.confire-lr-skel-filters { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 1rem; padding-block: 1rem }
+.confire-lr-skel-field { display: flex; flex-direction: column; gap: var(--confire-lr-skel-gap); width: 16.5rem }
+.confire-lr-skel-label { display: flex; align-items: center; height: 1rem }
+.confire-op-skel-bar.confire-lr-skel-control { height: var(--confire-lr-skel-control); border-radius: var(--sapField_BorderCornerRadius) }
+.confire-lr-skel-buttons { display: flex; justify-content: flex-end; gap: 1rem; width: 100%; margin-top: calc(1rem + var(--confire-lr-skel-gap)) }
+.confire-lr-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  height: var(--confire-lr-skel-line);
+  padding: 0 1rem;
+  box-sizing: border-box;
+  border-bottom: var(--sapList_BorderWidth, 1px) solid var(--sapList_BorderColor);
+}
+.confire-lr-skel-row.confire-lr-skel-toolbar { height: var(--confire-lr-skel-toolbar); padding: 0 1.25rem }
 .confire-op-skel-section-title { display: flex; align-items: center; height: 2.25rem; margin-block: 0.25rem 1rem }
 @media (prefers-reduced-motion: reduce) {
   .confire-op-skel-bar { animation: none }

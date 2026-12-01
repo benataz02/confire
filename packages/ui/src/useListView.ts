@@ -19,6 +19,8 @@ export type ListData = {
   rows: Row[];
   total: number;
   loading: boolean;
+  /** no rows yet: the first page is on its way, or its query is not enabled yet */
+  pending: boolean;
   error: Error | null;
   hasMore: boolean;
   onLoadMore: () => void;
@@ -58,8 +60,10 @@ export function useListView(options: object, nav?: { route: string; keyOf: (row:
     rows,
     total: page.data?.pages[0]?.total ?? rows.length,
     // Busy only while a new query replaces the rows: AnalyticalTable dims loaded rows under its
-    // overlay, so a background refetch (remount, invalidate) swaps them in silently instead.
-    loading: page.isLoading || page.isPlaceholderData,
+    // overlay, so a background refetch (remount, invalidate) swaps them in silently instead. Pending,
+    // not isLoading: a query still waiting for its view is no rows yet, not "No data".
+    loading: page.isPending || page.isPlaceholderData,
+    pending: page.isPending,
     error: page.error,
     hasMore: page.hasNextPage,
     // Passed straight through: the table records the row count it fired at whether or not we act,

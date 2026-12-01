@@ -96,29 +96,33 @@ export function localizedB1Feature(entity: string, t: AdminText): EntityFeature 
   };
 }
 
-const dataOf = <T>(results: { data?: T }[]) => results.map((r) => r.data);
+const dataOf = <T>(results: { data?: T; isFetched: boolean }[]) =>
+  ({ data: results.map((r) => r.data), settled: results.every((r) => r.isFetched) });
 
 /**
  * The feature's `codeNames` laid over its metadata as Options. The grid (cells, group rows, the
  * export), the filter, the form and the header all draw an option's label, so each shows the name;
- * until the read lands, or if it fails, they show the code as before. Typed `enum`, so a name is
- * not end-aligned like a number.
+ * if the read fails they show the code. Undefined until every read has landed or failed: names
+ * arriving after the page drew would rebuild its columns and fields under the user, so the page
+ * waits on its skeleton instead. Typed `enum`, so a name is not end-aligned like a number.
  * ponytail: one page of the code table (B1_PAGE_SIZE, 100); a code past it shows as itself —
  * follow nextCursor if a tenant has more groups than that.
  */
 export function useCodeNames(feature: EntityFeature, c: EntityConstraints | undefined): EntityConstraints | undefined {
   const names = Object.entries(feature.codeNames ?? {});
-  const data = useQueries({
+  const { data, settled } = useQueries({
     queries: names.map(([, n]) => ({
       ...orpc.entities.rows.queryOptions({
         input: { entity: n.entitySet, query: { select: [n.value, n.label], filter: [], orderby: [{ field: n.label, dir: "asc" as const }] } },
       }),
       staleTime: 5 * 60_000,
+      // The page waits on these: a failed read falls back to the codes now, not after three retries.
+      retry: false,
     })),
     combine: dataOf,
   });
   return useMemo(() => {
-    if (!c) return c;
+    if (!c || !settled) return undefined;
     let fields = c.fields;
     names.forEach(([key, n], i) => {
       const rows = data[i]?.rows;
@@ -127,5 +131,5 @@ export function useCodeNames(feature: EntityFeature, c: EntityConstraints | unde
       fields = { ...fields, [key]: { ...fields[key], Type: "enum", Options } };
     });
     return fields === c.fields ? c : { ...c, fields };
-  }, [c, data, feature]);
+  }, [c, data, settled, feature]);
 }

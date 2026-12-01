@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { BusyIndicator } from "@ui5/webcomponents-react";
-import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
+import { ListReport, ListReportSkeleton } from "@confire/ui/list-report/ListReport.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { useFieldConstraints } from "@confire/ui/metadata.ts";
 import { useListView } from "@confire/ui/useListView.ts";
@@ -51,7 +50,7 @@ function DocList({ entity }: { entity: DocEntity }) {
     { route: `/docs/${entity}`, keyOf: (r) => r.DocEntry },
   );
 
-  if (meta.isPending) return <BusyIndicator active delay={0} style={{ width: "100%", marginTop: "4rem" }} />;
+  if (meta.isPending) return <ListReportSkeleton />;
   if (meta.error || !feature) return <PageError error={meta.error ?? new Error(i18n.getText("PORTAL_NO_METADATA"))} />;
   return (
     <ListReport

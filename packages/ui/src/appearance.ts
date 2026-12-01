@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { setTheme as applyTheme } from "@ui5/webcomponents-base/dist/config/Theme.js";
 import { boot } from "@ui5/webcomponents-base/dist/Boot.js";
+import { getIconData } from "@ui5/webcomponents-base/dist/asset-registries/Icons.js";
 
 // Theme and content density, remembered per browser — the user menu of both apps offers them.
 
@@ -23,13 +24,24 @@ export type Density = "cozy" | "compact";
  *  confire.ai. Nothing is stored until someone picks, so the OS keeps deciding for whoever never did. */
 const storedTheme = () => localStorage.getItem("theme") ?? "sap_horizon_auto";
 
+/** The 72 faces Horizon draws on every page: body, bold, headers, Semibold, buttons
+ *  (SemiboldDuplex) and the object header title (Black). UI5's @font-face has no font-display, so a
+ *  face still on its way is invisible text. */
+const FACES = ['1rem "72"', 'bold 1rem "72"', '1rem "72-Bold"', '1rem "72-Semibold"', '1rem "72-SemiboldDuplex"', '1rem "72Black"'];
+
 /** Each SPA awaits it before its first render. UI5 always boots in Morning: the bundle runs UI5's
  *  shared chunks, whose components boot it, before main.tsx's own imports register the other
  *  themes — and UI5 drops a theme registered mid-boot. So the theme is set once UI5 has booted, and
- *  nothing is drawn until it is in: the first frame is already Evening on a dark OS. */
+ *  nothing is drawn until it is in: the first frame is already Evening on a dark OS. The theme's icon
+ *  set (a chunk UI5 loads on the first icon) and the 72 faces are in too, so the shell's first frame
+ *  has its icons and its text. At most 3 s: a CDN that never answers still gets an app. */
 export async function applyStoredTheme() {
   await boot();
   await applyTheme(storedTheme());
+  await Promise.race([
+    Promise.allSettled([getIconData("add"), ...FACES.map((f) => document.fonts.load(f))]),
+    new Promise((r) => setTimeout(r, 3000)),
+  ]);
 }
 
 const bodyDensity = (): Density =>
