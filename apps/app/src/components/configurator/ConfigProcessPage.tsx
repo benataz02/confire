@@ -472,9 +472,9 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
       ]}
     </ObjectPage>
     {rail}
-    <ResponsivePopover open={!!markOpen && !!markSource} opener={markOpen?.opener} headerText={t("ASSISTANT_MARK_TITLE")}
+    {/* Both popovers mount only while open: closed, they stayed in the page for nothing. */}
+    {markOpen && markSource ? <ResponsivePopover open opener={markOpen.opener} headerText={t("ASSISTANT_MARK_TITLE")}
       onClose={() => setMarkOpen(null)}>
-      {markSource ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: "22rem" }}>
           <Text style={{ color: "var(--sapContent_LabelColor)" }}>
             {"chat" in markSource ? t("ASSISTANT_MARK_CHAT")
@@ -484,11 +484,10 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
           {"quote" in markSource && String(marked!.value) !== markSource.quote.trim()
             ? <Text>{t("ASSISTANT_MARK_READ", Array.isArray(marked!.value) ? marked!.value.join(", ") : String(marked!.value))}</Text> : null}
         </div>
-      ) : null}
-    </ResponsivePopover>
-    <Popover open={!!noticeOpener} opener={noticeOpener ?? undefined} onClose={() => setNoticeOpener(null)}>
+    </ResponsivePopover> : null}
+    {noticeOpener ? <Popover open opener={noticeOpener} onClose={() => setNoticeOpener(null)}>
       <Text style={{ maxWidth: "22rem", display: "block" }}>{t("ASSISTANT_NOTICE_LONG")}</Text>
-    </Popover>
+    </Popover> : null}
     </>
   );
 }

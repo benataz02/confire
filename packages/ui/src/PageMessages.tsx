@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Bar, Button, Link, MessageItem, MessageView, MessageViewButton, ResponsivePopover,
-  type ButtonDomRef, type MessageViewDomRef,
+  type ButtonDomRef,
 } from "@ui5/webcomponents-react";
 import { useUiI18n } from "./i18n.ts";
 
@@ -84,7 +84,6 @@ export function PageMessages({ messages, okText, onSection, openOn }: {
 }) {
   const i18n = useUiI18n();
   const button = useRef<ButtonDomRef>(null);
-  const view = useRef<MessageViewDomRef>(null);
   const [open, setOpen] = useState(false);
   const worst = SEVERITY.find((t) => messages.some((m) => m.type === t)) ?? "Positive";
   const counter = messages.filter((m) => m.type === worst).length;
@@ -97,11 +96,9 @@ export function PageMessages({ messages, okText, onSection, openOn }: {
     if (messages.some((m) => m.type === "Negative")) setOpen(true);
   }, [openOn, messages]);
 
-  // The popover keeps its content while closed, so it would reopen on the last details page.
-  const close = () => {
-    setOpen(false);
-    view.current?.navigateBack();
-  };
+  // The popover is mounted only while open (closed, its MessageView re-rendered with every keystroke on
+  // the page), so it always opens on the list, never on the last details page.
+  const close = () => setOpen(false);
   const go = (m: PageMessage) => {
     close();
     if (m.section) onSection(m.section);
@@ -127,14 +124,14 @@ export function PageMessages({ messages, okText, onSection, openOn }: {
           height, and MessageView (its panes at height:100%) fills whatever that is. Until then its
           height is the list's own. The cap is ours: UI5's leaves no margin below a full-height
           popover, which cuts its bottom resize handle off. */}
-      <ResponsivePopover className="confire-msgpop" headerText={i18n.getText("UI_MESSAGES")} opener={button.current ?? undefined}
-        open={open && !!button.current} onClose={close} resizable
+      {open && button.current ? <ResponsivePopover className="confire-msgpop" headerText={i18n.getText("UI_MESSAGES")} opener={button.current}
+        open onClose={close} resizable
         style={{ width: "26rem", maxHeight: "calc(100vh - 2rem)" }}
         footer={
           <Bar design="Footer"
             endContent={<Button design="Transparent" onClick={close}>{i18n.getText("UI_CLOSE")}</Button>} />
         }>
-        <MessageView ref={view} groupItems showDetailsPageHeader>
+        <MessageView groupItems showDetailsPageHeader>
           {messages.length === 0 ? (
             <MessageItem type="Positive" titleText={ok} />
           ) : (
@@ -149,7 +146,7 @@ export function PageMessages({ messages, okText, onSection, openOn }: {
             ))
           )}
         </MessageView>
-      </ResponsivePopover>
+      </ResponsivePopover> : null}
     </>
   );
 }

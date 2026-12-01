@@ -73,18 +73,19 @@ export function PrintActions({ entity, docEntry, disabled }: { entity: string; d
         loading={print.isPending} loadingDelay={0} onClick={() => void open()}>
         {i18n.getText("UI_PREVIEW")}
       </Button>
-      <Dialog
-        stretch
-        open={!!preview}
-        headerText={preview?.fileName ?? ""}
-        onClose={close}
-        footer={<Bar design="Footer" endContent={<Button onClick={close}>{i18n.getText("UI_CLOSE")}</Button>} />}
-      >
-        {preview ? (
+      {/* Mounted only while a preview shows: the timeline draws one PrintActions per document. */}
+      {preview ? (
+        <Dialog
+          stretch
+          open
+          headerText={preview.fileName}
+          onClose={close}
+          footer={<Bar design="Footer" endContent={<Button onClick={close}>{i18n.getText("UI_CLOSE")}</Button>} />}
+        >
           <iframe src={preview.url} title={preview.fileName}
             style={{ width: "100%", height: "100%", border: 0 }} />
-        ) : null}
-      </Dialog>
+        </Dialog>
+      ) : null}
     </>
   );
 }
