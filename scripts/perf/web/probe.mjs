@@ -56,7 +56,7 @@ const I18N_KEYS = (() => {
     if (f.isDirectory()) walk(join(d, f.name));
     else if (f.name.endsWith(".properties")) for (const l of readFileSync(join(d, f.name), "utf8").split("\n")) { const m = /^([A-Z][A-Z0-9_]*_[A-Z0-9_]+)\s*=/.exec(l); if (m) keys.add(m[1]); }
   } };
-  walk(join(REPO, "apps/app/src/i18n")); walk(join(REPO, "packages/ui/src/i18n"));
+  walk(join(REPO, "apps/app/src")); walk(join(REPO, "packages/ui/src/i18n")); // the app's parts sit beside their features
   return [...keys];
 })();
 
