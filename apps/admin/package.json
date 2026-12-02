@@ -10,25 +10,25 @@
   "dependencies": {
     "@confire/server": "workspace:*",
     "@confire/ui": "workspace:*",
-    "@orpc/client": "2.0.0-beta.45",
-    "@orpc/tanstack-query": "2.0.0-beta.45",
-    "@tanstack/react-query": "^5.101.0",
-    "@tanstack/react-router": "^1.170.46",
-    "@ui5/webcomponents": "^2.29.0",
-    "@ui5/webcomponents-base": "^2.29.0",
-    "@ui5/webcomponents-fiori": "^2.29.0",
-    "@ui5/webcomponents-icons": "^2.29.0",
-    "@ui5/webcomponents-react": "^2.29.0",
-    "better-auth": "1.7.15",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "@orpc/client": "catalog:",
+    "@orpc/tanstack-query": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-router": "catalog:",
+    "@ui5/webcomponents": "catalog:",
+    "@ui5/webcomponents-base": "catalog:",
+    "@ui5/webcomponents-fiori": "catalog:",
+    "@ui5/webcomponents-icons": "catalog:",
+    "@ui5/webcomponents-react": "catalog:",
+    "better-auth": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@tanstack/router-plugin": "^1.168.48",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.2",
-    "typescript": "^7.0.2",
-    "vite": "^8.0.16"
+    "@tanstack/router-plugin": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
   }
 }

@@ -42,10 +42,10 @@ Server 2012 R2).
 `TICKETBAI_SEND=off` and points `DATABASE_URL` at `confire_test`. Tests read `devOutbox` /
 `documentOutbox` / `tbaiOutbox` and await `notificationsSettled()`. Run `bun test` from the root.
 
-Pinned versions, bumped together: `better-auth` + the `auth` CLI + `@better-auth/mcp` +
-`@better-auth/oauth-provider` (exact); every `@orpc/*` on one `2.0.0-beta.N`. **oRPC is v2**:
-pretrained knowledge is v1, so load the `orpc*` skills (no `ORPCError.status`; `errorStatus` in
-`serve.ts` maps codes). `react-email` pinned at 6.11.3.
+Versions live in the root catalog (`"catalog"` in `package.json`; workspaces say `"catalog:"`): bump
+them there. The `bunx auth@1.7.15` script (`apps/server`) follows `better-auth` by hand. **oRPC is
+v2**: pretrained knowledge is v1, so load the `orpc*` skills (no `ORPCError.status`; `errorStatus` in
+`serve.ts` maps codes). `react-email` pinned at 6.11.2.
 
 ## Processes
 

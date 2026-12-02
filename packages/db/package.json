@@ -11,14 +11,13 @@
     "./crm": "./src/crm.ts"
   },
   "dependencies": {
-    "@confire/b1": "workspace:*",
     "@confire/config-engine": "workspace:*",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "catalog:",
     "pg": "^8.22.0",
-    "zod": "^4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.0",
+    "@types/bun": "catalog:",
     "@types/pg": "^8.20.0",
     "drizzle-kit": "^0.31.10"
   }

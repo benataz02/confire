@@ -12,13 +12,13 @@
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",
     "@confire/brand": "workspace:*",
-    "@sap-theming/theming-base-content": "^11.36.4",
-    "@ui5/webcomponents-base": "^2.29.0",
-    "@ui5/webcomponents-icons": "^2.29.0",
     "astro": "^7.4.4"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.0",
+    "@sap-theming/theming-base-content": "^11.36.4",
+    "@types/bun": "catalog:",
+    "@ui5/webcomponents-base": "catalog:",
+    "@ui5/webcomponents-icons": "catalog:",
     "playwright-core": "1.62.1"
   }
 }

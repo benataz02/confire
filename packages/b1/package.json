@@ -7,9 +7,9 @@
     ".": "./src/index.ts"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.0"
+    "@types/bun": "catalog:"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.11.0"
+    "fast-xml-parser": "catalog:"
   }
 }

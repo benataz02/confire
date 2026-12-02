@@ -34,6 +34,11 @@
         "scripts/*.ts",
         "test/**/*.test.ts",
         "public/lang.js"
+      ],
+      "ignoreDependencies": [
+        "@sap-theming/theming-base-content",
+        "@ui5/webcomponents-base",
+        "@ui5/webcomponents-icons"
       ]
     },
     "packages/*": {
@@ -50,7 +55,8 @@
   "ignoreDependencies": [
     "@modelcontextprotocol/server",
     "@tanstack/intent",
-    "@tanstack/router-core"
+    "@tanstack/router-core",
+    "playwright-core"
   ],
   "ignoreBinaries": [
     "go",
