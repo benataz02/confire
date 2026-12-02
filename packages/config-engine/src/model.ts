@@ -333,6 +333,13 @@ export const ModelDefZ = z.object({
 });
 export type ModelDef = z.infer<typeof ModelDefZ>;
 
+/** Each parameter's and table's label by key. A revision stores keys (§7.4); the timeline and the
+ *  mail that lists it read them with the model as it is now. */
+export const modelLabels = (def: ModelDef | undefined): Record<string, string> => Object.fromEntries([
+  ...(def?.parameters ?? []).map((x) => [x.key, x.label || x.key]),
+  ...(def?.tables ?? []).map((t) => [t.key, t.title || t.key]),
+]);
+
 export type Option = { value: Val; label: string };
 export type ResolvedTable = {
   columns: string[];

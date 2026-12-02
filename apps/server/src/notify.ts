@@ -4,7 +4,7 @@ import {
   type Lifecycle, type MovedPayload, type NotificationParams, type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import { tenantCurrency } from "./b1.ts";
-import { modelLabels } from "./config-project.ts";
+import { modelLabels } from "@confire/config-engine";
 import { CONFIRE, MAIL_LOCALE, mailLang, type MailLang } from "./mail/layout.tsx";
 import type { SendResult } from "./mail/mailer.ts";
 import {

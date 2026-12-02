@@ -3,7 +3,7 @@ import { modelMessagesToUIMessages, type ContentPart, type ModelMessage } from "
 import { z } from "zod";
 import { db, assistantSettings } from "@confire/db";
 import { adminProcedure, userProcedure } from "../base.ts";
-import { createProject, Customer } from "./configs.ts";
+import { createProject, Customer } from "../../config-project.ts";
 import { extractInto } from "../../assistant/extract.ts";
 import { copyToProject, fileParts, FileRefZ, type FileRef } from "../../assistant/files.ts";
 import { ASSISTANT_MODEL, available } from "../../assistant/model.ts";

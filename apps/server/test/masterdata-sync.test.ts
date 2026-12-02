@@ -3,7 +3,8 @@ import { and, asc, eq } from "drizzle-orm";
 import { db, configMasterdata, sapCache } from "@confire/db";
 import { ensureFresh, pageRows, rowCache, syncMasterdata } from "../src/masterdata-sync.ts";
 import { entry, forget, type RowsHeader } from "../src/sap-cache.ts";
-import type { MasterdataQueryRow, QueryRunner } from "../src/lookups.ts";
+import type { MasterdataQueryRow } from "../src/lookups.ts";
+import type { QueryRunner } from "../src/b1.ts";
 
 // The sync walks a B1 read page by page and inserts as it goes — there is no maxPages cap, so the
 // two things that can go wrong silently are a cursor that never ends and a half-written table.

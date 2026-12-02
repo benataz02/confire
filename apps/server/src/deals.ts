@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { activity, company, configuration, db, deal, dealConfiguration, member, person } from "@confire/db";
 import { staffOf } from "./notifications.ts";
 import { defaultPipeline, pipelineOf } from "./pipelines.ts";
-import { createProject } from "./orpc/routers/configs.ts";
+import { createProject } from "./config-project.ts";
 import { t } from "./i18n/index.ts";
 import type { DbOrTx } from "./lifecycle.ts";
 import type { DealQualification } from "@confire/db/crm";

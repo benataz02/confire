@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
 import { db, sapCache, sapConnection, type CacheKind } from "@confire/db";
-import type { RowQuery } from "./lookups.ts";
+import type { RowQuery } from "./b1.ts";
 
 // Everything Confire keeps from SAP (spec 2026-11-09-sap-cache-design.md), and the only module that
 // touches `sap_cache`. Seq 0 is an entry; a many-row entry's SAP rows are seq 1..n. Two rules hold

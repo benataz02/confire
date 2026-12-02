@@ -4,7 +4,7 @@ import { db, configModel, configuration, configurationEvent, fixedTarget, lifecy
 import { tenantConnector, viaB1 } from "./b1.ts";
 import type { Connector } from "@confire/b1";
 import { dueOf, furthestOf, lineChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
-import { modelLabels } from "./config-project.ts";
+import { modelLabels } from "@confire/config-engine";
 import { beasOf, enterFixed, quotedEvent, staffVisible, type Actor } from "./lifecycle.ts";
 
 // A configuration's timeline (spec §8), for both sides: the events, and the SAP documents its quotations

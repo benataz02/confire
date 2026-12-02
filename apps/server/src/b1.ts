@@ -7,7 +7,7 @@ import {
 } from "@confire/b1";
 import { decryptSecret } from "./crypto.ts";
 import { cached, forget } from "./sap-cache.ts";
-import { DEFAULT_PAGE, type QueryRunner } from "./lookups.ts";
+import type { ODataQuery, Val } from "@confire/config-engine";
 import { lang, t } from "./i18n/index.ts";
 
 export type { Connector };
@@ -155,6 +155,44 @@ export async function viaB1<T>(fn: () => Promise<T>): Promise<T> {
     throw toOrpcError(e);
   }
 }
+
+/** Rows per B1 page: the `$top` Confire asks for, and (via packages/b1's pageHeader) the
+ *  `Prefer: odata.maxpagesize` that goes with it. The Service Layer's own default is **20**, so
+ *  without both a "give me 100" read quietly comes back with 20. `B1_PAGE_SIZE` tunes it per install
+ *  — a slow WAN to the agent wants smaller pages, a fast LAN larger ones; unset, 0 or junk is 100.
+ *  It is every list and value-help page too, so it is also how many rows one page shows.
+ *  ponytail: one size for every tenant; make it a sap_connection column if tenants need different ones. */
+export const DEFAULT_PAGE = Math.max(1, Number(process.env.B1_PAGE_SIZE) || 100);
+
+type QueryPage = {
+  rows: Record<string, unknown>[];
+  /** $skip for the next page; absent = the last page. */
+  nextSkip?: number;
+};
+
+/** The injected read hop, one page per call. Used by the sync and by the editor's live preview —
+ *  never by a resolve. */
+export type QueryRunner = (
+  target: "b1" | "beas",
+  query: ODataQuery,
+  columns: string[],
+  opts?: { skip?: number; top?: number },
+) => Promise<QueryPage>;
+
+/** What a caller wants out of the cache: a page of it, or the rows holding particular values in
+ *  one column. One shape rather than three methods, so a test fakes one function. */
+export type RowQuery = {
+  skip?: number;
+  top?: number;
+  /** restrict to rows whose `col` holds one of `values` — the off-page binding and price reads */
+  col?: string;
+  values?: Val[];
+  /** a ref's own row filter (LookupRef.where), ANDed with the rest — the value help of a filtered domain */
+  where?: { col: string; values: Val[] };
+  /** case-insensitive substring over `searchCols` — the value help's search box */
+  search?: string;
+  searchCols?: string[];
+};
 
 /** The production QueryRunner: turns a model's structured query into transport calls.
  *  `$select` is derived here from the source's declared columns — the model never stores one.

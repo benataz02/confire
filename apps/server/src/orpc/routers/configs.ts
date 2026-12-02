@@ -14,7 +14,7 @@ import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../
 import { scoreRows } from "../../similarity.ts";
 import { copyName } from "../../copy-name.ts";
 import {
-  calculateProject, keepsCandidates, liveEngine, loadModel, masterdataRows, QueryPageZ, queryTablePage,
+  calculateProject, createProject, Customer, keepsCandidates, liveEngine, loadModel, masterdataRows, QueryPageZ, queryTablePage,
 } from "../../config-project.ts";
 import { PatchZ, SourcesZ, defaultQuantities, patchColumns, patchProblems, touchesEngine, writtenOf } from "../../config-patch.ts";
 import { configView } from "../../config-view.ts";
@@ -187,19 +187,6 @@ const withUdfs = async (tenantId: string) => {
 
 /** The configurations one quotation carries. ponytail: 20, the list's selection; raise with the page. */
 const ProjectIdsZ = z.array(z.uuid()).min(1).max(20).describe("The configurations to quote, one customer's; one for a single configuration");
-
-export const Customer = z.object({ cardCode: z.string().min(1), cardName: z.string() });
-
-/** A new configuration of a model at its lifecycle's first step (lifecycle.ts createConfiguration). The
- *  assistant's start passes `via` so the timeline says who made it. */
-export async function createProject(
-  tenantId: string, userId: string,
-  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null },
-  via?: "assistant" | "mcp",
-) {
-  const model = await loadModel(tenantId, input.modelId);
-  return createConfiguration(tenantId, staff(userId), { ...input, modelId: model.id, batches: model.definition.batchDefaults }, via);
-}
 
 export const configsRouter = {
   // Members can list models (id + name only) to start a configuration; editing stays admin-only.

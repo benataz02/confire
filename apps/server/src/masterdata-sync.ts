@@ -1,8 +1,6 @@
-import { runnerFor, tenantConnector } from "./b1.ts";
+import { DEFAULT_PAGE, runnerFor, tenantConnector, type QueryRunner, type RowQuery } from "./b1.ts";
 import { fail, fill, rows } from "./sap-cache.ts";
-import {
-  DEFAULT_PAGE, type MasterdataQueryRow, type MasterdataRow, type QueryRunner, type RowCache, type RowQuery,
-} from "./lookups.ts";
+import type { MasterdataQueryRow, MasterdataRow, RowCache } from "./lookups.ts";
 
 // The one place a query masterdata's values move from SAP into sap_cache, and the one place a
 // resolve reads them back out. Everything downstream of `rowCache` is SAP-free by construction.

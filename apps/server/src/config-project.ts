@@ -14,7 +14,7 @@ import { ensureFresh, pageRows, rowCache } from "./masterdata-sync.ts";
 import { header } from "./sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "./b1.ts";
-import { lifecycleFor, type Side } from "./lifecycle.ts";
+import { createConfiguration, lifecycleFor, type Side } from "./lifecycle.ts";
 import type { InputPatch } from "./config-patch.ts";
 import { t } from "./i18n/index.ts";
 
@@ -58,13 +58,6 @@ export type LoadedModel = Awaited<ReturnType<typeof loadModel>>;
 const withMargin = (model: LoadedModel, margin: number | null | undefined): LoadedModel =>
   margin == null ? model
   : { ...model, definition: { ...model.definition, pricing: { ...model.definition.pricing, margin } } };
-
-/** Each parameter's and table's label by key. A revision stores keys (§7.4); the timeline and the
- *  mail that lists it read them with the model as it is now. */
-export const modelLabels = (def: ModelDef | undefined): Record<string, string> => Object.fromEntries([
-  ...(def?.parameters ?? []).map((x) => [x.key, x.label || x.key]),
-  ...(def?.tables ?? []).map((t) => [t.key, t.title || t.key]),
-]);
 
 // One entry per (tenant, model), versioned by the database: the model's updatedAt and every row it
 // reads, synced or edited — the very timestamps isStale reads, so a process can never recalculate
@@ -376,4 +369,17 @@ export type LiveProject = Awaited<ReturnType<typeof liveProject>>;
 export async function calculateProject(tenantId: string, configId: string, cache?: RowCache): Promise<Calculation> {
   const live = await liveProject(tenantId, and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))!, "internal", cache);
   return live.calculation;
+}
+
+export const Customer = z.object({ cardCode: z.string().min(1), cardName: z.string() });
+
+/** A new configuration of a model at its lifecycle's first step (lifecycle.ts createConfiguration). The
+ *  assistant's start passes `via` so the timeline says who made it. */
+export async function createProject(
+  tenantId: string, userId: string,
+  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null },
+  via?: "assistant" | "mcp",
+) {
+  const model = await loadModel(tenantId, input.modelId);
+  return createConfiguration(tenantId, { userId, side: "internal" }, { ...input, modelId: model.id, batches: model.definition.batchDefaults }, via);
 }

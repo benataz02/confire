@@ -10,7 +10,7 @@ import { call, makeTenant, makeUser, seedCache, tenantHeaders } from "./harness.
 import { ENTITY_GROUPS } from "@confire/b1";
 import { connectTenant, startMockAgent, type MockAgent } from "./mock-agent.ts";
 import { sapRead } from "../src/assistant/tools.ts";
-import { DEFAULT_PAGE } from "../src/lookups.ts";
+import { DEFAULT_PAGE } from "../src/b1.ts";
 
 async function staff(role: "member" | "admin" | "owner") {
   const { tenantId, slug } = await makeTenant();
