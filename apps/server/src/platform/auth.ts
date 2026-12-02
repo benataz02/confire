@@ -236,6 +236,10 @@ const mcpPlugin = mcp({
   resource: mcpUrl,
   loginPage: "/login",
   consentPage: "/oauth/consent",
+  // Every authorization with a live session stops on /oauth/account ("Continue as …" or "Use another
+  // account"): without it a stored consent sends the code straight back as whoever is signed in. Better
+  // Auth asks only on /oauth2/authorize itself, never after a sign-in or /oauth2/continue, so no loop.
+  selectAccount: { page: "/oauth/account", shouldRedirect: () => true },
   // Open dynamic registration: what Claude and ChatGPT use. Every client is public (PKCE) and every
   // grant is the user's click on the consent page. "infer" registers CLI clients (Claude Code's
   // localhost callback) as native instead of refusing them.

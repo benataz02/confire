@@ -179,8 +179,16 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     const authorize = new URL(`${base}/oauth2/authorize`);
     for (const [k, v] of Object.entries({ response_type: "code", client_id, redirect_uri: "https://client.example/cb", scope: "openid offline_access", state: "s1", code_challenge: challenge, code_challenge_method: "S256", resource: mcpUrl }))
       authorize.searchParams.set(k, v);
-    const toConsent = await fetch(authorize, { headers: { cookie }, redirect: "manual" });
-    const consentAt = new URL(toConsent.headers.get("location")!, "http://x");
+    // Signed in, it first asks which account (/oauth/account); "Continue" goes on to the consent page.
+    const pickAccount = async () => {
+      const at = new URL((await fetch(authorize, { headers: { cookie }, redirect: "manual" })).headers.get("location")!, "http://x");
+      expect(at.pathname).toBe("/oauth/account");
+      const res = await fetch(`${base}/oauth2/continue`, {
+        method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ selected: true, oauth_query: at.search.slice(1) }),
+      });
+      return new URL(((await res.json()) as { url: string }).url, "http://x");
+    };
+    const consentAt = await pickAccount();
     expect(consentAt.pathname).toBe("/oauth/consent");
     const query = consentAt.search.slice(1);
 
@@ -202,6 +210,12 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     const claims = JSON.parse(Buffer.from(access_token.split(".")[1]!, "base64url").toString());
     expect(claims).toMatchObject({ sub: w.u.userId, [TENANT_CLAIM]: w.tenantId, azp: client_id });
     expect(claims.aud).toContain(mcpUrl); // with the userinfo endpoint, for the openid scope
+
+    // Reconnecting with the consent stored still stops on the account step (so the user can switch);
+    // "Continue" then skips the consent page and goes straight back to the client.
+    const again = await pickAccount();
+    expect(again.origin + again.pathname).toBe("https://client.example/cb");
+    expect(again.searchParams.get("code")).toBeTruthy();
 
     const c = await client(access_token);
     try {

@@ -387,6 +387,13 @@ checks every edit.
   customer included, before any token is issued. `postLogin.shouldRedirect` is always false (one workspace,
   nothing to pick). `customAccessTokenClaims` writes that reference into the token as `tenant`, so a token
   is bound to one workspace and a consent is stored per workspace.
+  **Account step (2026-12-02):** `selectAccount: { page: "/oauth/account", shouldRedirect: () => true }`.
+  Without it a signed-in browser with a stored consent sent the code straight back, so reconnecting could
+  never switch accounts. Every `/oauth2/authorize` with a session now stops on `/oauth/account`
+  ("Continue as <email>" → `/oauth2/continue` `selected`, then consent or the client; "Use another
+  account" → sign out, `/login` with the same signed query). Better Auth runs the check only on
+  `/oauth2/authorize` itself, never after a sign-in or a continue, so it cannot loop. The cost: one
+  more click per connect; `prompt=none` gets `account_selection_required`.
   `// ponytail: one workspace per staff user; a workspace picker as postLogin.page when that changes.`
   Clients register by open dynamic client registration (`allowDynamicClientRegistration`,
   `allowUnauthenticatedClientRegistration`, `clientRegistrationDefaultApplicationType: "infer"`), which
@@ -464,7 +471,7 @@ checks every edit.
 | `apps/server/src/platform/auth.ts` | phase 3: `jwt()`, `mcp()` (consent reference = workspace, `tenant` claim, DCR) |
 | `apps/server/src/assistant/tools.ts`, `auto.ts` | phase 3: `mcpTools` (the chat's tools less the thread's, plus the approval tools); no auto mode over MCP |
 | `apps/server/src/platform/tenant.ts`, `packages/ui/src/host.ts` | phase 3: `mcpUrl`; `oauth` reserved |
-| `apps/app/src/routes/oauth.consent.tsx`, the login page | phase 3: the consent page; `oauthProviderClient` keeps `oauth_query` |
+| `apps/app/src/routes/oauth.consent.tsx`, `oauth.account.tsx`, the login page | phase 3: the consent page; `oauthProviderClient` keeps `oauth_query` |
 | `packages/db/src/schema/auth.ts` (generated), `assistant.ts` | phase 3: the OAuth tables, `assistant_settings.mcp`, migration 0011 |
 | `deploy/Caddyfile`, `DEPLOY.md` | phase 3: the `mcp.` site |
 | `packages/db/src/schema/assistant.ts` | `assistant_thread`, `assistant_file`, `ai_usage` (+ migration) |
