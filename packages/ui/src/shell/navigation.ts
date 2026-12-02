@@ -1,4 +1,4 @@
-import type { LinkConfig, Row } from "./types.ts";
+import type { LinkConfig, Row } from "../types.ts";
 
 // NavigationService (VALUE-HELP-AND-KEY-NAVIGATION.md §7). Every link, list row click, record
 // navigation and create-then-view builds its path here, so the convention — the detail route is

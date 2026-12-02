@@ -5,7 +5,7 @@ import { BusyIndicator } from "@ui5/webcomponents-react";
 import { applyModelPatch, checkModel, diffModel, type Issue, type ModelDef } from "@confire/config-engine";
 import { useObjectRecord, type ObjectRecord } from "@confire/ui/object-page/useObjectRecord.ts";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import type { Row, Section } from "@confire/ui/types.ts";
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";

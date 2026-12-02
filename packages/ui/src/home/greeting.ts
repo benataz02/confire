@@ -1,5 +1,5 @@
-import { firstName, formatLocale } from "./format.ts";
-import { useUiI18n } from "./i18n.ts";
+import { firstName, formatLocale } from "../format/format.ts";
+import { useUiI18n } from "../i18n.ts";
 
 /** Both homes' title: "Good morning, Ana" by the hour, and today ("Friday, 6 November"). */
 export function useGreeting(user?: Parameters<typeof firstName>[0]) {

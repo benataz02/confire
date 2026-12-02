@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
-import type { EntityConstraints } from "@confire/ui/metadata.ts";
+import type { EntityConstraints } from "@confire/ui/views/metadata.ts";
 import type { EntityFeature, Facet } from "@confire/ui/types.ts";
 import { orpc } from "../../orpc.ts";
 import { B1_FEATURES } from "./index.ts";

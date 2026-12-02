@@ -1,7 +1,7 @@
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { Button, ObjectStatus } from "@ui5/webcomponents-react";
-import { formatValue } from "../format.ts";
+import { formatValue } from "../format/format.ts";
 import { useUiI18n } from "../i18n.ts";
 import { FormField } from "../object-page/FormField.tsx";
 import { allExist, notFoundMessage } from "../cfl/existence.ts";

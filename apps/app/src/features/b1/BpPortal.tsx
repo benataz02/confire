@@ -9,9 +9,9 @@ import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { CompanyPeople } from "@confire/ui/portal/CompanyPeople.tsx";
 import { InviteDialog } from "@confire/ui/portal/InviteDialog.tsx";
-import { confirm } from "@confire/ui/confirm.ts";
-import { toast } from "@confire/ui/toast.ts";
-import { formatValue } from "@confire/ui/format.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
+import { formatValue } from "@confire/ui/format/format.ts";
 
 // The customer portal on a business partner's Object Page (spec §5.1, §10): the *Invite to portal*
 // header action and the Portal section. Both read portalCompanies.get for the CardCode, so an

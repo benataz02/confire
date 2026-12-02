@@ -6,9 +6,9 @@ import {
   BusyIndicator, Button, DynamicPage, DynamicPageTitle, FlexBox, Label, List, ListItemStandard, MessageStrip,
   SegmentedButton, SegmentedButtonItem, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, Tag, Text, Title,
 } from "@ui5/webcomponents-react";
-import { PageBreadcrumbs } from "@confire/ui/PageBreadcrumbs.tsx";
-import { formatLocale } from "@confire/ui/format.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 import { useModelDraft } from "./draftScope.tsx";

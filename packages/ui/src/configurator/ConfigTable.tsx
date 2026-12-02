@@ -11,7 +11,7 @@ import type { ListColumn } from "../types.ts";
 import type { FieldMark } from "./ConfiguratorForm.tsx";
 import { displayValue } from "./formHelpers.ts";
 import { addRow, pasteRows, removeRows, setCell, type Row } from "./configTableOps.ts";
-import { money as fmtMoney } from "../money.ts";
+import { money as fmtMoney } from "../format/money.ts";
 import { useUiI18n } from "../i18n.ts";
 import { useUiSource } from "../source.tsx";
 

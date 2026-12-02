@@ -1,5 +1,5 @@
 import { Form, FormGroup, FormItem, Input, Label, type InputPropTypes } from "@ui5/webcomponents-react";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 
 // A flat record as a form (spec §5.4–§5.5): the workspace's billing details and Confire's issuer settings.
 // `problems` is the server's field → code (profileProblems), drawn on its field.

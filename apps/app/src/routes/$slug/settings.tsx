@@ -7,8 +7,8 @@ import {
   SegmentedButton, SegmentedButtonItem, Text,
 } from "@ui5/webcomponents-react";
 import { NotificationSettings } from "@confire/ui/notifications/Notifications.tsx";
-import { formatLocale } from "@confire/ui/format.ts";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, notifications, orpc, useIsAdmin } from "../../orpc.ts";
 import { PairingCode } from "../../features/b1/PairingCode.tsx";

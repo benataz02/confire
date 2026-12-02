@@ -5,8 +5,8 @@ import { getI18nBundleData } from "@ui5/webcomponents-base/dist/asset-registries
 import getLocale from "@ui5/webcomponents-base/dist/locale/getLocale.js";
 import { useI18nBundle } from "@ui5/webcomponents-react-base/hooks";
 import type { AppRouter } from "@confire/server/router";
-import { useUiSource } from "./source.tsx";
-import type { FilterField, FormField, Group, ListColumn, Section, SectionTable } from "./types.ts";
+import { useUiSource } from "../source.tsx";
+import type { FilterField, FormField, Group, ListColumn, Section, SectionTable } from "../types.ts";
 
 // Beas' FieldConstraintsService + ii/Jo/Zo + rg (LIST-REPORT-OBJECT-PAGE.md §7.1). The server
 // answers entities.metadata from the cached $metadata plus the write profile; this module merges

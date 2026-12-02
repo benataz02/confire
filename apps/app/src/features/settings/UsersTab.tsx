@@ -8,9 +8,9 @@ import {
 import {
   levelOf, OWNER_ACCESS, resolveAccess, SAP_LEVELS, type SapLevel, type SapPreset,
 } from "@confire/db/sap-access";
-import { confirm } from "@confire/ui/confirm.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
 import { InviteDialog } from "@confire/ui/portal/InviteDialog.tsx";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, meQuery, orpc } from "../../orpc.ts";
 import { AREA_TEXT, ROLE_AREAS } from "../../roleAreas.ts";

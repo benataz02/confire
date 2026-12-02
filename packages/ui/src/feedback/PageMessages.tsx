@@ -3,7 +3,7 @@ import {
   Bar, Button, Link, MessageItem, MessageView, MessageViewButton, ResponsivePopover,
   type ButtonDomRef,
 } from "@ui5/webcomponents-react";
-import { useUiI18n } from "./i18n.ts";
+import { useUiI18n } from "../i18n.ts";
 
 /** One row in a page's message popover. */
 export type PageMessage = {

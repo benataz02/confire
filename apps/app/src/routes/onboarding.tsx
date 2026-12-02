@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon, MessageStrip } from "@ui5/webcomponents-react";
 import { AuthCard, AuthChip, AuthField, AuthHead, AuthSteps } from "@confire/ui/auth/AuthLayout.tsx";
-import { formatLocale } from "@confire/ui/format.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
 import { authClient, sessionQuery } from "../auth-client.ts";
 import { AuthLayout } from "../features/auth/AuthLayout.tsx";
 import { DOWNLOAD, useExpired } from "../features/b1/PairingCode.tsx";

@@ -1,8 +1,8 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Icon, Menu, MenuItem } from "@ui5/webcomponents-react";
-import { confirm } from "@confire/ui/confirm.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";
 import { refusalText } from "./refusal.ts";

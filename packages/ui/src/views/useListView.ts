@@ -3,8 +3,8 @@ import {
   keepPreviousData, useInfiniteQuery, useQueryClient,
   type InfiniteData, type InfiniteQueryObserverResult, type QueryKey, type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import { useEntityNav } from "./EntityLink.tsx";
-import type { Row } from "./types.ts";
+import { useEntityNav } from "../shell/EntityLink.tsx";
+import type { Row } from "../types.ts";
 
 // BaseListView (LIST-REPORT-OBJECT-PAGE.md §2): the paged rows a ListReport shows, plus the
 // row-click and create navigation every list repeats. One hook instead of the infinite-query

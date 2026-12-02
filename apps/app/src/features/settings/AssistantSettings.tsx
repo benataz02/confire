@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BusyIndicator, Button, FlexBox, Input, Label, MessageStrip, ProgressIndicator, Switch, Text,
 } from "@ui5/webcomponents-react";
-import { money } from "@confire/ui/money.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { money } from "@confire/ui/format/money.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { Block } from "./Block.tsx";

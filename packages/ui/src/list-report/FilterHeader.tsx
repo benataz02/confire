@@ -10,7 +10,7 @@ import { keysToTokens, tokensToKeys } from "../cfl/cfl-configs.ts";
 import { useUiI18n } from "../i18n.ts";
 import {
   cleanValues, isEmptyFilter, isMultiField, isRangeField, pickInitial, viewLabel, type View, type ViewsApi,
-} from "../views.ts";
+} from "../views/views.ts";
 import type { FilterField, FilterValue, Row, ViewState } from "../types.ts";
 
 // beas-header (LIST-REPORT-OBJECT-PAGE.md §3.3), split in two because DynamicPage takes the title

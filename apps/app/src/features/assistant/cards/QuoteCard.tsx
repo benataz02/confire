@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Button, Text } from "@ui5/webcomponents-react";
-import { money } from "@confire/ui/money.ts";
+import { money } from "@confire/ui/format/money.ts";
 import { useI18n } from "../../../i18n.ts";
 import { useCurrency } from "../../../orpc.ts";
 import { TableCard } from "./kit.tsx";

@@ -5,7 +5,7 @@ import { pipelineName, pipelineProblems, SEEDED_STEPS, type DealStep } from "@co
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import type { RecordIssues } from "@confire/ui/object-page/useObjectRecord.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import type { Row, Section } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc, useIsAdmin } from "../../../../orpc.ts";

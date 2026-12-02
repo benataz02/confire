@@ -1,6 +1,6 @@
 import type { FormField, HeaderConfig, Section } from "@confire/ui/types.ts";
 import type { TextFn } from "../documents/labels.ts";
-import { upper } from "@confire/ui/format.ts";
+import { upper } from "@confire/ui/format/format.ts";
 
 // The new-client onboarding form (spec §5.3), declared like apps/app's features/b1/business-partners:
 // a section tree the BP-create ObjectPage draws unchanged. Metadata (`onboarding.formSchema`) only

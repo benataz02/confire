@@ -3,9 +3,9 @@ import {
   Bar, BusyIndicator, Button, Label, MessageStrip, NotificationList, NotificationListItem, ResponsivePopover, Switch,
   Table, TableCell, TableGroupRow, TableHeaderCell, TableHeaderRow, TableRow, Text,
 } from "@ui5/webcomponents-react";
-import { ago } from "../format.ts";
+import { ago } from "../format/format.ts";
 import { useUiI18n } from "../i18n.ts";
-import { toast } from "../toast.ts";
+import { toast } from "../feedback/toast.ts";
 import { stepLabel } from "../timeline/stepView.ts";
 import type { NotificationItem, NotificationSetting, NotificationsApi, Preference } from "./api.ts";
 

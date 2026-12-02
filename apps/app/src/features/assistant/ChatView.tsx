@@ -9,14 +9,14 @@ import {
 } from "@ui5/webcomponents-react";
 import { Button as AiButton, ButtonState } from "@ui5/webcomponents-ai-react";
 import { useLanguage } from "@confire/ui/i18n.ts";
-import { formatLocale } from "@confire/ui/format.ts";
-import { Composer } from "@confire/ui/Composer.tsx";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { Composer } from "@confire/ui/timeline/Composer.tsx";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";
 import { useAssistantShell, type ModelDraftHandle } from "./shell.ts";
 import { conflicts, modelAction, targetOf, type ModelAction } from "./modelBridge.ts";
 import { applyModelPatch, type ModelDef } from "@confire/config-engine";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { RESTORE_REFUSAL } from "../model-builder/versionDiff.ts";
 import { nextReplies } from "./replies.ts";
 import { refusalText } from "./refusal.ts";

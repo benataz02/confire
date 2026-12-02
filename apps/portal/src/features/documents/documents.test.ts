@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { EntityConstraints } from "@confire/ui/metadata.ts";
+import type { EntityConstraints } from "@confire/ui/views/metadata.ts";
 import { docFeature } from "./documents.ts";
 
 // The portal's document pages are built from the field list the server sends (spec §13.1): the

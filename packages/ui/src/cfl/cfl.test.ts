@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { cfl, keyFieldOf, keysToTokens, tokensToKeys } from "./cfl-configs.ts";
 import { exists, findRow, probeRequest } from "./existence.ts";
 import { fetchPage, sourceKey } from "./cfl-provider.ts";
-import { canOpenRoute, entityPath, showLink } from "../navigation.ts";
+import { canOpenRoute, entityPath, showLink } from "../shell/navigation.ts";
 import type { CflFieldConfig } from "../types.ts";
 import type { UiSource } from "../source.tsx";
 

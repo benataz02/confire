@@ -7,9 +7,9 @@ import { BarChart, ColumnChart, DonutChart } from "@ui5/webcomponents-react-char
 import type { RouterClient } from "@orpc/server";
 import type { AppRouter } from "@confire/server/router";
 import { Grid, type GridState } from "./list-report/Grid.tsx";
-import { money } from "./money.ts";
-import { formatLocale } from "./format.ts";
-import { sortRows } from "./sortRows.ts";
+import { money } from "./format/money.ts";
+import { formatLocale } from "./format/format.ts";
+import { sortRows } from "./format/sortRows.ts";
 import type { ListColumn, Row } from "./types.ts";
 
 // AI usage: what the assistant cost a workspace this month, by day, step, skill, tool and person, against

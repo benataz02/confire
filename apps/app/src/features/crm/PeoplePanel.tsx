@@ -4,8 +4,8 @@ import {
   Button, Dialog, Form, FormItem, Icon, Input, Label, Link, Menu, MenuItem, MessageStrip, Option, Select, Tag, Text, TextArea,
 } from "@ui5/webcomponents-react";
 import { channelRule, type Basis, type Channel, type Channels, type PermissionChannel, type PersonSource } from "@confire/db/crm";
-import { confirm } from "@confire/ui/confirm.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { orpc } from "../../orpc.ts";
 import { DatedCheck, useCrmInvalidate, useT, type T } from "./shared.tsx";
 

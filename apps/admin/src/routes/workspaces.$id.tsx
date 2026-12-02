@@ -6,9 +6,9 @@ import {
 } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { UsageReport } from "@confire/ui/UsageReport.tsx";
-import { ago, toIsoDay } from "@confire/ui/format.ts";
-import { sortRows } from "@confire/ui/sortRows.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { ago, toIsoDay } from "@confire/ui/format/format.ts";
+import { sortRows } from "@confire/ui/format/sortRows.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { origins } from "@confire/ui/host.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";

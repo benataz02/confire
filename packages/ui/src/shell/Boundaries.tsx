@@ -1,7 +1,7 @@
 import { useNavigate, useParams, useRouter, type ErrorComponentProps, type NotFoundRouteProps } from "@tanstack/react-router";
 import { Button, IllustratedMessage } from "@ui5/webcomponents-react";
-import { useUiI18n } from "./i18n.ts";
-import { useAppearance } from "./appearance.ts";
+import { useUiI18n } from "../i18n.ts";
+import { useAppearance } from "../appearance.ts";
 import { registerIllustrationLoader } from "@ui5/webcomponents-base/dist/asset-registries/Illustrations.js";
 
 // The pictures load when a boundary first draws, not with every app's entry: each is four SVG sizes

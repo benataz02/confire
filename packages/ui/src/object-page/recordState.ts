@@ -1,5 +1,5 @@
-import { validateForm } from "../validation.ts";
-import { sameState } from "../views.ts";
+import { validateForm } from "../views/validation.ts";
+import { sameState } from "../views/views.ts";
 import type { FormField, Row } from "../types.ts";
 
 // A record's lifecycle as plain data: what the buffer, the baseline and the errors become on each

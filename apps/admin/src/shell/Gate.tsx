@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AuthCard, AuthHead, AuthLayout } from "@confire/ui/auth/AuthLayout.tsx";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { authUrl, hardRedirect, loginUrl } from "@confire/ui/host.ts";
 import { authClient } from "../auth-client.ts";
 

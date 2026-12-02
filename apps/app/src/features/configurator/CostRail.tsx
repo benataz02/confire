@@ -4,7 +4,7 @@ import {
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
 import { ITEM_COL, type CostBreakdown, type CostLine, type Val } from "@confire/config-engine";
-import { money } from "@confire/ui/money.ts";
+import { money } from "@confire/ui/format/money.ts";
 import { useI18n } from "../../i18n.ts";
 import { percent } from "./runView.ts";
 

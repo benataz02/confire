@@ -1,10 +1,10 @@
-import type { PageMessage } from "@confire/ui/PageMessages.tsx";
+import type { PageMessage } from "@confire/ui/feedback/PageMessages.tsx";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
-import { cleanValues } from "@confire/ui/views.ts";
-import type { Constraints, EntityConstraints } from "@confire/ui/metadata.ts";
+import { cleanValues } from "@confire/ui/views/views.ts";
+import type { Constraints, EntityConstraints } from "@confire/ui/views/metadata.ts";
 import type { CflDialogConfig, FilterField, FilterValue } from "@confire/ui/types.ts";
 import type { client } from "../../orpc.ts";
-import { sortRows } from "@confire/ui/sortRows.ts";
+import { sortRows } from "@confire/ui/format/sortRows.ts";
 
 // Moved to @confire/ui (the AI usage report sorts its people with it); re-exported for this file's callers.
 export { sortRows };

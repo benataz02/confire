@@ -1,11 +1,11 @@
 import { CheckBox, DatePicker, Input, ObjectStatus, Option, Select, Text, TextArea } from "@ui5/webcomponents-react";
 import { decodeBool } from "@confire/b1";
 import { CflField } from "../cfl/CflField.tsx";
-import { statusState } from "../documentStatus.ts";
-import { EntityLink, useCanOpen } from "../EntityLink.tsx";
-import { formatValue } from "../format.ts";
-import { showLink } from "../navigation.ts";
-import { evalDyn, isEmptyValue } from "../validation.ts";
+import { statusState } from "../format/documentStatus.ts";
+import { EntityLink, useCanOpen } from "../shell/EntityLink.tsx";
+import { formatValue } from "../format/format.ts";
+import { showLink } from "../shell/navigation.ts";
+import { evalDyn, isEmptyValue } from "../views/validation.ts";
 import type { Control, FormField as Field, Row } from "../types.ts";
 
 // beas-form-field (LIST-REPORT-OBJECT-PAGE.md §4.6): one control per field, chosen by a control

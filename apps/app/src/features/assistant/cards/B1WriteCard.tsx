@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button, MessageStrip, Text } from "@ui5/webcomponents-react";
-import { useCanOpen, useEntityNav } from "@confire/ui/EntityLink.tsx";
+import { useCanOpen, useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
 import { useI18n } from "../../../i18n.ts";
 import { orpc } from "../../../orpc.ts";
 import { ObjectCard } from "./kit.tsx";

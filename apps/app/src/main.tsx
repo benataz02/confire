@@ -10,7 +10,7 @@ import { MutationCache, QueryClientProvider, useQuery } from "@tanstack/react-qu
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { createQueryClient } from "@confire/ui/client.ts";
 import { routeTree } from "./routeTree.gen.ts";
-import { RouteError, RouteNotFound } from "@confire/ui/Boundaries.tsx";
+import { RouteError, RouteNotFound } from "@confire/ui/shell/Boundaries.tsx";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
 import { applyStoredTheme } from "@confire/ui/appearance.ts";
 import { textsLoaded } from "@confire/ui/i18n.ts";

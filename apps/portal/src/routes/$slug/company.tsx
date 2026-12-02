@@ -7,10 +7,10 @@ import {
 } from "@ui5/webcomponents-react";
 import { CompanyPeople, type PortalMemberRow } from "@confire/ui/portal/CompanyPeople.tsx";
 import { InviteDialog } from "@confire/ui/portal/InviteDialog.tsx";
-import { confirm } from "@confire/ui/confirm.ts";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
-import { PageMessages, useRefusals, type PageMessage } from "@confire/ui/PageMessages.tsx";
-import { toast } from "@confire/ui/toast.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
+import { PageMessages, useRefusals, type PageMessage } from "@confire/ui/feedback/PageMessages.tsx";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { meQuery, orpc, type Me } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 

@@ -4,12 +4,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Menu, MenuItem, MessageStrip, type ButtonDomRef } from "@ui5/webcomponents-react";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
-import { toast } from "@confire/ui/toast.ts";
-import { confirm } from "@confire/ui/confirm.ts";
-import { PrintActions } from "@confire/ui/PrintActions.tsx";
-import { DOCUMENT_STATUS } from "@confire/ui/documentStatus.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
+import { DOCUMENT_STATUS } from "@confire/ui/format/documentStatus.ts";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
-import { toIsoDay } from "@confire/ui/format.ts";
+import { toIsoDay } from "@confire/ui/format/format.ts";
 import type { EntityFeature, FilterField, HeaderActionContext, Row } from "@confire/ui/types.ts";
 
 // The B1 marketing documents, declared. One builder for all four: Quotations and Orders are

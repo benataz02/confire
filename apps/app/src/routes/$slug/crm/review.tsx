@@ -6,8 +6,8 @@ import {
 } from "@ui5/webcomponents-react";
 import NoTasks from "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js"; // used by name, so it goes with the lazy component
 import { REJECT_REASONS, type Fact } from "@confire/db/crm";
-import { usePhone } from "@confire/ui/phone.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { usePhone } from "@confire/ui/format/phone.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { useCrmInvalidate, useT } from "../../../features/crm/shared.tsx";

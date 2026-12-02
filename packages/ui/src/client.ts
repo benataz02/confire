@@ -1,7 +1,7 @@
 import { onError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { QueryCache, QueryClient, type MutationCache } from "@tanstack/react-query";
-import { connectionErrorBox } from "./confirm.ts";
+import { connectionErrorBox } from "./feedback/confirm.ts";
 import { callHeaders, hardRedirect, loginUrl } from "./host.ts";
 
 // The client bootstrap the staff app, the portal and the admin panel share: one error rule, one link.

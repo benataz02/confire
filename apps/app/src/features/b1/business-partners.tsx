@@ -1,6 +1,6 @@
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import type { EntityFeature } from "@confire/ui/types.ts";
-import { upper } from "@confire/ui/format.ts";
+import { upper } from "@confire/ui/format/format.ts";
 import { BpPortalSection, InviteToPortal } from "./BpPortal.tsx";
 import { MINE_FILTER } from "./documents.tsx";
 

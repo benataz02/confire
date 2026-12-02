@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Bar, Button, Dialog, Form, FormGroup, FormItem, Input, Label, MultiComboBox, MultiComboBoxItem, Option, Select, Text } from "@ui5/webcomponents-react";
 import type { ModelDef, ResolvedLookups, Val } from "@confire/config-engine";
-import { confirm } from "@confire/ui/confirm.ts";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { EditGrid } from "@confire/ui/list-report/EditGrid.tsx";
 import { Grid, GridForm, type GridState } from "@confire/ui/list-report/Grid.tsx";
-import { ownColumns } from "@confire/ui/metadata.ts";
+import { ownColumns } from "@confire/ui/views/metadata.ts";
 import type { Control, ListColumn, Row } from "@confire/ui/types.ts";
 import type { ComboTable } from "./record.ts";
 import { useI18n } from "../../i18n.ts";

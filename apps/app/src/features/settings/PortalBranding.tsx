@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BusyIndicator, Button, FileUploader, FlexBox, Form, FormGroup, FormItem, Input, Label, MessageStrip, Text,
 } from "@ui5/webcomponents-react";
-import { sameState } from "@confire/ui/views.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { sameState } from "@confire/ui/views/views.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { logoUrl, uploadLogo } from "@confire/ui/files.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";

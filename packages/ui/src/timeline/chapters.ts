@@ -1,5 +1,5 @@
 import type { TimelineDoc, TimelineDocuments, TimelineEvent } from "./ProjectTimeline.tsx";
-import { parseIsoDate } from "../format.ts";
+import { parseIsoDate } from "../format/format.ts";
 import { FIXED_DOC } from "./stepView.ts";
 
 // The timeline's entries and chapters (client-project-page spec, "Chapters"; pipelines spec §5.4): pure,

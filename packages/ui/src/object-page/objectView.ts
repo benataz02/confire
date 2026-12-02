@@ -1,4 +1,4 @@
-import { sectionFields } from "../metadata.ts";
+import { sectionFields } from "../views/metadata.ts";
 import type { FormField, ListColumn, ObjectViewState, Section } from "../types.ts";
 
 // Object views: personalization over the DECLARED sections and fields — which show, and in what

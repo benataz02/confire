@@ -5,7 +5,7 @@ import {
   Button, CheckBox, DateTimePicker, Dialog, Form, FormItem, Icon, Input, Label, Link, MessageStrip, ObjectStatus, StepInput, Text, TextArea,
 } from "@ui5/webcomponents-react";
 import type { Fact, Fit, FitReason, Intent } from "@confire/db/crm";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { client, orpc } from "../../orpc.ts";
 import { dateOnly, fromPicker, PICKER_FORMAT, toPicker, useCrmInvalidate, useT, type ActivityRow, type T } from "./shared.tsx";
 import "./crm.css";

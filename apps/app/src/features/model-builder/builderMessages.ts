@@ -1,5 +1,5 @@
 import { type Issue, type ModelDef } from "@confire/config-engine";
-import type { PageMessage } from "@confire/ui/PageMessages.tsx";
+import type { PageMessage } from "@confire/ui/feedback/PageMessages.tsx";
 import type { RecordIssues, RecordMessage } from "@confire/ui/object-page/useObjectRecord.ts";
 import type { Row } from "@confire/ui/types.ts";
 import { constraintAt, defOf } from "./record.ts";

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Bar, Button, Dialog, Modals, Text } from "@ui5/webcomponents-react";
-import { useUiI18n } from "./i18n.ts";
-import { useUiSource } from "./source.tsx";
+import { useUiI18n } from "../i18n.ts";
+import { useUiSource } from "../source.tsx";
 import { printErrorText } from "./printErrors.ts";
 
 // The one place printing exists in the UI, for both apps. Everything that can print a SAP document

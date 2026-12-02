@@ -1,9 +1,9 @@
 import type { ListQuery, ValueState } from "@confire/ui/types.ts";
 import { stepLabel, type StepView } from "@confire/ui/timeline/stepView.ts";
-import { DOCUMENT_STATUS, documentStatusText, statusState } from "@confire/ui/documentStatus.ts";
-import { formatLocale } from "@confire/ui/format.ts";
-import { money } from "@confire/ui/money.ts";
-import { entityPath } from "@confire/ui/navigation.ts";
+import { DOCUMENT_STATUS, documentStatusText, statusState } from "@confire/ui/format/documentStatus.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { money } from "@confire/ui/format/money.ts";
+import { entityPath } from "@confire/ui/shell/navigation.ts";
 
 // A tool's output as card rows (pure; every label through `t`). The rows are the server's: a card
 // draws them, it never asks the model for them.

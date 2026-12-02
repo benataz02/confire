@@ -7,11 +7,11 @@ import {
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoEntries.js";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
-import { Tile } from "@confire/ui/Tile.tsx";
-import { RouterLink } from "@confire/ui/RouterLink.tsx";
-import { money } from "@confire/ui/money.ts";
-import { formatLocale } from "@confire/ui/format.ts";
-import { useGreeting } from "@confire/ui/greeting.ts";
+import { Tile } from "@confire/ui/home/Tile.tsx";
+import { RouterLink } from "@confire/ui/shell/RouterLink.tsx";
+import { money } from "@confire/ui/format/money.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { useGreeting } from "@confire/ui/home/greeting.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 import { DOC_PAGES } from "../../features/documents/documents.ts";
 import { Journey, journeyTexts, type HomeInquiry, type Next } from "../../features/projects/Journey.tsx";

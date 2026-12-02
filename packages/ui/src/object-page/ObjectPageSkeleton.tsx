@@ -1,7 +1,7 @@
 import {
   FlexBox, Form, FormGroup, FormItem, Label, MessageStrip, ObjectPage, ObjectPageHeader, ObjectPageTitle, Text, Title,
 } from "@ui5/webcomponents-react";
-import { FORM_LAYOUT } from "../formLayout.ts";
+import { FORM_LAYOUT } from "./formLayout.ts";
 import { useUiI18n } from "../i18n.ts";
 
 /** One shimmer bar, `w` wide. Inside a UI5 text component (Title, Label, Text) it stands in for a

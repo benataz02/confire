@@ -4,9 +4,9 @@ import {
   BusyIndicator, Button, CheckBox, FlexBox, Form, FormGroup, FormItem, Label, MessageStrip, Option, Select, Table, TableCell,
   TableHeaderCell, TableHeaderRow, TableRow, TableRowAction, Text, Title, Toolbar, ToolbarButton, ToolbarSpacer,
 } from "@ui5/webcomponents-react";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
-import { sameState } from "@confire/ui/views.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
+import { sameState } from "@confire/ui/views/views.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";
 import { FieldPicker } from "./PortalDocFields.tsx";

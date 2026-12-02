@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, FlexBox, Panel } from "@ui5/webcomponents-react";
-import { formatLocale } from "@confire/ui/format.ts";
-import { money } from "@confire/ui/money.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { money } from "@confire/ui/format/money.ts";
 import { useI18n } from "../../../i18n.ts";
 import { client, orpc, useCurrency } from "../../../orpc.ts";
 import type { ConfigView } from "../../configurator/useConfigProcess.ts";

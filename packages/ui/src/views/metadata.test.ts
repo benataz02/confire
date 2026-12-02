@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { formatValue } from "./format.ts";
+import { formatValue } from "../format/format.ts";
 import { isFieldEditable, localizeConstraints, resolveColumns, resolveField, resolveSections, udfColumns, udfSection, type Constraints } from "./metadata.ts";
-import type { FormField } from "./types.ts";
+import type { FormField } from "../types.ts";
 
 const C: Constraints = {
   CardCode: { Type: "string", EdmType: "Edm.String", Label: "Customer", MaxLength: 15, Required: true, Editable: true },

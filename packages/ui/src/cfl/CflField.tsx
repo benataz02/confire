@@ -5,9 +5,9 @@ import {
 } from "@ui5/webcomponents-react";
 import { useUiI18n } from "../i18n.ts";
 import { useUiSource } from "../source.tsx";
-import { EntityLink, useCanOpen } from "../EntityLink.tsx";
-import { formatValue } from "../format.ts";
-import { showLink } from "../navigation.ts";
+import { EntityLink, useCanOpen } from "../shell/EntityLink.tsx";
+import { formatValue } from "../format/format.ts";
+import { showLink } from "../shell/navigation.ts";
 import { fetchPage, sourceKey } from "./cfl-provider.ts";
 import { allExist, findRow, markKnown, notFoundMessage, probeKey, probeRequest } from "./existence.ts";
 import { helpSelect, keyFieldOf, tokenLabel } from "./cfl-configs.ts";

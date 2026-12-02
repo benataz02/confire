@@ -11,7 +11,7 @@ import {
 import { CflField } from "../cfl/CflField.tsx";
 import { cfl, type QueryScope } from "../cfl/cfl-configs.ts";
 import { TABLE_ITEM } from "../list-report/Grid.tsx";
-import { FORM_LAYOUT } from "../formLayout.ts";
+import { FORM_LAYOUT } from "../object-page/formLayout.ts";
 import { ConfigTable } from "./ConfigTable.tsx";
 import type { Row } from "./configTableOps.ts";
 import { addBatch, BATCHES_PARAM, displayValue, groupVisual, multiItem } from "./formHelpers.ts";

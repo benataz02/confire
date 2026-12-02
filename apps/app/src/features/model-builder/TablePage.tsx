@@ -8,7 +8,7 @@ import {
 } from "@confire/config-engine";
 import { EditGrid } from "@confire/ui/list-report/EditGrid.tsx";
 import { GridForm } from "@confire/ui/list-report/Grid.tsx";
-import { ownColumns, useFieldConstraints, type EntityConstraints } from "@confire/ui/metadata.ts";
+import { ownColumns, useFieldConstraints, type EntityConstraints } from "@confire/ui/views/metadata.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import type { Control, ListColumn, Row } from "@confire/ui/types.ts";

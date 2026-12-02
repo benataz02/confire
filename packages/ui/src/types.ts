@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { FilterCond, FilterValue, ViewState } from "@confire/db";
-import type { EntityConstraints } from "./metadata.ts";
+import type { EntityConstraints } from "./views/metadata.ts";
 import type { LookupRef } from "@confire/config-engine";
 import type { Templates } from "./object-page/ObjectPageSection.tsx";
 

@@ -5,12 +5,12 @@ import { BusyIndicator, Button, MessageStrip, Modals, Text, ToolbarButton } from
 import { ProjectOverview } from "@confire/ui/project/ProjectOverview.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { TimelineEvent } from "@confire/ui/timeline/ProjectTimeline.tsx";
-import { confirm, promptNote } from "@confire/ui/confirm.ts";
-import { toast } from "@confire/ui/toast.ts";
-import { formatLocale, parseIsoDate } from "@confire/ui/format.ts";
-import { PageBreadcrumbs } from "@confire/ui/PageBreadcrumbs.tsx";
+import { confirm, promptNote } from "@confire/ui/feedback/confirm.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
+import { formatLocale, parseIsoDate } from "@confire/ui/format/format.ts";
+import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
-import { money } from "@confire/ui/money.ts";
+import { money } from "@confire/ui/format/money.ts";
 import { uploadFile } from "@confire/ui/files.ts";
 import { client, meQuery, orpc, type Me } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";

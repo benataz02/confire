@@ -3,18 +3,18 @@ import {
   Bar, Button, Dialog, Menu, MenuItem, ObjectPage as Ui5ObjectPage, SplitButton, Tab, TabContainer,
   ToolbarButton, ToolbarItem, type ObjectPageDomRef,
 } from "@ui5/webcomponents-react";
-import { errorBox } from "../confirm.ts";
+import { errorBox } from "../feedback/confirm.ts";
 import { useUiI18n } from "../i18n.ts";
 import { ColumnsTab, type ColumnItem } from "../list-report/GridSettingsDialog.tsx";
 import { ViewMenu } from "../list-report/FilterHeader.tsx";
-import { sectionFields, sectionTables } from "../metadata.ts";
-import { negativeCount, PageMessages, type PageMessage } from "../PageMessages.tsx";
-import { evalDyn } from "../validation.ts";
-import { useViews } from "../views.ts";
+import { sectionFields, sectionTables } from "../views/metadata.ts";
+import { negativeCount, PageMessages, type PageMessage } from "../feedback/PageMessages.tsx";
+import { evalDyn } from "../views/validation.ts";
+import { useViews } from "../views/views.ts";
 import { ObjectPageSkeleton } from "./ObjectPageSkeleton.tsx";
 import { applyObjectView, resolveObjectState, withTableColumns } from "./objectView.ts";
 import { objectPageHeaderArea, objectPageTitle, recordTitle, type RecordNavigation } from "./ObjectPageHeader.tsx";
-import type { Crumb } from "../PageBreadcrumbs.tsx";
+import type { Crumb } from "../shell/PageBreadcrumbs.tsx";
 import { objectPageSection, type SectionContext, type Templates } from "./ObjectPageSection.tsx";
 import { useSectionParam } from "./sectionParam.ts";
 import { useObjectRecord, type CreateAction, type ObjectRecord, type RecordOptions } from "./useObjectRecord.ts";

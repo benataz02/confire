@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { Form, FormGroup, FormItem, Input, Label, Option, Select, Text } from "@ui5/webcomponents-react";
 import { BatchField } from "@confire/ui/configurator/ConfiguratorForm.tsx";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { CflField } from "@confire/ui/cfl/CflField.tsx";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
-import { EntityLink } from "@confire/ui/EntityLink.tsx";
+import { EntityLink } from "@confire/ui/shell/EntityLink.tsx";
 import { useI18n } from "../../i18n.ts";
 import { useIsAdmin } from "../../orpc.ts";
 

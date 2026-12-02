@@ -7,8 +7,8 @@ import {
 } from "@ui5/webcomponents-react";
 import { EditGrid } from "@confire/ui/list-report/EditGrid.tsx";
 import { GridForm } from "@confire/ui/list-report/Grid.tsx";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";
 import { eur, numberOf, statusOf, tbaiOf, today } from "../features/billing/billing.ts";

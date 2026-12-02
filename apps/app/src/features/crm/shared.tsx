@@ -5,8 +5,8 @@ import {
   SegmentedButton, SegmentedButtonItem, Select, StepInput, TextArea, Timeline, TimelineItem,
 } from "@ui5/webcomponents-react";
 import { dealStepLabel, pipelineName, type DealStep } from "@confire/db/crm";
-import { formatLocale } from "@confire/ui/format.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 import "./crm.css"; // here, not in the routes: a route file's bare import stays in the entry

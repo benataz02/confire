@@ -5,16 +5,16 @@ import {
   Button, DynamicPage, DynamicPageHeader, DynamicPageTitle, MessageStrip, Toolbar, ToolbarButton,
 } from "@ui5/webcomponents-react";
 import { Bar } from "../object-page/ObjectPageSkeleton.tsx";
-import { resolveColumns, resolveFilters, udfColumns, type Constraints } from "../metadata.ts";
+import { resolveColumns, resolveFilters, udfColumns, type Constraints } from "../views/metadata.ts";
 import {
   buildPool, decodeFilters, encodeFilters, resolveListState, toQuery, useViews, viewLabel,
-} from "../views.ts";
+} from "../views/views.ts";
 import { useUiSource } from "../source.tsx";
-import { usePhone } from "../phone.ts";
-import { HOME_KEY, type HomeLayout } from "../homeLayout.ts";
-import { toast } from "../toast.ts";
-import { connectionError } from "../confirm.ts";
-import type { ListData } from "../useListView.ts";
+import { usePhone } from "../format/phone.ts";
+import { HOME_KEY, type HomeLayout } from "../home/homeLayout.ts";
+import { toast } from "../feedback/toast.ts";
+import { connectionError } from "../feedback/confirm.ts";
+import type { ListData } from "../views/useListView.ts";
 import { FilterHeader, ViewTitle, type FilterTemplate } from "./FilterHeader.tsx";
 import { Grid, type CellTemplate, type GridState, type Selection } from "./Grid.tsx";
 import { useUiI18n } from "../i18n.ts";

@@ -1,7 +1,7 @@
 import type { Entries } from "@confire/config-engine";
 import type { GridState } from "@confire/ui/list-report/Grid.tsx";
 import type { Row } from "@confire/ui/types.ts";
-import { formatLocale, numberFormat } from "@confire/ui/format.ts";
+import { formatLocale, numberFormat } from "@confire/ui/format/format.ts";
 
 // What the process page does with the view beyond drawing it: formatting, and the sort, filter and
 // grouping the user drives. Every figure and flag here is the server's (config-view.ts).

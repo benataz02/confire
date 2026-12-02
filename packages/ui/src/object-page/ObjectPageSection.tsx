@@ -4,8 +4,8 @@ import {
 } from "@ui5/webcomponents-react";
 import { EditGrid } from "../list-report/EditGrid.tsx";
 import { GridForm, type Selection } from "../list-report/Grid.tsx";
-import { FORM_LAYOUT } from "../formLayout.ts";
-import { evalDyn } from "../validation.ts";
+import { FORM_LAYOUT } from "./formLayout.ts";
+import { evalDyn } from "../views/validation.ts";
 import { FormField } from "./FormField.tsx";
 import type {
   Control, FieldTemplate, FormContext, FormField as Field, Group, Row, Section, SectionTable, SectionTemplate,

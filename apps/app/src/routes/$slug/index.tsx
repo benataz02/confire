@@ -6,16 +6,16 @@ import {
   Button, ObjectPage, ObjectPageHeader, ObjectPageSection, ObjectPageTitle, Text, Title, Toolbar, ToolbarButton,
 } from "@ui5/webcomponents-react";
 import { BillingNotice } from "../../features/settings/BillingSettings.tsx";
-import { Tile, type TileProps } from "@confire/ui/Tile.tsx";
-import { useGreeting } from "@confire/ui/greeting.ts";
-import { HOME_KEY, type HomeLayout, type PinnedTile } from "@confire/ui/homeLayout.ts";
+import { Tile, type TileProps } from "@confire/ui/home/Tile.tsx";
+import { useGreeting } from "@confire/ui/home/greeting.ts";
+import { HOME_KEY, type HomeLayout, type PinnedTile } from "@confire/ui/home/homeLayout.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import type { ListQuery } from "@confire/ui/types.ts";
 import { meQuery, orpc, useCurrency, useIsAdmin } from "../../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../../roleAreas.ts";
-import { formatLocale } from "@confire/ui/format.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
 import { useI18n } from "../../i18n.ts";
 import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../../features/b1/index.ts";
 import { b1Label } from "../../features/b1/localize.ts";

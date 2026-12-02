@@ -4,7 +4,7 @@ import {
 } from "@ui5/webcomponents-react";
 import type { PortalRole } from "@confire/db";
 import { useUiI18n } from "../i18n.ts";
-import { formatValue } from "../format.ts";
+import { formatValue } from "../format/format.ts";
 
 // Who is in a customer company and who is invited (spec §9, §10). Presentational: the internal BP
 // Object Page and the portal's company page pass their own data and callbacks, so the two show the

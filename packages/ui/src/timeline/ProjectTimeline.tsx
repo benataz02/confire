@@ -6,11 +6,11 @@ import {
 import "@ui5/webcomponents-fiori/dist/illustrations/NoActivities.js";
 import { addCustomCSS } from "@ui5/webcomponents-base/dist/Theming.js";
 import { useUiI18n } from "../i18n.ts";
-import { money } from "../money.ts";
-import { formatLocale, parseIsoDate } from "../format.ts";
-import { PrintActions } from "../PrintActions.tsx";
+import { money } from "../format/money.ts";
+import { formatLocale, parseIsoDate } from "../format/format.ts";
+import { PrintActions } from "../feedback/PrintActions.tsx";
 import { FILE_MAX_MB, fileSize, fileUrl } from "../files.ts";
-import { Composer, type ComposerLook } from "../Composer.tsx";
+import { Composer, type ComposerLook } from "./Composer.tsx";
 import { stepInfo, stepState, type Lifecycle, type Step, type StepState } from "@confire/db/lifecycle";
 import { chaptersOf, isDocMove, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
 import { stepIcon, stepLabel } from "./stepView.ts";

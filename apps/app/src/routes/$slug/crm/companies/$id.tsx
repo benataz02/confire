@@ -5,9 +5,9 @@ import { Button, Link, Menu, MenuItem, ObjectStatus, Text } from "@ui5/webcompon
 import { EMPLOYEE_BANDS, outcomeOf, REJECT_REASONS, type Fact } from "@confire/db/crm";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
-import { confirm } from "@confire/ui/confirm.ts";
-import { money } from "@confire/ui/money.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { money } from "@confire/ui/format/money.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import type { Row, Section } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { client, orpc, useCurrency } from "../../../../orpc.ts";

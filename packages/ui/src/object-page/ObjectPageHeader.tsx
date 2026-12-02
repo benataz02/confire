@@ -3,11 +3,11 @@ import {
   Button, FlexBox, Label, ObjectPageHeader, ObjectPageTitle, ObjectStatus, Text, Title, Toolbar, ToolbarButton, ToolbarItem,
   type ObjectPageHeaderPropTypes, type ObjectPageTitlePropTypes,
 } from "@ui5/webcomponents-react";
-import { formatValue } from "../format.ts";
+import { formatValue } from "../format/format.ts";
 import { useUiI18n } from "../i18n.ts";
-import { documentStatusText } from "../documentStatus.ts";
-import { isIntegerType, type FieldConstraint } from "../metadata.ts";
-import { PageBreadcrumbs, type Crumb } from "../PageBreadcrumbs.tsx";
+import { documentStatusText } from "../format/documentStatus.ts";
+import { isIntegerType, type FieldConstraint } from "../views/metadata.ts";
+import { PageBreadcrumbs, type Crumb } from "../shell/PageBreadcrumbs.tsx";
 import type { Facet, HeaderActionContext, HeaderConfig, Row } from "../types.ts";
 
 // app-object-page-header (LIST-REPORT-OBJECT-PAGE.md §4.3), from the declared header config and

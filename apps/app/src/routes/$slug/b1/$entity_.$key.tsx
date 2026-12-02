@@ -7,7 +7,7 @@ import { b1Label, localizedB1Feature, useCodeNames } from "../../../features/b1/
 import { t, title } from "../../../head.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
-import { useDetailView } from "@confire/ui/useDetailView.ts";
+import { useDetailView } from "@confire/ui/views/useDetailView.ts";
 
 // One record of a declared B1 entity. Editing is offered when the server says the entity is
 // writable, on the fields its write allowlist names, and every save carries the ETag read with

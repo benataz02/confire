@@ -7,14 +7,14 @@ import {
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
 import { decodeBool } from "@confire/b1";
-import { statusState } from "../documentStatus.ts";
-import { EntityLink, useCanOpen } from "../EntityLink.tsx";
+import { statusState } from "../format/documentStatus.ts";
+import { EntityLink, useCanOpen } from "../shell/EntityLink.tsx";
 import { useUiI18n } from "../i18n.ts";
-import { endAligned, formatValue, optionLabel, parseIsoDate } from "../format.ts";
-import { linkValue } from "../navigation.ts";
+import { endAligned, formatValue, optionLabel, parseIsoDate } from "../format/format.ts";
+import { linkValue } from "../shell/navigation.ts";
 import { GridSettingsDialog } from "./GridSettingsDialog.tsx";
 import type { ListColumn, Row, ViewState } from "../types.ts";
-import { FORM_LAYOUT } from "../formLayout.ts";
+import { FORM_LAYOUT } from "../object-page/formLayout.ts";
 
 // beas-grid, read mode (LIST-REPORT-OBJECT-PAGE.md §3.4) over AnalyticalTable: the view decides
 // which columns show, in what order, at which widths, sorted and grouped how. Sorting

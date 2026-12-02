@@ -1,7 +1,7 @@
 import { useCallback, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Link } from "@ui5/webcomponents-react";
-import { useUiSource } from "./source.tsx";
+import { useUiSource } from "../source.tsx";
 import { canOpenRoute, entityPath } from "./navigation.ts";
 
 /** Whether this user may open a route — `/b1/*` is every staff member's, not a portal seat's. */

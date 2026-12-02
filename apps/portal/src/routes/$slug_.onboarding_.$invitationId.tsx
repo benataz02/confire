@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Avatar, Link, MessageStrip, ShellBar, ShellBarBranding } from "@ui5/webcomponents-react";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
-import { useLocalize } from "@confire/ui/metadata.ts";
+import { useLocalize } from "@confire/ui/views/metadata.ts";
 import { authClient } from "../auth-client.ts";
 import { client, meQuery, orpc } from "../orpc.ts";
 import { InvitationUnusable } from "../shell/AuthChrome.tsx";

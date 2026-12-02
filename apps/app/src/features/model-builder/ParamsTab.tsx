@@ -9,7 +9,7 @@ import {
 import "@ui5/webcomponents-fiori/dist/illustrations/AddColumn.js";
 import { itemsTable, VISUALS, visualOutputKey, visualsFor } from "@confire/config-engine";
 import type { Issue, ModelDef, Param, TableDef } from "@confire/config-engine";
-import { confirm } from "@confire/ui/confirm.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
 import type { ParamSearch } from "./paramRoute.ts";
 import { newCalcTable } from "./table.ts";
 import { localizeItems } from "./starterModel.ts";

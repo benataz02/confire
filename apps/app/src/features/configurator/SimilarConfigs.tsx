@@ -5,7 +5,7 @@ import "@ui5/webcomponents-fiori/dist/illustrations/BeforeSearch.js";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoEntries.js";
 import { historyFields, historyKey, type Entries, type ModelDef, type TableRows, type Val } from "@confire/config-engine";
 import { Grid, type CellTemplate, type GridState } from "@confire/ui/list-report/Grid.tsx";
-import { formatValue } from "@confire/ui/format.ts";
+import { formatValue } from "@confire/ui/format/format.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { useI18n } from "../../i18n.ts";
 import { orpc, type client } from "../../orpc.ts";

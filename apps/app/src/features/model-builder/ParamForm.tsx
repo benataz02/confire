@@ -3,7 +3,7 @@ import {
   CheckBox, Form, FormGroup, FormItem, Label, MultiComboBox, MultiComboBoxItem, MultiInput, Option, Select, StepInput, Token,
 } from "@ui5/webcomponents-react";
 import { derivedColumns, displayColumns, type LookupRef, type Param } from "@confire/config-engine";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { columnCaption, masterdataRef, sourceBadge, type TableCols } from "./exprHelpers.ts";
 import { useI18n } from "../../i18n.ts";
 import type { Translate } from "./builderMessages.ts";

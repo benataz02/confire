@@ -2,14 +2,14 @@ import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Bar, Button, BusyIndicator, MessageStrip } from "@ui5/webcomponents-react";
-import { toast } from "@confire/ui/toast.ts";
-import { withMail } from "@confire/ui/mailToast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
+import { withMail } from "@confire/ui/feedback/mailToast.ts";
 import { useNotifyClient } from "../../shell/NotifyClient.tsx";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { localizedB1Feature } from "../b1/localize.ts";
-import { useFieldConstraints } from "@confire/ui/metadata.ts";
-import { toIsoDay } from "@confire/ui/format.ts";
+import { useFieldConstraints } from "@confire/ui/views/metadata.ts";
+import { toIsoDay } from "@confire/ui/format/format.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantShellContext as Ctx, type ModelDraftHandle } from "./shell.ts";
 import { takeQueued, targetOf } from "./modelBridge.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { orFallback } from "../../lazy.ts";
 

@@ -1,15 +1,15 @@
 import { useMemo, useState } from "react";
 import { partialMatchKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { coerceKey, parseKeyParam, type Key } from "@confire/b1";
-import { useUiI18n } from "./i18n.ts";
-import { useUiSource } from "./source.tsx";
-import { toast } from "./toast.ts";
-import { withMail } from "./mailToast.ts";
+import { useUiI18n } from "../i18n.ts";
+import { useUiSource } from "../source.tsx";
+import { toast } from "../feedback/toast.ts";
+import { withMail } from "../feedback/mailToast.ts";
 import { useFieldConstraints, type EntityConstraints } from "./metadata.ts";
-import { useEntityNav } from "./EntityLink.tsx";
-import { objectTableId, type CreateAction } from "./object-page/ObjectPage.tsx";
+import { useEntityNav } from "../shell/EntityLink.tsx";
+import { objectTableId, type CreateAction } from "../object-page/ObjectPage.tsx";
 import { viewsQuery } from "./views.ts";
-import type { Row } from "./types.ts";
+import type { Row } from "../types.ts";
 
 // BaseDetailView (LIST-REPORT-OBJECT-PAGE.md §2): one B1 record by its route key, with its ETag;
 // update and create through the curated endpoints; first/prev/next/last; where a create goes next.

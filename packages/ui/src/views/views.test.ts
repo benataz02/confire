@@ -3,7 +3,7 @@ import {
   buildPool, decodeFilters, defaultState, encodeFilters, mergeKnownColumns, pickInitial, resolveListState,
   sameState, systemViewsOf, toQuery, viewLabel, withSaved, type View,
 } from "./views.ts";
-import type { FilterField, ListColumn, ViewState } from "./types.ts";
+import type { FilterField, ListColumn, ViewState } from "../types.ts";
 
 const COLUMNS: ListColumn[] = [
   { key: "DocNum", type: "number" },

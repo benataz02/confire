@@ -1,6 +1,6 @@
 import getLocale from "@ui5/webcomponents-base/dist/locale/getLocale.js";
 import { decodeBool } from "@confire/b1";
-import type { FieldType, Option } from "./types.ts";
+import type { FieldType, Option } from "../types.ts";
 
 /** The locale every number and date is drawn in: the UI language — UI5's, so the user menu's choice
  *  or `?sap-ui-language`, else the browser's — the same one UI5's own date pickers use. The browser's

@@ -1,5 +1,5 @@
 import { isFieldEditable } from "./metadata.ts";
-import type { FormField, Row } from "./types.ts";
+import type { FormField, Row } from "../types.ts";
 
 // Beas' FormValidationService (LIST-REPORT-OBJECT-PAGE.md §4.8). Pure: the object page feeds it
 // the resolved fields, so most of these rules are metadata's (MaxLength, Required), not the

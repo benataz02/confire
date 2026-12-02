@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Text, ToolbarButton } from "@ui5/webcomponents-react";
 import { EMPLOYEE_BANDS } from "@confire/db/crm";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
-import { useListView } from "@confire/ui/useListView.ts";
+import { useListView } from "@confire/ui/views/useListView.ts";
 import type { ListFeature, ListQuery, SystemView, ViewState } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc } from "../../../../orpc.ts";

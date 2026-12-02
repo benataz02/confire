@@ -1,15 +1,15 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { confirm } from "../confirm.ts";
+import { confirm } from "../feedback/confirm.ts";
 import { exists, notFoundMessage } from "../cfl/existence.ts";
 import { useUiI18n } from "../i18n.ts";
 import { useUiSource } from "../source.tsx";
 import { validateCflCells } from "../list-report/EditGrid.tsx";
-import { isFieldEditable, resolveSections, sectionFields, sectionTables, udfSection, type EntityConstraints } from "../metadata.ts";
-import { evalDyn, getFieldValidationError, isEmptyValue, matchErrorFields } from "../validation.ts";
+import { isFieldEditable, resolveSections, sectionFields, sectionTables, udfSection, type EntityConstraints } from "../views/metadata.ts";
+import { evalDyn, getFieldValidationError, isEmptyValue, matchErrorFields } from "../views/validation.ts";
 import { checkFields, hasIssues, initialRecord, recordReducer, sameRecord, type CreateAction, type RecordIssues } from "./recordState.ts";
-import { sameState } from "../views.ts";
+import { sameState } from "../views/views.ts";
 import type { FormField, Row, Section } from "../types.ts";
 
 // One record's lifecycle (Beas §4.7), for every explicit-save page: data is copied into a buffer,

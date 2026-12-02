@@ -2,7 +2,7 @@ import { LIFECYCLES, type LifecycleKind } from "@confire/db/lifecycle";
 import { stepOptions } from "@confire/ui/timeline/stepView.ts";
 import type { FilterField, ListColumn } from "@confire/ui/types.ts";
 import { CELL_TEXT, type CellTemplate } from "@confire/ui/list-report/Grid.tsx";
-import { formatValue } from "@confire/ui/format.ts";
+import { formatValue } from "@confire/ui/format/format.ts";
 
 type T = (key: string, ...params: string[]) => string;
 

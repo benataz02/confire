@@ -254,7 +254,7 @@ tenant's own definitions, and an admin can delete them.
   - `MasterdataRow`'s cache fields
 - **Comments:** rewrite or remove every comment that names an old home (`sap_connection.localCurrency`,
   `entity_meta`, `config_masterdata_row`, `daily`, the Items masterdata for prices). That includes
-  `packages/ui/src/metadata.ts`, `TablePage.tsx`, `model.ts`'s pricing notes and `model.test.ts`. Keep
+  `packages/ui/src/views/metadata.ts`, `TablePage.tsx`, `model.ts`'s pricing notes and `model.test.ts`. Keep
   every verified B1 error string and every explanation of why.
 - **Tests:**
   - Move the existing ones onto the new table (`masterdata-sync`, `entity-meta`, `company-switch`,

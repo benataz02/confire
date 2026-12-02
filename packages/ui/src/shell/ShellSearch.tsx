@@ -4,10 +4,10 @@ import {
   SearchItem, SearchItemGroup, SearchItemShowMore, SearchMessageArea, SearchScope, ShellBarSearch,
 } from "@ui5/webcomponents-react";
 import { useEntityNav } from "./EntityLink.tsx";
-import { currentSlug } from "./host.ts";
-import { useUiI18n } from "./i18n.ts";
+import { currentSlug } from "../host.ts";
+import { useUiI18n } from "../i18n.ts";
 import { parseRecent, recentKey, type Recent } from "./searchRecent.ts";
-import type { ListQuery } from "./types.ts";
+import type { ListQuery } from "../types.ts";
 
 /** One thing the search opens: `to` is a path inside the tenant, as the side nav's `data-to`. */
 export type SearchHit = { text: string; description?: string; icon: string; to: string };

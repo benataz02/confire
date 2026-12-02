@@ -5,11 +5,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui5/webcomponents-react";
 import { useI18n } from "../../../i18n.ts";
 import { orpc } from "../../../orpc.ts";
-import { viewsQuery } from "@confire/ui/views.ts";
+import { viewsQuery } from "@confire/ui/views/views.ts";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
-import { useListView } from "@confire/ui/useListView.ts";
-import { confirm } from "@confire/ui/confirm.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { useListView } from "@confire/ui/views/useListView.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 type TextFn = (key: string, ...args: Array<string | number>) => string;

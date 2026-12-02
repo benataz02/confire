@@ -1,4 +1,4 @@
-import type { Facet, ValueState } from "./types.ts";
+import type { Facet, ValueState } from "../types.ts";
 
 /** B1's BoStatus member names (what the Service Layer sends) -> a status colour. Both apps' document
  *  pages read it. `text` stays the English id; a display site passes `t` to documentStatusText. */

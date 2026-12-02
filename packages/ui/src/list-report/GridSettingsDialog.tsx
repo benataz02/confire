@@ -5,7 +5,7 @@ import {
 } from "@ui5/webcomponents-react";
 import type { GridState } from "./Grid.tsx";
 import { useUiI18n } from "../i18n.ts";
-import { sameState } from "../views.ts";
+import { sameState } from "../views/views.ts";
 import type { ListColumn } from "../types.ts";
 
 // GridSettingsDialog (§3.4): the view's columns (visible, order), its sort rules and its grouping,

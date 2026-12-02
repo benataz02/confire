@@ -4,9 +4,9 @@ import {
   BusyIndicator, Button, FlexBox, Form, FormGroup, FormItem, Input, Label, Link, MessageStrip, ObjectStatus, Switch, Table,
   TableCell, TableHeaderCell, TableHeaderRow, TableRow, Text,
 } from "@ui5/webcomponents-react";
-import { formatLocale } from "@confire/ui/format.ts";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { b1Label } from "../b1/localize.ts";

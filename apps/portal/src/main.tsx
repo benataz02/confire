@@ -7,7 +7,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
-import { RouteError, RouteNotFound } from "@confire/ui/Boundaries.tsx";
+import { RouteError, RouteNotFound } from "@confire/ui/shell/Boundaries.tsx";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
 import { applyStoredTheme } from "@confire/ui/appearance.ts";

@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BusyIndicator, Button, Card, CardHeader, FlexBox, Form, FormGroup, FormItem, Input, Label, MessageStrip, ObjectStatus, Text, Title,
 } from "@ui5/webcomponents-react";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { client, orpc } from "../orpc.ts";
 import { FieldsForm, type Field } from "../features/billing/FieldsForm.tsx";
 

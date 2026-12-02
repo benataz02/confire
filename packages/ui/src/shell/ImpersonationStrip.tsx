@@ -1,6 +1,6 @@
 import { Link, MessageStrip } from "@ui5/webcomponents-react";
-import { useUiI18n } from "./i18n.ts";
-import { hardRedirect, origins } from "./host.ts";
+import { useUiI18n } from "../i18n.ts";
+import { hardRedirect, origins } from "../host.ts";
 
 /** Confire's operator is signed in as this user (spec 2026-11-16-admin-panel-design.md §5.2): said
  *  under the ShellBar of both apps while the session is an impersonation (`me.impersonating`). Back to

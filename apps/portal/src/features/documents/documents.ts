@@ -1,5 +1,5 @@
-import type { EntityConstraints } from "@confire/ui/metadata.ts";
-import { DOCUMENT_STATUS } from "@confire/ui/documentStatus.ts";
+import type { EntityConstraints } from "@confire/ui/views/metadata.ts";
+import { DOCUMENT_STATUS } from "@confire/ui/format/documentStatus.ts";
 import type { EntityFeature, ListColumn } from "@confire/ui/types.ts";
 import type { TextFn } from "./labels.ts";
 

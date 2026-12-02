@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator, Button, Icon, MessageStrip } from "@ui5/webcomponents-react";
 import { getTheme } from "@ui5/webcomponents-base/dist/config/Theme.js";
 import { attachThemeLoaded, detachThemeLoaded } from "@ui5/webcomponents-base/dist/Theming.js";
-import { firstName } from "@confire/ui/format.ts";
+import { firstName } from "@confire/ui/format/format.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, meQuery, orpc } from "../../orpc.ts";
 import { useAssistantShell } from "./shell.ts";

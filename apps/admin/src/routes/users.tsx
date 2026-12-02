@@ -5,9 +5,9 @@ import {
   Bar, Button, Dialog, FlexBox, Form, FormItem, Icon, Input, Label, MessageStrip, ObjectStatus, Title, type InputPropTypes,
 } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
-import { toIsoDay } from "@confire/ui/format.ts";
-import { sortRows } from "@confire/ui/sortRows.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { toIsoDay } from "@confire/ui/format/format.ts";
+import { sortRows } from "@confire/ui/format/sortRows.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { authClient } from "../auth-client.ts";
 import { UserActions } from "../features/users/UserActions.tsx";

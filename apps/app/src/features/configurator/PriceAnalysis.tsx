@@ -10,7 +10,7 @@ import {
 } from "./runView.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { Grid, type CellTemplate, type GridState } from "@confire/ui/list-report/Grid.tsx";
-import { money } from "@confire/ui/money.ts";
+import { money } from "@confire/ui/format/money.ts";
 import { useCurrency } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";

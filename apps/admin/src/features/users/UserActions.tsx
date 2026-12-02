@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Menu, MenuItem } from "@ui5/webcomponents-react";
-import { confirm, promptNote } from "@confire/ui/confirm.ts";
-import { toast } from "@confire/ui/toast.ts";
+import { confirm, promptNote } from "@confire/ui/feedback/confirm.ts";
+import { toast } from "@confire/ui/feedback/toast.ts";
 import { authUrl, hardRedirect } from "@confire/ui/host.ts";
 import { authClient } from "../../auth-client.ts";
 

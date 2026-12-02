@@ -2,14 +2,14 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
-import { useListView } from "@confire/ui/useListView.ts";
+import { useListView } from "@confire/ui/views/useListView.ts";
 import { stepOptions } from "@confire/ui/timeline/stepView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 import type { TextFn } from "../../../features/documents/labels.ts";
 import { useI18n } from "../../../i18n.ts";
-import { viewsQuery } from "@confire/ui/views.ts";
+import { viewsQuery } from "@confire/ui/views/views.ts";
 import { meQuery, orpc } from "../../../orpc.ts";
 
 // Projects (spec §9): the company's projects, one configuration each, with personal views on top of

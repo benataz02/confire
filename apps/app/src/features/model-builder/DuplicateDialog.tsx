@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Bar, Button, Dialog, Form, FormGroup, FormItem, Input, Label, Text } from "@ui5/webcomponents-react";
 import type { ModelDef } from "@confire/config-engine";
-import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
+import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { useI18n } from "../../i18n.ts";
 import { W } from "./ParamForm.tsx";
 import { copyKeyIssues, type CopyKey } from "./structureOps.ts";

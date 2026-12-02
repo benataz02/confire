@@ -1,10 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useUiSource, type UiSource } from "./source.tsx";
+import { useUiSource, type UiSource } from "../source.tsx";
 import { isEmptyValue } from "./validation.ts";
 import type {
   FilterCond, FilterField, FilterValue, ListColumn, ListQuery, SystemView, ViewState,
-} from "./types.ts";
+} from "../types.ts";
 
 // Saved views (LIST-REPORT-OBJECT-PAGE.md §6), with the grid-view and filter-view payloads in one
 // combined state: one choice in the title restores both. System views are declared in code and

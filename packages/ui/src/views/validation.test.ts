@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { getFieldValidationError, matchErrorFields, validateForm } from "./validation.ts";
-import type { FormField } from "./types.ts";
+import type { FormField } from "../types.ts";
 
 const editable = (f: FormField): FormField => ({ metaEditable: true, ...f });
 

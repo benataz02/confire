@@ -1,4 +1,4 @@
-import type { ListQuery } from "./types.ts";
+import type { ListQuery } from "../types.ts";
 
 // The staff home's per-user layout, one `ui_user_state` entry (views.getState/setState): the tiles
 // pinned from a list (ListReport's Save as Tile), the built-in tiles hidden, and every tile's order.

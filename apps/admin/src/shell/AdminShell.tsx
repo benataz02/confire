@@ -5,7 +5,7 @@ import {
   Avatar, NavigationLayout, ShellBar, ShellBarBranding, SideNavigation, SideNavigationItem, UserMenu, UserMenuAccount,
 } from "@ui5/webcomponents-react";
 import { authUrl, hardRedirect } from "@confire/ui/host.ts";
-import { initials } from "@confire/ui/format.ts";
+import { initials } from "@confire/ui/format/format.ts";
 import { authClient } from "../auth-client.ts";
 import { meQuery } from "../orpc.ts";
 

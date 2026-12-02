@@ -10,11 +10,11 @@ import {
 } from "@ui5/webcomponents-react-charts";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { FilterHeader } from "@confire/ui/list-report/FilterHeader.tsx";
-import { sameState } from "@confire/ui/views.ts";
-import { PageMessages } from "@confire/ui/PageMessages.tsx";
-import { useEntityNav } from "@confire/ui/EntityLink.tsx";
-import { formatLocale } from "@confire/ui/format.ts";
-import { resolveColumns, useFieldConstraintsOf, type Constraints, type EntityConstraints } from "@confire/ui/metadata.ts";
+import { sameState } from "@confire/ui/views/views.ts";
+import { PageMessages } from "@confire/ui/feedback/PageMessages.tsx";
+import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { resolveColumns, useFieldConstraintsOf, type Constraints, type EntityConstraints } from "@confire/ui/views/metadata.ts";
 import type { FilterField, FilterValue, ListColumn, Row } from "@confire/ui/types.ts";
 import { b1Feature } from "../b1/index.ts";
 import { useI18n } from "../../i18n.ts";
