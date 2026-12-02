@@ -143,6 +143,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   B1_MANY_ONE_FORM: "Eman writes, edo where eta set — ez biak, ez bat ere ez.",
   B1_MANY_UNCHANGED: "Ez dago ezer aldatzeko: {0} erregistroek dagoeneko balio hauek dituzte.",
   B1_MANY_TOO_MANY: "{0} erregistro datoz bat; gehienez {1} aldi berean. Estutu iragazkia.",
+  B1_MANY_NOT_ATTEMPTED: "Ez da saiatu: {0}",
   B1_TITLE_COPY: "{0} {1} → {2}",
   B1_NEW_ITEMS: "Artikulu berriak",
   B1_ITEM_COPY_OF: "Honen kopia",

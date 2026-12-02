@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { assistantSettings, configMasterdata, configModel, configModelVersion, configurationEvent, db, member } from "@confire/db";
 import { starterModel } from "@confire/config-engine";
 import { createMCPClient } from "@tanstack/ai-mcp";
+import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
 import type { AnyServerTool } from "@tanstack/ai";
 import { auth, TENANT_CLAIM } from "../platform/auth.ts";
 import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
@@ -258,7 +259,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     const tool = (name: string) => mcpTools((c) => (c as { context: { headers: Headers; mcpUserId: string } }).context)
       .find((t) => t.name === name) as AnyServerTool & { execute: (i: unknown, c: unknown) => Promise<any> };
     const asks: string[] = [];
-    const run = (w: { slug: string; u: { userId: string } }, answer: "accept" | "decline" | "none") => ({
+    const run = (w: { slug: string; u: { userId: string } }, answer: "accept" | "decline" | "none" | "pending") => ({
       context: {
         headers: new Headers({ [TENANT_HEADER]: w.slug }),
         mcpUserId: w.u.userId,
@@ -266,6 +267,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
           requestInput: async (r: { message: string }) => {
             asks.push(r.message);
             if (answer === "decline") throw new Error("The user did not accept the input request.");
+            if (answer === "pending") throw new ToolInputRequiredError(r); // spec 2026: the call ends here, and runs again with the answer
             return {};
           },
         }),
@@ -305,6 +307,20 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       expect(await many.execute(input, run(w, "none"))).toMatchObject({ posted: false });
       expect(await many.execute(input, run(w, "accept"))).toMatchObject({ written: { entity: "Orders", count: 3 }, failed: [] });
       expect(agent.store.Orders!.every((o) => o.Comments === "new")).toBe(true);
+    });
+
+    test("b1_write_many on spec 2026: the accept posts what the first run showed, not what a re-run finds", async () => {
+      agent.store.Orders = [1, 2].map((i) => ({ ...order(), DocEntry: i, CardName: `N${i}` }));
+      const w = await world();
+      const many = tool("b1_write_many");
+      const input = { entity: "Orders", where: [{ field: "CardCode", op: "eq", value: "C1" }], set: { Comments: { from: "CardName" } } };
+      await expect(many.execute(input, run(w, "pending"))).rejects.toBeInstanceOf(ToolInputRequiredError);
+      expect(asks.at(-1)).toContain("• 1 · Comments: old → N1");
+      // While the user reads it: a new record matches, and a source value changes.
+      agent.store.Orders!.push({ ...order(), DocEntry: 3, CardName: "N3" });
+      agent.store.Orders![0]!.CardName = "changed";
+      expect(await many.execute(input, run(w, "accept"))).toMatchObject({ written: { entity: "Orders", count: 2 }, failed: [] });
+      expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["N1", "N2", "old"]);
     });
 
     /** A model a builder would save, created by an admin of the workspace, who then works over MCP. */

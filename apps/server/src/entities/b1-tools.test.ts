@@ -489,4 +489,27 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(agent.calls.slice(mark).filter((c) => c.body?.entitySet === "Orders")).toEqual([]);
     await storePreset(w.tenantId, "member", DEFAULT_PRESETS.member);
   });
+
+  test("writeMany names the record a refused write is about", async () => {
+    const w = await world();
+    agent.store.Orders = [1, 2].map((i) => ({ ...order(), DocEntry: i }));
+    const r = await message(call(router.b1.writeMany, { entity: "Orders", writes: [1, 99, 2].map((key) => ({ key, data: { Comments: "x" } })) }, w.staff));
+    expect(r).toStartWith("99: ");
+  });
+
+  test("postMany stops calling SAP once it stops answering; the rest are failed as not attempted", async () => {
+    const w = await world();
+    const down = startMockAgent();
+    down.metadata.xml = EDMX;
+    await connectTenant(w.tenantId, down);
+    down.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i }));
+    const { proposal } = (await call(router.b1.writeMany, { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "new" } })) }, w.staff)) as { proposal: ManyProposal };
+    let armed = true;
+    // The agent goes away while order 2 is being written.
+    Object.defineProperty(down.store.Orders[1]!, "DocEntry", { enumerable: true, get() { if (armed) { armed = false; down.stop(); } return 2; } });
+    const r = await call(router.b1.postMany, { proposal }, w.staff);
+    expect(r.written.count).toBe(1);
+    expect(r.failed.map((f) => [f.key, f.code])).toEqual([[2, "SERVICE_UNAVAILABLE"], [3, "SERVICE_UNAVAILABLE"]]);
+    expect(r.failed[1]!.message).toContain("Not attempted");
+  });
 });

@@ -11,6 +11,11 @@ import type { auth as Auth } from "./auth.ts";
 import { langOf, localizeError, withLang } from "./i18n/index.ts";
 import { TENANT_HEADER } from "./tenant.ts";
 
+/** How long Bun keeps an /rpc request open (see the /rpc handler): a bulk SAP post is up to 200 records,
+ *  two agent round trips each, so it gets Bun's longest (255 s); a report's live run two minutes. */
+export const rpcSeconds = (path: string): number =>
+  path === "/rpc/b1/postMany" ? 255 : path === "/rpc/reports/run" ? 120 : 75;
+
 /** The HTTP status an ORPCError answers with: the handlers' default map (v2 dropped `error.status`;
  *  a code missing from the map answers 400). */
 export const errorStatus = (e: ORPCError<string, unknown>): number =>
@@ -127,7 +132,7 @@ export function serve({ auth, router, title, routes, spaDist, port, origin }: {
     // five-row read: 70 ms, then 15–33 s, measured live) and agentPost waits up to 70 s. 75 s, so a slow
     // SAP answers late or as the agent's own 503, never a socket hang-up; a report's live run is a string
     // of agent round trips: two minutes. The env is the Bun server; `.request()` in tests has none.
-    (c.env as { timeout?: (req: Request, seconds: number) => void } | undefined)?.timeout?.(c.req.raw, c.req.path === "/rpc/reports/run" ? 120 : 75);
+    (c.env as { timeout?: (req: Request, seconds: number) => void } | undefined)?.timeout?.(c.req.raw, rpcSeconds(c.req.path));
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/rpc",
       context: { headers: c.req.raw.headers },

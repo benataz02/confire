@@ -4,6 +4,7 @@ import { Button, MessageStrip, Text } from "@ui5/webcomponents-react";
 import { useI18n } from "../../../i18n.ts";
 import { orpc } from "../../../orpc.ts";
 import { ObjectCard } from "./kit.tsx";
+import { manyOutcome, type ManyPosted } from "./many-outcome.ts";
 import type { CardCtx } from "./registry.tsx";
 
 // A bulk SAP write (tool `b1_write_many`; bulk spec 2026-12-02): every record it will change, before →
@@ -15,7 +16,6 @@ type ManyProposal = {
   op: "updateMany"; entity: string; title: string; fields: string[]; unchanged?: number;
   rows: { key: unknown; etag: string; before: unknown[]; after: unknown[] }[];
 };
-type ManyPosted = { written: { entity: string; count: number }; failed: { key: unknown; code: string; message: string }[] };
 export type B1WriteManyOut = { proposal: ManyProposal } | ManyPosted | { unchanged: number; note: string };
 
 const MUTED = { color: "var(--sapContent_LabelColor)" } as const;
@@ -28,12 +28,7 @@ export function B1WriteManyCard({ out, ctx }: { out: B1WriteManyOut; ctx: CardCt
   const [posted, setPosted] = useState<ManyPosted | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const outcome = (r: ManyPosted, total: number) => {
-    const done = t("ASSISTANT_B1_POSTED_MANY", String(r.written.count), String(total), r.written.entity);
-    return r.failed.length
-      ? `${done}. ${t("ASSISTANT_B1_FAILED_MANY", String(r.failed.length), r.failed.map((f) => `${scalar(f.key)} (${f.message})`).join(", "))}`
-      : done;
-  };
+  const outcome = (r: ManyPosted, total: number) => manyOutcome(r, total, t);
 
   if ("note" in out) return <ObjectCard title={out.note} />;
   const result = "written" in out ? out : posted;

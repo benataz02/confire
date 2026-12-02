@@ -143,6 +143,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   B1_MANY_ONE_FORM: "Indica writes, o bien where y set — no ambos ni ninguno.",
   B1_MANY_UNCHANGED: "Nada que cambiar: los {0} registros ya tienen estos valores.",
   B1_MANY_TOO_MANY: "Coinciden {0} registros; como máximo {1} a la vez. Acota el filtro.",
+  B1_MANY_NOT_ATTEMPTED: "No intentado: {0}",
   B1_TITLE_COPY: "{0} {1} → {2}",
   B1_NEW_ITEMS: "Artículos nuevos",
   B1_ITEM_COPY_OF: "Copia de",

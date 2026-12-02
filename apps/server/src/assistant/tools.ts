@@ -14,6 +14,7 @@ import { entitiesRouter } from "../entities/router.ts";
 import { b1Router, type ManyProposal, type Proposal } from "../entities/b1-router.ts";
 import { QUOTE_HEADER, type quoteDraft } from "../configurator/config-quote.ts";
 import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
+import { TENANT_HEADER } from "../platform/tenant.ts";
 import { homeRouter } from "../home/router.ts";
 import { reportsRouter } from "../reports/router.ts";
 import { requestsRouter, timelineRouter } from "../configurator/requests-router.ts";
@@ -563,6 +564,13 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
 
 /** b1_write_many over MCP: one proposal for every record, one confirmation listing them all, then
  *  b1.postMany posts each with its ETag (a record changed since fails alone, named in `failed`). */
+/** What a bulk confirmation showed, by caller and arguments, for a few minutes. Spec 2026 elicitation
+ *  runs the tool again with the answer, and a rule run again would find other records and values than
+ *  the user read: the accept posts exactly what was shown, and its ETags catch a record changed since.
+ *  ponytail: in memory — one staff process holds the MCP sessions (mcp.ts); share it if that changes. */
+const shownMany = new Map<string, { at: number; proposal: ManyProposal }>();
+const SHOWN_MS = 10 * 60_000;
+
 function confirmedB1Many(ctx: (call: unknown) => CallCtx): AnyServerTool {
   const p = b1Router.writeMany as AnyProcedure;
   return toolDefinition({
@@ -570,12 +578,21 @@ function confirmedB1Many(ctx: (call: unknown) => CallCtx): AnyServerTool {
     description: `${b1Gist(p)} ${CONFIRM_NOTE}`,
     inputSchema: p["~orpc"].inputSchemas!.at(-1) as z.ZodType,
   }).server(async (args: unknown, toolCall: unknown) => {
-    const context = contextOf(ctx(toolCall));
-    const out = await run(() => call(p, args, { context })) as { proposal?: ManyProposal };
-    if (!out.proposal) return out; // nothing to change; posted at once cannot happen over MCP (autoWrite)
-    const no = await confirmed(toolCall, manyMessage(out.proposal));
+    const c = ctx(toolCall);
+    const context = contextOf(c);
+    const id = JSON.stringify([c.mcpUserId, c.headers.get(TENANT_HEADER), args]);
+    for (const [k, v] of shownMany) if (Date.now() - v.at > SHOWN_MS) shownMany.delete(k);
+    let proposal = shownMany.get(id)?.proposal;
+    if (!proposal) {
+      const out = await run(() => call(p, args, { context })) as { proposal?: ManyProposal };
+      if (!out.proposal) return out; // nothing to change; posted at once cannot happen over MCP (autoWrite)
+      proposal = out.proposal;
+      shownMany.set(id, { at: Date.now(), proposal });
+    }
+    const no = await confirmed(toolCall, manyMessage(proposal)); // spec 2026's first run ends here, the entry kept
+    shownMany.delete(id);
     if (no) return { posted: false, note: no };
-    return run(() => call(b1Router.postMany as AnyProcedure, { proposal: out.proposal }, { context }));
+    return run(() => call(b1Router.postMany as AnyProcedure, { proposal }, { context }));
   }) as AnyServerTool;
 }
 

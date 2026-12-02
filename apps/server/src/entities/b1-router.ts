@@ -209,7 +209,14 @@ async function proposeMany(context: Ctx, c: WriteCtx, entity: string, writes: Ma
   const seen = new Set<string>();
   const rows: ManyProposal["rows"] = [];
   for (const w of writes) {
-    const p = await prepareWrite(c, "schema", { op: "update", entity, key: w.key, etag: w.etag, data: w.data }, { readBefore: true });
+    let p: Prepared;
+    try {
+      p = await prepareWrite(c, "schema", { op: "update", entity, key: w.key, etag: w.etag, data: w.data }, { readBefore: true });
+    } catch (e) {
+      // One bad record among many: name it, so the AI fixes that one rather than reading them all again.
+      if (e instanceof ORPCError) throw new ORPCError(e.code, { message: `${typeof w.key === "object" ? JSON.stringify(w.key) : String(w.key)}: ${e.message}` });
+      throw e;
+    }
     if (p.op !== "update") continue;
     const id = JSON.stringify(p.key);
     if (seen.has(id)) throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_DUPLICATE", typeof p.key === "object" ? id : String(p.key)) });
@@ -257,12 +264,19 @@ async function postRows(c: WriteCtx, p: ManyProposal): Promise<ManyPosted> {
   if (!canWrite(c.access, p.entity)) throw forbidden(p.entity);
   const failed: ManyPosted["failed"] = [];
   let count = 0;
+  // SAP out of reach: every further row would wait out the agent's timeout too, so stop calling.
+  let down: ORPCError<string, unknown> | null = null;
   for (const r of p.rows) {
+    if (down) {
+      failed.push({ key: r.key, code: down.code, message: t("B1_MANY_NOT_ATTEMPTED", down.message) });
+      continue;
+    }
     try {
       const data = Object.fromEntries(p.fields.map((f, i) => [f, r.after[i]]));
       await postWrite(c, await prepareWrite(c, "schema", { op: "update", entity: p.entity, key: r.key, etag: r.etag, data }));
       count++;
     } catch (e) {
+      if (e instanceof ORPCError && e.code === "SERVICE_UNAVAILABLE") down = e;
       failed.push({ key: r.key, code: e instanceof ORPCError ? e.code : "INTERNAL_SERVER_ERROR", message: e instanceof Error ? e.message : String(e) });
     }
   }
