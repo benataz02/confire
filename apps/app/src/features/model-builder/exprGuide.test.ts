@@ -14,7 +14,7 @@ describe("exprGuide", () => {
 
   test("every guide text exists in English, Spanish and Basque", () => {
     for (const loc of ["en", "es", "eu"]) {
-      const text = readFileSync(new URL(`../../i18n/parts/model.${loc}.properties`, import.meta.url), "utf8");
+      const text = readFileSync(new URL(`./model.${loc}.properties`, import.meta.url), "utf8");
       const keys = new Set(text.split("\n").map((line) => line.split("=", 1)[0]));
       for (const key of EXPR_GUIDE_KEYS) expect(keys, `${loc} ${key}`).toContain(key);
     }
