@@ -346,7 +346,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   // on screen — no question card, no quick replies.
   // A SAP write's proposal is the same: it waits for the user's Post or Discard (b1-tools spec §5.6).
   const asked = last?.role === "assistant" && last.parts.some((p) => p.type === "tool-call" && (p.name === "ask_user"
-    || ((p.name === "b1_write" || p.name === "b1_copy") && !!(p.output ?? parse(results.get(p.id)?.content) as { proposal?: unknown } | undefined)?.proposal)));
+    || ((p.name === "b1_write" || p.name === "b1_copy" || p.name === "b1_write_many") && !!(p.output ?? parse(results.get(p.id)?.content) as { proposal?: unknown } | undefined)?.proposal)));
   const lastUser = [...chat.messages].reverse().find((m) => m.role === "user");
   // Not only a turn with no answer: a stream error opens an (empty) assistant message first, and a run
   // can fail after steps that ran. The next send clears both.

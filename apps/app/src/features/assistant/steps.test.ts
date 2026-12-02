@@ -46,6 +46,8 @@ test("a step says what it found", () => {
 
 test("a masterdata proposal is a decision: its card is drawn in the chat", () => {
   expect(DECISION.has("masterdata_propose")).toBe(true);
+  // A bulk SAP write's card is a decision too: one Post all for every record.
+  expect(DECISION.has("b1_write_many")).toBe(true);
   const out = blocks([{ type: "tool-call", name: "masterdata_propose", id: "1", arguments: "{}", input: {}, state: "input-complete" } as never]);
   expect(out).toEqual([expect.objectContaining({ kind: "card" })]);
 });
