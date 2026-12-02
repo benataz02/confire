@@ -182,11 +182,11 @@ async function postOrPropose(c: Ctx, w: WriteCtx, p: Prepared) {
 // --- many records (bulk spec 2026-12-02) -----------------------------------------------------------
 
 /** Records one bulk write may touch: every one is a line of the confirmation, none hidden. */
-export const BATCH_CAP = 200;
+const BATCH_CAP = 200;
 
 /** A bulk update as one proposal, compact (the chat's model reads it): `before`/`after` in `fields`
  *  order, each row with the ETag it was read with. */
-export const ManyProposalZ = z.object({
+const ManyProposalZ = z.object({
   op: z.literal("updateMany"),
   entity: EntityZ,
   title: z.string(),
