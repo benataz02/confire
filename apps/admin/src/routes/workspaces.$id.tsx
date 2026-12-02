@@ -13,10 +13,10 @@ import { origins } from "@confire/ui/host.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";
 import { useI18n } from "../i18n.ts";
-import { UserActions } from "../components/UserActions.tsx";
-import { FieldsForm, PROFILE_FIELDS, problemsOf } from "../components/FieldsForm.tsx";
-import { eur, numberOf, statusOf, tbaiOf } from "../billing.ts";
-import { usePdfPreview } from "../components/PdfPreview.tsx";
+import { UserActions } from "../features/users/UserActions.tsx";
+import { FieldsForm, PROFILE_FIELDS, problemsOf } from "../features/billing/FieldsForm.tsx";
+import { eur, numberOf, statusOf, tbaiOf } from "../features/billing/billing.ts";
+import { usePdfPreview } from "../features/billing/PdfPreview.tsx";
 
 // One workspace (spec §5.3): its members' live sessions, its users with the account actions, its AI
 // usage — the workspace's own /usage report — its invoices and its billing details (§5.4–§5.5).

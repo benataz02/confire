@@ -10,7 +10,7 @@ import { sortRows } from "@confire/ui/sortRows.ts";
 import { toast } from "@confire/ui/toast.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { authClient } from "../auth-client.ts";
-import { UserActions } from "../components/UserActions.tsx";
+import { UserActions } from "../features/users/UserActions.tsx";
 
 // Every account on the platform (spec §5.3), through the admin plugin's list-users and create-user.
 

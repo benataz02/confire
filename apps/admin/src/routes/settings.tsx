@@ -7,7 +7,7 @@ import {
 import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { client, orpc } from "../orpc.ts";
-import { FieldsForm, type Field } from "../components/FieldsForm.tsx";
+import { FieldsForm, type Field } from "../features/billing/FieldsForm.tsx";
 
 // Confire as the issuer (spec §5.5 *Issuer settings*): its legal details, the TicketBAI licence and software
 // block every file carries, and the certificate that signs the files and authenticates the POST. The

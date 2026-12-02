@@ -3,7 +3,7 @@ import { Button, Menu, MenuItem } from "@ui5/webcomponents-react";
 import { confirm, promptNote } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { authUrl, hardRedirect } from "@confire/ui/host.ts";
-import { authClient } from "../auth-client.ts";
+import { authClient } from "../../auth-client.ts";
 
 type Result = Promise<{ error: { message?: string } | null }>;
 

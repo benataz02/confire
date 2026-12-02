@@ -11,8 +11,8 @@ import { FORM_LAYOUT } from "@confire/ui/formLayout.ts";
 import { toast } from "@confire/ui/toast.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";
-import { eur, numberOf, statusOf, tbaiOf, today } from "../billing.ts";
-import { usePdfPreview } from "../components/PdfPreview.tsx";
+import { eur, numberOf, statusOf, tbaiOf, today } from "../features/billing/billing.ts";
+import { usePdfPreview } from "../features/billing/PdfPreview.tsx";
 
 // One invoice (spec §5.5): a draft is edited here and issued; an issued one shows Gipuzkoa's answer —
 // warnings prominently, since they must be fixed before the next — and what can follow: resend a file

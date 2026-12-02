@@ -3,8 +3,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { ORPCError } from "@orpc/client";
 import { guardRedirect, loginUrl } from "@confire/ui/host.ts";
 import { meQuery } from "../orpc.ts";
-import { AdminShell } from "../components/AdminShell.tsx";
-import { GoogleRequired, Impersonating, NotOperator } from "../components/Gate.tsx";
+import { AdminShell } from "../shell/AdminShell.tsx";
+import { GoogleRequired, Impersonating, NotOperator } from "../shell/Gate.tsx";
 
 export interface RouterContext {
   queryClient: QueryClient;

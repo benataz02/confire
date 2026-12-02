@@ -8,7 +8,7 @@ import { toIsoDay } from "@confire/ui/format.ts";
 import { sortRows } from "@confire/ui/sortRows.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { orpc } from "../orpc.ts";
-import { eur } from "../billing.ts";
+import { eur } from "../features/billing/billing.ts";
 
 // Every workspace at a glance (spec §5.3): its people, who is online now, this month's AI spend against
 // the limit (USD, the meter's) and its unpaid invoices (EUR — the two are never converted). A row opens
