@@ -284,6 +284,8 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     home_overview: t("home.overview", homeRouter.overview),
     timeline_list: t("timeline.list", timelineRouter.list),
     entities_rows: readSap(ctx),
+    beas_schema: t("b1.beasSchema", b1Router.beasSchema, { name: "beas_schema" }),
+    beas_read: t("b1.beasRead", b1Router.beasRead, { name: "beas_read" }),
     ...Object.fromEntries(B1_TOOLS.map((n) => [n, t(`b1.${n.slice(3)}`, b1Router[n.slice(3) as keyof typeof b1Router])])),
     propose_quotation: proposeQuotation(ctx),
     // The report of a report's chat (reports spec §5.1): the procedure refuses any other chat.
@@ -304,6 +306,7 @@ export function procedureOf(name: string): AnyProcedure | undefined {
     configs_rows: configsRouter.rows, configs_create: configsRouter.create, requests_rows: requestsRouter.rows,
     home_overview: homeRouter.overview, timeline_list: timelineRouter.list, entities_rows: entitiesRouter.rows,
     propose_quotation: configsRouter.quoteDraft, report_set: reportsRouter.set,
+    beas_schema: b1Router.beasSchema, beas_read: b1Router.beasRead,
     model_get: modelsRouter.check, model_edit: modelsRouter.check, model_versions: modelsRouter.versions, model_restore: modelsRouter.version,
     masterdata_list: masterdataRouter.list, masterdata_entities: masterdataRouter.entities, masterdata_fields: masterdataRouter.fields,
     masterdata_queryPage: masterdataRouter.queryPage, masterdata_propose: masterdataRouter.list,
@@ -347,26 +350,51 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
     readSap(ctx),
     t("b1.find", b1Router.find),
     t("b1.schema", b1Router.schema),
+    t("b1.beasSchema", b1Router.beasSchema, { name: "beas_schema" }),
     t("b1.read", b1Router.read),
+    t("b1.beasRead", b1Router.beasRead, { name: "beas_read" }),
     confirmedB1("b1_write", b1Router.write as AnyProcedure, ctx),
     confirmedB1("b1_copy", b1Router.copy as AnyProcedure, ctx),
     postQuotation(ctx),
     modelGuideTool(ctx),
     ...mcpModelTools(ctx),
-  ];
+  ].map((tool) => ({ ...tool, metadata: { ...tool.metadata, annotations: HINTS[tool.name as McpToolName] } }));
 }
 
 /** The names mcpTools registers: the MCP surface, which the tests hold to exactly. */
 export const MCP_TOOL_NAMES = [
   "configs_models", "configs_rows", "configs_get", "configs_create", "configs_calculate", "configs_queryPage",
   "configs_similar", "configs_select", "requests_rows", "timeline_list", "home_overview", "entities_rows",
-  "b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy", "post_quotation",
+  "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
   "model_guide", "model_get", "model_edit", "model_versions", "model_restore",
   "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
 ] as const;
+type McpToolName = (typeof MCP_TOOL_NAMES)[number];
+
+/** MCP tool annotations: a client may run a read-only tool without asking, and warns before a
+ *  destructive one (one that can overwrite or close what is there; else it only adds). Typed over the
+ *  names, so no tool goes unmarked — an unmarked tool is destructive to the client. */
+type Hints = { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
+const READS: Hints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const ADDS: Hints = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const EDITS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+const POSTS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+const HINTS: Record<McpToolName, Hints> = {
+  configs_models: READS, configs_rows: READS, configs_get: READS, configs_queryPage: READS, configs_similar: READS,
+  requests_rows: READS, timeline_list: READS, home_overview: READS, entities_rows: READS,
+  b1_find: READS, b1_schema: READS, beas_schema: READS, b1_read: READS, beas_read: READS,
+  model_guide: READS, model_get: READS, model_versions: READS,
+  masterdata_list: READS, masterdata_entities: READS, masterdata_fields: READS, masterdata_queryPage: READS,
+  configs_create: ADDS,
+  // A value or a pick replaced is gone; the same call twice leaves the same configuration.
+  configs_calculate: EDITS, configs_select: EDITS,
+  // A model save is a new version, but the model the shop quotes from changes.
+  model_edit: POSTS, model_restore: POSTS, masterdata_propose: POSTS,
+  // SAP: an update overwrites, a copy closes its base lines.
+  b1_write: POSTS, b1_copy: POSTS, post_quotation: POSTS,
+};
 
 const CONFIRM_NOTE = "It posts nothing by itself: Confire asks the user to confirm in this client, showing exactly what will be written, and posts only when they accept. Tell the user in one sentence what you are about to propose before you call it, and never say it was posted unless the answer has `written`.";
-export const DESTRUCTIVE = { annotations: { destructiveHint: true, readOnlyHint: false, idempotentHint: false, openWorldHint: false } };
 
 /** One value as the confirmation shows it. */
 export const shown = (v: unknown): string => {
@@ -439,7 +467,6 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
     name,
     description: `${(meta?.description ?? "").split("Unless auto mode is on")[0]!.trim()} ${CONFIRM_NOTE}`,
     inputSchema: p["~orpc"].inputSchemas!.at(-1) as z.ZodType,
-    metadata: DESTRUCTIVE,
   }).server(async (args: unknown, toolCall: unknown) => {
     const context = contextOf(ctx(toolCall));
     const out = await run(() => call(p, args, { context })) as { proposal?: Proposal };
@@ -460,7 +487,6 @@ function postQuotation(ctx: (call: unknown) => CallCtx): AnyServerTool {
       configId: z.uuid().describe("The configuration's id"),
       header: z.record(z.string(), z.unknown()).optional().describe("Header fields to set, SAP's names; only the ones listed"),
     }),
-    metadata: DESTRUCTIVE,
   }).server(async (args: unknown, toolCall: unknown) => {
     const { configId, header } = args as { configId: string; header?: Record<string, unknown> };
     const context = contextOf(ctx(toolCall));

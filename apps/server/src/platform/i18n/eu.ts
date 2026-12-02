@@ -98,6 +98,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   NOTICE_UNPRICED: "{0} artikuluak ez du preziorik prezio-zerrendan — materiala 0an kosteatzen da",
   NOTICE_UNCATALOGUED: "{0} eragiketa ez dago eragiketen iturrian — bere Beas balioak 0 dira",
   BEAS_NEEDS_SORT: "Beasek {0}-ren zati bat bakarrik bidali du: ezarri kontsultaren Ordena (adibidez bere gakoa), orrika irakurtzeko",
+  BEAS_DATE_FILTER: "Beasek ezin du data edo ordu batez iragazi ({0}): ordenatu horren arabera (orderby) eta irakurri tartea gainditu arte",
 
   QUOTE_NEEDS_CUSTOMER: "Adierazi bezeroa eskaintza egin aurretik",
   QUOTE_INCOMPLETE: "Osatu konfigurazioa eskaintza egin aurretik: {0}",
@@ -129,7 +130,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   ACCESS_OWNER_ONLY: "Jabeak bakarrik alda dezake hau",
   ACCESS_NOT_STAFF: "Pertsona hori ez da lan-eremu honetako langilea",
   ACCESS_OWNER_FIXED: "Jabeak beti du sarbide osoa",
-  ENTITY_FIELDS_UNKNOWN: "Ez da {0}(r)en eremua: {1}. Ikusi bere eremuak b1_schema-rekin",
+  ENTITY_FIELDS_UNKNOWN: "Ez da {0}(r)en eremua: {1}. Ikusi bere eremuak {2}-rekin",
   ENTITY_FIELD_CLOSEST: "{0} ({1} agian?)",
   ENTITY_LINES_SHAPE: "{0} lerroen zerrenda bat izan behar da, bakoitza eremuen objektu bat",
   ENTITY_CHANGED_SINCE_READ: "{0} erregistro hau aldatu egin da irakurri zenetik: irakurri berriro",

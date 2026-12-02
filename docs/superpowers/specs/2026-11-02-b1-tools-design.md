@@ -27,7 +27,10 @@ Two things in SAP's sample are not good enough for Confire:
 
 Goals
 - Five tools, one implementation: `b1_find`, `b1_schema`, `b1_read`, `b1_write`, `b1_copy`, used by the
-  in-app assistant now and by MCP in phase 3.
+  in-app assistant now and by MCP in phase 3. Beas has two read-only ones beside them (2026-12-02):
+  `beas_schema` (find a set by name, or a set's fields) and `beas_read` (one record by key, or a page
+  of rows with `total` from Beas' `$inlinecount`; no `aggregate`: Beas has no `$apply`, and its `$groupby`
+  has no sum or count).
 - Reads over **every** entity set the tenant's Service Layer exposes.
 - Writes on the **curated** entities only — Quotations, Orders, BusinessPartners, Items
   (`ENTITY_PROFILES` keys) — with **every field of their schema**, collections included.

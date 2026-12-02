@@ -4,7 +4,7 @@ import { toolDefinition, type AnyServerTool } from "@tanstack/ai";
 import { diffModel, ModelPatchZ, modelChanges, starterModel, type Change, type Issue, type ModelDef, type ModelPatch, type ModelSnapshot } from "@confire/config-engine";
 import { DraftPatchZ, modelsRouter } from "../models/router.ts";
 import { masterdataRouter, SaveZ } from "../masterdata/router.ts";
-import { callCtxOf, confirmed, contextOf, DESTRUCTIVE, LIST_CAP, procedureTool, run, shown, type CallCtx, type CtxOf, type ToolCtx } from "./tools.ts";
+import { callCtxOf, confirmed, contextOf, LIST_CAP, procedureTool, run, shown, type CallCtx, type CtxOf, type ToolCtx } from "./tools.ts";
 
 // The model skill's tools (spec 2026-11-13-model-assistant-design.md §4, §6; 2026-12-02-model-guide
 // §3–4). In the chat they write nothing: an edit is checked by the save gate (`models.check`) and
@@ -153,9 +153,9 @@ function masterdataReads(ctx: CtxOf): Record<string, AnyServerTool> {
       describe: `The workspace's masterdata, the lists a model names: name, kind (a table maintained in Confire, or a query cached from SAP/Beas), columns (the first is the key, the second the label); a table's rows (at most ${LIST_CAP}, \`rowTotal\` says how many), a query's source, filter and cache state.`,
       slim: (out) => (out as MasterdataRow[]).map(slimRow),
     }),
-    masterdata_entities: t("masterdata.entities", masterdataRouter.entities, { describe: "The entity sets a query can read from a source: `b1` (SAP Business One) or `beas`." }),
+    masterdata_entities: t("masterdata.entities", masterdataRouter.entities, { describe: "The entity sets a query can read from a source: `b1` (SAP Business One) or `beas`. To search them by name or label, b1_find (B1) or beas_schema with `query` (Beas)." }),
     masterdata_fields: t("masterdata.fields", masterdataRouter.fields, {
-      describe: "An entity set's selectable fields: name, kind, label, and the values a filter compares it with, written as SAP takes them — a B1 Yes/No field 'tYES'/'tNO', an enum its member in quotes ('itItems'), a Beas boolean bare true/false.",
+      describe: "An entity set's selectable fields: name, kind, label, and the values a filter compares it with, written as SAP takes them — a B1 Yes/No field 'tYES'/'tNO', an enum its member in quotes ('itItems'), a Beas boolean bare true/false. For a set's keys and which field points to which set, b1_schema or beas_schema; to see the values a filter should compare (which item groups exist, how a code is spelled), read a few rows with b1_read or beas_read.",
     }),
     masterdata_queryPage: t("masterdata.queryPage", masterdataRouter.queryPage, {
       describe: `A test read of a query that is not saved yet: the columns SAP answers and the first rows, or SAP's refusal. Test every query with it before you propose it. ${FILTERS}`,
@@ -258,7 +258,6 @@ export function mcpModelTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] 
       name: "model_edit",
       description: `Change a stored model, or create one (\`modelId: "${NEW}"\`) — only after the admin approved your plan in this conversation. ${PATCH_SHAPE} Refused, naming each problem with its path, unless the model it leaves has no problem at all: fix the model's existing problems (model_get) in the same patch. Saved as a new version of the model. ${SAVE_NOTE}`,
       inputSchema: z.object({ modelId: StoredIdZ, patch: ModelPatchZ }),
-      metadata: DESTRUCTIVE,
     }).server(async ({ modelId, patch }, toolCall) => {
       const c = ctx(toolCall);
       const before = await stored(c, modelId);
@@ -283,7 +282,6 @@ export function mcpModelTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] 
       name: "model_restore",
       description: `Make a saved version the model again — only after the admin approved it, having seen what it changes (model_versions with \`against\` the newest). Refused when the version has problems against today's masterdata. Saved as a new version naming the one restored. ${SAVE_NOTE}`,
       inputSchema: z.object({ modelId: z.uuid(), version: z.number().int().positive() }),
-      metadata: DESTRUCTIVE,
     }).server(async ({ modelId, version }, toolCall) => {
       const c = ctx(toolCall);
       const [row, snap] = await Promise.all([
@@ -311,7 +309,6 @@ export function mcpModelTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] 
       name: "masterdata_propose",
       description: `Create a masterdata (no id) or replace one whole (its id) — only after the admin approved your plan; test a query with masterdata_queryPage first. A query is stored with the columns SAP answers, and its cache refills behind. A rename is carried into every model that names it. ${SHAPES} ${SAVE_NOTE}`,
       inputSchema: z.object({ masterdata: SaveZ }),
-      metadata: DESTRUCTIVE,
     }).server(async ({ masterdata }, toolCall) => {
       const c = ctx(toolCall);
       const p = await proposalOf(c, masterdata);

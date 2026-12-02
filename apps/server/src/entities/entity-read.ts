@@ -70,9 +70,10 @@ const trimmed = (r: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
 
 /** Beas sends no nextLink: a full page's link with `$skip` moved on is the next one — ours, so the
- *  `$skip` compileList always writes is there to move. A short page is the last. */
+ *  `$skip` compileList always writes is there to move. A short page is the last. Only page 1 counts,
+ *  as B1's nextLink carries no `$count`: `$inlinecount` is a second SQL statement per page. */
 const beasNext = (link: string, rows: number, size: number): string | undefined =>
-  rows < size ? undefined : link.replace(/([?&]\$skip=)(\d+)/, (_, p: string, n: string) => `${p}${Number(n) + size}`);
+  rows < size ? undefined : link.replace(/([?&]\$skip=)(\d+)/, (_, p: string, n: string) => `${p}${Number(n) + size}`).replace("&$inlinecount=allpages", "");
 
 /**
  * One page of rows for a list query. The query is compiled to OData here — the browser never

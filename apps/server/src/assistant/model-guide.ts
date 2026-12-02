@@ -106,7 +106,7 @@ A query's fields
 - \`target\`: \`b1\` (SAP Business One) or \`beas\`.
 - \`entitySet\`: the set to read (Items, Warehouses, OperationsCatalog…); masterdata_entities lists them.
 - \`columns\`: the fields read; the first is the key, the second the label. What is stored is what SAP answered to a test read.
-- \`filter\`: OData with SAP's typed values — masterdata_fields gives each field's kind and the values a filter compares it with. B1: text and enum members in single quotes (\`ItemsGroupCode eq 120 and SalesItem eq 'tYES'\`, \`ItemType eq 'itItems'\`), the functions \`startswith(ItemCode, 'SHT-')\` and \`contains(ItemName, 'steel')\`, \`and\`, \`or\`, \`not\`. Beas: only \`<field> <operator> <value>\` — eq, ne, gt, ge, lt, le, and like, startwith, endwith written between field and value; no functions and no \`in\`; booleans bare \`true\`/\`false\`.
+- \`filter\`: OData with SAP's typed values — masterdata_fields gives each field's kind and the values a filter compares it with. B1: text and enum members in single quotes (\`ItemsGroupCode eq 120 and SalesItem eq 'tYES'\`, \`ItemType eq 'itItems'\`), the functions \`startswith(ItemCode, 'SHT-')\` and \`contains(ItemName, 'steel')\`, \`and\`, \`or\`, \`not\`. Beas: only \`<field> <operator> <value>\` — eq, ne, gt, ge, lt, le, and like, startwith, endwith written between field and value; no functions, no \`in\` and no date; booleans bare \`true\`/\`false\`.
 - \`orderby\`: a field, \`desc\` for descending (\`ItemCode\`, \`OperationId desc\`). Always give one: Beas reads in pages only with an order.
 - \`labels\`: \`{ column: header }\` for the value help. \`hidden\`: columns the value help does not show — still read, still \`<param>_<column>\`.
 - \`syncMinutes\`: minutes after which a read refreshes the cache in the background; absent, the admin refreshes it on its page.
@@ -115,7 +115,7 @@ The operations catalogue (\`pricing.operationTable\`): a Beas OperationsCatalog 
 
 How you make one
 1. masterdata_list: it may exist. A field over an existing one needs nothing new.
-2. A query: masterdata_entities (the set), masterdata_fields (its fields and the values a filter compares), then masterdata_queryPage — the columns SAP answers and the first rows. Propose only a query that answered.
+2. A query: masterdata_entities (the set; b1_find or beas_schema search them by name), masterdata_fields (its fields and the values a filter compares; b1_schema or beas_schema add keys and references), a few rows with b1_read or beas_read when a filter's values are unknown (the item groups, a code's spelling), then masterdata_queryPage — the columns SAP answers and the first rows. Propose only a query that answered.
 3. masterdata_propose: no \`id\` creates one; an \`id\` replaces that masterdata whole. A rename is carried into every model naming it. A name cannot contain \`"\`.
 4. A rows file the admin dropped may become a table's rows.
 Never delete one: the admin does, on its page, once no model names it.`;
@@ -536,12 +536,9 @@ export function modelGuide(topic: Topic | undefined, tenant: string): string {
   return ["# The model guide", "", "Topics — call model_guide with one:", ...TOPICS.map((t) => "- " + t + ": " + ABOUT[t]), "", WORKFLOW].join("\n");
 }
 
-const READ_ONLY = { annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false } };
-
 /** `model_guide`: documentation, so every staff user may read it; it reaches no procedure. */
 export const modelGuideTool = (ctx: CtxOf): AnyServerTool => toolDefinition({
   name: "model_guide",
   description: "The guide to configuration models: everything a model can hold and how Confire computes it — parameters, options, masterdata, formulas, structure, tables, rules, BOM, routing and price, visuals, similar quotes, the usual mistakes and a whole worked example. Without a topic: the topics and how to work on a model. Before you plan or change a part of a model, read its topic.",
   inputSchema: z.object({ topic: z.enum(TOPICS).optional().describe("The topic to read; left out, the index") }),
-  metadata: READ_ONLY,
 }).server(async ({ topic }, toolCall) => modelGuide(topic, callCtxOf(ctx, toolCall).headers.get(TENANT_HEADER) ?? "")) as AnyServerTool;

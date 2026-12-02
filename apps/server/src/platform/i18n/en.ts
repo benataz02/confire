@@ -103,6 +103,7 @@ export const en = {
   NOTICE_UNPRICED: "No price for {0} in the price list — its material is costed at 0",
   NOTICE_UNCATALOGUED: "Operation {0} is not in the operations source — its Beas figures counted as 0",
   BEAS_NEEDS_SORT: "Beas sent only part of {0}: set the query's Sort (for example its key), so it can be read page by page",
+  BEAS_DATE_FILTER: "Beas cannot filter on a date or time ({0}): sort by it (orderby) and read until past the range",
 
   // Quotations (config-quote.ts)
   QUOTE_NEEDS_CUSTOMER: "Customer is required before quoting",
@@ -136,7 +137,7 @@ export const en = {
   ACCESS_OWNER_ONLY: "Only the owner can change this",
   ACCESS_NOT_STAFF: "That person is not on this workspace's staff",
   ACCESS_OWNER_FIXED: "The owner always has full access",
-  ENTITY_FIELDS_UNKNOWN: "Not a field of {0}: {1}. See b1_schema for its fields",
+  ENTITY_FIELDS_UNKNOWN: "Not a field of {0}: {1}. See {2} for its fields",
   ENTITY_FIELD_CLOSEST: "{0} (did you mean {1}?)",
   ENTITY_LINES_SHAPE: "{0} must be a list of lines, each an object of fields",
   ENTITY_CHANGED_SINCE_READ: "This {0} record changed since it was read — read it again",

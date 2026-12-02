@@ -5,7 +5,7 @@ import { AggSpecZ, canRead, canWrite, ListQueryZ, type AggSpec, type ListQuery, 
 import { CATEGORY_NAMES, categoriesOf, type B1EntitySchema, type B1Field, type Key } from "@confire/b1";
 import { requireSap, userProcedure } from "../orpc/base.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
-import { entityList, entitySchema } from "./entity-meta.ts";
+import { beasSchemas, entityList, entitySchema } from "./entity-meta.ts";
 import { scalarFields } from "./entity-list.ts";
 import { profileOf } from "./entity-profiles.ts";
 import { bad, LIST_CAP, readOne, readRows } from "./entity-read.ts";
@@ -16,6 +16,7 @@ import {
 import { flowsFrom } from "./doc-copy.ts";
 import { autoWrite } from "../assistant/auto.ts";
 import { t } from "../platform/i18n/index.ts";
+import { assertSap } from "../access/sap-access.ts";
 
 // The SAP tools (b1-tools spec §5.1): one implementation for the in-app assistant (tools.ts makes each
 // procedure a tool, `b1.read` → `b1_read`) and, in phase 3, MCP (`@orpc/mcp`). MCP gets the bare
@@ -51,12 +52,30 @@ function compact(f: B1Field, required: Set<string>): CompactField {
   };
 }
 
+/** A set's compact fields, or one collection's (b1.schema, b1.beasSchema). */
+function described(schema: B1EntitySchema, collection: string | undefined, required = new Set<string>()) {
+  if (collection) {
+    const col = collectionOf(schema, collection);
+    if (!col) throw unknownNames(schema.name, [{ name: collection, among: schema.fields.filter((f) => f.kind === "collection").map((f) => f.name) }]);
+    return { entity: schema.name, collection: col.name, fields: (col.fields ?? []).map((f) => compact(f, new Set())) };
+  }
+  return {
+    entity: schema.name,
+    ...(schema.label !== schema.name ? { label: schema.label } : {}),
+    keys: schema.keys,
+    fields: scalarFields(schema).map((f) => compact(f, required)),
+    collections: schema.fields.filter((f) => f.kind === "collection").map((f) => ({
+      name: f.name, fields: f.fields?.length ?? 0, ...(required.has(f.name) ? { required: true } : {}),
+    })),
+  };
+}
+
 // --- strict names ------------------------------------------------------------------------------------
 
 /** Every name a list query uses must be the schema's — checked before compileList, which drops an
  *  unknown select/orderby on purpose (a saved view outliving a UDF). A select may name a collection;
  *  a filter, a sort or a search field only a scalar. */
-function checkQueryNames(schema: B1EntitySchema, q: ListQuery, agg?: AggSpec): void {
+function checkQueryNames(schema: B1EntitySchema, q: ListQuery, agg?: AggSpec, tool?: string): void {
   const all = schema.fields.map((f) => f.name);
   const scalars = scalarFields(schema).map((f) => f.name);
   const allSet = new Set(all);
@@ -69,7 +88,7 @@ function checkQueryNames(schema: B1EntitySchema, q: ListQuery, agg?: AggSpec): v
   ];
   const seen = new Set<string>();
   const unique = wrong.filter((w) => !seen.has(w.name) && !!seen.add(w.name));
-  if (unique.length) throw unknownNames(schema.name, unique);
+  if (unique.length) throw unknownNames(schema.name, unique, tool);
 }
 
 /** The most rows b1.read's `top` may ask for when the select names scalar fields only (an aggregate's
@@ -208,23 +227,68 @@ export const b1Router = {
       const c = await ctxOf(context);
       const schema = await schemaOf(c, input.entity);
       const profile = profileOf(input.entity);
-      const required = new Set(profile?.requiredOnCreate ?? []);
-      if (input.collection) {
-        const col = collectionOf(schema, input.collection);
-        if (!col) throw unknownNames(input.entity, [{ name: input.collection, among: schema.fields.filter((f) => f.kind === "collection").map((f) => f.name) }]);
-        return { entity: schema.name, collection: col.name, fields: (col.fields ?? []).map((f) => compact(f, new Set())) };
-      }
+      if (input.collection) return described(schema, input.collection);
       return {
-        entity: schema.name,
-        ...(schema.label !== schema.name ? { label: schema.label } : {}),
-        keys: schema.keys,
+        ...described(schema, undefined, new Set(profile?.requiredOnCreate ?? [])),
         writable: !!profile && canWrite(access, schema.name),
         copyTo: flowsFrom(schema.name).map((f) => f.target).filter((t) => canWrite(access, t)),
-        fields: scalarFields(schema).map((f) => compact(f, required)),
-        collections: schema.fields.filter((f) => f.kind === "collection").map((f) => ({
-          name: f.name, fields: f.fields?.length ?? 0, ...(required.has(f.name) ? { required: true } : {}),
-        })),
       };
+    }),
+
+  // Beas (the manufacturing add-on) has its own Service Layer and $metadata: what a masterdata query
+  // with target `beas` reads. Read-only, like every Beas read in Confire, so find and schema are one.
+  beasSchema: userProcedure
+    .meta(openapi({
+      summary: "Find Beas record types and their fields",
+      description: `The Beas (manufacturing) entity sets, which a masterdata query with target \`beas\` reads. Without \`entity\`: the sets whose name or label contains \`query\` (every set when left out), at most ${MAX_FOUND}, and \`total\`. With \`entity\`: its keys, then each field's name, type, label, enum \`values\` and \`ref\`; collections by name, and \`collection\` for one's own fields. Names are Beas' own, case and all.`,
+    }))
+    .input(z.object({
+      entity: z.string().trim().min(1).max(100).optional().describe("A Beas entity set's name, as this tool lists it"),
+      collection: z.string().optional().describe("A collection of it"),
+      query: z.string().trim().max(100).optional().describe("Without entity: text to look for in a set's name or label"),
+    }))
+    .handler(async ({ input, context }) => {
+      if (input.entity) await assertSap(context, "read", input.entity);
+      const { beas } = await tenantConnector(context.tenantId);
+      const all = await viaB1(() => beasSchemas(context.tenantId, beas)).catch(bad);
+      if (input.entity) {
+        const schema = all.find((s) => s.name === input.entity);
+        if (!schema) throw new ORPCError("NOT_FOUND", { message: t("ENTITY_SET_UNKNOWN", input.entity) });
+        return described(schema, input.collection);
+      }
+      const access = await context.sapAccess();
+      const q = input.query?.toLowerCase();
+      const hits = all.filter((s) => canRead(access, s.name) && (!q || [s.name, s.label].some((x) => x.toLowerCase().includes(q))))
+        .sort((a, b) => rank(a.name, q) - rank(b.name, q) || a.name.localeCompare(b.name));
+      return { entities: hits.slice(0, MAX_FOUND).map((s) => ({ name: s.name, ...(s.label !== s.name ? { label: s.label } : {}) })), total: hits.length };
+    }),
+
+  // No `aggregate`: Beas has no `$apply`, and its `$groupby` groups without sum or count (BSL docs,
+  // help.beascloud.com/script202609 "$groupby"). `total` is `$inlinecount` (compileList).
+  beasRead: userProcedure
+    .meta(openapi({
+      summary: "Read Beas records",
+      description: `Read Beas (manufacturing) records live, read-only, by Beas' own set and field names (beas_schema lists them). With \`key\`: that one record, whole. Else a list: \`query.select\` names fields (empty = every field), \`query.filter\` narrows (eq, ne, gt, ge, lt, le, contains, startswith, in — never on a date or time: Beas refuses them, so sort by the date and read until past the range), \`query.orderby\` sorts (the key, newest first, unless you say), \`query.search\` is free text over string fields. A list answers \`columns\` and \`rows\`, ${LIST_CAP} rows unless \`top\` says more (up to ${NARROW_CAP} when \`query.select\` names fields), \`total\` says how many match and \`nextCursor\` reads the next page. A wrong field name is refused with the closest real ones.`,
+    }))
+    .input(z.object({
+      entity: z.string().trim().min(1).max(100).describe("A Beas entity set's name"),
+      key: KeyZ.optional().describe("One record's key"),
+      query: QueryZ.optional().describe("A list's fields, filters, sort and search"),
+      cursor: z.string().optional().describe("The previous answer's nextCursor"),
+      top: z.number().int().min(1).max(NARROW_CAP).optional().describe(`Rows to answer (default ${LIST_CAP})`),
+    }))
+    .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
+    .handler(async ({ input, context }) => {
+      const { beas } = await tenantConnector(context.tenantId);
+      const schema = (await viaB1(() => beasSchemas(context.tenantId, beas)).catch(bad)).find((s) => s.name === input.entity);
+      if (!schema) throw new ORPCError("NOT_FOUND", { message: t("ENTITY_SET_UNKNOWN", input.entity) });
+      if (input.key !== undefined) return { row: (await readOne(beas, schema, input.entity, input.key, true)).row };
+      const query = normal(input.query);
+      checkQueryNames(schema, query, undefined, "beas_schema");
+      const top = Math.min(input.top ?? LIST_CAP, query.select.length ? NARROW_CAP : LIST_CAP);
+      const page = await readRows(beas, schema, input.entity, { query, pageSize: top, cursor: input.cursor, count: !input.cursor, beas: true },
+        { tenantId: context.tenantId, key: "beas-tool" });
+      return { ...table(page.rows.slice(0, top)), keys: page.keys, total: page.total, nextCursor: page.nextCursor };
     }),
 
   read: userProcedure

@@ -123,13 +123,13 @@ export function closestNames(wrong: string, names: string[], max = 5): string[] 
 }
 
 /** "Not on Orders: Foo (did you mean FooBar?), Baz. See b1_schema." */
-export function unknownNames(entity: string, wrong: { name: string; among: string[] }[]): ORPCError<"BAD_REQUEST", unknown> {
+export function unknownNames(entity: string, wrong: { name: string; among: string[] }[], tool = "b1_schema"): ORPCError<"BAD_REQUEST", unknown> {
   const parts = wrong.map(({ name, among }) => {
     const leaf = name.replace(/^.*\./, "");
     const close = closestNames(leaf, among);
     return close.length ? t("ENTITY_FIELD_CLOSEST", name, close.join(", ")) : name;
   });
-  return new ORPCError("BAD_REQUEST", { message: t("ENTITY_FIELDS_UNKNOWN", entity, parts.join("; ")) });
+  return new ORPCError("BAD_REQUEST", { message: t("ENTITY_FIELDS_UNKNOWN", entity, parts.join("; "), tool) });
 }
 
 /** The schema rule: every name the data uses is the schema's, a collection's lines included. */

@@ -76,6 +76,9 @@ function compileFilter(
   for (const cond of filter) {
     const f = fields.get(cond.field);
     if (!f) throw new Error(t("FILTER_FIELD_NOT_ON", cond.field, entity));
+    // Beas refuses every date or time literal, and a CurrentDate placeholder alike; concat() turns a date
+    // into SQL Server's "Nov 25 2026 12:00AM", which does not sort (all verified on hera, 2026-12-02).
+    if (beas && (f.kind === "date" || f.kind === "time")) throw new Error(t("BEAS_DATE_FILTER", cond.field));
     out = andFilter(out, condition(cond, f, path(cond.field), beas));
   }
   return out;
@@ -96,9 +99,10 @@ function compileFilter(
  *    field there is an error, like a filter.
  *  - `beas`: Beas' dialect (BEAS_ENTITIES). `like` for contains/startswith; it ignores
  *    `odata.maxpagesize` (all 96 of hera's reclamations in one answer), sends no nextLink and answers
- *    `$count=true` with an empty body, so a page is `$top` + `$skip` — which Beas takes only with an
- *    `$orderby` (query.ts) — and readRows makes the next page's link itself. No date literal passes its
- *    `$filter` either ("Date times, Date or times current not supported"): declare no date filter.
+ *    `$count=true` with the count alone, so a page is `$top` + `$skip` — which Beas takes only with an
+ *    `$orderby` (query.ts) —, readRows makes the next page's link itself, and the total is
+ *    `$inlinecount=allpages` (`@count`). No date literal passes its
+ *    `$filter` either ("Date times, Date or times current not supported"): compileFilter refuses one.
  */
 export function compileList(
   schema: B1EntitySchema,
@@ -137,6 +141,7 @@ export function compileList(
       ...(filter ? { filter } : {}),
       orderby: by.map((o) => `${o.field}${o.dir === "desc" ? " desc" : ""}`).join(","),
       top: opts.pageSize, skip: 0,
+      ...(opts.count ? { inlineCount: true } : {}),
     };
   }
   return {

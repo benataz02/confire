@@ -90,6 +90,7 @@ export function queryString(q?: QueryOptions): string {
   if (q.skip || (q.skip !== undefined && q.top !== undefined)) set("$skip", String(q.skip));
   if (q.expand) set("$expand", q.expand);
   if (q.count) set("$count", "true");
+  if (q.inlineCount) set("$inlinecount", "allpages");
   return parts.join("&");
 }
 

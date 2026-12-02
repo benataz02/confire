@@ -62,8 +62,11 @@ export function stepSummary(name: string, input: unknown, output: unknown, t: (k
     case "timeline_list": return t("ASSISTANT_STEP_EVENTS", count(o.events));
     case "configs_create": return typeof i.name === "string" ? i.name : "";
     case "b1_find": return Array.isArray(o.entities) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.entities.length)) : "";
+    case "beas_read":
     case "b1_read": return o.row ? t("ASSISTANT_STEP_FOUND", "1") : Array.isArray(o.rows) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.rows.length)) : "";
-    case "b1_schema": return Array.isArray(o.fields) ? t("ASSISTANT_STEP_FIELDS", count(o.fields)) : "";
+    case "b1_schema":
+    case "beas_schema": return Array.isArray(o.fields) ? t("ASSISTANT_STEP_FIELDS", count(o.fields))
+      : Array.isArray(o.entities) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.entities.length)) : "";
     case "load_skill": { const k = `ASSISTANT_SKILL_${i.name}`; return t(k) === k ? "" : t(k); }
     default: return "";
   }

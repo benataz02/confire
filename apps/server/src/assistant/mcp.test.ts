@@ -21,8 +21,9 @@ test("the MCP tool set is the chat's, less the thread's, plus the confirmed writ
   expect(names).toEqual([...MCP_TOOL_NAMES]);
   for (const n of ["b1_post", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
   const hint = (k: string) => tools.filter((t) => (t.metadata as { annotations?: Record<string, boolean> } | undefined)?.annotations?.[k]).map((t) => t.name);
-  expect(hint("destructiveHint")).toEqual(["b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"]);
-  expect(hint("readOnlyHint")).toEqual(["model_guide"]);
+  const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
+  expect(names.filter((n) => !hint("readOnlyHint").includes(n))).toEqual(writes);
+  expect(hint("destructiveHint")).toEqual(writes.filter((n) => n !== "configs_create"));
 });
 
 test("a proposal's confirmation is built from what will post: before → after per field", () => {
@@ -331,6 +332,33 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       const [row] = await mine();
       expect(row!.id).toBe(r.id);
       expect(row!.query).toEqual({ target: "b1", query: { entitySet: "Items", orderby: "ItemCode" }, columns: ["ItemCode", "ItemName"], labels: { ItemName: "Name" } });
+    });
+
+    test("beas_schema and beas_read: Beas' sets, their fields, and its rows (trimmed), read-only", async () => {
+      agent.health.beas = true;
+      agent.metadata.beas = EDMX.replace("SAPB1", "BEAS").replaceAll("SAPB1.", "BEAS.").replace('EntitySet Name="Orders"', 'EntitySet Name="WorkOrders"');
+      try {
+        const w = await world();
+        const beas = tool("beas_schema");
+        expect(await beas.execute({ query: "work" }, run(w, "none"))).toEqual({ entities: [{ name: "WorkOrders" }], total: 1 });
+        expect(await beas.execute({ query: "nothing" }, run(w, "none"))).toEqual({ entities: [], total: 0 });
+        const s = await beas.execute({ entity: "WorkOrders" }, run(w, "none"));
+        expect(s).toMatchObject({ entity: "WorkOrders", keys: ["DocEntry"], collections: [{ name: "DocumentLines", fields: 4 }] });
+        expect(s.fields.map((f: { name: string }) => f.name)).toContain("CardCode");
+        expect(await beas.execute({ entity: "WorkOrders", collection: "DocumentLines" }, run(w, "none"))).toMatchObject({ collection: "DocumentLines", fields: [{ name: "LineNum" }, { name: "ItemCode" }, { name: "Quantity" }, { name: "Price" }] });
+        await expect(beas.execute({ entity: "Orders" }, run(w, "none"))).rejects.toThrow();
+
+        agent.store["beas:WorkOrders"] = [{ DocEntry: 7, CardCode: "C1   ", Comments: "x" }];
+        const read = tool("beas_read");
+        expect(await read.execute({ entity: "WorkOrders", query: { select: ["CardCode"] } }, run(w, "none")))
+          .toMatchObject({ columns: ["DocEntry", "CardCode", "Comments"], rows: [[7, "C1", "x"]], keys: ["DocEntry"], total: 1 });
+        expect(agent.calls.at(-1)!.body.query).toMatchObject({ top: 20, skip: 0, orderby: "DocEntry desc", inlineCount: true });
+        await expect(read.execute({ entity: "WorkOrders", query: { filter: [{ field: "Nope", op: "eq", value: 1 }] } }, run(w, "none"))).rejects.toThrow(/Nope/);
+        delete agent.store["beas:WorkOrders"];
+      } finally {
+        agent.health.beas = false;
+        agent.metadata.beas = "";
+      }
     });
 
     test("configs_create over MCP is marked on the timeline", async () => {

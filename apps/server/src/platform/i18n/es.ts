@@ -98,6 +98,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   NOTICE_UNPRICED: "Sin precio para {0} en la lista de precios — su material se costea a 0",
   NOTICE_UNCATALOGUED: "La operación {0} no está en el origen de operaciones — sus valores de Beas cuentan como 0",
   BEAS_NEEDS_SORT: "Beas envió solo una parte de {0}: define el Orden de la consulta (por ejemplo su clave) para leerla por páginas",
+  BEAS_DATE_FILTER: "Beas no puede filtrar por una fecha u hora ({0}): ordena por ella (orderby) y lee hasta pasar el rango",
 
   QUOTE_NEEDS_CUSTOMER: "Indique el cliente antes de ofertar",
   QUOTE_INCOMPLETE: "Complete la configuración antes de ofertar: {0}",
@@ -129,7 +130,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   ACCESS_OWNER_ONLY: "Solo el propietario puede cambiar esto",
   ACCESS_NOT_STAFF: "Esa persona no es del equipo de este espacio de trabajo",
   ACCESS_OWNER_FIXED: "El propietario siempre tiene acceso completo",
-  ENTITY_FIELDS_UNKNOWN: "No es un campo de {0}: {1}. Consulta sus campos con b1_schema",
+  ENTITY_FIELDS_UNKNOWN: "No es un campo de {0}: {1}. Consulta sus campos con {2}",
   ENTITY_FIELD_CLOSEST: "{0} (¿quizá {1}?)",
   ENTITY_LINES_SHAPE: "{0} debe ser una lista de líneas, cada una un objeto de campos",
   ENTITY_CHANGED_SINCE_READ: "Este registro de {0} ha cambiado desde que se leyó: léelo de nuevo",

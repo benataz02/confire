@@ -12,6 +12,9 @@ export type QueryOptions = {
   expand?: string;
   /** $count=true — the total lands in the same response as `@odata.count`, not a second call. */
   count?: boolean;
+  /** Beas' `$inlinecount=allpages`: its total as `@count` beside the page. Beas answers `$count=true`
+   *  with the count alone, no rows (both verified on hera's Beas, 2026-12-02). */
+  inlineCount?: boolean;
   /** `Prefer: odata.maxpagesize` — rows per page. 0 means "no server paging". */
   maxPageSize?: number;
   /** `$apply` — SAP-side totals (`filter(…)/groupby((…),aggregate(…))`), built by the server's
@@ -117,7 +120,8 @@ export const nextLinkOf = (data: unknown): string | undefined => {
 };
 
 export const countOf = (data: unknown): number | undefined => {
-  const v = (data as Record<string, unknown> | null)?.["@odata.count"];
+  const d = data as Record<string, unknown> | null;
+  const v = d?.["@odata.count"] ?? d?.["@count"]; // Beas' `$inlinecount` answers "@count": "96"
   const n = typeof v === "string" ? Number(v) : v;
   return typeof n === "number" && Number.isFinite(n) ? n : undefined;
 };

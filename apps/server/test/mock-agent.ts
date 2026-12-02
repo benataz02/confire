@@ -27,8 +27,8 @@ const SECRET = "test-agent-secret";
 export type MockAgent = {
   url: string;
   store: MockStore;
-  /** EDMX served by /metadata; set it to make entities.schema work */
-  metadata: { xml: string };
+  /** EDMX served by /metadata; set it to make entities.schema work (`beas`: Beas' own) */
+  metadata: { xml: string; beas: string };
   /** every {route, body} the cloud sent, in order */
   calls: { route: string; body: Record<string, unknown> }[];
   /** entity sets whose UDFs are "not defined in this company" — filtering on one 400s, as B1 does */
@@ -67,6 +67,7 @@ function operationOf(method: string, path: string, headers: Record<string, strin
     ...(params.$top ? { top: Number(params.$top) } : {}),
     ...(params.$skip ? { skip: Number(params.$skip) } : {}),
     ...(params.$apply ? { apply: params.$apply } : {}),
+    ...(params.$inlinecount === "allpages" ? { inlineCount: true } : {}),
     ...(/odata\.maxpagesize=(\d+)/.test(headers.Prefer ?? "") ? { maxPageSize: Number(/odata\.maxpagesize=(\d+)/.exec(headers.Prefer!)![1]) } : {}),
   };
   if (target.startsWith("$metadata")) return { route: "/metadata", body: {} };
@@ -115,7 +116,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
   const noApply = new Set<string>();
   const company = { db: "SBODEMO" };
   const missingUdf = new Set<string>();
-  const metadata = { xml: "" };
+  const metadata = { xml: "", beas: "" };
   const defaultLayouts: Record<string, string> = {};
   const pldLayouts = new Set<string>();
   const health: { print: unknown; beas: boolean } = { print: ["Quotations"], beas: false };
@@ -142,8 +143,10 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
       if (pathname === "/beas/request") {
         calls.push({ route: `/beas${route}`, body });
         if (!health.beas) return fail(503, null, "Beas is not set up on this agent");
+        if (route === "/metadata") return Response.json({ status: 200, data: metadata.beas });
         if (route !== "/entity-set") return fail(404, null, `Unknown Beas operation '${route}'`);
-        return Response.json({ status: 200, data: page(store[`beas:${body.entitySet}`] ?? [], body) });
+        const all = store[`beas:${body.entitySet}`] ?? [];
+        return Response.json({ status: 200, data: { ...(body.query?.inlineCount ? { "@count": String(all.length) } : {}), ...page(all, body) } });
       }
       calls.push({ route, body });
       const rows = (store[body.entitySet] ??= []);
