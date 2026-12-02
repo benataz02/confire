@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { AggSpecZ, canRead, canWrite, FilterCondZ, FilterScalarZ, ListQueryZ, type AggSpec, type ListQuery, type SapAccess } from "@confire/db";
+import { AggSpecZ, canRead, canWrite, FilterCondZ, FilterScalarZ, ListQueryZ, type AggSpec, type FilterCond, type ListQuery, type SapAccess } from "@confire/db";
 import { CATEGORY_NAMES, categoriesOf, type B1EntitySchema, type B1Field, type Key } from "@confire/b1";
 import { requireSap, userProcedure } from "../orpc/base.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
@@ -227,6 +227,28 @@ async function proposeMany(context: Ctx, c: WriteCtx, entity: string, writes: Ma
   return (await autoWrite(context, { target: entity })) ? postRows(c, proposal) : { proposal };
 }
 
+type FromField = { from: string };
+const isFrom = (v: unknown): v is FromField => !!v && typeof v === "object" && typeof (v as FromField).from === "string";
+
+/** The rule form: the records a filter finds (at most BATCH_CAP, else refused with the count), each
+ *  given `set` with every `{ from }` read off that record. The AI names the change, never the values. */
+async function ruleWrites(c: WriteCtx, entity: string, where: FilterCond[], set: Record<string, unknown>): Promise<ManyWrite[]> {
+  const schema = await schemaOf(c, entity);
+  const fields = Object.keys(set);
+  const from = Object.values(set).filter(isFrom).map((v) => v.from);
+  const query: ListQuery = { select: [...new Set([...fields, ...from])], filter: where, orderby: [] };
+  checkQueryNames(schema, query);
+  const page = await readRows(c.b1, schema, entity,
+    { query: { ...query, select: [...new Set([...schema.keys, ...query.select])] }, pageSize: BATCH_CAP + 1, count: true },
+    { tenantId: c.tenantId, key: "b1-tool" });
+  if (page.rows.length > BATCH_CAP)
+    throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_TOO_MANY", String(page.total ?? page.rows.length), String(BATCH_CAP)) });
+  return page.rows.map((r) => ({
+    key: schema.keys.length === 1 ? r[schema.keys[0]!] as Key : Object.fromEntries(schema.keys.map((k) => [k, r[k]])) as Key,
+    data: Object.fromEntries(fields.map((f) => { const v = set[f]; return [f, isFrom(v) ? r[v.from] ?? null : v]; })),
+  }));
+}
+
 /** Post a bulk proposal row by row, each with its own ETag in If-Match (a record changed since is B1's
  *  412 → CONFLICT): a failing row is reported and the rest go on. Updates only, so a retry is safe.
  *  ponytail: sequential, two SL calls a row (PATCH, re-read); skip the re-read or use `$batch` if 200
@@ -448,7 +470,9 @@ export const b1Router = {
       if (!canWrite(c.access, input.entity)) throw forbidden(input.entity);
       const list = input.writes !== undefined;
       const rule = input.where !== undefined || input.set !== undefined;
-      if (list === rule || !list) throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_ONE_FORM") });
+      if (list === rule || (!list && (!input.where || !input.set || !Object.keys(input.set).length)))
+        throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_ONE_FORM") });
+      if (!list) return proposeMany(context, c, input.entity, await ruleWrites(c, input.entity, input.where!, input.set!));
       const writes = input.writes! as ManyWrite[];
       const shape = (d: Record<string, unknown>) => Object.keys(d).sort().join(",");
       if (!shape(writes[0]!.data) || writes.some((w) => shape(w.data) !== shape(writes[0]!.data)))

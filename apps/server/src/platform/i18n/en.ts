@@ -149,6 +149,7 @@ export const en = {
   B1_MANY_DUPLICATE: "{0} appears twice. One write per record.",
   B1_MANY_ONE_FORM: "Give either writes, or where and set — not both, not neither.",
   B1_MANY_UNCHANGED: "Nothing to change: all {0} records already have these values.",
+  B1_MANY_TOO_MANY: "{0} records match; at most {1} at once. Narrow the filter.",
   B1_TITLE_COPY: "{0} {1} → {2}",
   B1_NEW_ITEMS: "New items",
   B1_ITEM_COPY_OF: "Copy of",

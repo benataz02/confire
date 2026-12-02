@@ -460,4 +460,32 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(agent.calls.slice(mark).filter((c) => c.body?.entitySet === "Orders")).toEqual([]);
     await storePreset(w.tenantId, "member", DEFAULT_PRESETS.member);
   });
+
+  test("writeMany rule: copies one field into another on every match", async () => {
+    const w = await world();
+    agent.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i, CardName: `R${i}`, Comments: i === 3 ? "R3" : "old", CardCode: i === 2 ? "C2" : "C1" }));
+    const out = await call(router.b1.writeMany, { entity: "Orders", where: [{ field: "CardCode", op: "eq", value: "C1" }], set: { Comments: { from: "CardName" } } }, w.staff);
+    // order 2 is filtered out, order 3 already has the value
+    expect("proposal" in out && out.proposal).toMatchObject({ fields: ["Comments"], unchanged: 1, rows: [{ key: 1, before: ["old"], after: ["R1"] }] });
+    expect("proposal" in out && out.proposal.rows).toHaveLength(1);
+    expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["old", "old", "R3"]);
+  });
+
+  test("writeMany rule refuses an unknown field, too many matches, both forms, and a member without Write before reading", async () => {
+    const w = await world();
+    agent.store.Orders = Array.from({ length: 201 }, (_, i) => ({ ...order(), DocEntry: i + 1 }));
+    const where = [{ field: "CardCode", op: "eq", value: "C1" }];
+    const rule = (set: object, extra = {}) => call(router.b1.writeMany, { entity: "Orders", where, set, ...extra } as never, w.staff);
+    expect(await message(rule({ Comments: { from: "CardNme" } }))).toContain("CardName");
+    expect(await message(rule({ Commnts: "x" }))).toContain("Comments");
+    expect(await message(rule({ Comments: "x" }))).toContain("201 records match");
+    expect(await message(rule({ Comments: "x" }, { writes: [{ key: 1, data: { Comments: "x" } }] }))).toContain("either");
+    expect(await message(rule({}))).toContain("either");
+
+    await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Orders: "read" } });
+    const mark = agent.calls.length;
+    expect(await code(rule({ Comments: "x" }))).toBe("FORBIDDEN");
+    expect(agent.calls.slice(mark).filter((c) => c.body?.entitySet === "Orders")).toEqual([]);
+    await storePreset(w.tenantId, "member", DEFAULT_PRESETS.member);
+  });
 });
