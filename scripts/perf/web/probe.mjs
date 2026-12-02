@@ -297,15 +297,10 @@ const INTERACTIONS = {
     out.view_settings_open = await measure(page, () => page.locator("ui5-button[tooltip='View settings']").first().click());
     if (!(await page.locator("ui5-dialog[open]").count())) throw new Error("view settings dialog did not open");
     out.view_settings_close = await measure(page, () => page.keyboard.press("Escape"));
-    // Export reads every page (up to its cap) through the list's query; the grid keeps only what it had.
-    const rowCount = () => page.locator("[role=grid]").first().getAttribute("aria-rowcount").then(Number);
-    const before = await rowCount();
+    // Export reads every page (up to its cap) through the list's query. ponytail: timed only; whether
+    // the grid keeps just its own pages afterwards (useListView's trim) is not measured here.
     const exp = page.locator("ui5-button[icon='excel-attachment']").first();
-    if (await exp.count()) {
-      out.export = await measure(page, () => exp.click());
-      await settleNet(page); await sleep(500);
-      out.extra = { ...out.extra, export_rows_before: before, export_rows_after: await rowCount() };
-    }
+    if (await exp.count()) { out.export = await measure(page, () => exp.click()); await settleNet(page); }
   },
 };
 

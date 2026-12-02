@@ -1,0 +1,3273 @@
+{
+  "label": "final",
+  "commit": "5d888bf",
+  "dist": "/tmp/perf-web/dist-final",
+  "when": "2026-12-02T08:19:50.331Z",
+  "metrics": {
+    "web.home.commits": {
+      "value": 14,
+      "unit": "count",
+      "runs": [
+        14,
+        16,
+        14
+      ],
+      "spread": 0.14
+    },
+    "web.home.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.home.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.home.js_heap_mb": {
+      "value": 10.52,
+      "unit": "MB",
+      "runs": [
+        10.52,
+        10.52,
+        10.51
+      ],
+      "spread": 0
+    },
+    "web.home.dom_nodes": {
+      "value": 1323,
+      "unit": "count",
+      "runs": [
+        1323,
+        1323,
+        1323
+      ],
+      "spread": 0
+    },
+    "web.home.light_dom_nodes": {
+      "value": 488,
+      "unit": "count",
+      "runs": [
+        488,
+        488,
+        488
+      ],
+      "spread": 0
+    },
+    "web.home.ui5_elements": {
+      "value": 162,
+      "unit": "count",
+      "runs": [
+        162,
+        162,
+        162
+      ],
+      "spread": 0
+    },
+    "web.home.shadow_roots": {
+      "value": 153,
+      "unit": "count",
+      "runs": [
+        153,
+        153,
+        153
+      ],
+      "spread": 0
+    },
+    "web.home.dom_counter_nodes": {
+      "value": 1615,
+      "unit": "count",
+      "runs": [
+        1615,
+        1615,
+        1615
+      ],
+      "spread": 0
+    },
+    "web.home.js_event_listeners": {
+      "value": 1356,
+      "unit": "count",
+      "runs": [
+        1356,
+        1375,
+        1356
+      ],
+      "spread": 0.01
+    },
+    "web.home.script_ms": {
+      "value": 140.15,
+      "unit": "ms",
+      "runs": [
+        164.38,
+        140.15,
+        135.23
+      ],
+      "spread": 0.21
+    },
+    "web.home.task_ms": {
+      "value": 420.63,
+      "unit": "ms",
+      "runs": [
+        481.11,
+        420.63,
+        367.12
+      ],
+      "spread": 0.27
+    },
+    "web.home.lcp_ms": {
+      "value": 644,
+      "unit": "ms",
+      "runs": [
+        752,
+        644,
+        500
+      ],
+      "spread": 0.39
+    },
+    "web.home.long_tasks": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        2,
+        1
+      ],
+      "spread": 1
+    },
+    "web.home.long_task_ms": {
+      "value": 156,
+      "unit": "ms",
+      "runs": [
+        156,
+        179,
+        127
+      ],
+      "spread": 0.33
+    },
+    "web.home.requests": {
+      "value": 163,
+      "unit": "count",
+      "runs": [
+        163,
+        168,
+        163
+      ],
+      "spread": 0.03
+    },
+    "web.home.transfer_kb": {
+      "value": 2970.54,
+      "unit": "KB",
+      "runs": [
+        2970.54,
+        2970.54,
+        2970.54
+      ],
+      "spread": 0
+    },
+    "web.home.js_transfer_kb": {
+      "value": 2930.08,
+      "unit": "KB",
+      "runs": [
+        2930.08,
+        2930.08,
+        2930.08
+      ],
+      "spread": 0
+    },
+    "web.home.rpc_calls": {
+      "value": 10,
+      "unit": "count",
+      "runs": [
+        10,
+        10,
+        10
+      ],
+      "spread": 0
+    },
+    "web.home.open_notifications_ms": {
+      "value": 136.3,
+      "unit": "ms",
+      "runs": [
+        131.2,
+        148.6,
+        136.3
+      ],
+      "spread": 0.13
+    },
+    "web.home.open_notifications_inp_ms": {
+      "value": 16,
+      "unit": "ms",
+      "runs": [
+        0,
+        16,
+        16
+      ],
+      "spread": 1
+    },
+    "web.home.open_notifications_commits": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.home.open_notifications_ui5_mounted": {
+      "value": 126,
+      "unit": "count",
+      "runs": [
+        126,
+        126,
+        126
+      ],
+      "spread": 0
+    },
+    "web.home.open_user_menu_ms": {
+      "value": 96.9,
+      "unit": "ms",
+      "runs": [
+        96.1,
+        96.9,
+        113.8
+      ],
+      "spread": 0.18
+    },
+    "web.home.open_user_menu_inp_ms": {
+      "value": 16,
+      "unit": "ms",
+      "runs": [
+        16,
+        16,
+        16
+      ],
+      "spread": 0
+    },
+    "web.home.open_user_menu_commits": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.home.open_user_menu_ui5_mounted": {
+      "value": 22,
+      "unit": "count",
+      "runs": [
+        22,
+        22,
+        22
+      ],
+      "spread": 0
+    },
+    "web.home.refocus_rpc": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.home.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.configs.commits": {
+      "value": 21,
+      "unit": "count",
+      "runs": [
+        20,
+        22,
+        21
+      ],
+      "spread": 0.1
+    },
+    "web.configs.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.configs.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.configs.js_heap_mb": {
+      "value": 15.61,
+      "unit": "MB",
+      "runs": [
+        15.1,
+        15.61,
+        15.63
+      ],
+      "spread": 0.03
+    },
+    "web.configs.dom_nodes": {
+      "value": 2875,
+      "unit": "count",
+      "runs": [
+        2875,
+        2875,
+        2875
+      ],
+      "spread": 0
+    },
+    "web.configs.light_dom_nodes": {
+      "value": 1224,
+      "unit": "count",
+      "runs": [
+        1224,
+        1224,
+        1224
+      ],
+      "spread": 0
+    },
+    "web.configs.ui5_elements": {
+      "value": 339,
+      "unit": "count",
+      "runs": [
+        339,
+        339,
+        339
+      ],
+      "spread": 0
+    },
+    "web.configs.shadow_roots": {
+      "value": 330,
+      "unit": "count",
+      "runs": [
+        330,
+        330,
+        330
+      ],
+      "spread": 0
+    },
+    "web.configs.dom_counter_nodes": {
+      "value": 3319,
+      "unit": "count",
+      "runs": [
+        3319,
+        3319,
+        3319
+      ],
+      "spread": 0
+    },
+    "web.configs.js_event_listeners": {
+      "value": 2607,
+      "unit": "count",
+      "runs": [
+        2415,
+        2651,
+        2607
+      ],
+      "spread": 0.09
+    },
+    "web.configs.script_ms": {
+      "value": 344.89,
+      "unit": "ms",
+      "runs": [
+        356.66,
+        344.89,
+        336.76
+      ],
+      "spread": 0.06
+    },
+    "web.configs.task_ms": {
+      "value": 867.99,
+      "unit": "ms",
+      "runs": [
+        943.71,
+        805.6,
+        867.99
+      ],
+      "spread": 0.16
+    },
+    "web.configs.lcp_ms": {
+      "value": 988,
+      "unit": "ms",
+      "runs": [
+        1104,
+        948,
+        988
+      ],
+      "spread": 0.16
+    },
+    "web.configs.long_tasks": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        3,
+        2,
+        2
+      ],
+      "spread": 0.5
+    },
+    "web.configs.long_task_ms": {
+      "value": 499,
+      "unit": "ms",
+      "runs": [
+        585,
+        430,
+        499
+      ],
+      "spread": 0.31
+    },
+    "web.configs.requests": {
+      "value": 182,
+      "unit": "count",
+      "runs": [
+        182,
+        182,
+        182
+      ],
+      "spread": 0
+    },
+    "web.configs.transfer_kb": {
+      "value": 3915.81,
+      "unit": "KB",
+      "runs": [
+        3915.81,
+        3915.81,
+        3915.81
+      ],
+      "spread": 0
+    },
+    "web.configs.js_transfer_kb": {
+      "value": 3831.01,
+      "unit": "KB",
+      "runs": [
+        3831.01,
+        3831.01,
+        3831.01
+      ],
+      "spread": 0
+    },
+    "web.configs.rpc_calls": {
+      "value": 8,
+      "unit": "count",
+      "runs": [
+        8,
+        8,
+        8
+      ],
+      "spread": 0
+    },
+    "web.configs.select_checked": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.configs.search_type_ms": {
+      "value": 236.4,
+      "unit": "ms",
+      "runs": [
+        236.8,
+        235,
+        236.4
+      ],
+      "spread": 0.01
+    },
+    "web.configs.search_type_inp_ms": {
+      "value": 16,
+      "unit": "ms",
+      "runs": [
+        16,
+        16,
+        16
+      ],
+      "spread": 0
+    },
+    "web.configs.search_type_commits": {
+      "value": 5,
+      "unit": "count",
+      "runs": [
+        5,
+        5,
+        5
+      ],
+      "spread": 0
+    },
+    "web.configs.search_type_ui5_mounted": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.configs.search_apply_ms": {
+      "value": 255.3,
+      "unit": "ms",
+      "runs": [
+        255.3,
+        234.4,
+        285.3
+      ],
+      "spread": 0.2
+    },
+    "web.configs.search_apply_inp_ms": {
+      "value": 104,
+      "unit": "ms",
+      "runs": [
+        104,
+        72,
+        144
+      ],
+      "spread": 0.69
+    },
+    "web.configs.search_apply_commits": {
+      "value": 7,
+      "unit": "count",
+      "runs": [
+        7,
+        7,
+        7
+      ],
+      "spread": 0
+    },
+    "web.configs.search_apply_ui5_mounted": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.configs.scroll_bottom_ms": {
+      "value": 128.8,
+      "unit": "ms",
+      "runs": [
+        128.8,
+        144.4,
+        112.6
+      ],
+      "spread": 0.25
+    },
+    "web.configs.scroll_bottom_inp_ms": {
+      "value": 0,
+      "unit": "ms",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.configs.scroll_bottom_commits": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        6,
+        6,
+        6
+      ],
+      "spread": 0
+    },
+    "web.configs.scroll_bottom_ui5_mounted": {
+      "value": 52,
+      "unit": "count",
+      "runs": [
+        52,
+        52,
+        52
+      ],
+      "spread": 0
+    },
+    "web.configs.refocus_rpc": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.configs.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.board.commits": {
+      "value": 18,
+      "unit": "count",
+      "runs": [
+        17,
+        19,
+        18
+      ],
+      "spread": 0.11
+    },
+    "web.board.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.board.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.board.js_heap_mb": {
+      "value": 26.15,
+      "unit": "MB",
+      "runs": [
+        26.15,
+        26.18,
+        26.15
+      ],
+      "spread": 0
+    },
+    "web.board.dom_nodes": {
+      "value": 15245,
+      "unit": "count",
+      "runs": [
+        15245,
+        15245,
+        15245
+      ],
+      "spread": 0
+    },
+    "web.board.light_dom_nodes": {
+      "value": 7669,
+      "unit": "count",
+      "runs": [
+        7669,
+        7669,
+        7669
+      ],
+      "spread": 0
+    },
+    "web.board.ui5_elements": {
+      "value": 1932,
+      "unit": "count",
+      "runs": [
+        1932,
+        1932,
+        1932
+      ],
+      "spread": 0
+    },
+    "web.board.shadow_roots": {
+      "value": 1923,
+      "unit": "count",
+      "runs": [
+        1923,
+        1923,
+        1923
+      ],
+      "spread": 0
+    },
+    "web.board.dom_counter_nodes": {
+      "value": 17264,
+      "unit": "count",
+      "runs": [
+        17268,
+        17264,
+        17264
+      ],
+      "spread": 0
+    },
+    "web.board.js_event_listeners": {
+      "value": 9783,
+      "unit": "count",
+      "runs": [
+        9809,
+        9783,
+        9780
+      ],
+      "spread": 0
+    },
+    "web.board.script_ms": {
+      "value": 486.45,
+      "unit": "ms",
+      "runs": [
+        600.32,
+        486.45,
+        476.81
+      ],
+      "spread": 0.25
+    },
+    "web.board.task_ms": {
+      "value": 1075.25,
+      "unit": "ms",
+      "runs": [
+        1246.07,
+        1075.25,
+        1027.91
+      ],
+      "spread": 0.2
+    },
+    "web.board.lcp_ms": {
+      "value": 1224,
+      "unit": "ms",
+      "runs": [
+        1420,
+        1224,
+        1144
+      ],
+      "spread": 0.23
+    },
+    "web.board.long_tasks": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.board.long_task_ms": {
+      "value": 711,
+      "unit": "ms",
+      "runs": [
+        883,
+        711,
+        692
+      ],
+      "spread": 0.27
+    },
+    "web.board.requests": {
+      "value": 183,
+      "unit": "count",
+      "runs": [
+        183,
+        183,
+        183
+      ],
+      "spread": 0
+    },
+    "web.board.transfer_kb": {
+      "value": 4101.24,
+      "unit": "KB",
+      "runs": [
+        4101.24,
+        4101.24,
+        4101.24
+      ],
+      "spread": 0
+    },
+    "web.board.js_transfer_kb": {
+      "value": 3831.01,
+      "unit": "KB",
+      "runs": [
+        3831.01,
+        3831.01,
+        3831.01
+      ],
+      "spread": 0
+    },
+    "web.board.rpc_calls": {
+      "value": 9,
+      "unit": "count",
+      "runs": [
+        9,
+        9,
+        9
+      ],
+      "spread": 0
+    },
+    "web.board.refocus_rpc": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        3,
+        3
+      ],
+      "spread": 0
+    },
+    "web.board.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.config.commits": {
+      "value": 14,
+      "unit": "count",
+      "runs": [
+        14,
+        14,
+        14
+      ],
+      "spread": 0
+    },
+    "web.config.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.config.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.config.js_heap_mb": {
+      "value": 15.28,
+      "unit": "MB",
+      "runs": [
+        15.28,
+        15.29,
+        15.28
+      ],
+      "spread": 0
+    },
+    "web.config.dom_nodes": {
+      "value": 2146,
+      "unit": "count",
+      "runs": [
+        2146,
+        2146,
+        2146
+      ],
+      "spread": 0
+    },
+    "web.config.light_dom_nodes": {
+      "value": 619,
+      "unit": "count",
+      "runs": [
+        619,
+        619,
+        619
+      ],
+      "spread": 0
+    },
+    "web.config.ui5_elements": {
+      "value": 285,
+      "unit": "count",
+      "runs": [
+        285,
+        285,
+        285
+      ],
+      "spread": 0
+    },
+    "web.config.shadow_roots": {
+      "value": 270,
+      "unit": "count",
+      "runs": [
+        270,
+        270,
+        270
+      ],
+      "spread": 0
+    },
+    "web.config.dom_counter_nodes": {
+      "value": 2493,
+      "unit": "count",
+      "runs": [
+        2493,
+        2493,
+        2493
+      ],
+      "spread": 0
+    },
+    "web.config.js_event_listeners": {
+      "value": 1899,
+      "unit": "count",
+      "runs": [
+        1899,
+        1899,
+        1899
+      ],
+      "spread": 0
+    },
+    "web.config.script_ms": {
+      "value": 235.8,
+      "unit": "ms",
+      "runs": [
+        232.69,
+        235.8,
+        282.01
+      ],
+      "spread": 0.21
+    },
+    "web.config.task_ms": {
+      "value": 846.77,
+      "unit": "ms",
+      "runs": [
+        833.43,
+        846.77,
+        963.65
+      ],
+      "spread": 0.15
+    },
+    "web.config.lcp_ms": {
+      "value": 748,
+      "unit": "ms",
+      "runs": [
+        724,
+        752,
+        748
+      ],
+      "spread": 0.04
+    },
+    "web.config.long_tasks": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        2,
+        3,
+        3
+      ],
+      "spread": 0.33
+    },
+    "web.config.long_task_ms": {
+      "value": 395,
+      "unit": "ms",
+      "runs": [
+        353,
+        395,
+        431
+      ],
+      "spread": 0.2
+    },
+    "web.config.requests": {
+      "value": 195,
+      "unit": "count",
+      "runs": [
+        195,
+        195,
+        195
+      ],
+      "spread": 0
+    },
+    "web.config.transfer_kb": {
+      "value": 4377.52,
+      "unit": "KB",
+      "runs": [
+        4377.52,
+        4377.52,
+        4377.52
+      ],
+      "spread": 0
+    },
+    "web.config.js_transfer_kb": {
+      "value": 4329.25,
+      "unit": "KB",
+      "runs": [
+        4329.25,
+        4329.25,
+        4329.25
+      ],
+      "spread": 0
+    },
+    "web.config.rpc_calls": {
+      "value": 9,
+      "unit": "count",
+      "runs": [
+        9,
+        9,
+        9
+      ],
+      "spread": 0
+    },
+    "web.config.change_input_ms": {
+      "value": 78.6,
+      "unit": "ms",
+      "runs": [
+        78.6,
+        76.8,
+        93.4
+      ],
+      "spread": 0.21
+    },
+    "web.config.change_input_inp_ms": {
+      "value": 32,
+      "unit": "ms",
+      "runs": [
+        32,
+        32,
+        32
+      ],
+      "spread": 0
+    },
+    "web.config.change_input_commits": {
+      "value": 4,
+      "unit": "count",
+      "runs": [
+        4,
+        4,
+        4
+      ],
+      "spread": 0
+    },
+    "web.config.change_input_ui5_mounted": {
+      "value": 7,
+      "unit": "count",
+      "runs": [
+        7,
+        7,
+        7
+      ],
+      "spread": 0
+    },
+    "web.config.refocus_rpc": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.config.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.model.commits": {
+      "value": 16,
+      "unit": "count",
+      "runs": [
+        16,
+        14,
+        16
+      ],
+      "spread": 0.13
+    },
+    "web.model.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.model.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.model.js_heap_mb": {
+      "value": 14.31,
+      "unit": "MB",
+      "runs": [
+        14.31,
+        14.27,
+        14.34
+      ],
+      "spread": 0
+    },
+    "web.model.dom_nodes": {
+      "value": 1977,
+      "unit": "count",
+      "runs": [
+        1977,
+        1977,
+        1977
+      ],
+      "spread": 0
+    },
+    "web.model.light_dom_nodes": {
+      "value": 499,
+      "unit": "count",
+      "runs": [
+        499,
+        499,
+        499
+      ],
+      "spread": 0
+    },
+    "web.model.ui5_elements": {
+      "value": 285,
+      "unit": "count",
+      "runs": [
+        285,
+        285,
+        285
+      ],
+      "spread": 0
+    },
+    "web.model.shadow_roots": {
+      "value": 270,
+      "unit": "count",
+      "runs": [
+        270,
+        270,
+        270
+      ],
+      "spread": 0
+    },
+    "web.model.dom_counter_nodes": {
+      "value": 2335,
+      "unit": "count",
+      "runs": [
+        2335,
+        2335,
+        2335
+      ],
+      "spread": 0
+    },
+    "web.model.js_event_listeners": {
+      "value": 1893,
+      "unit": "count",
+      "runs": [
+        1878,
+        2006,
+        1893
+      ],
+      "spread": 0.07
+    },
+    "web.model.script_ms": {
+      "value": 228.55,
+      "unit": "ms",
+      "runs": [
+        277.51,
+        228.55,
+        213.16
+      ],
+      "spread": 0.28
+    },
+    "web.model.task_ms": {
+      "value": 669.7,
+      "unit": "ms",
+      "runs": [
+        807.53,
+        639.01,
+        669.7
+      ],
+      "spread": 0.25
+    },
+    "web.model.lcp_ms": {
+      "value": 972,
+      "unit": "ms",
+      "runs": [
+        1000,
+        972,
+        932
+      ],
+      "spread": 0.07
+    },
+    "web.model.long_tasks": {
+      "value": 3,
+      "unit": "count",
+      "runs": [
+        3,
+        4,
+        2
+      ],
+      "spread": 0.67
+    },
+    "web.model.long_task_ms": {
+      "value": 304,
+      "unit": "ms",
+      "runs": [
+        304,
+        322,
+        217
+      ],
+      "spread": 0.35
+    },
+    "web.model.requests": {
+      "value": 195,
+      "unit": "count",
+      "runs": [
+        195,
+        195,
+        194
+      ],
+      "spread": 0.01
+    },
+    "web.model.transfer_kb": {
+      "value": 4291.95,
+      "unit": "KB",
+      "runs": [
+        4291.95,
+        4291.95,
+        4291.95
+      ],
+      "spread": 0
+    },
+    "web.model.js_transfer_kb": {
+      "value": 4248.29,
+      "unit": "KB",
+      "runs": [
+        4248.29,
+        4248.29,
+        4248.29
+      ],
+      "spread": 0
+    },
+    "web.model.rpc_calls": {
+      "value": 11,
+      "unit": "count",
+      "runs": [
+        11,
+        11,
+        11
+      ],
+      "spread": 0
+    },
+    "web.model.expr_fields": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.model.expr_tab_ui5_elements": {
+      "value": 233,
+      "unit": "count",
+      "runs": [
+        233,
+        233,
+        233
+      ],
+      "spread": 0
+    },
+    "web.model.expr_tab_dom_nodes": {
+      "value": 1790,
+      "unit": "count",
+      "runs": [
+        1790,
+        1790,
+        1790
+      ],
+      "spread": 0
+    },
+    "web.model.expr_type_ms": {
+      "value": 301.2,
+      "unit": "ms",
+      "runs": [
+        301.2,
+        290.4,
+        321.3
+      ],
+      "spread": 0.1
+    },
+    "web.model.expr_type_inp_ms": {
+      "value": 24,
+      "unit": "ms",
+      "runs": [
+        24,
+        16,
+        40
+      ],
+      "spread": 1
+    },
+    "web.model.expr_type_commits": {
+      "value": 20,
+      "unit": "count",
+      "runs": [
+        20,
+        20,
+        20
+      ],
+      "spread": 0
+    },
+    "web.model.expr_type_ui5_mounted": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.model.refocus_rpc": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.model.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.b1list.commits": {
+      "value": 26,
+      "unit": "count",
+      "runs": [
+        26,
+        26,
+        26
+      ],
+      "spread": 0
+    },
+    "web.b1list.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.b1list.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.b1list.js_heap_mb": {
+      "value": 16.07,
+      "unit": "MB",
+      "runs": [
+        16.08,
+        16.06,
+        16.07
+      ],
+      "spread": 0
+    },
+    "web.b1list.dom_nodes": {
+      "value": 2884,
+      "unit": "count",
+      "runs": [
+        2884,
+        2884,
+        2884
+      ],
+      "spread": 0
+    },
+    "web.b1list.light_dom_nodes": {
+      "value": 1299,
+      "unit": "count",
+      "runs": [
+        1299,
+        1299,
+        1299
+      ],
+      "spread": 0
+    },
+    "web.b1list.ui5_elements": {
+      "value": 289,
+      "unit": "count",
+      "runs": [
+        289,
+        289,
+        289
+      ],
+      "spread": 0
+    },
+    "web.b1list.shadow_roots": {
+      "value": 279,
+      "unit": "count",
+      "runs": [
+        279,
+        279,
+        279
+      ],
+      "spread": 0
+    },
+    "web.b1list.dom_counter_nodes": {
+      "value": 3279,
+      "unit": "count",
+      "runs": [
+        3279,
+        3279,
+        3275
+      ],
+      "spread": 0
+    },
+    "web.b1list.js_event_listeners": {
+      "value": 2127,
+      "unit": "count",
+      "runs": [
+        2127,
+        2127,
+        2148
+      ],
+      "spread": 0.01
+    },
+    "web.b1list.script_ms": {
+      "value": 344.5,
+      "unit": "ms",
+      "runs": [
+        325.02,
+        344.5,
+        355.58
+      ],
+      "spread": 0.09
+    },
+    "web.b1list.task_ms": {
+      "value": 875.68,
+      "unit": "ms",
+      "runs": [
+        936.67,
+        875.68,
+        845.08
+      ],
+      "spread": 0.1
+    },
+    "web.b1list.lcp_ms": {
+      "value": 1056,
+      "unit": "ms",
+      "runs": [
+        1152,
+        1056,
+        1032
+      ],
+      "spread": 0.11
+    },
+    "web.b1list.long_tasks": {
+      "value": 4,
+      "unit": "count",
+      "runs": [
+        4,
+        4,
+        4
+      ],
+      "spread": 0
+    },
+    "web.b1list.long_task_ms": {
+      "value": 528,
+      "unit": "ms",
+      "runs": [
+        538,
+        528,
+        528
+      ],
+      "spread": 0.02
+    },
+    "web.b1list.requests": {
+      "value": 188,
+      "unit": "count",
+      "runs": [
+        188,
+        188,
+        188
+      ],
+      "spread": 0
+    },
+    "web.b1list.transfer_kb": {
+      "value": 4146.74,
+      "unit": "KB",
+      "runs": [
+        4146.74,
+        4146.74,
+        4146.74
+      ],
+      "spread": 0
+    },
+    "web.b1list.js_transfer_kb": {
+      "value": 3925.91,
+      "unit": "KB",
+      "runs": [
+        3925.91,
+        3925.91,
+        3925.91
+      ],
+      "spread": 0
+    },
+    "web.b1list.rpc_calls": {
+      "value": 9,
+      "unit": "count",
+      "runs": [
+        9,
+        9,
+        9
+      ],
+      "spread": 0
+    },
+    "web.b1list.export_rows_before": {
+      "value": 500,
+      "unit": "count",
+      "runs": [
+        500,
+        500,
+        500
+      ],
+      "spread": 0
+    },
+    "web.b1list.export_rows_after": {
+      "value": 500,
+      "unit": "count",
+      "runs": [
+        500,
+        500,
+        500
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_open_ms": {
+      "value": 128.6,
+      "unit": "ms",
+      "runs": [
+        129.1,
+        128.6,
+        113
+      ],
+      "spread": 0.13
+    },
+    "web.b1list.view_settings_open_inp_ms": {
+      "value": 88,
+      "unit": "ms",
+      "runs": [
+        96,
+        88,
+        88
+      ],
+      "spread": 0.09
+    },
+    "web.b1list.view_settings_open_commits": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_open_ui5_mounted": {
+      "value": 41,
+      "unit": "count",
+      "runs": [
+        41,
+        41,
+        41
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_close_ms": {
+      "value": 24.2,
+      "unit": "ms",
+      "runs": [
+        24.2,
+        19.5,
+        38
+      ],
+      "spread": 0.76
+    },
+    "web.b1list.view_settings_close_inp_ms": {
+      "value": 32,
+      "unit": "ms",
+      "runs": [
+        32,
+        24,
+        40
+      ],
+      "spread": 0.5
+    },
+    "web.b1list.view_settings_close_commits": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.b1list.view_settings_close_ui5_mounted": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.b1list.export_ms": {
+      "value": 214.4,
+      "unit": "ms",
+      "runs": [
+        229.7,
+        214.4,
+        179.2
+      ],
+      "spread": 0.24
+    },
+    "web.b1list.export_inp_ms": {
+      "value": 40,
+      "unit": "ms",
+      "runs": [
+        64,
+        40,
+        24
+      ],
+      "spread": 1
+    },
+    "web.b1list.export_commits": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.b1list.export_ui5_mounted": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.b1list.refocus_rpc": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.b1list.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.settings.commits": {
+      "value": 22,
+      "unit": "count",
+      "runs": [
+        22,
+        22,
+        20
+      ],
+      "spread": 0.09
+    },
+    "web.settings.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.settings.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.settings.js_heap_mb": {
+      "value": 13.43,
+      "unit": "MB",
+      "runs": [
+        13.45,
+        13.43,
+        13.34
+      ],
+      "spread": 0.01
+    },
+    "web.settings.dom_nodes": {
+      "value": 1676,
+      "unit": "count",
+      "runs": [
+        1676,
+        1676,
+        1676
+      ],
+      "spread": 0
+    },
+    "web.settings.light_dom_nodes": {
+      "value": 608,
+      "unit": "count",
+      "runs": [
+        608,
+        608,
+        608
+      ],
+      "spread": 0
+    },
+    "web.settings.ui5_elements": {
+      "value": 213,
+      "unit": "count",
+      "runs": [
+        213,
+        213,
+        213
+      ],
+      "spread": 0
+    },
+    "web.settings.shadow_roots": {
+      "value": 204,
+      "unit": "count",
+      "runs": [
+        204,
+        204,
+        204
+      ],
+      "spread": 0
+    },
+    "web.settings.dom_counter_nodes": {
+      "value": 1955,
+      "unit": "count",
+      "runs": [
+        1955,
+        1955,
+        1963
+      ],
+      "spread": 0
+    },
+    "web.settings.js_event_listeners": {
+      "value": 1415,
+      "unit": "count",
+      "runs": [
+        1415,
+        1415,
+        1426
+      ],
+      "spread": 0.01
+    },
+    "web.settings.script_ms": {
+      "value": 245.27,
+      "unit": "ms",
+      "runs": [
+        266.77,
+        245.27,
+        197.97
+      ],
+      "spread": 0.28
+    },
+    "web.settings.task_ms": {
+      "value": 625.19,
+      "unit": "ms",
+      "runs": [
+        625.19,
+        638.76,
+        550.08
+      ],
+      "spread": 0.14
+    },
+    "web.settings.lcp_ms": {
+      "value": 716,
+      "unit": "ms",
+      "runs": [
+        700,
+        720,
+        716
+      ],
+      "spread": 0.03
+    },
+    "web.settings.long_tasks": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        3,
+        2,
+        2
+      ],
+      "spread": 0.5
+    },
+    "web.settings.long_task_ms": {
+      "value": 224,
+      "unit": "ms",
+      "runs": [
+        293,
+        224,
+        204
+      ],
+      "spread": 0.4
+    },
+    "web.settings.requests": {
+      "value": 180,
+      "unit": "count",
+      "runs": [
+        180,
+        180,
+        180
+      ],
+      "spread": 0
+    },
+    "web.settings.transfer_kb": {
+      "value": 3877.27,
+      "unit": "KB",
+      "runs": [
+        3877.27,
+        3877.27,
+        3877.27
+      ],
+      "spread": 0
+    },
+    "web.settings.js_transfer_kb": {
+      "value": 3828.44,
+      "unit": "KB",
+      "runs": [
+        3828.44,
+        3828.44,
+        3828.44
+      ],
+      "spread": 0
+    },
+    "web.settings.rpc_calls": {
+      "value": 7,
+      "unit": "count",
+      "runs": [
+        7,
+        7,
+        7
+      ],
+      "spread": 0
+    },
+    "web.settings.refocus_rpc": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.settings.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.crm.commits": {
+      "value": 8,
+      "unit": "count",
+      "runs": [
+        8,
+        8,
+        8
+      ],
+      "spread": 0
+    },
+    "web.crm.ui5_warnings": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.crm.cdn_requests": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.crm.js_heap_mb": {
+      "value": 10.16,
+      "unit": "MB",
+      "runs": [
+        10.18,
+        10.16,
+        10.16
+      ],
+      "spread": 0
+    },
+    "web.crm.dom_nodes": {
+      "value": 1090,
+      "unit": "count",
+      "runs": [
+        1090,
+        1090,
+        1090
+      ],
+      "spread": 0
+    },
+    "web.crm.light_dom_nodes": {
+      "value": 291,
+      "unit": "count",
+      "runs": [
+        291,
+        291,
+        291
+      ],
+      "spread": 0
+    },
+    "web.crm.ui5_elements": {
+      "value": 122,
+      "unit": "count",
+      "runs": [
+        122,
+        122,
+        122
+      ],
+      "spread": 0
+    },
+    "web.crm.shadow_roots": {
+      "value": 113,
+      "unit": "count",
+      "runs": [
+        113,
+        113,
+        113
+      ],
+      "spread": 0
+    },
+    "web.crm.dom_counter_nodes": {
+      "value": 1310,
+      "unit": "count",
+      "runs": [
+        1310,
+        1310,
+        1310
+      ],
+      "spread": 0
+    },
+    "web.crm.js_event_listeners": {
+      "value": 1011,
+      "unit": "count",
+      "runs": [
+        1011,
+        1011,
+        1011
+      ],
+      "spread": 0
+    },
+    "web.crm.script_ms": {
+      "value": 124.92,
+      "unit": "ms",
+      "runs": [
+        130.39,
+        124.92,
+        106.61
+      ],
+      "spread": 0.19
+    },
+    "web.crm.task_ms": {
+      "value": 353.53,
+      "unit": "ms",
+      "runs": [
+        370.61,
+        353.53,
+        320.15
+      ],
+      "spread": 0.14
+    },
+    "web.crm.lcp_ms": {
+      "value": 732,
+      "unit": "ms",
+      "runs": [
+        732,
+        704,
+        736
+      ],
+      "spread": 0.04
+    },
+    "web.crm.long_tasks": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        2,
+        1,
+        1
+      ],
+      "spread": 1
+    },
+    "web.crm.long_task_ms": {
+      "value": 89,
+      "unit": "ms",
+      "runs": [
+        154,
+        89,
+        82
+      ],
+      "spread": 0.81
+    },
+    "web.crm.requests": {
+      "value": 162,
+      "unit": "count",
+      "runs": [
+        162,
+        162,
+        162
+      ],
+      "spread": 0
+    },
+    "web.crm.transfer_kb": {
+      "value": 3395.33,
+      "unit": "KB",
+      "runs": [
+        3395.33,
+        3395.33,
+        3395.33
+      ],
+      "spread": 0
+    },
+    "web.crm.js_transfer_kb": {
+      "value": 3336.78,
+      "unit": "KB",
+      "runs": [
+        3336.78,
+        3336.78,
+        3336.78
+      ],
+      "spread": 0
+    },
+    "web.crm.rpc_calls": {
+      "value": 6,
+      "unit": "count",
+      "runs": [
+        6,
+        6,
+        6
+      ],
+      "spread": 0
+    },
+    "web.crm.refocus_rpc": {
+      "value": 2,
+      "unit": "count",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.crm.idle_rpc_per_min": {
+      "value": 2,
+      "unit": "/min",
+      "runs": [
+        2,
+        2,
+        2
+      ],
+      "spread": 0
+    },
+    "web.leak.heap_growth_mb": {
+      "value": 3.87,
+      "unit": "MB",
+      "runs": [
+        3.87,
+        3.77,
+        3.87
+      ],
+      "spread": 0.03
+    },
+    "web.leak.heap_c1_mb": {
+      "value": 20.79,
+      "unit": "MB",
+      "runs": [
+        20.8,
+        19.54,
+        20.79
+      ],
+      "spread": 0.06
+    },
+    "web.leak.heap_c10_mb": {
+      "value": 24.66,
+      "unit": "MB",
+      "runs": [
+        24.67,
+        23.32,
+        24.66
+      ],
+      "spread": 0.05
+    },
+    "web.leak.dom_nodes_c1": {
+      "value": 1394,
+      "unit": "count",
+      "runs": [
+        1394,
+        1394,
+        1394
+      ],
+      "spread": 0
+    },
+    "web.leak.dom_nodes_c10": {
+      "value": 1394,
+      "unit": "count",
+      "runs": [
+        1394,
+        1394,
+        1394
+      ],
+      "spread": 0
+    },
+    "web.leak.ui5_elements_c1": {
+      "value": 162,
+      "unit": "count",
+      "runs": [
+        162,
+        162,
+        162
+      ],
+      "spread": 0
+    },
+    "web.leak.ui5_elements_c10": {
+      "value": 162,
+      "unit": "count",
+      "runs": [
+        162,
+        162,
+        162
+      ],
+      "spread": 0
+    },
+    "web.leak.counter_nodes_c1": {
+      "value": 5073,
+      "unit": "count",
+      "runs": [
+        5073,
+        2882,
+        5073
+      ],
+      "spread": 0.43
+    },
+    "web.leak.counter_nodes_c10": {
+      "value": 6370,
+      "unit": "count",
+      "runs": [
+        6370,
+        4179,
+        6370
+      ],
+      "spread": 0.34
+    },
+    "web.leak.documents_c1": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.leak.documents_c10": {
+      "value": 1,
+      "unit": "count",
+      "runs": [
+        1,
+        1,
+        1
+      ],
+      "spread": 0
+    },
+    "web.leak.listeners_c1": {
+      "value": 3471,
+      "unit": "count",
+      "runs": [
+        3471,
+        2087,
+        3471
+      ],
+      "spread": 0.4
+    },
+    "web.leak.listeners_c10": {
+      "value": 4406,
+      "unit": "count",
+      "runs": [
+        4406,
+        3022,
+        4406
+      ],
+      "spread": 0.31
+    },
+    "web.leak.nodes_growth_after_warmup": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.leak.listeners_growth_after_warmup": {
+      "value": 0,
+      "unit": "count",
+      "runs": [
+        0,
+        0,
+        0
+      ],
+      "spread": 0
+    },
+    "web.leak.heap_slope_mb": {
+      "value": 0.27,
+      "unit": "MB",
+      "runs": [
+        0.23,
+        0.27,
+        0.27
+      ],
+      "spread": 0.15
+    }
+  },
+  "notes": {
+    "home": [
+      {
+        "landed": "/t20fce1e1/",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/reports/tiles",
+          "/rpc/home/overview"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": [
+          "notifications → ui5-button[icon=bell] \"\"",
+          "user menu → ui5-button \"\""
+        ]
+      },
+      {
+        "landed": "/t20fce1e1/",
+        "visibility": "visible",
+        "external": 11,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/home/overview",
+          "/rpc/notifications/unreadCount",
+          "/rpc/reports/tiles"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": [
+          "notifications → ui5-button[icon=bell] \"\"",
+          "user menu → ui5-button \"\""
+        ]
+      },
+      {
+        "landed": "/t20fce1e1/",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/reports/tiles",
+          "/rpc/home/overview"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": [
+          "notifications → ui5-button[icon=bell] \"\"",
+          "user menu → ui5-button \"\""
+        ]
+      }
+    ],
+    "configs": [
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      }
+    ],
+    "board": [
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/notifications/unreadCount",
+          "/rpc/configs/rows"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/notifications/unreadCount",
+          "/rpc/configs/rows"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/configurations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/configs/models",
+          "/rpc/notifications/unreadCount",
+          "/rpc/configs/rows"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      }
+    ],
+    "config": [
+      {
+        "landed": "/t20fce1e1/configurations/01ae950b-7999-4e04-be24-ff520ce52939",
+        "visibility": "visible",
+        "external": 11,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "visuals-DAftSHFe.js 101KB",
+          "BarChart-aius1MVs.js 605KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/timeline/list"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": [
+          "the messages popover by its Close button → ui5-button[icon=alert] \"1\""
+        ]
+      },
+      {
+        "landed": "/t20fce1e1/configurations/01ae950b-7999-4e04-be24-ff520ce52939",
+        "visibility": "visible",
+        "external": 11,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "visuals-DAftSHFe.js 101KB",
+          "BarChart-aius1MVs.js 605KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/timeline/list"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": [
+          "the messages popover by its Close button → ui5-button[icon=alert] \"1\""
+        ]
+      },
+      {
+        "landed": "/t20fce1e1/configurations/01ae950b-7999-4e04-be24-ff520ce52939",
+        "visibility": "visible",
+        "external": 11,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "visuals-DAftSHFe.js 101KB",
+          "BarChart-aius1MVs.js 605KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/timeline/list"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": [
+          "the messages popover by its Close button → ui5-button[icon=alert] \"1\""
+        ]
+      }
+    ],
+    "model": [
+      {
+        "landed": "/t20fce1e1/models/e5ea4ccf-bc17-471f-a8fe-b03681478e52",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "visuals-DAftSHFe.js 101KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/masterdata/list",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/models/e5ea4ccf-bc17-471f-a8fe-b03681478e52",
+        "visibility": "visible",
+        "external": 6,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "visuals-DAftSHFe.js 101KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/masterdata/list",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/models/e5ea4ccf-bc17-471f-a8fe-b03681478e52",
+        "visibility": "visible",
+        "external": 5,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "visuals-DAftSHFe.js 101KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/masterdata/list"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      }
+    ],
+    "b1list": [
+      {
+        "landed": "/t20fce1e1/b1/Quotations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/b1/Quotations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/b1/Quotations",
+        "visibility": "visible",
+        "external": 7,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "Grid-cMTmECjN.js 191KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "NoEntries-B2Io3ggl.js 109KB",
+          "FilterHeader-_JbS7vfk.js 194KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      }
+    ],
+    "settings": [
+      {
+        "landed": "/t20fce1e1/settings",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "Grid-cMTmECjN.js 191KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/access/get",
+          "/rpc/notifications/unreadCount"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/settings",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "Grid-cMTmECjN.js 191KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/access/get"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/settings",
+        "visibility": "visible",
+        "external": 8,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "formLayout-COJC4ibI.js 160KB",
+          "Grid-cMTmECjN.js 191KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/access/get"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      }
+    ],
+    "crm": [
+      {
+        "landed": "/t20fce1e1/crm/desk",
+        "visibility": "visible",
+        "external": 5,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/crm/desk"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/crm/desk",
+        "visibility": "visible",
+        "external": 5,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/crm/desk"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      },
+      {
+        "landed": "/t20fce1e1/crm/desk",
+        "visibility": "visible",
+        "external": 5,
+        "problems": [],
+        "cdn": [],
+        "ui5warn": [],
+        "bigJs": [
+          "index-D_wEAy3N.js 222KB",
+          "willShowContent-DN6cSwZ6.js 218KB",
+          "List-DKvHXush.js 106KB",
+          "parameters-bundle.css-CSs-PZ7a.js 106KB",
+          "_slug-C7H9fe8-.js 281KB",
+          "DatePicker-kRw7fPCV.js 220KB",
+          "en-a5ikGF_-.js 103KB",
+          "SAP-icons-BLOZJasw.js 386KB"
+        ],
+        "refocusRpc": [
+          "/rpc/notifications/unreadCount",
+          "/rpc/crm/desk"
+        ],
+        "idleRpc": [
+          "/rpc/notifications/unreadCount"
+        ],
+        "console": [],
+        "failed": [],
+        "focus": []
+      }
+    ],
+    "leak": [
+      {
+        "reloaded": false,
+        "series": [
+          {
+            "heap": 20.8,
+            "nodes": 5073,
+            "listeners": 3471
+          },
+          {
+            "heap": 22.41,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.04,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.21,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.65,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.87,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 24,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 24.27,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 24.53,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 24.67,
+            "nodes": 6370,
+            "listeners": 4406
+          }
+        ],
+        "titles": [
+          "Configurations · Confire",
+          "Cable assembly #1 · Configurations · Confire",
+          "Cable assembly · Configurator models · Confire",
+          "Sales quotations · Confire",
+          "Home · Confire"
+        ],
+        "failed": [],
+        "console": []
+      },
+      {
+        "reloaded": false,
+        "series": [
+          {
+            "heap": 19.54,
+            "nodes": 2882,
+            "listeners": 2087
+          },
+          {
+            "heap": 21.13,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 21.45,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 21.86,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 22.3,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 22.52,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 22.64,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 22.93,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 23.2,
+            "nodes": 4179,
+            "listeners": 3022
+          },
+          {
+            "heap": 23.31,
+            "nodes": 4179,
+            "listeners": 3022
+          }
+        ],
+        "titles": [
+          "Configurations · Confire",
+          "Cable assembly #1 · Configurations · Confire",
+          "Cable assembly · Configurator models · Confire",
+          "Sales quotations · Confire",
+          "Home · Confire"
+        ],
+        "failed": [],
+        "console": []
+      },
+      {
+        "reloaded": false,
+        "series": [
+          {
+            "heap": 20.79,
+            "nodes": 5073,
+            "listeners": 3471
+          },
+          {
+            "heap": 22.39,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 22.76,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.19,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.64,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.86,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 23.98,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 24.27,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 24.54,
+            "nodes": 6370,
+            "listeners": 4406
+          },
+          {
+            "heap": 24.66,
+            "nodes": 6370,
+            "listeners": 4406
+          }
+        ],
+        "titles": [
+          "Configurations · Confire",
+          "Cable assembly #1 · Configurations · Confire",
+          "Cable assembly · Configurator models · Confire",
+          "Sales quotations · Confire",
+          "Home · Confire"
+        ],
+        "failed": [],
+        "console": []
+      }
+    ]
+  }
+}
