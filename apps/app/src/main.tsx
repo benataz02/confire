@@ -6,10 +6,9 @@ import "./i18n.ts"; // registers the texts and restores the chosen language; mai
 import { Modals, ThemeProvider } from "@ui5/webcomponents-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { ORPCError } from "@orpc/client";
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { MutationCache, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
-import { connectionErrorBox } from "@confire/ui/confirm.ts";
+import { createQueryClient } from "@confire/ui/client.ts";
 import { routeTree } from "./routeTree.gen.ts";
 import { RouteError, RouteNotFound } from "@confire/ui/Boundaries.tsx";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
@@ -18,17 +17,8 @@ import { textsLoaded } from "@confire/ui/i18n.ts";
 import { client, meQuery, orpc, useCurrency } from "./orpc.ts";
 import { afterSapWrite } from "./freshness.ts";
 
-const queryClient = new QueryClient({
-  // SAP or Confire out of reach is one error box for the whole page; any other failure is the page's.
-  queryCache: new QueryCache({ onError: (err) => void connectionErrorBox(err) }),
-  // An SAP write made here refreshes what it changed at once; the staleTime defaults below are for SAP's own.
-  mutationCache: new MutationCache({ onSuccess: (_d, _v, _c, m) => afterSapWrite(queryClient, orpc, m as never) }),
-  defaultOptions: {
-    queries: {
-      retry: (n, err) => !(err instanceof ORPCError && err.code === "UNAUTHORIZED") && n < 3,
-    },
-  },
-});
+// An SAP write made here refreshes what it changed at once; the staleTime defaults below are for SAP's own.
+const queryClient = createQueryClient(new MutationCache({ onSuccess: (_d, _v, _c, m) => afterSapWrite(queryClient, orpc, m as never) }));
 
 // What a return to the tab refetches (TanStack refetches every stale active query on focus), per query;
 // each line says how stale it may get. The rest keep staleTime 0. (perf plan Phase 5, approved 2026-12-01)

@@ -5,20 +5,14 @@ import "./i18n.ts"; // English texts in before anything renders
 import { MessageStrip, Modals, ThemeProvider } from "@ui5/webcomponents-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { ORPCError } from "@orpc/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { applyStoredTheme } from "@confire/ui/appearance.ts";
+import { createQueryClient } from "@confire/ui/client.ts";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: (n, err) => !(err instanceof ORPCError && err.code === "UNAUTHORIZED") && n < 3,
-    },
-  },
-});
+const queryClient = createQueryClient();
 
 const router = createRouter({
   routeTree,

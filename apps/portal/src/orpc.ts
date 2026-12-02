@@ -1,25 +1,12 @@
-import { createORPCClient, onError, ORPCError } from "@orpc/client";
-import { RPCLink } from "@orpc/client/fetch";
+import { createORPCClient } from "@orpc/client";
 import type { RouterClient } from "@orpc/server";
 import type { PortalRouter } from "@confire/server/portal-router";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { notificationsApi } from "@confire/ui/notifications/api.ts";
-import { callHeaders, hardRedirect, loginUrl } from "@confire/ui/host.ts";
+import { rpcLink } from "@confire/ui/client.ts";
 
-// Same-origin (dev proxy / prod static) → the session cookie rides along. The supplier is the page's
-// path segment, sent as x-tenant on every call beside the UI language the server answers in
-// (callHeaders). No `origin` (a relative URL fetch resolves at call time) and `headers` a function,
-// so the module never touches `window` at import time.
-const link = new RPCLink({
-  url: "/rpc",
-  headers: callHeaders,
-  interceptors: [
-    onError((error) => {
-      if (error instanceof ORPCError && error.code === "UNAUTHORIZED") void hardRedirect(loginUrl());
-    }),
-  ],
-});
-export const client: RouterClient<PortalRouter> = createORPCClient(link);
+// The supplier is the page's path segment, sent as x-tenant on every call.
+export const client: RouterClient<PortalRouter> = createORPCClient(rpcLink({ tenantHeaders: true }));
 export const orpc = createTanstackQueryUtils(client);
 /** The bell's and the Notifications page's data source (@confire/ui/notifications). */
 export const notifications = notificationsApi(client.notifications);
