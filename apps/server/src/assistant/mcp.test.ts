@@ -6,7 +6,7 @@ import { createMCPClient } from "@tanstack/ai-mcp";
 import type { AnyServerTool } from "@tanstack/ai";
 import { auth, TENANT_CLAIM } from "../platform/auth.ts";
 import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
-import { MCP_TOOL_NAMES, mcpTools, proposalMessage } from "./tools.ts";
+import { manyMessage, MCP_TOOL_NAMES, mcpTools, proposalMessage } from "./tools.ts";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { makeTenant, makeUser, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
 import { router } from "../orpc/router.ts";
@@ -22,7 +22,7 @@ test("the MCP tool set is the chat's, less the thread's, plus the confirmed writ
   expect(names).toEqual([...MCP_TOOL_NAMES]);
   for (const n of ["b1_post", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
   const hint = (k: string) => tools.filter((t) => (t.metadata as { annotations?: Record<string, boolean> } | undefined)?.annotations?.[k]).map((t) => t.name);
-  const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
+  const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "b1_write_many", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
   expect(names.filter((n) => !hint("readOnlyHint").includes(n))).toEqual(writes);
   expect(hint("destructiveHint")).toEqual(writes.filter((n) => n !== "configs_create"));
 });
@@ -32,6 +32,13 @@ test("a proposal's confirmation is built from what will post: before → after p
     op: "update", entity: "Orders", key: 5, etag: "e", payload: { Comments: "new" },
     changes: { Comments: { before: "old", after: "new" } }, title: "Change Orders 905",
   })).toBe("Change Orders 905 — post to SAP?\n• Comments: old → new");
+});
+
+test("a bulk confirmation lists every record, before → after, and those left as they are", () => {
+  expect(manyMessage({
+    op: "updateMany", entity: "Items", title: "Change 2 Items: U_B", fields: ["U_B"], unchanged: 1,
+    rows: [{ key: "A1", etag: "e", before: [null], after: ["12"] }, { key: "A2", etag: "e", before: ["3"], after: ["4"] }],
+  })).toBe("Change 2 Items: U_B — post to SAP?\n• A1 · U_B: — → 12\n• A2 · U_B: 3 → 4\n(1 already had these values)");
 });
 
 const EDMX = `<?xml version="1.0" encoding="utf-8"?>
@@ -283,6 +290,21 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
 
       expect(await write.execute(input, run(w, "accept"))).toMatchObject({ written: { entity: "Orders", key: 5 } });
       expect(agent.store.Orders![0]!.Comments).toBe("new");
+    });
+
+    test("b1_write_many: one confirmation listing every record; a decline posts nothing; an accept posts all", async () => {
+      agent.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i }));
+      const w = await world();
+      const many = tool("b1_write_many");
+      const input = { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "new" } })) };
+      const before = asks.length;
+      expect(await many.execute(input, run(w, "decline"))).toEqual({ posted: false, note: "Not posted: the user declined." });
+      expect(asks.length - before).toBe(1);
+      expect(asks.at(-1)!.split("\n").filter((l) => l.startsWith("•"))).toHaveLength(3);
+      expect(agent.store.Orders!.every((o) => o.Comments === "old")).toBe(true);
+      expect(await many.execute(input, run(w, "none"))).toMatchObject({ posted: false });
+      expect(await many.execute(input, run(w, "accept"))).toMatchObject({ written: { entity: "Orders", count: 3 }, failed: [] });
+      expect(agent.store.Orders!.every((o) => o.Comments === "new")).toBe(true);
     });
 
     /** A model a builder would save, created by an admin of the workspace, who then works over MCP. */

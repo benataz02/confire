@@ -11,7 +11,7 @@ import { configView } from "../configurator/config-view.ts";
 import { staffVisible } from "../lifecycle/lifecycle.ts";
 import { configsRouter } from "../configurator/router.ts";
 import { entitiesRouter } from "../entities/router.ts";
-import { b1Router, type Proposal } from "../entities/b1-router.ts";
+import { b1Router, type ManyProposal, type Proposal } from "../entities/b1-router.ts";
 import { QUOTE_HEADER, type quoteDraft } from "../configurator/config-quote.ts";
 import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
 import { homeRouter } from "../home/router.ts";
@@ -219,7 +219,7 @@ function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
 /** The SAP tools, each its b1 procedure. `b1.post` is the user's click and never one of them. */
 const B1_TOOLS = ["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy"] as const;
 /** The SAP tools that write: a proposal they answer ends the run (route.ts), like ask_user. */
-export const B1_WRITES: ReadonlySet<string> = new Set(["b1_write", "b1_copy"]);
+export const B1_WRITES: ReadonlySet<string> = new Set(["b1_write", "b1_copy", "b1_write_many"]);
 
 /** A b1 write's description without its proposal note (b1-router WRITE_NOTE): the chat's SYSTEM says
  *  that rule once for both, and MCP adds its own (CONFIRM_NOTE). */
@@ -295,6 +295,7 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       const p = b1Router[n.slice(3) as keyof typeof b1Router];
       return [n, t(`b1.${n.slice(3)}`, p, B1_WRITES.has(n) ? { describe: b1Gist(p as AnyProcedure) } : undefined)];
     })),
+    b1_write_many: t("b1.writeMany", b1Router.writeMany, { name: "b1_write_many", describe: b1Gist(b1Router.writeMany as AnyProcedure) }),
     propose_quotation: proposeQuotation(ctx),
     // The report of a report's chat (reports spec §5.1): the procedure refuses any other chat.
     report_set: t("reports.set", reportsRouter.set, { name: "report_set" }),
@@ -319,6 +320,7 @@ export function procedureOf(name: string): AnyProcedure | undefined {
     masterdata_list: masterdataRouter.list, masterdata_entities: masterdataRouter.entities, masterdata_fields: masterdataRouter.fields,
     masterdata_queryPage: masterdataRouter.queryPage, masterdata_propose: masterdataRouter.list,
     ...Object.fromEntries(B1_TOOLS.map((n) => [n, b1Router[n.slice(3) as keyof typeof b1Router]])),
+    b1_write_many: b1Router.writeMany,
   };
   return map[name] as AnyProcedure | undefined;
 }
@@ -428,6 +430,7 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
     t("b1.beasRead", b1Router.beasRead, { name: "beas_read" }),
     confirmedB1("b1_write", b1Router.write as AnyProcedure, ctx),
     confirmedB1("b1_copy", b1Router.copy as AnyProcedure, ctx),
+    confirmedB1Many(ctx),
     postQuotation(ctx),
     modelGuideTool(ctx),
     ...mcpModelTools(ctx),
@@ -438,7 +441,7 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
 export const MCP_TOOL_NAMES = [
   "configs_models", "configs_rows", "configs_get", "configs_create", "configs_calculate", "configs_queryPage",
   "configs_similar", "configs_select", "requests_rows", "timeline_list", "home_overview", "entities_rows",
-  "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
+  "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "b1_write_many", "post_quotation",
   "model_guide", "model_get", "model_edit", "model_versions", "model_restore",
   "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
 ] as const;
@@ -464,7 +467,7 @@ const HINTS: Record<McpToolName, Hints> = {
   // A model save is a new version, but the model the shop quotes from changes.
   model_edit: POSTS, model_restore: POSTS, masterdata_propose: POSTS,
   // SAP: an update overwrites, a copy closes its base lines.
-  b1_write: POSTS, b1_copy: POSTS, post_quotation: POSTS,
+  b1_write: POSTS, b1_copy: POSTS, b1_write_many: POSTS, post_quotation: POSTS,
 };
 
 const CONFIRM_NOTE = "It posts nothing by itself: Confire asks the user to confirm in this client, showing exactly what will be written, and posts only when they accept. Tell the user in one sentence what you are about to propose before you call it, and never say it was posted unless the answer has `written`.";
@@ -480,6 +483,14 @@ export const shown = (v: unknown): string => {
 export function proposalMessage(p: Proposal): string {
   const rows = Object.entries(p.changes ?? {}).map(([k, c]) => p.op === "update" ? `• ${k}: ${shown(c.before)} → ${shown(c.after)}` : `• ${k}: ${shown(c.after)}`);
   return [`${p.title ?? `${p.op} ${p.entity}`} — post to SAP?`, ...rows].join("\n");
+}
+
+/** The confirmation of a bulk proposal: every record on its own line, none cut (BATCH_CAP keeps it
+ *  readable), built from what will be posted. */
+export function manyMessage(p: ManyProposal): string {
+  const keyText = (k: unknown) => (typeof k === "object" ? JSON.stringify(k) : String(k));
+  const rows = p.rows.map((r) => `• ${keyText(r.key)} · ${p.fields.map((f, i) => `${f}: ${shown(r.before[i])} → ${shown(r.after[i])}`).join(" · ")}`);
+  return [`${p.title} — post to SAP?`, ...rows, ...(p.unchanged ? [`(${p.unchanged} already had these values)`] : [])].join("\n");
 }
 
 type QuoteDraft = Awaited<ReturnType<typeof quoteDraft>>;
@@ -547,6 +558,24 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
     const no = await confirmed(toolCall, proposalMessage(out.proposal));
     if (no) return { posted: false, note: no };
     return run(() => call(b1Router.post as AnyProcedure, { proposal: out.proposal }, { context }));
+  }) as AnyServerTool;
+}
+
+/** b1_write_many over MCP: one proposal for every record, one confirmation listing them all, then
+ *  b1.postMany posts each with its ETag (a record changed since fails alone, named in `failed`). */
+function confirmedB1Many(ctx: (call: unknown) => CallCtx): AnyServerTool {
+  const p = b1Router.writeMany as AnyProcedure;
+  return toolDefinition({
+    name: "b1_write_many",
+    description: `${b1Gist(p)} ${CONFIRM_NOTE}`,
+    inputSchema: p["~orpc"].inputSchemas!.at(-1) as z.ZodType,
+  }).server(async (args: unknown, toolCall: unknown) => {
+    const context = contextOf(ctx(toolCall));
+    const out = await run(() => call(p, args, { context })) as { proposal?: ManyProposal };
+    if (!out.proposal) return out; // nothing to change; posted at once cannot happen over MCP (autoWrite)
+    const no = await confirmed(toolCall, manyMessage(out.proposal));
+    if (no) return { posted: false, note: no };
+    return run(() => call(b1Router.postMany as AnyProcedure, { proposal: out.proposal }, { context }));
   }) as AnyServerTool;
 }
 

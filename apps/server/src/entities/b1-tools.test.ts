@@ -76,6 +76,7 @@ test("a proposal of a SAP write ends the run; a written answer or another tool d
   ];
   expect(proposed(turn("b1_write", { proposal: { op: "create" } }))).toBe(true);
   expect(proposed(turn("b1_copy", { proposal: { op: "copy" } }))).toBe(true);
+  expect(proposed(turn("b1_write_many", { proposal: { op: "updateMany" } }))).toBe(true);
   expect(proposed(turn("b1_write", { written: { entity: "Orders" } }))).toBe(false);
   expect(proposed(turn("b1_read", { proposal: 1 }))).toBe(false);
   // A masterdata proposal always waits for the admin's Create (model-assistant spec §6).
@@ -85,7 +86,7 @@ test("a proposal of a SAP write ends the run; a written answer or another tool d
 
 test("the chat's one tool set reaches SAP but never b1.post", () => {
   for (const name of CHAT_TOOLS) expect(procedureOf(name)).not.toBe(router.b1.post);
-  expect(CHAT_TOOLS).toEqual(expect.arrayContaining(["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy"]));
+  expect(CHAT_TOOLS).toEqual(expect.arrayContaining(["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy", "b1_write_many"]));
 });
 
 describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {

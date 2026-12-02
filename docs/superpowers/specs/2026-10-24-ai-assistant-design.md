@@ -452,6 +452,8 @@ checks every edit.
   again with the answer, so the proposal is prepared again and the ETag decides. A client that cannot
   elicit gets a tool error saying nothing was posted.
   `// ponytail: elicitation only; an approval page in Confire for clients without it.`
+  *2026-12-02:* `b1_write_many` is the same path for up to 200 records: one elicitation listing every
+  record, then `b1.postMany` (bulk spec `2026-12-02-bulk-sap-writes-design.md`).
 - **Provenance:** `configs_calculate` requires a `source` per written value, as in the chat. The external
   AI writes those sources, and Confire cannot check them against a file it never saw. A value written
   without a source is refused.
