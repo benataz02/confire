@@ -1,9 +1,0 @@
-# Free confire dev procs. server :3000, web :5173 by port.
-$owners = (Get-NetTCPConnection -LocalPort 3000, 5173 -State Listen -ErrorAction SilentlyContinue).OwningProcess
-$pids = @($owners) | Where-Object { $_ } | Sort-Object -Unique
-if ($pids) {
-  $pids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
-  "killed PID(s): $($pids -join ', ')"
-} else {
-  "nothing listening on :3000/:5173"
-}
