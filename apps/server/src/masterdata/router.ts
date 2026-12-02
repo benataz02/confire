@@ -5,7 +5,7 @@ import { canRead, db, configMasterdata, configModel } from "@confire/db";
 import { ODataQueryZ, QuerySourceZ, ValZ, renameTable, syncTables } from "@confire/config-engine";
 import { isYesNo, type B1Field } from "@confire/b1";
 import { adminProcedure } from "../orpc/base.ts";
-import { fetchQueryTable, queryRowOf, withMatch, withSearch, type MasterdataRow } from "../configurator/lookups.ts";
+import { fetchQueryTable, queryRowOf, withMatch, withSearch } from "../configurator/lookups.ts";
 import { syncNow } from "./masterdata-sync.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../platform/list-sql.ts";
 import { DEFAULT_PAGE, runnerFor, tenantConnector, viaB1 } from "../sap/b1.ts";
@@ -18,8 +18,6 @@ import { forget, header } from "../sap/sap-cache.ts";
 import { t } from "../platform/i18n/index.ts";
 import { addModelVersion } from "../models/model-versions.ts";
 import { assertSap } from "../access/sap-access.ts";
-
-;
 
 // Tenant masterdata: one entity, two kinds. "table" keeps its values here; "query" keeps a live
 // B1/Beas read. Models reference either by name (a rename is carried into them: save) and never
@@ -52,6 +50,22 @@ const valuesOf = (f: B1Field): string[] | undefined =>
   isYesNo(f) ? ["'tYES'", "'tNO'"]
   : f.kind === "boolean" ? ["true", "false"]
   : f.options?.map((o) => `'${o.label}'`);
+type MasterdataQuery = z.infer<typeof MasterdataQueryZ>;
+
+/** The rows a query's test read asks for: a shape check, not a data browse. */
+const PREVIEW_TOP = 5;
+
+/** A query as it is stored: the columns SAP answered to a five-row test read, never what was typed,
+ *  its labels and hidden pruned to them. A query SAP refuses fails here, before anything is stored. */
+async function answered(tenantId: string, q: MasterdataQuery): Promise<MasterdataQuery> {
+  const r = await fetchQueryTable(runnerFor(await tenantConnector(tenantId)), q.target, q.query, q.columns, { top: PREVIEW_TOP });
+  const keys = new Set(r.columns);
+  const labels = Object.fromEntries(Object.entries(q.labels ?? {}).filter(([k, v]) => keys.has(k) && v.trim() !== ""));
+  const hidden = (q.hidden ?? []).filter((k) => keys.has(k));
+  const { labels: _l, hidden: _h, ...rest } = q;
+  return { ...rest, columns: r.columns, ...(Object.keys(labels).length ? { labels } : {}), ...(hidden.length ? { hidden } : {}) };
+}
+
 export const SaveZ = z.discriminatedUnion("kind", [
   z.object({
     ...base, kind: z.literal("table"), rows: z.array(z.array(ValZ)),
@@ -136,16 +150,19 @@ export const masterdataRouter = {
     db.select(withCache(context.tenantId)).from(configMasterdata).where(eq(configMasterdata.tenantId, context.tenantId)).orderBy(configMasterdata.name),
   ),
 
+  /** The one writer of a masterdata: the editor's Save, the chat's card and MCP's masterdata_propose
+   *  all store through here (spec 2026-12-02-model-guide-design.md §5). Answers the stored query too. */
   save: adminProcedure.input(SaveZ).handler(async ({ input, context }) => {
     // A query masterdata is a standing read of its set (sync reads it for everyone after), so the
     // admin saving it must be allowed to read that set. `sync` stays exempt: it re-runs a saved one.
     if (input.kind === "query") await assertSap(context, "read", input.query.query.entitySet);
+    const query = input.kind === "query" ? await answered(context.tenantId, input.query) : undefined;
     // The kind's own fields are written and the other kind's are reset. A save also forgets the
     // cache entry: its rows answer the query as it was, so an edited entity set or filter must
     // re-sync before anything reads them rather than serve the old answer.
     const fields = input.kind === "table"
       ? { kind: "table" as const, columns: input.columns, rows: input.rows, query: null }
-      : { kind: "query" as const, columns: [], rows: [], query: input.query };
+      : { kind: "query" as const, columns: [], rows: [], query: query! };
     if (input.kind === "table") {
       for (const r of input.rows) {
         if (r.length !== input.columns.length)
@@ -182,13 +199,13 @@ export const masterdataRouter = {
             });
           }
         });
-        return { id };
+        return { id, ...(query ? { query } : {}) };
       }
       const [ins] = await db
         .insert(configMasterdata)
         .values({ tenantId: context.tenantId, ...values })
         .returning({ id: configMasterdata.id });
-      return { id: ins!.id };
+      return { id: ins!.id, ...(query ? { query } : {}) };
     } catch (e) {
       // Drizzle wraps the driver's error (DrizzleQueryError): Postgres' code is on its cause.
       if ((e as { cause?: { code?: string } }).cause?.code === "23505")

@@ -290,6 +290,8 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     const admin = await makeUser("admin", tenantId);
     const as = { context: { headers: tenantHeaders(slug, admin.cookie) } };
     await storePreset(tenantId, "admin", { fallback: "write", levels: { EmployeesInfo: "none", Workorder: "none" } });
+    // Saving a query test-reads it (masterdata.save), so the workspace reaches its agent.
+    await connectTenant(tenantId, agent);
     const save = (target: "b1" | "beas", entitySet: string) => call(router.masterdata.save,
       { kind: "query", name: `md-${entitySet}`, query: { target, query: { entitySet }, columns: ["Code"] } }, as);
     expect(await code(save("b1", "EmployeesInfo"))).toBe("FORBIDDEN");

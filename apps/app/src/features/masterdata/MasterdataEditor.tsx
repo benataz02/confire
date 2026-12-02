@@ -17,7 +17,7 @@ import type { Control, ControlContext, ListColumn, Row, Section } from "@confire
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { filterHints, selectHints, sortHints, type Target } from "./queryHints.ts";
-import { masterdataChanged, PREVIEW_TOP, prunedColUi, storeMasterdata } from "./store.ts";
+import { masterdataChanged, PREVIEW_TOP, prunedColUi } from "./store.ts";
 
 // One editor for both kinds of masterdata, an always-editing record. The kind is picked once, on
 // create: a saved row keeps it, because switching would throw away either the maintained rows or
@@ -223,15 +223,11 @@ function Editor({ row }: { row?: MasterdataRow }) {
     onLeave: () => navigate({ to: "/$slug/masterdata" }),
     onSave: async (_diff, { formData }) => {
       let d = fromRecord(formData);
-      // What gets stored is what a query's test read answered (store.ts), shared with the chat's card.
-      const { id: savedId, stored } = await storeMasterdata(
-        { queryPage: (i) => testFetch.mutateAsync(i), save: (i) => save.mutateAsync(i) },
-        d.kind === "table"
-          ? { id, name: d.name.trim(), kind: "table", columns: d.columns, rows: d.rows }
-          : { id, name: d.name.trim(), kind: "query", query: d.query },
-      );
-      if (stored.kind === "query") d = { ...d, query: stored.query };
-      const saved = { id: savedId };
+      // A query is stored with what its test read answered (masterdata.save), and shown as stored.
+      const saved = await save.mutateAsync(d.kind === "table"
+        ? { id, name: d.name.trim(), kind: "table", columns: d.columns, rows: d.rows }
+        : { id, name: d.name.trim(), kind: "query", query: d.query });
+      if (saved.query) d = { ...d, query: saved.query };
       // Awaited: the page a create moves to reads its row from this list.
       await invalidate();
       toast(t("ADMIN_MD_SAVED"));

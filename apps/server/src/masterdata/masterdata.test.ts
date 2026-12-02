@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db, configMasterdata, configModel, configModelVersion } from "@confire/db";
 import type { ModelDef } from "@confire/config-engine";
 import { router } from "../orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // The model TEST_MODEL is, with its select fed from masterdata instead of manual options.
 const usingTable = (table: string): ModelDef => ({
@@ -91,5 +92,41 @@ describe.skipIf(!process.env.DATABASE_URL)("masterdata.save (integration)", () =
 
     await expect(call(router.masterdata.save, { id: t!.id, name: "taken", kind: "table", columns, rows }, ctx))
       .rejects.toThrow("A table named 'taken' already exists");
+  });
+});
+
+// The one store pipeline (spec 2026-12-02-model-guide-design.md §5): the editor, the chat's card and
+// MCP all store through masterdata.save, which test-reads a query and stores what SAP answered.
+describe.skipIf(!process.env.DATABASE_URL)("masterdata.save stores a query as SAP answered it (integration)", () => {
+  let agent: MockAgent;
+  beforeAll(() => { agent = startMockAgent(); });
+  afterAll(() => agent.stop());
+
+  test("a query: the test read's columns, labels and hidden pruned to them; a refused one stores nothing; a table: as given, no read", async () => {
+    const { tenantId, slug } = await makeTenant();
+    const admin = await makeUser("admin", tenantId);
+    await connectTenant(tenantId, agent);
+    const ctx = { context: { headers: tenantHeaders(slug, admin.cookie) } };
+    agent.store.Items = [{ ItemCode: "A1", ItemName: "Alpha", "@odata.etag": 'W/"1"' }];
+
+    const r = await call(router.masterdata.save, {
+      name: "Items", kind: "query",
+      query: { target: "b1", query: { entitySet: "Items" }, columns: [], labels: { ItemCode: "Code", ItemName: " ", Typo: "x" }, hidden: ["Typo"] },
+    }, ctx);
+    expect(r.query).toEqual({ target: "b1", query: { entitySet: "Items" }, columns: ["ItemCode", "ItemName"], labels: { ItemCode: "Code" } });
+    const [row] = await db.select().from(configMasterdata).where(eq(configMasterdata.id, r.id));
+    expect(row!.query).toEqual(r.query!);
+
+    agent.missingUdf.add("Items");
+    await expect(call(router.masterdata.save, {
+      name: "Broken", kind: "query", query: { target: "b1", query: { entitySet: "Items", filter: "U_Nope eq 1" }, columns: [] },
+    }, ctx)).rejects.toThrow();
+    agent.missingUdf.delete("Items");
+    expect(await db.select().from(configMasterdata).where(eq(configMasterdata.name, "Broken"))).toHaveLength(0);
+
+    const from = agent.calls.length;
+    const t = await call(router.masterdata.save, { name: "Sizes", kind: "table", columns: [{ key: "k", label: "K", type: "string" }], rows: [["a"]] }, ctx);
+    expect(t).toEqual({ id: t.id });
+    expect(agent.calls.length).toBe(from);
   });
 });

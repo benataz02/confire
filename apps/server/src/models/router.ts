@@ -150,7 +150,7 @@ export const modelsRouter = {
         const definition = changed ? applyModelPatch(row.definition, input.patch) : row.definition;
         if (changed) assertValid(definition, known, context.tenantSlug);
         const priceList = priceListOf(definition);
-        if (!changed && !Object.keys(portal).length) return { updatedAt: row.updatedAt, priceList };
+        if (!changed && !Object.keys(portal).length) return { updatedAt: row.updatedAt, priceList, version: undefined };
         const [updated] = await tx.update(configModel)
           .set({ ...portal, ...(changed ? { name: definition.name, definition, updatedAt: new Date() } : {}) })
           .where(fence)
@@ -160,17 +160,18 @@ export const modelsRouter = {
           ...Object.keys(input.patch),
           ...(["portal", "portalPricing"] as const).filter((k) => k in portal && portal[k] !== row[k]),
         ];
-        await addModelVersion(tx, {
+        const version = await addModelVersion(tx, {
           tenantId: context.tenantId, modelId: input.id, kind: "save", changed: parts,
           ...(input.restoredFrom === undefined ? {} : { detail: { restoredFrom: input.restoredFrom } }),
           definition: updated!.definition, portal: updated!.portal, portalPricing: updated!.portalPricing,
           savedBy: context.userId,
         });
-        return { updatedAt: updated!.updatedAt, priceList };
+        return { updatedAt: updated!.updatedAt, priceList, version };
       });
       // After the commit, off the save's path: a list the model now names, missing or stale, fills.
       ensurePriceList(context.tenantId, saved.priceList);
-      return { updatedAt: saved.updatedAt };
+      // `version`: the one this save wrote; none when nothing changed.
+      return { updatedAt: saved.updatedAt, ...(saved.version === undefined ? {} : { version: saved.version }) };
     }),
 
   /** The model's versions, newest first, without their snapshots (the list's lines).

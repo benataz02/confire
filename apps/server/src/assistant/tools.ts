@@ -25,7 +25,8 @@ import { lastDrop, type Thread } from "./threads.ts";
 import { CHAT_TOOLS } from "./pages.ts";
 import type { Meter } from "./usage.ts";
 import type { ModelDef } from "@confire/config-engine";
-import { masterdataTools, modelTools, type PageModel } from "./model-tools.ts";
+import { masterdataTools, mcpModelTools, modelTools, type PageModel } from "./model-tools.ts";
+import { modelGuideTool } from "./model-guide.ts";
 import { masterdataRouter } from "../masterdata/router.ts";
 import { modelsRouter } from "../models/router.ts";
 
@@ -73,7 +74,7 @@ export type CallCtx = { headers: Headers; thread?: { id: string }; taint?: Taint
 /** The chat builds its tools per run around one CallCtx; MCP builds them once (mcp.ts) and reads the
  *  CallCtx off each tool call, which carries its own request's (createMCPServer's `ctx.context`). */
 export type CtxOf = CallCtx | ((call: unknown) => CallCtx);
-const resolve = (ctx: CtxOf, call: unknown): CallCtx => (typeof ctx === "function" ? ctx(call) : ctx);
+export const callCtxOf = (ctx: CtxOf, call: unknown): CallCtx => (typeof ctx === "function" ? ctx(call) : ctx);
 // The thread, its taint and the MCP user ride in the call's context, which no request can fill:
 // b1.write reads the thread and the taint for auto mode's client-content exception, and the MCP user
 // is who the call is (orpc/base.ts). The taint is read when the call runs, not when the tool is built.
@@ -105,7 +106,7 @@ export function procedureTool(path: string, p: AnyProcedure, ctx: CtxOf, o: {
   ].filter(Boolean).join(" ");
   const inputSchema = o.input ?? (p["~orpc"].inputSchemas?.at(-1) as z.ZodType | undefined) ?? z.object({});
   return toolDefinition({ name: o.name ?? path.replaceAll(".", "_"), description, inputSchema }).server(async (args: unknown, toolCall: unknown) => {
-    const c = resolve(ctx, toolCall);
+    const c = callCtxOf(ctx, toolCall);
     let input = (args ?? {}) as Record<string, unknown>;
     if (o.cap) input = { ...input, top: Math.min(Number(input.top ?? LIST_CAP) || LIST_CAP, LIST_CAP) };
     if (o.prepare) input = o.prepare(input);
@@ -288,6 +289,7 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     // The report of a report's chat (reports spec §5.1): the procedure refuses any other chat.
     report_set: t("reports.set", reportsRouter.set, { name: "report_set" }),
     [ASK_USER]: askUser,
+    model_guide: modelGuideTool(ctx),
     ...rerunTools(ctx),
     ...modelTools(ctx),
     ...masterdataTools(ctx),
@@ -325,7 +327,9 @@ export function chatTools(ctx: ToolCtx): AnyServerTool[] {
 /** What the user's AI may call over MCP: the chat's tools, less those that need a Confire thread
  *  (ask_user — its own chat asks; read_request/extract_values — it reads the files itself;
  *  propose_quotation — it draws a card), with configs_create bare (no thread to adopt it, `via: "mcp"`),
- *  plus the SAP writes, each confirmed by the user before it posts. `b1.post` is never a tool. */
+ *  plus the SAP writes, each confirmed by the user before it posts, and the model guide and the model
+ *  and masterdata tools, whose writes save once the admin accepts (model-tools.ts). `b1.post` is never
+ *  a tool. */
 export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
   const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
   return [
@@ -347,6 +351,8 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
     confirmedB1("b1_write", b1Router.write as AnyProcedure, ctx),
     confirmedB1("b1_copy", b1Router.copy as AnyProcedure, ctx),
     postQuotation(ctx),
+    modelGuideTool(ctx),
+    ...mcpModelTools(ctx),
   ];
 }
 
@@ -355,13 +361,15 @@ export const MCP_TOOL_NAMES = [
   "configs_models", "configs_rows", "configs_get", "configs_create", "configs_calculate", "configs_queryPage",
   "configs_similar", "configs_select", "requests_rows", "timeline_list", "home_overview", "entities_rows",
   "b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy", "post_quotation",
+  "model_guide", "model_get", "model_edit", "model_versions", "model_restore",
+  "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
 ] as const;
 
 const CONFIRM_NOTE = "It posts nothing by itself: Confire asks the user to confirm in this client, showing exactly what will be written, and posts only when they accept. Tell the user in one sentence what you are about to propose before you call it, and never say it was posted unless the answer has `written`.";
-const DESTRUCTIVE = { annotations: { destructiveHint: true, readOnlyHint: false, idempotentHint: false, openWorldHint: false } };
+export const DESTRUCTIVE = { annotations: { destructiveHint: true, readOnlyHint: false, idempotentHint: false, openWorldHint: false } };
 
 /** One value as the confirmation shows it. */
-const shown = (v: unknown): string => {
+export const shown = (v: unknown): string => {
   if (v === null || v === undefined || v === "") return "—";
   const s = typeof v === "string" ? v : JSON.stringify(v);
   return s.length > 300 ? `${s.slice(0, 300)}…` : s;
@@ -395,21 +403,30 @@ function quotationMessage(d: QuoteDraft, header: Record<string, unknown> = {}): 
  *  which the package does not export). */
 const inputDeclinedMessage = "The user did not accept the input request.";
 
-/** Ask the user to confirm, through the MCP client (elicitation). Resolves when they accept; answers why
- *  not otherwise. Spec 2026 ends the call here and runs the tool again with the answer, so everything
- *  before this runs twice — preparing a proposal reads SAP again, and its ETag decides.
- *  patches/@tanstack%2Fai-mcp: the form is empty, so the client shows Accept/Decline, not a `value` field. */
-async function confirmed(toolCall: unknown, message: string): Promise<{ posted: false; note: string } | null> {
+/** Why a write did not happen, worded per writer: SAP's here, a model's in model-tools.ts. */
+export type ConfirmNotes = { none: string; declined: string; unsupported: string };
+const POST_NOTES: ConfirmNotes = {
+  none: "Not posted: this connection cannot ask the user to confirm.",
+  declined: "Not posted: the user declined.",
+  // ponytail: elicitation only — an approval page in Confire for MCP clients that cannot elicit.
+  unsupported: "Not posted: this MCP client cannot ask the user to confirm a write, so nothing reaches SAP from it. The user can make the change in Confire.",
+};
+
+/** Ask the user to confirm, through the MCP client (elicitation). Resolves null when they accept, and
+ *  otherwise the note saying why not. Spec 2026 ends the call here and runs the tool again with the
+ *  answer, so everything before this runs twice — preparing a proposal reads SAP again, and its ETag
+ *  decides. patches/@tanstack%2Fai-mcp: the form is empty, so the client shows Accept/Decline, not a
+ *  `value` field. */
+export async function confirmed(toolCall: unknown, message: string, notes: ConfirmNotes = POST_NOTES): Promise<string | null> {
   const ask = (toolCall as { context?: { requestInput?: (r: { message: string }) => Promise<unknown> } })?.context?.requestInput;
-  if (!ask) return { posted: false, note: "Not posted: this connection cannot ask the user to confirm." };
+  if (!ask) return notes.none;
   try {
     await ask({ message });
     return null;
   } catch (e) {
     if (e instanceof ToolInputRequiredError) throw e;
-    if (e instanceof Error && e.message === inputDeclinedMessage) return { posted: false, note: "Not posted: the user declined." };
-    // ponytail: elicitation only — an approval page in Confire for MCP clients that cannot elicit.
-    return { posted: false, note: "Not posted: this MCP client cannot ask the user to confirm a write, so nothing reaches SAP from it. The user can make the change in Confire." };
+    if (e instanceof Error && e.message === inputDeclinedMessage) return notes.declined;
+    return notes.unsupported;
   }
 }
 
@@ -428,7 +445,7 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
     const out = await run(() => call(p, args, { context })) as { proposal?: Proposal };
     if (!out.proposal) return out; // written already: cannot happen over MCP (autoWrite), kept honest
     const no = await confirmed(toolCall, proposalMessage(out.proposal));
-    if (no) return no;
+    if (no) return { posted: false, note: no };
     return run(() => call(b1Router.post as AnyProcedure, { proposal: out.proposal }, { context }));
   }) as AnyServerTool;
 }
@@ -450,7 +467,7 @@ function postQuotation(ctx: (call: unknown) => CallCtx): AnyServerTool {
     const draft = await run(() => call(configsRouter.quoteDraft as AnyProcedure, { configIds: [configId] }, { context })) as QuoteDraft;
     if (draft.quoted) return { posted: false, note: `Already quoted: SAP quotation ${draft.quoted.docEntry}.` };
     const no = await confirmed(toolCall, quotationMessage(draft, header));
-    if (no) return no;
+    if (no) return { posted: false, note: no };
     return run(() => call(configsRouter.createQuote as AnyProcedure, { configIds: [configId], commandId: draft.commandId, header }, { context }));
   }) as AnyServerTool;
 }

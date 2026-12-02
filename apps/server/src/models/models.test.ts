@@ -34,7 +34,7 @@ describe.skipIf(!process.env.DATABASE_URL)("models.save (integration)", () => {
     expect(err?.data?.issues?.map((i) => i.path)).toContain("visuals[0].kind");
   });
 
-  test("two admins' patches of different parameters both stand; the answer is only updatedAt", async () => {
+  test("two admins' patches of different parameters both stand; the answer is updatedAt and the version written", async () => {
     const { tenantId, slug } = await makeTenant();
     const admin = await makeUser("admin", tenantId);
     const ctx = { context: { headers: tenantHeaders(slug, admin.cookie) } };
@@ -43,7 +43,8 @@ describe.skipIf(!process.env.DATABASE_URL)("models.save (integration)", () => {
     // Both diffed against the definition they loaded, neither seeing the other's edit.
     const a = await call(router.models.save, { id: created.id, patch: diffModel(VALID, relabel(VALID, "material", "Mat")) }, ctx);
     await call(router.models.save, { id: created.id, patch: diffModel(VALID, relabel(VALID, "coated", "Coat")) }, ctx);
-    expect(Object.keys(a)).toEqual(["updatedAt"]);
+    expect(Object.keys(a)).toEqual(["updatedAt", "version"]);
+    expect(a.version).toBe(2);
 
     const [row] = await db.select().from(configModel).where(eq(configModel.id, created.id));
     expect(row!.definition.parameters.map((p) => p.label)).toEqual(["Mat", "Coat"]);

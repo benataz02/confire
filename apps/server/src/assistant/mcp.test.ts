@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { assistantSettings, configModel, configurationEvent, db, member } from "@confire/db";
+import { assistantSettings, configMasterdata, configModel, configModelVersion, configurationEvent, db, member } from "@confire/db";
+import { starterModel } from "@confire/config-engine";
 import { createMCPClient } from "@tanstack/ai-mcp";
 import type { AnyServerTool } from "@tanstack/ai";
 import { auth, TENANT_CLAIM } from "../platform/auth.ts";
 import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
 import { MCP_TOOL_NAMES, mcpTools, proposalMessage } from "./tools.ts";
-import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { makeTenant, makeUser, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
 import { router } from "../orpc/router.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
@@ -16,14 +16,13 @@ import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-a
 
 // The tool surface is code: it holds without a database.
 test("the MCP tool set is the chat's, less the thread's, plus the confirmed writes — never b1.post", () => {
-  const names = mcpTools(() => ({ headers: new Headers() })).map((t) => t.name);
+  const tools = mcpTools(() => ({ headers: new Headers() }));
+  const names = tools.map((t) => t.name);
   expect(names).toEqual([...MCP_TOOL_NAMES]);
-  for (const n of [...MODEL_TOOLS, ...MASTERDATA_TOOLS]) expect(names).not.toContain(n);
-  for (const n of ["b1_post", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save"]) expect(names).not.toContain(n);
-  const destructive = mcpTools(() => ({ headers: new Headers() }))
-    .filter((t) => (t.metadata as { annotations?: { destructiveHint?: boolean } } | undefined)?.annotations?.destructiveHint)
-    .map((t) => t.name);
-  expect(destructive).toEqual(["b1_write", "b1_copy", "post_quotation"]);
+  for (const n of ["b1_post", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
+  const hint = (k: string) => tools.filter((t) => (t.metadata as { annotations?: Record<string, boolean> } | undefined)?.annotations?.[k]).map((t) => t.name);
+  expect(hint("destructiveHint")).toEqual(["b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"]);
+  expect(hint("readOnlyHint")).toEqual(["model_guide"]);
 });
 
 test("a proposal's confirmation is built from what will post: before → after per field", () => {
@@ -250,6 +249,88 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
 
       expect(await write.execute(input, run(w, "accept"))).toMatchObject({ written: { entity: "Orders", key: 5 } });
       expect(agent.store.Orders![0]!.Comments).toBe("new");
+    });
+
+    /** A model a builder would save, created by an admin of the workspace, who then works over MCP. */
+    async function stored(w: { tenantId: string; slug: string }) {
+      const u = await makeUser("admin", w.tenantId);
+      const definition = { ...starterModel("Cable"), pricing: { margin: 20, quoteItemCode: "CFG", priceList: 1 } };
+      const m = await call(router.models.create, { definition }, { context: { headers: tenantHeaders(w.slug, u.cookie) } });
+      return { admin: { slug: w.slug, u }, modelId: m.id };
+    }
+    const versions = (modelId: string) => db.select().from(configModelVersion).where(eq(configModelVersion.modelId, modelId));
+
+    test("the model tools are an admin's: a member's model_get is refused", async () => {
+      const w = await world();
+      const { modelId } = await stored(w);
+      await expect(tool("model_get").execute({ modelId }, run(w, "none"))).rejects.toThrow();
+    });
+
+    test("model_edit: a model with problems is refused before asking; a decline saves nothing; an accept saves a version", async () => {
+      const w = await world();
+      const { admin, modelId } = await stored(w);
+      const edit = tool("model_edit");
+      const n = asks.length;
+      const bad = {
+        parameters: { upsert: [{ key: "x", label: "X", type: "number", ui: "input", defaultExpr: "nope +" }] },
+        structure: { sections: [{ key: "main", title: "General", groups: [{ key: "group", title: "", params: ["x", "items"] }] }] },
+      };
+      await expect(edit.execute({ modelId, patch: bad }, run(admin, "accept"))).rejects.toThrow(/Not saved.*parameters\[/);
+      expect(asks.length).toBe(n);
+
+      expect(await edit.execute({ modelId, patch: { name: "Cable 2" } }, run(admin, "decline"))).toEqual({ saved: false, note: "Not saved: the admin declined." });
+      expect(asks.at(-1)).toContain("name: Cable → Cable 2");
+      expect(await edit.execute({ modelId, patch: { name: "Cable 2" } }, run(admin, "none"))).toMatchObject({ saved: false });
+      expect(await versions(modelId)).toHaveLength(1);
+
+      expect(await edit.execute({ modelId, patch: { name: "Cable 2" } }, run(admin, "accept"))).toEqual({ saved: true, modelId, version: 2 });
+      const [row] = await db.select().from(configModel).where(eq(configModel.id, modelId));
+      expect(row!.name).toBe("Cable 2");
+    });
+
+    test('model_edit on "new", accepted: the model is created', async () => {
+      const w = await world();
+      const { admin } = await stored(w);
+      const r = await tool("model_edit").execute({ modelId: "new", patch: { name: "Shelf", pricing: { margin: 25, quoteItemCode: "CFG", priceList: 1 } } }, run(admin, "accept"));
+      expect(r).toMatchObject({ saved: true, version: 1 });
+      expect(asks.at(-1)).toContain("Create the model “Shelf”?");
+      const [row] = await db.select().from(configModel).where(eq(configModel.id, r.modelId));
+      expect(row!.name).toBe("Shelf");
+    });
+
+    test("model_restore, accepted: a new version naming the one restored; already the model, nothing is asked", async () => {
+      const w = await world();
+      const { admin, modelId } = await stored(w);
+      await tool("model_edit").execute({ modelId, patch: { name: "Cable 2" } }, run(admin, "accept"));
+      const restore = tool("model_restore");
+      expect(await restore.execute({ modelId, version: 1 }, run(admin, "accept"))).toEqual({ saved: true, modelId, version: 3, restoredFrom: 1 });
+      expect(asks.at(-1)).toContain("Cable 2 → Cable");
+      const v3 = (await versions(modelId)).find((v) => v.version === 3)!;
+      expect(v3.detail).toEqual({ restoredFrom: 1 });
+      expect(v3.definition.name).toBe("Cable");
+      const n = asks.length;
+      expect(await restore.execute({ modelId, version: 1 }, run(admin, "accept"))).toMatchObject({ saved: false });
+      expect(asks.length).toBe(n);
+    });
+
+    test("masterdata_propose: a decline stores nothing; an accept stores a query with the columns SAP answered", async () => {
+      agent.store.Items = [{ ItemCode: "A1", ItemName: "Alpha", "@odata.etag": 'W/"a"' }];
+      const w = await world();
+      const { admin } = await stored(w);
+      const propose = tool("masterdata_propose");
+      const masterdata = {
+        name: "Things", kind: "query",
+        query: { target: "b1", query: { entitySet: "Items", orderby: "ItemCode" }, columns: [], labels: { ItemName: "Name", Gone: "x" }, hidden: ["Gone"] },
+      };
+      const mine = () => db.select().from(configMasterdata).where(eq(configMasterdata.tenantId, w.tenantId));
+      expect(await propose.execute({ masterdata }, run(admin, "decline"))).toEqual({ saved: false, note: "Not saved: the admin declined." });
+      expect(asks.at(-1)).toContain("Create the masterdata “Things”?");
+      expect(await mine()).toHaveLength(0);
+      const r = await propose.execute({ masterdata }, run(admin, "accept"));
+      expect(r).toMatchObject({ saved: true });
+      const [row] = await mine();
+      expect(row!.id).toBe(r.id);
+      expect(row!.query).toEqual({ target: "b1", query: { entitySet: "Items", orderby: "ItemCode" }, columns: ["ItemCode", "ItemName"], labels: { ItemName: "Name" } });
     });
 
     test("configs_create over MCP is marked on the timeline", async () => {

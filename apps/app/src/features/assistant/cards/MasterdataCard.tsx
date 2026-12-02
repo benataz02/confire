@@ -3,13 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button, MessageStrip, Text } from "@ui5/webcomponents-react";
 import { useI18n } from "../../../i18n.ts";
 import { client } from "../../../orpc.ts";
-import { masterdataChanged, storeMasterdata, type MasterdataSave } from "../../masterdata/store.ts";
+import { masterdataChanged, type MasterdataSave } from "../../masterdata/store.ts";
 import { ObjectCard } from "./kit.tsx";
 import type { CardCtx } from "./registry.tsx";
 
 // A masterdata the chat proposes (tool `masterdata_propose`; model-assistant spec §6): exactly what
 // will be stored, with Create and Discard. Create is the admin's click and runs the editor's own save
-// (`storeMasterdata`: a query stores what its test read answers); either outcome, a refusal
+// (`masterdata.save`: a query stores what its test read answers); either outcome, a refusal
 // included, goes to the chat as the admin's next message, so the model knows.
 
 type Row = { id: string; name: string } & Record<string, unknown>;
@@ -59,10 +59,7 @@ export function MasterdataCard({ out, ctx }: { out: MasterdataProposal; ctx: Car
     setError(null);
     setSaving(true);
     try {
-      const { id } = await storeMasterdata(
-        { queryPage: (i) => client.masterdata.queryPage(i), save: (i) => client.masterdata.save(i) },
-        { ...after, ...(op === "update" && before ? { id: before.id } : {}) },
-      );
+      const { id } = await client.masterdata.save({ ...after, ...(op === "update" && before ? { id: before.id } : {}) });
       await masterdataChanged(qc);
       // A query's cache refills behind; the builder's check needs only its columns, stored already.
       if (after.kind === "query") void client.masterdata.sync({ id }).finally(() => void masterdataChanged(qc));
