@@ -1,6 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 
-// Port of b1-mcp-server's b1-metadata-parser.ts (MIT). Two deliberate changes:
+// Port of b1-mcp-server's b1-metadata-parser.ts (MIT; notice in categories.ts). Two deliberate changes:
 //
 // 1. jsdom -> fast-xml-parser. A 29 MB DOM emulator to read 40 KB of XML earns nothing.
 // 2. NavigationProperty + ReferentialConstraint are parsed. SAP's parser reads only `Property`

@@ -1,5 +1,5 @@
 // Document copy: Quotation -> Order -> Delivery -> Invoice.
-// Ported from b1-mcp-server's b1-document-service.ts (MIT): the flow table, the object-type codes
+// Ported from b1-mcp-server's b1-document-service.ts (MIT; notice in packages/b1/src/categories.ts): the flow table, the object-type codes
 // and the line allowlist. B1 does the actual linking — a target line carrying
 // {BaseType, BaseEntry, BaseLine} is what closes the source line and keeps the document flow
 // intact. Everything else on the source line is either recalculated by B1 or must not be copied,

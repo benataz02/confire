@@ -17,7 +17,7 @@ const pageHeader = (q?: QueryOptions): Record<string, string> | undefined => {
   return size === undefined ? undefined : { Prefer: `odata.maxpagesize=${size}` };
 };
 
-/** Expanded port of b1-mcp-server's B1Client (MIT). Every capability Confire needs is a named,
+/** Expanded port of b1-mcp-server's B1Client (MIT; notice in categories.ts). Every capability Confire needs is a named,
  *  typed method, and every path comes from query.ts. It runs in the cloud over the agent's one
  *  `/request` route (remote.ts `agentRequester`); the agent holds the session and allowlists what
  *  it forwards, so a cloud bug still cannot reach past it. Added over the sample: etag, prefer,
