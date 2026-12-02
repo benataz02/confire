@@ -1,0 +1,37 @@
+diff --git a/dist/esm/server/create-server.js b/dist/esm/server/create-server.js
+index a7fd6b17b5832feeae9c47218e2d48484af42c52..61c1f3e0b382c5fa09f14ad51cce544f69dd427f 100644
+--- a/dist/esm/server/create-server.js
++++ b/dist/esm/server/create-server.js
+@@ -11,8 +11,7 @@ var inputKey = "input";
+ var sampleMaxTokens = 1024;
+ var inputFormSchema = {
+ 	type: "object",
+-	properties: { value: { type: "string" } },
+-	required: ["value"]
++	properties: {}
+ };
+ var emptyObjectSchema = fromJsonSchema({
+ 	type: "object",
+@@ -351,8 +350,9 @@ function toolCallContext(era, sessionless, sdkCtx, sample, appContext) {
+ 	};
+ }
+ function inputAnswer(sdkCtx) {
+-	const content = acceptedContent(sdkCtx.mcpReq.inputResponses, inputKey);
+-	if (content === void 0) return void 0;
++	const view = inputResponse(sdkCtx.mcpReq.inputResponses, inputKey);
++	if (view.kind !== "elicit" || view.action !== "accept") return void 0;
++	const content = view.content ?? {};
+ 	if (typeof content.value === "string") return content.value;
+ 	return content;
+ }
+@@ -366,8 +366,8 @@ async function waitForInput(sdkCtx, request) {
+ 		mode: "form",
+ 		requestedSchema: inputFormSchema
+ 	});
+-	if (result.action !== "accept" || result.content === void 0) throw new Error(inputDeclinedMessage);
+-	const content = result.content;
++	if (result.action !== "accept") throw new Error(inputDeclinedMessage);
++	const content = result.content ?? {};
+ 	if (content !== void 0 && typeof content.value === "string") return content.value;
+ 	return content;
+ }

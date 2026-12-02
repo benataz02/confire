@@ -235,6 +235,7 @@
   "patchedDependencies": {
     "@better-auth/mcp@1.7.15": "patches/@better-auth%2Fmcp@1.7.15.patch",
     "@ui5/webcomponents-base@2.29.0": "patches/@ui5%2Fwebcomponents-base@2.29.0.patch",
+    "@tanstack/ai-mcp@1.0.0": "patches/@tanstack%2Fai-mcp@1.0.0.patch",
     "@ui5/webcomponents-react@2.29.0": "patches/@ui5%2Fwebcomponents-react@2.29.0.patch",
   },
   "packages": {

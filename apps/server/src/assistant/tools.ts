@@ -397,7 +397,8 @@ const inputDeclinedMessage = "The user did not accept the input request.";
 
 /** Ask the user to confirm, through the MCP client (elicitation). Resolves when they accept; answers why
  *  not otherwise. Spec 2026 ends the call here and runs the tool again with the answer, so everything
- *  before this runs twice — preparing a proposal reads SAP again, and its ETag decides. */
+ *  before this runs twice — preparing a proposal reads SAP again, and its ETag decides.
+ *  patches/@tanstack%2Fai-mcp: the form is empty, so the client shows Accept/Decline, not a `value` field. */
 async function confirmed(toolCall: unknown, message: string): Promise<{ posted: false; note: string } | null> {
   const ask = (toolCall as { context?: { requestInput?: (r: { message: string }) => Promise<unknown> } })?.context?.requestInput;
   if (!ask) return { posted: false, note: "Not posted: this connection cannot ask the user to confirm." };
