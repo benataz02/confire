@@ -5,13 +5,13 @@ import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db, configuration, configurationEvent, journeyOf, lifecycleOf, rankOf } from "@confire/db";
 import { escapeLiteral, rowsOf, storedQueryRows, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
-import { tenantConnector, viaB1 } from "../../b1.ts";
+import { tenantConnector, viaB1 } from "../../sap/b1.ts";
 import { ALWAYS, type DocEntity } from "../doc-fields.ts";
-import { DOCS, refused } from "../../open-counts.ts";
-import { advanceSapSteps } from "../../config-timeline.ts";
-import { getUserState, setUserState } from "../../ui-views.ts";
+import { DOCS, refused } from "../../home/open-counts.ts";
+import { advanceSapSteps } from "../../configurator/config-timeline.ts";
+import { getUserState, setUserState } from "../../views/ui-views.ts";
 import { figuresOf, FINISHED, nextSql, type Next } from "../journey.ts";
-import { beasOf } from "../../lifecycle.ts";
+import { beasOf } from "../../lifecycle/lifecycle.ts";
 
 // The portal home (spec 2026-11-06-portal-home): Postgres and live SAP in separate calls on purpose,
 // so an agent that is down costs the SAP parts — the journey's refresh and the documents — never the

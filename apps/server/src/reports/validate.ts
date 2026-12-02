@@ -1,7 +1,7 @@
 import type { B1EntitySchema } from "@confire/b1";
 import type { Dataset, Measure, ReportDef } from "@confire/db";
-import { scalarFields } from "../entity-list.ts";
-import { closestNames } from "../entity-write.ts";
+import { scalarFields } from "../entities/entity-list.ts";
+import { closestNames } from "../entities/entity-write.ts";
 import { CONFIRE_FIELDS } from "./confire.ts";
 import { SOURCE } from "./plan.ts";
 

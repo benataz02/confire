@@ -136,7 +136,7 @@ Errors keep naming the line as "Routing line N".
 `ResolvedLookups.operations?: Record<string, { desc: string; resource: string; setupMin: number;
 runMinPerUnit: number; ratePerHour: number }>`.
 
-- It is built server-side (`apps/server/src/lookups.ts`, a `cachedOperations` beside
+- It is built server-side (`apps/server/src/configurator/lookups.ts`, a `cachedOperations` beside
   `cachedPrices`). It reads the cached rows of `pricing.operationTable` by `OperationId`, limited to
   the operations the model can produce.
 - `routingOperationIds(model, domains)` decides which operations those are. It follows the same

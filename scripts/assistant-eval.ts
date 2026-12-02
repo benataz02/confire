@@ -52,7 +52,7 @@ async function main(): Promise<void> {
   const { and, eq, gte, inArray, isNotNull, sql } = await import("drizzle-orm");
   const { db, pool, aiUsage, assistantSettings, configuration, configurationFile } = await import("@confire/db");
   const { formState, propagate } = await import("@confire/config-engine");
-  const { liveEngine } = await import("../apps/server/src/config-project.ts");
+  const { liveEngine } = await import("../apps/server/src/configurator/config-project.ts");
   const { modelBlock, readExtraction } = await import("../apps/server/src/assistant/extract.ts");
   const { docType, fileParts } = await import("../apps/server/src/assistant/files.ts");
   const { readRequest } = await import("../apps/server/src/assistant/intake.ts");

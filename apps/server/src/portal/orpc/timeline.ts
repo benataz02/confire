@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { portalMemberProcedure } from "./base.ts";
-import { addComment, type Actor } from "../../lifecycle.ts";
-import { projectDocuments, timelineEvents } from "../../config-timeline.ts";
+import { addComment, type Actor } from "../../lifecycle/lifecycle.ts";
+import { projectDocuments, timelineEvents } from "../../configurator/config-timeline.ts";
 import {
   CreateInputZ, GetStateInputZ, IdInputZ, ListInputZ, SetActiveInputZ, SetStateInputZ, UpdateInputZ, views,
   type ViewCtx,
-} from "../../ui-views.ts";
+} from "../../views/ui-views.ts";
 
 // A project's timeline, client side (spec §8): external events only — the SQL filter in
 // timelineEvents is the fence — and the SAP documents whose CardCode is the company's. Every seat

@@ -12,9 +12,9 @@
  */
 import { and, eq } from "drizzle-orm";
 import { db, organization, pool, portalCompany, user as userTable } from "@confire/db";
-import { auth } from "../apps/server/src/auth.ts";
+import { auth } from "../apps/server/src/platform/auth.ts";
 import { addPortalMember, claimDomain, emailDomain } from "../apps/server/src/portal/members.ts";
-import { portalTenantUrl } from "../apps/server/src/tenant.ts";
+import { portalTenantUrl } from "../apps/server/src/platform/tenant.ts";
 
 const slug = process.env.SLUG ?? "alumigraf";
 const cardCode = process.env.CARD_CODE ?? "C20000";

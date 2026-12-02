@@ -91,7 +91,7 @@ history measurably hurts storage or backups.
 
 ### Server: one writer
 
-`apps/server/src/model-versions.ts`, the only writer of `config_model_version`:
+`apps/server/src/models/model-versions.ts`, the only writer of `config_model_version`:
 `addModelVersion(tx, { tenantId, modelId, kind, detail?, changed?, definition, portal,
 portalPricing, savedBy })`. The version number is `coalesce(max(version), 0) + 1` for the model, read
 inside the caller's transaction **while it holds the model row's lock** (every caller already locks
@@ -229,7 +229,7 @@ isolated install needs it listed). Nothing else new.
 
 ## Tests
 
-- **Server** (`apps/server/test/models.test.ts`): create → v1 `create`; save of a parameter → v2
+- **Server** (`apps/server/src/models/models.test.ts`): create → v1 `create`; save of a parameter → v2
   `save` with `changed: ["parameters"]` and the merged snapshot; a no-op save writes nothing; a
   portal-only save writes a version with the definition unchanged; `restoredFrom` lands in
   `detail` and an unknown one is refused; duplicate → the copy's v1 `copy`; a masterdata rename →

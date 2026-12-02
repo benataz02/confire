@@ -4,7 +4,7 @@ import { and, eq, gte, sql, type AnyColumn } from "drizzle-orm";
 import { db, aiUsage, assistantSettings, user, type AiUsageKind } from "@confire/db";
 import { ASSISTANT_MODEL, available, INTAKE_MODEL } from "./model.ts";
 import { LOAD_SKILL } from "./skills.ts";
-import { t as text } from "../i18n/index.ts";
+import { t as text } from "../platform/i18n/index.ts";
 
 // The meter, the monthly limit, the switch and the rate limit (assistant spec §4.7, §4.8). One row per
 // model call, tagged with the chat's skill and the tools it was for; the limit is what it protects.

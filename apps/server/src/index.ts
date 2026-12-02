@@ -1,13 +1,13 @@
-import { adminEmails, auth, syncOperators } from "./auth.ts";
+import { adminEmails, auth, syncOperators } from "./platform/auth.ts";
 import { router } from "./orpc/router.ts";
-import { authUrl } from "./tenant.ts";
-import { serve } from "./serve.ts";
-import { fileRoutes } from "./files.ts";
-import { agentRoutes } from "./agent-pairing.ts";
-import { documentMailRoutes } from "./document-mail.ts";
+import { authUrl } from "./platform/tenant.ts";
+import { serve } from "./platform/serve.ts";
+import { fileRoutes } from "./files/files.ts";
+import { agentRoutes } from "./sap/agent-pairing.ts";
+import { documentMailRoutes } from "./documents/document-mail.ts";
 import { assistantFileRoutes } from "./assistant/files.ts";
 import { assistantRoutes } from "./assistant/route.ts";
-import { isMcpHost, mcpHost, oauthDiscoveryRoutes } from "./mcp.ts";
+import { isMcpHost, mcpHost, oauthDiscoveryRoutes } from "./assistant/mcp.ts";
 import { adminApp } from "./admin/index.ts";
 
 // The internal app's process (app.<domain>), which also answers the MCP host (mcp.<domain>, mcp.ts) —

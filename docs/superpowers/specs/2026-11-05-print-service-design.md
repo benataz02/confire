@@ -15,7 +15,7 @@ default; an admin switches a workspace to the new engine in Settings.
 
 Callers, all existing and unchanged: Print on the Object Page and the List Report (one selected
 row) in the staff app, the portal's documents, the timeline — every one goes through
-`printDocument` (`apps/server/src/print.ts`). Next (not this work): attaching a document's PDF to
+`printDocument` (`apps/server/src/documents/print.ts`). Next (not this work): attaching a document's PDF to
 client mail, which will call the same `printDocument`.
 
 ## 2. Goals, non-goals, anti-goals
@@ -61,7 +61,7 @@ client mail, which will call the same `printDocument`.
 ## 5. How it works
 
 ```
-printDocument(tenant, entity, docEntry)                       apps/server/src/print.ts
+printDocument(tenant, entity, docEntry)                       apps/server/src/documents/print.ts
   ├─ PRINTABLE fence (unchanged)
   ├─ read the document: CardCode, DocType                    b1.readEntity(…, { select })
   ├─ reportCode = QUT|RDR|DLN|INV + (DocType items ? "2" : "1")

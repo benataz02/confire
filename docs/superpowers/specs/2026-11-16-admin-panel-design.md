@@ -95,7 +95,7 @@ Sections and bullets below that belong to phase 2 are marked **(phase 2)**.
   series.
 
 **Codebase**
-- One Better Auth instance (`apps/server/src/auth.ts`), mounted by both processes; one session cookie on
+- One Better Auth instance (`apps/server/src/platform/auth.ts`), mounted by both processes; one session cookie on
   `<DOMAIN>`, which every `*.<DOMAIN>` host receives — `admin.<DOMAIN>` must be this stack's own.
 - `serve.ts` refuses a non-GET whose `Origin` is not the process's own; Better Auth checks its own
   `trustedOrigins` (today `[portalUrl]` besides `baseURL`).
@@ -105,7 +105,7 @@ Sections and bullets below that belong to phase 2 are marked **(phase 2)**.
 - A schema change ships as a migration (`bun run db:generate`, committed).
 - `host.ts` (`origins`, `safeRedirect`) only knows `app.` and `portal.` today; `tenant.ts` has `admin`
   reserved as a slug already.
-- `Mail` (`apps/server/src/mail/mailer.ts`) has no attachments today.
+- `Mail` (`apps/server/src/platform/mail/mailer.ts`) has no attachments today.
 - Type-checking per project; tests preload `scripts/test-preload.ts`, which drops every key that would
   reach a real service.
 

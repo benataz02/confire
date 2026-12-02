@@ -18,7 +18,7 @@ and the marketing site on the apex all run in it.
 
 Everything in the VM is `docker-compose.yml` with `COMPOSE_PROFILES=full,tunnel`, configured by one
 `.env`. Nothing in the code changes between dev and the VM: `DOMAIN=confire.ai` does it
-(`apps/server/src/tenant.ts`).
+(`apps/server/src/platform/tenant.ts`).
 
 | | |
 |---|---|
@@ -112,7 +112,7 @@ BACKUP_PING_URL=
 ```
 
 **Two secrets can never change:** `BETTER_AUTH_SECRET` signs sessions and encrypts every tenant's SAP
-agent secret and Microsoft 365 token (`apps/server/src/crypto.ts`). If you lose it, every agent pairs
+agent secret and Microsoft 365 token (`apps/server/src/platform/crypto.ts`). If you lose it, every agent pairs
 again and every mailbox reconnects. `POSTGRES_PASSWORD` is read once, when the volume is created; to
 change it, `ALTER USER confire PASSWORD '…'` first, then `.env`, then `docker compose up -d`. A dump
 does not contain `.env`.

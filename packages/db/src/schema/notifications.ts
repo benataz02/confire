@@ -2,7 +2,7 @@ import { index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzl
 import { user } from "./auth.ts";
 
 // Notifications (spec docs/superpowers/specs/2026-10-22-notifications-design.md §8): the bell's
-// entries and each user's switch-offs. Written only by apps/server/src/notifications.ts, which both
+// entries and each user's switch-offs. Written only by apps/server/src/notifications/notifications.ts, which both
 // processes import. A row carries its own text inputs rather than a key to the event it came from,
 // so an event that is not a project's can live in the same table.
 

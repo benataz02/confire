@@ -1,0 +1,193 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import { activity, company, configModel, configuration, db, deal, dealConfiguration, person, pipeline } from "@confire/db";
+import { router } from "../orpc/router.ts";
+import { demoRoutes } from "./demo-request.ts";
+import { seedPipeline } from "./pipelines.ts";
+import { call, makeTenant, makeUser, placed, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+
+// The CRM (spec 2026-11-23 §5.3): switched on for SALES_WORKSPACE only, every table fenced on the tenant,
+// deals moved by deals.ts with a move activity each, configurations linked from the CRM side only.
+
+const NO_QUERY = { select: [], filter: [], orderby: [] };
+let sales: { tenantId: string; slug: string };
+let admin: Awaited<ReturnType<typeof makeUser>>;
+let member: Awaited<ReturnType<typeof makeUser>>;
+const as = (u: { cookie: string }, slug = sales.slug) => ({ context: { headers: tenantHeaders(slug, u.cookie) } });
+
+beforeAll(async () => {
+  sales = await makeTenant();
+  await seedPipeline(sales.tenantId); // makeTenant inserts the org directly, past auth.ts' hook
+  process.env.SALES_WORKSPACE = sales.slug;
+  admin = await makeUser("admin", sales.tenantId);
+  member = await makeUser("member", sales.tenantId);
+});
+afterAll(() => { delete process.env.SALES_WORKSPACE; });
+
+test("crmProcedure refuses every workspace but SALES_WORKSPACE, and me says where the CRM is", async () => {
+  const other = await makeTenant();
+  const elsewhere = await makeUser("admin", other.tenantId);
+  await expect(call(router.crm.desk, undefined, as(elsewhere, other.slug))).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect((await call(router.me, undefined, as(elsewhere, other.slug))).crm).toBe(false);
+  expect((await call(router.me, undefined, as(member))).crm).toBe(true);
+  expect(await call(router.crm.desk, undefined, as(member))).toBeArray();
+  // Pipelines are its admins'.
+  await expect(call(router.crm.pipelines.save, { name: "X", steps: [], isDefault: false }, as(member))).rejects.toMatchObject({ code: "FORBIDDEN" });
+});
+
+test("companies dedupe by domain; another tenant's rows are not reachable", async () => {
+  const { id } = await call(router.crm.companies.create, { name: "Talleres Arrieta", website: "https://www.Arrieta.es/contacto" }, as(member));
+  const [row] = await db.select().from(company).where(eq(company.id, id));
+  expect(row!.domain).toBe("arrieta.es");
+  await expect(call(router.crm.companies.create, { name: "Arrieta bis", domain: "arrieta.es" }, as(member)))
+    .rejects.toMatchObject({ code: "CONFLICT", data: { id } });
+
+  // A row of another tenant, under the sales workspace's session: not found, not changed.
+  const other = await makeTenant();
+  const [foreign] = await db.insert(company).values({ tenantId: other.tenantId, name: "Foreign" }).returning();
+  const [foreignPerson] = await db.insert(person).values({ tenantId: other.tenantId, companyId: foreign!.id, name: "F", source: { kind: "manual", at: "" } }).returning();
+  await expect(call(router.crm.companies.get, { id: foreign!.id }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(call(router.crm.companies.update, { id: foreign!.id, name: "Mine now" }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(call(router.crm.people.update, { id: foreignPerson!.id, name: "Mine" }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(call(router.crm.people.create, { companyId: foreign!.id, name: "Spy" }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(call(router.crm.activities.create, { companyId: foreign!.id, kind: "note", note: "x" }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(call(router.crm.deals.create, { companyId: foreign!.id, name: "D" }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  const names = (await call(router.crm.companies.rows, { query: NO_QUERY, top: 100 }, as(member))).rows.map((r) => r.name);
+  expect(names).toContain("Talleres Arrieta");
+  expect(names).not.toContain("Foreign");
+  expect((await call(router.crm.people.rows, { query: NO_QUERY, top: 100 }, as(member))).rows.map((r) => r.name)).not.toContain("F");
+});
+
+test("the desk: never-contacted companies, then a logged outcome sets the next step", async () => {
+  const { id: companyId } = await call(router.crm.companies.create, { name: "Metalúrgica Oria", domain: "oria.eus" }, as(member));
+  const { id: personId } = await call(router.crm.people.create, { companyId, name: "Ane", email: "ane@oria.eus" }, as(member));
+  expect((await call(router.crm.desk, undefined, as(member))).find((r) => r.companyId === companyId)?.reason).toBe("new");
+
+  // No answer: a call task in two working days, so off today's desk.
+  await call(router.crm.logCall, { companyId, personId, outcome: "no_answer", noticeGiven: true, emailRequested: true }, as(member));
+  const tasks = await db.select().from(activity).where(and(eq(activity.companyId, companyId), eq(activity.kind, "call")));
+  expect(tasks.filter((a) => a.doneAt === null && a.dueAt !== null)).toHaveLength(1);
+  expect((await call(router.crm.desk, undefined, as(member))).some((r) => r.companyId === companyId)).toBe(false);
+  const [p] = await db.select().from(person).where(eq(person.id, personId));
+  expect(p!.noticeSentAt).not.toBeNull();
+  expect(p!.channels.email).toMatchObject({ state: "allowed", basis: "consent" });
+  expect(p!.channels.email!.evidence).toStartWith("call:");
+
+  // Not interested parks it for six months; the open call task closes.
+  await call(router.crm.logCall, { companyId, personId, outcome: "not_interested" }, as(member));
+  const [parked] = await db.select().from(company).where(eq(company.id, companyId));
+  expect(parked!.recontactAt!.getTime()).toBeGreaterThan(Date.now() + 150 * 86_400_000);
+  const open = await db.select().from(activity).where(and(eq(activity.companyId, companyId), eq(activity.kind, "call")));
+  expect(open.filter((a) => a.doneAt === null)).toHaveLength(0);
+
+  // Meeting booked: a deal on the default pipeline's first step, the person on it, the meeting as its task.
+  const at = new Date(Date.now() + 3 * 86_400_000);
+  const { dealId } = await call(router.crm.logCall, { companyId, personId, outcome: "meeting_booked", at }, as(member));
+  const [d] = await db.select().from(deal).where(eq(deal.id, dealId!));
+  expect(d).toMatchObject({ step: "demo_booked", personId, companyId });
+  const [meeting] = await db.select().from(activity).where(and(eq(activity.dealId, dealId!), eq(activity.kind, "meeting")));
+  expect(meeting!.dueAt!.getTime()).toBe(at.getTime());
+});
+
+test("moveDeal writes a move activity per move, to any step of its pipeline", async () => {
+  const { id: companyId } = await call(router.crm.companies.create, { name: "Calderería Navarra" }, as(member));
+  const { id } = await call(router.crm.deals.create, { companyId, name: "Pilot", value: 12000 }, as(member));
+  expect(await call(router.crm.deals.move, { id, to: "offer_sent" }, as(member))).toEqual({ moved: true });
+  expect(await call(router.crm.deals.move, { id, to: "offer_sent" }, as(member))).toEqual({ moved: false });
+  expect(await call(router.crm.deals.move, { id, to: "demo_held" }, as(member))).toEqual({ moved: true }); // back is fine
+  await expect(call(router.crm.deals.move, { id, to: "nowhere" }, as(member))).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  const moves = await db.select().from(activity).where(and(eq(activity.dealId, id), eq(activity.kind, "move")));
+  expect(moves.map((m) => m.payload)).toEqual(expect.arrayContaining([{ from: "demo_booked", to: "offer_sent" }, { from: "offer_sent", to: "demo_held" }]));
+  expect(moves).toHaveLength(2);
+
+  // Stalled is computed on read: a step past its stallDays.
+  await db.update(deal).set({ stepAt: new Date(Date.now() - 60 * 86_400_000) }).where(eq(deal.id, id));
+  const stalled = await call(router.crm.deals.rows, { query: { ...NO_QUERY, filter: [{ field: "stalled", op: "eq", value: "yes" }] }, top: 100 }, as(member));
+  expect(stalled.rows.map((r) => r.id)).toContain(id);
+});
+
+test("linkConfiguration: this tenant's only, one deal each; deleting either side drops the link", async () => {
+  const { id: companyId } = await call(router.crm.companies.create, { name: "Link Co" }, as(member));
+  const { id: dealA } = await call(router.crm.deals.create, { companyId, name: "A" }, as(member));
+  const { id: dealB } = await call(router.crm.deals.create, { companyId, name: "B" }, as(member));
+  const [model] = await db.insert(configModel).values({ tenantId: sales.tenantId, name: "M", definition: TEST_MODEL }).returning();
+  const [cfg] = await db.insert(configuration).values(placed({ tenantId: sales.tenantId, modelId: model!.id, name: "Cfg", createdBy: member.userId })).returning();
+
+  const other = await makeTenant();
+  const [otherModel] = await db.insert(configModel).values({ tenantId: other.tenantId, name: "M", definition: TEST_MODEL }).returning();
+  const [foreign] = await db.insert(configuration).values(placed({ tenantId: other.tenantId, modelId: otherModel!.id, name: "F", createdBy: member.userId })).returning();
+  await expect(call(router.crm.deals.link, { id: dealA, configurationId: foreign!.id }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+  await call(router.crm.deals.link, { id: dealA, configurationId: cfg!.id }, as(member));
+  await call(router.crm.deals.link, { id: dealA, configurationId: cfg!.id }, as(member)); // again: no-op
+  await expect(call(router.crm.deals.link, { id: dealB, configurationId: cfg!.id }, as(member))).rejects.toMatchObject({ code: "CONFLICT" });
+  expect((await call(router.crm.deals.get, { id: dealA }, as(member))).configurations.map((c) => c.id)).toEqual([cfg!.id]);
+
+  await db.delete(configuration).where(eq(configuration.id, cfg!.id));
+  expect(await db.select().from(dealConfiguration).where(eq(dealConfiguration.dealId, dealA))).toHaveLength(0);
+  const [cfg2] = await db.insert(configuration).values(placed({ tenantId: sales.tenantId, modelId: model!.id, name: "Cfg2", createdBy: member.userId })).returning();
+  await call(router.crm.deals.link, { id: dealB, configurationId: cfg2!.id }, as(member));
+  await call(router.crm.deals.remove, { id: dealB }, as(member));
+  expect(await db.select().from(dealConfiguration).where(eq(dealConfiguration.configurationId, cfg2!.id))).toHaveLength(0);
+  expect(await db.select().from(configuration).where(eq(configuration.id, cfg2!.id))).toHaveLength(1); // the app's row stays
+});
+
+test("pipelines: one refusal naming every problem; a step deals sit on cannot go; the default moves", async () => {
+  await expect(call(router.crm.pipelines.save, { name: "Bad", steps: [{ key: "won", outcome: "won" }], isDefault: false }, as(admin)))
+    .rejects.toMatchObject({ code: "BAD_REQUEST", data: { problems: expect.arrayContaining([expect.objectContaining({ code: "CRM_PIPELINE_FIRST_OPEN" })]) } });
+
+  const steps = [{ key: "s1", label: "Talk" }, { key: "s2", label: "Sign" }, { key: "won", outcome: "won" as const }, { key: "lost", outcome: "lost" as const }];
+  const { id } = await call(router.crm.pipelines.save, { name: "Partners", steps, isDefault: false }, as(admin));
+  const { id: companyId } = await call(router.crm.companies.create, { name: "Pipe Co" }, as(member));
+  const { id: dealId } = await call(router.crm.deals.create, { companyId, name: "P", pipelineId: id }, as(member));
+  await call(router.crm.deals.move, { id: dealId, to: "s2" }, as(member));
+
+  await expect(call(router.crm.pipelines.save, { id, name: "Partners", steps: steps.filter((s) => s.key !== "s2"), isDefault: false }, as(admin)))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+  // Renaming and reordering apply at once; removing an empty step is fine.
+  await call(router.crm.pipelines.save, { id, name: "Partners", steps: [steps[1]!, { ...steps[0]!, label: "Call" }, steps[2]!, steps[3]!].filter((s) => s.key !== "s1"), isDefault: true }, as(admin));
+  const all = await db.select().from(pipeline).where(eq(pipeline.tenantId, sales.tenantId));
+  expect(all.filter((p) => p.isDefault).map((p) => p.id)).toEqual([id]);
+  await expect(call(router.crm.pipelines.remove, { id }, as(admin))).rejects.toMatchObject({ code: "CONFLICT" }); // default, and in use
+  // Back to the seeded one as the default, so the other tests' Meeting booked lands there.
+  const seeded = all.find((p) => p.id !== id && p.name === "New customers")!;
+  await call(router.crm.pipelines.save, { id: seeded.id, name: seeded.name, steps: seeded.steps, isDefault: true }, as(admin));
+});
+
+test("a demo request lands in the sales workspace as a company, a person with an email permission and a call task", async () => {
+  process.env.DEMO_INBOX = "owner@example.com";
+  try {
+    const post = (email: string) => demoRoutes().request("/api/demo-request", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": "203.0.113.9", referer: "https://confire.ai/?utm_source=li" },
+      body: new URLSearchParams({ name: "Iker", email, company: "Forjas Urola", erp: "b1", volume: "10-50", role: "sales", message: "Hola", lang: "es" }).toString(),
+    });
+    expect((await post("iker@urola.eus")).headers.get("location")).toBe("/es/thanks/");
+    await post("Iker@urola.eus"); // the same person again: no second row
+    const [c] = await db.select().from(company).where(and(eq(company.tenantId, sales.tenantId), eq(company.domain, "urola.eus")));
+    expect(c!.name).toBe("Forjas Urola");
+    const people = await db.select().from(person).where(eq(person.companyId, c!.id));
+    expect(people).toHaveLength(1);
+    expect(people[0]!.source).toMatchObject({ kind: "demo_form", ref: "utm_source=li" });
+    expect(people[0]!.channels.email).toMatchObject({ state: "allowed", basis: "consent" });
+    const calls = await db.select().from(activity).where(and(eq(activity.companyId, c!.id), eq(activity.kind, "call")));
+    expect(calls.every((a) => a.doneAt === null && a.dueAt !== null)).toBe(true);
+    expect(calls[0]!.note).toContain("[call]");
+    expect((await call(router.crm.desk, undefined, as(member))).find((r) => r.companyId === c!.id)?.reason).toBe("due");
+  } finally {
+    delete process.env.DEMO_INBOX;
+  }
+});
+
+test("a sapOptional workspace is never sent to pairing", async () => {
+  const w = await makeTenant();
+  const owner = await makeUser("owner", w.tenantId);
+  const lobby = () => call(router.sap.lobby, undefined, { context: { headers: new Headers({ cookie: owner.cookie }) } });
+  expect((await lobby()).workspace?.needsAgent).toBe(true);
+  const { setSapOptional } = await import("../sap/sap-optional.ts");
+  await setSapOptional(w.tenantId, true);
+  expect((await lobby()).workspace?.needsAgent).toBe(false);
+  expect((await call(router.me, undefined, as(owner, w.slug))).sapOptional).toBe(true);
+  await setSapOptional(w.tenantId, false);
+  expect((await lobby()).workspace?.needsAgent).toBe(true);
+});

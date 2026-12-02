@@ -1,10 +1,10 @@
 import { os, ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { db, organization } from "@confire/db";
-import { auth } from "../../auth.ts";
-import { TENANT_HEADER, tenantSlug } from "../../tenant.ts";
+import { auth } from "../../platform/auth.ts";
+import { TENANT_HEADER, tenantSlug } from "../../platform/tenant.ts";
 import { isInternalMember, seatOf } from "../members.ts";
-import { t } from "../../i18n/index.ts";
+import { t } from "../../platform/i18n/index.ts";
 
 export { isInternalMember, seatOf };
 

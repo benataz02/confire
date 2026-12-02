@@ -10,7 +10,7 @@
  */
 import { eq } from "drizzle-orm";
 import { db, pool, organization } from "@confire/db";
-import { upsertSapConnection } from "../apps/server/src/seed-agent.ts";
+import { upsertSapConnection } from "../apps/server/src/sap/seed-agent.ts";
 
 const [slug, agentUrl = "http://localhost:4000", secret = "dev-secret-change-me-min-32-chars-long"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const companyDb = process.argv.find((a) => a.startsWith("--company="))?.slice("--company=".length) ?? null;

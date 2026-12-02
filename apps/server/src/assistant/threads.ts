@@ -2,10 +2,10 @@ import { ORPCError } from "@orpc/server";
 import type { ContentPart, ModelMessage } from "@tanstack/ai";
 import { and, desc, eq, ilike, isNull, or, lt, sql } from "drizzle-orm";
 import { db, assistantFile, assistantReport, assistantThread, configuration } from "@confire/db";
-import { staffVisible } from "../lifecycle.ts";
+import { staffVisible } from "../lifecycle/lifecycle.ts";
 import { fileBytes, type Fence, type FileMeta, type FileRef } from "./files.ts";
 import { cachedSheetText } from "./sheet.ts";
-import { t as text } from "../i18n/index.ts";
+import { t as text } from "../platform/i18n/index.ts";
 
 // The assistant's threads (assistant spec §4.7): server-owned history, loaded by id and never taken
 // from the client. Append-only — Sonnet 5.5 refuses edited history (preserved thinking), so nothing

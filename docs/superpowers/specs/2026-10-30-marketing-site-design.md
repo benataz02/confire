@@ -290,7 +290,7 @@ Sign-in link derives from it (`https://app.confire.ai/login`). In dev, it's the 
      that header only because Caddy is the only way in. Reuse the fixed-window shape of
      `assistant/usage.ts`' `rateLimit`. It's per process, which is fine here.
   3. Validate with zod.
-  4. **Await** `sendMail` (`apps/server/src/mail/mailer.ts`): to the address in a new env
+  4. **Await** `sendMail` (`apps/server/src/platform/mail/mailer.ts`): to the address in a new env
      **`DEMO_INBOX`** (still undecided, §15), from `notify@mail.<DOMAIN>`, `replyTo` the requester. The mail carries every
      field, the language, and the campaign: the POST's `Referer` is the page URL including its `utm_*`
      parameters, because same-origin requests send the full URL under `strict-origin-when-cross-origin`.

@@ -7,9 +7,9 @@ import { modelsRouter, projectsRouter } from "./projects.ts";
 import { timelineRouter, viewsRouter } from "./timeline.ts";
 import { docsRouter } from "./docs.ts";
 import { notificationsRouter } from "./notifications.ts";
-import { tenantCurrency } from "../../b1.ts";
-import { rememberActiveOrganization } from "../../auth.ts";
-import { appTenantUrl, TENANT_HEADER } from "../../tenant.ts";
+import { tenantCurrency } from "../../sap/b1.ts";
+import { rememberActiveOrganization } from "../../platform/auth.ts";
+import { appTenantUrl, TENANT_HEADER } from "../../platform/tenant.ts";
 
 export const portalRouter = {
   /** Who am I on this supplier's portal? Signed in (UNAUTHORIZED otherwise), whose portal (the

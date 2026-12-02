@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { B1EntitySchema, B1Field } from "@confire/b1";
 import type { PortalExtraField } from "@confire/db";
-import { t } from "../i18n/index.ts";
+import { t } from "../platform/i18n/index.ts";
 
 // The new-client onboarding form (spec §5.3, §5.4): which BusinessPartners fields a prospect fills
 // in, and how that form becomes a B1 lead. One rule for the settings picker, the form the portal

@@ -3,9 +3,9 @@ import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import { db, PORTAL_ROLES, portalCompany, portalCompanyDomain, type PortalCardType } from "@confire/db";
 import { portalMemberProcedure, portalOwnerProcedure } from "./base.ts";
-import { tenantConnector, viaB1 } from "../../b1.ts";
+import { tenantConnector, viaB1 } from "../../sap/b1.ts";
 import { cancelInvitations, changeMember, companyPeople, emailDomain, sendInvitation } from "../members.ts";
-import { t } from "../../i18n/index.ts";
+import { t } from "../../platform/i18n/index.ts";
 
 // The customer's own company page (spec §9, §11): the business partner as SAP has it, colleagues,
 // and the registered domains. Everyone with a seat reads; only the owner invites, changes roles and

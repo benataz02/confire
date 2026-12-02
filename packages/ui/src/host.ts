@@ -1,4 +1,4 @@
-// Client-side mirror of apps/server/src/tenant.ts, for both apps. The tenant is the first segment of
+// Client-side mirror of apps/server/src/platform/tenant.ts, for both apps. The tenant is the first segment of
 // the page's path — `app.confire.ai/<slug>/…`, `portal.confire.ai/<slug>/…` — the `$slug` route param
 // of each app's router; a link carries it over from the current params and never names it. Every
 // call sends it as `x-tenant`; a file route carries it in its own path. Sign-in is a page of the staff app, the one

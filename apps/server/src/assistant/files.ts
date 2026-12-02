@@ -4,10 +4,10 @@ import { ORPCError } from "@orpc/server";
 import type { ContentPart } from "@tanstack/ai";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, assistantFile, assistantThread, configurationFile } from "@confire/db";
-import { cleanName, FILE_MAX, handle, imageType, readCapped, UUID, whoFor } from "../files.ts";
-import { addFile, type Actor } from "../lifecycle.ts";
+import { cleanName, FILE_MAX, handle, imageType, readCapped, UUID, whoFor } from "../files/files.ts";
+import { addFile, type Actor } from "../lifecycle/lifecycle.ts";
 import { cachedSheetText, isSheet } from "./sheet.ts";
-import { t as text } from "../i18n/index.ts";
+import { t as text } from "../platform/i18n/index.ts";
 
 // The files the assistant reads (assistant spec §4.2, §4.9): a configuration's own (`configuration_file`)
 // and, before a configuration exists, a thread's drop (`assistant_file`). PDF, PNG and JPEG, which

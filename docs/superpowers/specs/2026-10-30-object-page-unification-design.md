@@ -50,7 +50,7 @@ hand-built.
 - The configurator keeps autosave and its own page. Its only changes: `PageMessages` moves package
   (below), the auto-open rule applies to it, and its form's labels move beside the field (§5).
 - No server-side model draft, no model versioning, no "release" step.
-- No ETag on models. `models.save`'s row-lock merge of `diffModel`'s patch (`apps/server/src/orpc/routers/models.ts`)
+- No ETag on models. `models.save`'s row-lock merge of `diffModel`'s patch (`apps/server/src/models/router.ts`)
   stays; so do `checkModel`, `diffModel`, `applyModelPatch`, `ModelPatchZ`. The one server change is
   §2's: the portal columns ride on `models.save`/`create`, and `models.publish` goes.
 - B1 pages keep their behaviour (display → Edit, lines editable on a new document only, ETag, the
@@ -269,7 +269,7 @@ the order of the work.
 - One test for `toRecord`/`fromRecord`: a round trip is the identity, and a change through the record
   diffs to the same `diffModel` patch as the change on the `ModelDef`.
 - The `builderMessages` tests follow its new shape.
-- One case in `apps/server/test/models.test.ts` (integration, needs `DATABASE_URL`): a save of the
+- One case in `apps/server/src/models/models.test.ts` (integration, needs `DATABASE_URL`): a save of the
   portal fields alone stores them and leaves `updatedAt` where it was; a definition change moves it.
 - One shared-page test (`bun run test:ui`): `alwaysEdit` takes the saved record as the new baseline;
   `validate` replaces declared rules; the refused-action count goes up on a refused Save and not on an

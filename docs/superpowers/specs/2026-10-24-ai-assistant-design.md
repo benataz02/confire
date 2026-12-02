@@ -459,11 +459,11 @@ checks every edit.
 | `apps/server/src/assistant/extract.ts` | the extraction call: model block, per-model schema, apply, sources |
 | `apps/server/src/assistant/usage.ts` | meter rows, the monthly sum, the limit, the price table |
 | `apps/server/src/assistant/files.ts` | thread attachment upload/serve; copy to `project_file` on create |
-| `apps/server/src/mcp.ts`, `index.ts`, `scripts/dev-mcp.ts` | phase 3: the MCP host (split off by host in `index.ts`; dev's port-80 forwarder) and discovery, `requireMcpAuth` → user + tenant, the switch, the rate limit, `createMCPServer` over the MCP tool set and the approval tools |
+| `apps/server/src/assistant/mcp.ts`, `index.ts`, `scripts/dev-mcp.ts` | phase 3: the MCP host (split off by host in `index.ts`; dev's port-80 forwarder) and discovery, `requireMcpAuth` → user + tenant, the switch, the rate limit, `createMCPServer` over the MCP tool set and the approval tools |
 | `apps/server/src/orpc/base.ts` | phase 3: `InitialContext.mcpUserId`, `requireUser` under `userProcedure` |
-| `apps/server/src/auth.ts` | phase 3: `jwt()`, `mcp()` (consent reference = workspace, `tenant` claim, DCR) |
+| `apps/server/src/platform/auth.ts` | phase 3: `jwt()`, `mcp()` (consent reference = workspace, `tenant` claim, DCR) |
 | `apps/server/src/assistant/tools.ts`, `auto.ts` | phase 3: `mcpTools` (the chat's tools less the thread's, plus the approval tools); no auto mode over MCP |
-| `apps/server/src/tenant.ts`, `packages/ui/src/host.ts` | phase 3: `mcpUrl`; `oauth` reserved |
+| `apps/server/src/platform/tenant.ts`, `packages/ui/src/host.ts` | phase 3: `mcpUrl`; `oauth` reserved |
 | `apps/app/src/routes/oauth.consent.tsx`, the login page | phase 3: the consent page; `oauthProviderClient` keeps `oauth_query` |
 | `packages/db/src/schema/auth.ts` (generated), `assistant.ts` | phase 3: the OAuth tables, `assistant_settings.mcp`, migration 0011 |
 | `deploy/Caddyfile`, `DEPLOY.md` | phase 3: the `mcp.` site |

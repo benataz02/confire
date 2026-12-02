@@ -6,7 +6,7 @@
 
 Staff create quotations, orders, deliveries and invoices in Confire, then send them to the customer
 by hand from B1 or Outlook. Confire should send them itself, on create: the document's PDF from the
-workspace's print engine (`printDocument`, `apps/server/src/print.ts` — the print spec §1 named this
+workspace's print engine (`printDocument`, `apps/server/src/documents/print.ts` — the print spec §1 named this
 the next step), **from the supplier's own Microsoft 365 mailbox** so the customer's replies reach the
 supplier, to the recipient B1's own *Send* would pick. When the document belongs to a portal project,
 the client's portal user also hears of it (bell + Confire's notification mail) and finds it, PDF
@@ -115,7 +115,7 @@ Microsoft (from Microsoft's docs and Message Center; re-check the details at bui
 ### 5.1 The mailbox connection
 
 One row per tenant, `document_mail` (new schema file in `packages/db`, re-exported, with its
-migration), written only by a new `apps/server/src/document-mail.ts`:
+migration), written only by a new `apps/server/src/documents/document-mail.ts`:
 
 | column | |
 |---|---|
@@ -332,7 +332,7 @@ plain `fetch` for Graph and the token endpoint (no SDK).
 ## 8. As built
 
 - Names: `document_mail` (`packages/db/src/schema/document-mail.ts`, migration 0017),
-  `apps/server/src/document-mail.ts` (routes, token, settings, `recipientsOf`, `afterPost`),
+  `apps/server/src/documents/document-mail.ts` (routes, token, settings, `recipientsOf`, `afterPost`),
   `mail/document-mail.tsx` (the letter and the staff notice), router `documentMail.*`,
   `addDocumentSent` in `project-lifecycle.ts`, `ObjectPage`'s `createControls`, the app's
   `useNotifyClient`, `components/settings/EmailSettings.tsx`.

@@ -1,6 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import { configuration, journeyOf, type Next } from "@confire/db";
-import { perStepSql } from "../lifecycle-sql.ts";
+import { perStepSql } from "../lifecycle/lifecycle-sql.ts";
 
 // The portal home's one rule (spec 2026-11-06-portal-home; lifecycle spec 2026-11-29): where a request
 // stands on its lifecycle and whose move is next — `journeyOf`, pure, in @confire/db/lifecycle. This file only

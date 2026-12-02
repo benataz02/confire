@@ -6,7 +6,7 @@
 # A real domain is .env only, no code change and no rebuild:
 #   DOMAIN=confire.ai                 staff app and sign-in on app.confire.ai, the customer portal on
 #                                     portal.confire.ai, a workspace at /<slug>/ on each; one session
-#                                     cookie on confire.ai (apps/server/src/tenant.ts)
+#                                     cookie on confire.ai (apps/server/src/platform/tenant.ts)
 #   BETTER_AUTH_SECRET=...            openssl rand -base64 32
 #   POSTGRES_PASSWORD=...             openssl rand -hex 32 (set before the volume is first created)
 #   RESEND_API_KEY=re_...             a sending_access key; unset = mail is printed to the server log
@@ -77,7 +77,7 @@ services:
       CF_ZONE_ID: ${CF_ZONE_ID:-}
       CF_ACCESS_CLIENT_ID: ${CF_ACCESS_CLIENT_ID:-}
       CF_ACCESS_CLIENT_SECRET: ${CF_ACCESS_CLIENT_SECRET:-}
-      # Rows per Service Layer page (apps/server/src/lookups.ts); unset = 100.
+      # Rows per Service Layer page (apps/server/src/configurator/lookups.ts); unset = 100.
       B1_PAGE_SIZE: ${B1_PAGE_SIZE:-}
       # Unset leaves that sign-in button dead: Better Auth only logs a warning at boot.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

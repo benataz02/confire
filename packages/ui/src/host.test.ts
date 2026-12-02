@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { isNotFound } from "@tanstack/react-router";
 import { guardRedirect, origins, safeRedirect, siteUrl, slugOf, tenantPath } from "./host.ts";
 
-// Mirrors apps/server/src/tenant.ts (the server re-validates; this is UX and redirect safety).
+// Mirrors apps/server/src/platform/tenant.ts (the server re-validates; this is UX and redirect safety).
 
 test("slugOf: the first path segment, when it is one lowercase label and not an app page or route", () => {
   expect(slugOf("/acme")).toBe("acme");

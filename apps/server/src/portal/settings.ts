@@ -1,9 +1,9 @@
 import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { db, organization, portalSettings, type PortalSettings } from "@confire/db";
-import type { Brand } from "../mail/layout.tsx";
-import { portalUrl } from "../tenant.ts";
-import { t } from "../i18n/index.ts";
+import type { Brand } from "../platform/mail/layout.tsx";
+import { portalUrl } from "../platform/tenant.ts";
+import { t } from "../platform/i18n/index.ts";
 
 // The tenant's portal settings document (spec §6), loaded and saved whole. Both processes read it:
 // the internal Settings → Portal tab writes it, the portal's document reads apply it.

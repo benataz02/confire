@@ -1,10 +1,10 @@
 import { os, ORPCError } from "@orpc/server";
 import { and, eq, notInArray } from "drizzle-orm";
 import { db, EXTERNAL_ROLES, member, organization, user } from "@confire/db";
-import { auth } from "../auth.ts";
-import { TENANT_HEADER, tenantSlug } from "../tenant.ts";
-import { t } from "../i18n/index.ts";
-import { accessOf, assertSap } from "../sap-access.ts";
+import { auth } from "../platform/auth.ts";
+import { TENANT_HEADER, tenantSlug } from "../platform/tenant.ts";
+import { t } from "../platform/i18n/index.ts";
+import { accessOf, assertSap } from "../access/sap-access.ts";
 import type { SapAccess } from "@confire/db";
 
 // Initial context provided by the Hono adapter on every request.

@@ -1,8 +1,8 @@
 import { and, eq, sql, type Column, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, configModel, configuration, user, type FilterCond } from "@confire/db";
-import { compileQuery, TOTAL, type SqlFields } from "../list-sql.ts";
-import { staffVisible } from "../lifecycle.ts";
+import { compileQuery, TOTAL, type SqlFields } from "../platform/list-sql.ts";
+import { staffVisible } from "../lifecycle/lifecycle.ts";
 
 // Confire's own data as a report source (reports spec §3.5): configurations, client requests among
 // them (`channel` portal). Its own field map, not the configurations list's: a report reads figures

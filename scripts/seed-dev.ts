@@ -9,8 +9,8 @@
  */
 import { eq } from "drizzle-orm";
 import { db, pool, organization, user as userTable } from "@confire/db";
-import { auth } from "../apps/server/src/auth.ts";
-import { appTenantUrl, authUrl } from "../apps/server/src/tenant.ts";
+import { auth } from "../apps/server/src/platform/auth.ts";
+import { appTenantUrl, authUrl } from "../apps/server/src/platform/tenant.ts";
 
 const slug = process.env.SLUG ?? "alumigraf";
 const email = process.env.EMAIL ?? `dev@${slug}.test`;

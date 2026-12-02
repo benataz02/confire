@@ -4,15 +4,15 @@ import { chat, type ContentPart } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
 import { ITEM_COL, QTY_COL, refKeyCols, type Entries, type FieldOption, type FormState, type LookupRef, type ModelDef, type Param, type ResolvedTable, type TableColumn, type TableDef, type TableRows, type Val } from "@confire/config-engine";
 import { configuration, type ValueSource } from "@confire/db";
-import { queryTablePage } from "../config-project.ts";
-import { PatchZ, patchProblems } from "../config-patch.ts";
-import { configView } from "../config-view.ts";
-import { configsRouter } from "../orpc/routers/configs.ts";
-import { assertWritable, staffVisible } from "../lifecycle.ts";
+import { queryTablePage } from "../configurator/config-project.ts";
+import { PatchZ, patchProblems } from "../configurator/config-patch.ts";
+import { configView } from "../configurator/config-view.ts";
+import { configsRouter } from "../configurator/router.ts";
+import { assertWritable, staffVisible } from "../lifecycle/lifecycle.ts";
 import { fileParts, unlabeled, type FileRef } from "./files.ts";
 import { modelOptions, textAdapter } from "./model.ts";
 import { assertAssistant, meter, type Meter } from "./usage.ts";
-import { t as text } from "../i18n/index.ts";
+import { t as text } from "../platform/i18n/index.ts";
 
 // Extraction (assistant spec §4.4): one structured call reads the client's files against the chosen
 // model, and the server turns the answer into one `configs.calculate` patch plus questions. This half

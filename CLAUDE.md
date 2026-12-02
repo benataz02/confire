@@ -162,7 +162,7 @@ Write these only through their module; both processes import them.
 Pure, zod only. **The server is the one source of every figure**; the browser runs the engine only
 in the model builder's preview. `ModelDef` (one jsonb) → `propagate` → `enumerate` (cap 200) →
 `computeOutputs`. `check.ts` gates save, so a saved model can't fail to parse at runtime.
-`ResolvedLookups` is the seam (`apps/server/src/lookups.ts`); BOM prices come from a cached B1 price
+`ResolvedLookups` is the seam (`apps/server/src/configurator/lookups.ts`); BOM prices come from a cached B1 price
 list (`price-list.ts`); a missing price costs 0 and is flagged, never an error.
 
 - **Nothing is snapshotted**: a configuration is one row, re-priced live (`liveEngine`); only

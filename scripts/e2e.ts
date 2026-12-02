@@ -11,7 +11,7 @@
 import { db, pool, organization, sapConnection } from "@confire/db";
 import { eq } from "drizzle-orm";
 import { agentPost, countOf, nextLinkOf, rowsOf } from "@confire/b1";
-import { agentTarget, runnerFor, tenantConnector } from "../apps/server/src/b1.ts";
+import { agentTarget, runnerFor, tenantConnector } from "../apps/server/src/sap/b1.ts";
 
 const slug = process.argv[2] ?? process.env.SLUG ?? "alumigraf";
 let failures = 0;

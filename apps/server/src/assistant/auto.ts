@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db, assistantFile, assistantSettings, assistantThread, configuration, configurationFile } from "@confire/db";
-import { getUserState } from "../ui-views.ts";
+import { getUserState } from "../views/ui-views.ts";
 
 // Auto mode (b1-tools spec §5.3): whether a b1.write/b1.copy posts at once or answers a proposal the
 // user posts with a click. Read on every write, never sent by the client with one.

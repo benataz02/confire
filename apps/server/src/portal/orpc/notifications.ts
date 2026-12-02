@@ -1,8 +1,8 @@
 import { portalMemberProcedure } from "./base.ts";
-import { markSeen } from "../../auth.ts";
+import { markSeen } from "../../platform/auth.ts";
 import {
   dismiss, DismissZ, listNotifications, markRead, MarkReadZ, preferences, PreferenceZ, setPreference, unreadCount,
-} from "../../notifications.ts";
+} from "../../notifications/notifications.ts";
 
 // The portal's bell and Notifications page (notifications spec §9): the staff router's twin, for a
 // seat. notifications.ts fences every call on (the path's supplier, the session's user).

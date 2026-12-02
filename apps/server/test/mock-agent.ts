@@ -1,6 +1,6 @@
 import { db, sapConnection } from "@confire/db";
-import { encryptSecret } from "../src/crypto.ts";
-import { CHAIN_CODE } from "../src/doc-chain.ts";
+import { encryptSecret } from "../src/platform/crypto.ts";
+import { CHAIN_CODE } from "../src/lifecycle/doc-chain.ts";
 
 // A stand-in for the on-prem agent: its wire (`POST /b1/request` with `{ method, path }`, `/print`,
 // `/health`) over a tiny in-memory B1. Real enough to exercise the whole cloud hop — DirectTransport

@@ -2,8 +2,8 @@ import { z } from "zod";
 import { call, type AnyProcedure } from "@orpc/server";
 import { toolDefinition, type AnyServerTool } from "@tanstack/ai";
 import { modelChanges, starterModel, type Issue, type ModelDef, type ModelPatch, type ModelSnapshot } from "@confire/config-engine";
-import { DraftPatchZ, modelsRouter } from "../orpc/routers/models.ts";
-import { masterdataRouter, SaveZ } from "../orpc/routers/masterdata.ts";
+import { DraftPatchZ, modelsRouter } from "../models/router.ts";
+import { masterdataRouter, SaveZ } from "../masterdata/router.ts";
 import { contextOf, LIST_CAP, procedureTool, run, type ToolCtx } from "./tools.ts";
 
 // The model skill's tools (spec 2026-11-13-model-assistant-design.md §4, §6). They write nothing:

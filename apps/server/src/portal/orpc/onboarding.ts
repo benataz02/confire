@@ -7,14 +7,14 @@ import { portalBase, portalSessionProcedure, tenantOf } from "./base.ts";
 import { addPortalMember, claimDomain, emailDomain, isFreeMail, openInvitation, portalInvitationOf, seatOf } from "../members.ts";
 import { COUNTRY_FIELDS, formProblems, leadKey, leadPayload, onboardingSchema, onboardingSeed } from "../onboarding-form.ts";
 import { loadPortalSettings, tenantBrand } from "../settings.ts";
-import { notifyOnboarded } from "../../notify.ts";
-import { tenantConnector, viaB1 } from "../../b1.ts";
-import { entitySchema, toConstraints } from "../../entity-meta.ts";
-import { bad } from "../../entity-read.ts";
-import { DEDUP_UDF } from "../../config-quote.ts";
-import { TENANT_HEADER } from "../../tenant.ts";
-import { hasWorkAccount } from "../../auth.ts";
-import { t } from "../../i18n/index.ts";
+import { notifyOnboarded } from "../../notifications/notify.ts";
+import { tenantConnector, viaB1 } from "../../sap/b1.ts";
+import { entitySchema, toConstraints } from "../../entities/entity-meta.ts";
+import { bad } from "../../entities/entity-read.ts";
+import { DEDUP_UDF } from "../../configurator/config-quote.ts";
+import { TENANT_HEADER } from "../../platform/tenant.ts";
+import { hasWorkAccount } from "../../platform/auth.ts";
+import { t } from "../../platform/i18n/index.ts";
 
 // The two ways into a company (spec §4.4, §5.2): an invitation, accepted on its link, and auto-join
 // by a registered email domain. Both run on the supplier's portal page — sign-in lives on the sign-in

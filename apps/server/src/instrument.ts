@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/bun";
-import { domainOf } from "./tenant.ts";
+import { domainOf } from "./platform/tenant.ts";
 
 // Preloaded by every server start script (`bun --preload`), so the SDK's hooks are in place before the
 // app's modules load. No DSN = a no-op: tests and a bare checkout send nothing.

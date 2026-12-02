@@ -57,7 +57,7 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
 	}
 
-	# The demo form posts to its own origin; the portal process answers (apps/server/src/demo-request.ts).
+	# The demo form posts to its own origin; the portal process answers (apps/server/src/crm/demo-request.ts).
 	handle /api/demo-request {
 		reverse_proxy portal:3001
 	}

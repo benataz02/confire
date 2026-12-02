@@ -1,5 +1,5 @@
 import { os, ORPCError } from "@orpc/server";
-import { auth, operatorDenial } from "../../auth.ts";
+import { auth, operatorDenial } from "../../platform/auth.ts";
 
 // The admin panel's procedure builders (spec 2026-11-16-admin-panel-design.md §5.2). Mounted only on
 // the admin listener (admin/index.ts); the gate is auth.ts' operatorDenial, which the admin plugin's

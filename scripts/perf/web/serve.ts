@@ -33,7 +33,7 @@ if (alive) process.env.SALES_WORKSPACE = prev!.slug;
 const harness = await import("../../../apps/server/test/harness.ts");
 const { connectTenant, startMockAgent } = await import("../../../apps/server/test/mock-agent.ts");
 const { model: FIXTURE } = await import("../../../packages/config-engine/test/fixture.ts");
-const { put, fill } = await import("../../../apps/server/src/sap-cache.ts");
+const { put, fill } = await import("../../../apps/server/src/sap/sap-cache.ts");
 
 type Seed = { tenantId: string; slug: string; userId: string; email: string; cookie: string; models: { test: string; fixture: string }; configId: string; configs: number };
 

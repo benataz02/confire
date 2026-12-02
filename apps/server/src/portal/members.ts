@@ -4,12 +4,12 @@ import {
   db, EXTERNAL_ROLES, externalRole, invitation, member, organization, PORTAL_ROLES, portalCompany, portalCompanyDomain,
   portalRoleOf, user, type PortalRole,
 } from "@confire/db";
-import { mailLang } from "../mail/layout.tsx";
-import { sendMails } from "../mail/mailer.ts";
-import { invitationMail } from "../mail/portal-mail.tsx";
-import { portalTenantUrl } from "../tenant.ts";
+import { mailLang } from "../platform/mail/layout.tsx";
+import { sendMails } from "../platform/mail/mailer.ts";
+import { invitationMail } from "./portal-mail.tsx";
+import { portalTenantUrl } from "../platform/tenant.ts";
 import { tenantBrand } from "./settings.ts";
-import { t } from "../i18n/index.ts";
+import { t } from "../platform/i18n/index.ts";
 
 // The customer portal's write rules (spec §4.2, §5.1): seats, registered domains and invitations.
 // Both processes import this module — the internal app (an admin inviting from a BP, editing a

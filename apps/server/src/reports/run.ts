@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server";
 import { B1Error, countOf, followPages, readPages, type B1EntitySchema, type B1Field, type B1Transport } from "@confire/b1";
 import { canRead, type Dataset, type FilterCond, type FilterValue, type ReportDef, type SapAccess } from "@confire/db";
-import { tenantConnector, tenantCurrency } from "../b1.ts";
-import { entityList, entitySchema } from "../entity-meta.ts";
-import { compileAggregate, compileLinesRows, compileList, flattenJoined, scalarFields } from "../entity-list.ts";
-import { compileListSql } from "../list-sql.ts";
+import { tenantConnector, tenantCurrency } from "../sap/b1.ts";
+import { entityList, entitySchema } from "../entities/entity-meta.ts";
+import { compileAggregate, compileLinesRows, compileList, flattenJoined, scalarFields } from "../entities/entity-list.ts";
+import { compileListSql } from "../platform/list-sql.ts";
 import { CONFIRE_FIELDS, type ConfireEntity } from "./confire.ts";
 import { evaluate, toParts, withDerived, type PartRow, type TableData } from "./aggregate.ts";
 import { readConfire } from "./confire.ts";

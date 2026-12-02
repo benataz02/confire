@@ -3,7 +3,7 @@ import { call } from "@orpc/server";
 import { chat, type ContentPart } from "@tanstack/ai";
 import { eq, sql } from "drizzle-orm";
 import { db, configModel } from "@confire/db";
-import { entitiesRouter } from "../orpc/routers/entities.ts";
+import { entitiesRouter } from "../entities/router.ts";
 import { INTAKE_MODEL, modelOptions, textAdapter } from "./model.ts";
 import { meter, type Meter } from "./usage.ts";
 import { unlabeled } from "./files.ts";

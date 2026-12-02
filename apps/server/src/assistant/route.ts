@@ -10,12 +10,12 @@ import {
 } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
 import { configuration } from "@confire/db";
-import { auth } from "../auth.ts";
-import { configView } from "../config-view.ts";
+import { auth } from "../platform/auth.ts";
+import { configView } from "../configurator/config-view.ts";
 import { membershipOf } from "../orpc/base.ts";
-import { staffVisible } from "../lifecycle.ts";
-import { errorStatus } from "../serve.ts";
-import { TENANT_HEADER } from "../tenant.ts";
+import { staffVisible } from "../lifecycle/lifecycle.ts";
+import { errorStatus } from "../platform/serve.ts";
+import { TENANT_HEADER } from "../platform/tenant.ts";
 import { chatHasClientContent, readsClientContent } from "./auto.ts";
 import { modelBlock } from "./extract.ts";
 import { ASSISTANT_MODEL, CHAT_EFFORT, modelOptions, textAdapter } from "./model.ts";
@@ -28,7 +28,7 @@ import { fileParts, FileRefZ, unlabeled, type FileRef } from "./files.ts";
 import { ASK_USER, B1_WRITES, chatTools, type Taint } from "./tools.ts";
 import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
-import { localizeError, t } from "../i18n/index.ts";
+import { localizeError, t } from "../platform/i18n/index.ts";
 
 // POST /api/assistant (assistant spec §4.8): one chat turn, streamed as AG-UI events over SSE. The
 // staff process mounts it; the portal has no assistant. The client sends its page and the user's

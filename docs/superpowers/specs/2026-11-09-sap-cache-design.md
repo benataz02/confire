@@ -18,7 +18,7 @@ company switch is one statement.
 ## Goals
 
 - Every copy of SAP data lives in one table, `sap_cache`. No cache-specific table or column remains.
-- `apps/server/src/sap-cache.ts` is the only code that touches that table.
+- `apps/server/src/sap/sap-cache.ts` is the only code that touches that table.
 - Each kind's lifetime is one entry in one map in that module.
 - A company switch clears the cache in one statement, and a read never serves another company's entry.
 - **New:** the model's price list is cached once the model is saved, read through a **stored SQL

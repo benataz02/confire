@@ -6,10 +6,10 @@ import {
   billingIssuer, billingProfile, db, invoice, invoiceChain, profileProblems,
   type BillingProfileInput, type ChainLink, type InvoiceLine, type IssuerCopy, type TbaiMessage, type TbaiStatus,
 } from "@confire/db";
-import { decryptSecret, encryptSecret } from "../crypto.ts";
-import { sendMail } from "../mail/mailer.ts";
-import { InvoiceMail } from "../mail/invoice-mail.tsx";
-import { background } from "../notify.ts";
+import { decryptSecret, encryptSecret } from "../platform/crypto.ts";
+import { sendMail } from "../platform/mail/mailer.ts";
+import { InvoiceMail } from "./invoice-mail.tsx";
+import { background } from "../notifications/notify.ts";
 import { renderInvoicePdf } from "./pdf.tsx";
 import { postTbai, type TbaiReply } from "./sender.ts";
 import { readP12, type Certificate } from "./ticketbai/certificate.ts";

@@ -19,16 +19,16 @@ import {
   portalCompany, sapConnection, user as userTable,
 } from "@confire/db";
 import { itemsTable, type ModelDef } from "@confire/config-engine";
-import { auth } from "../apps/server/src/auth.ts";
-import { encryptSecret } from "../apps/server/src/crypto.ts";
-import { fill, put } from "../apps/server/src/sap-cache.ts";
+import { auth } from "../apps/server/src/platform/auth.ts";
+import { encryptSecret } from "../apps/server/src/platform/crypto.ts";
+import { fill, put } from "../apps/server/src/sap/sap-cache.ts";
 import { addPortalMember } from "../apps/server/src/portal/members.ts";
-import { addComment, addFile, enterFixed } from "../apps/server/src/lifecycle.ts";
+import { addComment, addFile, enterFixed } from "../apps/server/src/lifecycle/lifecycle.ts";
 import { appendMessages, newThread } from "../apps/server/src/assistant/threads.ts";
-import { notificationsSettled } from "../apps/server/src/notify.ts";
+import { notificationsSettled } from "../apps/server/src/notifications/notify.ts";
 import { router } from "../apps/server/src/orpc/router.ts";
 import { portalRouter } from "../apps/server/src/portal/orpc/router.ts";
-import { TENANT_HEADER } from "../apps/server/src/tenant.ts";
+import { TENANT_HEADER } from "../apps/server/src/platform/tenant.ts";
 
 const SLUG = "demo-conveyors";
 const COMPANY_DB = "DEMO";

@@ -5,7 +5,7 @@ import { localePath } from "../lib/urls.ts";
 import { SITE } from "../site.config.ts";
 
 // The offer that closes every page: the pitch and who runs the demo beside the form, which qualifies
-// first. The select values are apps/server/src/demo-request.ts' ERP/VOLUME/ROLE (the dist test pins them).
+// first. The select values are apps/server/src/crm/demo-request.ts' ERP/VOLUME/ROLE (the dist test pins them).
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const d = dict[lang], t = d.demo;

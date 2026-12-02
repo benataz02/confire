@@ -98,7 +98,7 @@ sap_access_user   member_id text PK → member.id ON DELETE CASCADE, tenant_id t
 - Keyed on `member.id`, so removing someone from the workspace drops their exceptions; a role change
   keeps them (they are that person's exceptions).
 - Drop `assistant_settings.b1_off`.
-- `apps/server/src/sap-access.ts` is the only reader/writer of both tables.
+- `apps/server/src/access/sap-access.ts` is the only reader/writer of both tables.
 
 ### Enforcement (oRPC v2)
 

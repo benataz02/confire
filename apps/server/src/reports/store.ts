@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db, assistantReport, assistantThread, type ReportDef } from "@confire/db";
-import { forget, header, put, type Tx } from "../sap-cache.ts";
-import { compileQuery, listPage, TOTAL, type ListPageInput, type SqlFields } from "../list-sql.ts";
+import { forget, header, put, type Tx } from "../sap/sap-cache.ts";
+import { compileQuery, listPage, TOTAL, type ListPageInput, type SqlFields } from "../platform/list-sql.ts";
 import type { ReportResult } from "./types.ts";
 
 // A user's reports and their chats (reports spec §4): personal — every read and write is on

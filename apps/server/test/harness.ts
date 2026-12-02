@@ -1,10 +1,10 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { account, configuration, db, EXTERNAL_ROLES, externalRole, member, organization, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
 import type { ModelDef } from "@confire/config-engine";
-import { auth, OPERATOR } from "../src/auth.ts";
-import { authUrl, TENANT_HEADER } from "../src/tenant.ts";
-import { tenantCompany } from "../src/b1.ts";
-import { put } from "../src/sap-cache.ts";
+import { auth, OPERATOR } from "../src/platform/auth.ts";
+import { authUrl, TENANT_HEADER } from "../src/platform/tenant.ts";
+import { tenantCompany } from "../src/sap/b1.ts";
+import { put } from "../src/sap/sap-cache.ts";
 
 export { call } from "@orpc/server";
 

@@ -1,13 +1,13 @@
 import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 // One row per tenant: where that tenant's on-prem agent is and how to authenticate to it, written by
-// pairing (apps/server/src/agent-pairing.ts). agentUrl is http://localhost:<port> in dev and
+// pairing (apps/server/src/sap/agent-pairing.ts). agentUrl is http://localhost:<port> in dev and
 // https://<label>.<AGENT_DOMAIN> in production; that difference is this row, not a branch in the code.
 // The Cloudflare Access service token is one for every tenant, so it is server env, not a column.
 export const sapConnection = pgTable("sap_connection", {
   tenantId: text("tenant_id").primaryKey(),
   agentUrl: text("agent_url").notNull(),
-  /** Bearer secret the agent checks. Encrypted at rest (see apps/server/src/crypto.ts). */
+  /** Bearer secret the agent checks. Encrypted at rest (see apps/server/src/platform/crypto.ts). */
   secret: text("secret").notNull(),
   /** The Cloudflare tunnel pairing created; null in dev. A re-pair retires it (cloudflare.ts). */
   tunnelId: text("tunnel_id"),
@@ -34,7 +34,7 @@ export const CACHE_KINDS = [
 ] as const;
 export type CacheKind = (typeof CACHE_KINDS)[number];
 
-// Everything Confire keeps from SAP, in one table; apps/server/src/sap-cache.ts is its only reader
+// Everything Confire keeps from SAP, in one table; apps/server/src/sap/sap-cache.ts is its only reader
 // and writer. `seq` 0 is the entry: its `company`, `fetched_at` and `error` say whether it may be
 // used, and a one-value kind keeps its value in `data`. A many-row kind (masterdata, price_list)
 // keeps its SAP rows at seq 1..n in the read's order, which is what replays a query's own orderby.

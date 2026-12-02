@@ -3,7 +3,7 @@ import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 // Document mail (spec docs/superpowers/specs/2026-11-06-document-mail-design.md §5.1): a workspace's
 // Microsoft 365 mailbox, which its quotations, orders, deliveries and invoices are sent from, and
 // what each document type's "Notify the client" switch starts as. One row per tenant, written only by
-// apps/server/src/document-mail.ts.
+// apps/server/src/documents/document-mail.ts.
 
 export const DOCUMENT_MAIL_TYPES = ["Quotations", "Orders", "DeliveryNotes", "Invoices"] as const;
 export type DocumentMailType = (typeof DOCUMENT_MAIL_TYPES)[number];

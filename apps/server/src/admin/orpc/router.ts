@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { BillingProfileZ } from "@confire/db";
-import { operatorDenial } from "../../auth.ts";
+import { operatorDenial } from "../../platform/auth.ts";
 import { usageReport } from "../../assistant/usage.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../monitor.ts";
-import { sapOptionalOf, setSapOptional } from "../../sap-optional.ts";
+import { sapOptionalOf, setSapOptional } from "../../sap/sap-optional.ts";
 import {
   annulInvoice, createCorrective, createDraft, deleteDraft, getInvoice, issueInvoice, issuerStatus, listInvoices, mailInvoice, markPaid,
   profileOf, reissueInvoice, resendInvoice, saveIssuer, saveProfile, updateDraft, uploadCertificate,

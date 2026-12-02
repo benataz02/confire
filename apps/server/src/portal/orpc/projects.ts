@@ -7,18 +7,18 @@ import {
 } from "@confire/db";
 import { formState, referencedTables } from "@confire/config-engine";
 import { portalBuyerProcedure, portalMemberProcedure } from "./base.ts";
-import { quotationIn, tenantConnector, viaB1 } from "../../b1.ts";
-import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../list-sql.ts";
-import { keepsCandidates, liveProject, loadModel, QueryPageZ, queryTablePage } from "../../config-project.ts";
-import { PatchZ, defaultQuantities, patchColumns, patchProblems, touchesEngine } from "../../config-patch.ts";
-import { assertWritable, beasOf, createConfiguration, move, stateOf, stepIs, type Actor } from "../../lifecycle.ts";
-import { stepViewOf } from "../../lifecycle-sql.ts";
+import { quotationIn, tenantConnector, viaB1 } from "../../sap/b1.ts";
+import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../platform/list-sql.ts";
+import { keepsCandidates, liveProject, loadModel, QueryPageZ, queryTablePage } from "../../configurator/config-project.ts";
+import { PatchZ, defaultQuantities, patchColumns, patchProblems, touchesEngine } from "../../configurator/config-patch.ts";
+import { assertWritable, beasOf, createConfiguration, move, stateOf, stepIs, type Actor } from "../../lifecycle/lifecycle.ts";
+import { stepViewOf } from "../../lifecycle/lifecycle-sql.ts";
 import {
   declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows,
 } from "../projection.ts";
-import { t } from "../../i18n/index.ts";
+import { t } from "../../platform/i18n/index.ts";
 import { nextSql } from "../journey.ts";
-import { projectProgress } from "../../config-timeline.ts";
+import { projectProgress } from "../../configurator/config-timeline.ts";
 
 // The client's projects (spec §7, §9, §11) — the portal's word for its requests: one project = one
 // configuration on the request lifecycle, fenced on the seat's company in every read and write. The engine runs here: the page gets the §7.1 projection and the

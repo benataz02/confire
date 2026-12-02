@@ -170,7 +170,7 @@ margin Y.
   chunks.
 - Tenants are named by slug. Slugs do not change today; if they ever can, the registry moves to
   tenant ids.
-- A test fixture copied from a tenant's model (`apps/server/test/assistant-extract.test.ts` uses
+- A test fixture copied from a tenant's model (`apps/server/src/assistant/assistant-extract.test.ts` uses
   ALUMIGRAF) runs under a test tenant, so it keeps no visual of that tenant's — or the save check
   refuses it.
 
