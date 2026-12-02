@@ -53,13 +53,12 @@ function Account() {
       </AuthLayout>
     );
   }
-  const { client, workspace, email } = ask.data;
+  const { workspace, email } = ask.data;
   const busy = go.isPending || other.isPending;
   return (
     <AuthLayout>
-      <AuthHead title={i18n.getText("SHELL_OAUTH_ACCOUNT_TITLE", client.name)} lead={i18n.getText("SHELL_AUTH_SIGNED_IN_AS", email)} />
+      <AuthHead title={i18n.getText("SHELL_OAUTH_ACCOUNT_TITLE")} lead={i18n.getText("SHELL_AUTH_SIGNED_IN_AS", email)} />
       <AuthCard>
-        <AuthTile icon="person-placeholder" />
         {go.error ? <MessageStrip design="Negative" hideCloseButton>{go.error.message}</MessageStrip> : null}
         {workspace ? (
           <button type="button" className="btn btn--primary" disabled={busy} onClick={() => go.mutate()}>
