@@ -14,7 +14,7 @@ import { parseResponse } from "./ticketbai/response.ts";
 // The pure TicketBAI parts (admin-panel spec §5.5, plan 2026-11-16-admin-panel-phase2 Task 1). The values
 // pinned here come from Gipuzkoa's and Araba's documents (spec §8, resolved 2026-11-16).
 
-const FIX = join(import.meta.dir, "fixtures/tbai");
+const FIX = join(import.meta.dir, "../../test/fixtures/tbai");
 const cert = readP12(readFileSync(join(FIX, "test.p12")), "test");
 
 test("crc8: Annex V's identifier vector", () => {

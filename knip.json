@@ -9,7 +9,7 @@
     "apps/server": {
       "entry": [
         "src/instrument.ts",
-        "test/**/*.test.ts"
+        "src/**/*.test.ts"
       ]
     },
     "apps/app": {

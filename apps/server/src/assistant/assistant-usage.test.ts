@@ -125,7 +125,7 @@ describe.skipIf(!process.env.DATABASE_URL)("budget", () => {
 
 test("compose's empty variables mean the defaults, not an empty model and a zero budget", () => {
   // docker-compose passes an unset `${X:-}` as "" — read at module load, so in a fresh process.
-  const r = Bun.spawnSync(["bun", "-e", `const u = await import("${import.meta.dir}/../src/assistant/usage.ts"); const m = await import("${import.meta.dir}/../src/assistant/model.ts"); console.log(JSON.stringify([m.ASSISTANT_MODEL, u.MONTHLY_LIMIT_USD]))`], {
+  const r = Bun.spawnSync(["bun", "-e", `const u = await import("${import.meta.dir}/usage.ts"); const m = await import("${import.meta.dir}/model.ts"); console.log(JSON.stringify([m.ASSISTANT_MODEL, u.MONTHLY_LIMIT_USD]))`], {
     env: { ...process.env, ASSISTANT_MODEL: "", ASSISTANT_MONTHLY_LIMIT_USD: "" },
   });
   expect(r.stderr.toString()).toBe("");

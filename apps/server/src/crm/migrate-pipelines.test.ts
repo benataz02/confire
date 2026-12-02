@@ -11,7 +11,7 @@ import { LIFECYCLES } from "@confire/db/lifecycle";
 // a quotation two configurations share, opt-outs, a saved view and a report on `status`. It runs through
 // drizzle's own migrator, as `drizzle-kit migrate` does on deploy. Its own scratch database, dropped after.
 
-const DRIZZLE = join(import.meta.dir, "../../../packages/db/drizzle");
+const DRIZZLE = join(import.meta.dir, "../../../../packages/db/drizzle");
 const journal = JSON.parse(readFileSync(join(DRIZZLE, "meta/_journal.json"), "utf8")) as { entries: { idx: number; tag: string }[] };
 const name = `confire_migrate_${Math.random().toString(36).slice(2, 8)}`;
 const base = new URL(process.env.DATABASE_URL!);

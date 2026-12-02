@@ -10,7 +10,7 @@ import { migrate } from "drizzle-orm/bun-sql/migrator";
 // configuration.pipeline_id go, every configuration keeps its step, and stored views stop naming the
 // fields that went with them. Through drizzle's own migrator, on scratch databases dropped after.
 
-const DRIZZLE = join(import.meta.dir, "../../../packages/db/drizzle");
+const DRIZZLE = join(import.meta.dir, "../../../../packages/db/drizzle");
 const journal = JSON.parse(readFileSync(join(DRIZZLE, "meta/_journal.json"), "utf8")) as { entries: { idx: number; tag: string }[] };
 const base = new URL(process.env.DATABASE_URL!);
 const admin = new SQL(base.toString());

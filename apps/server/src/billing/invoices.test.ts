@@ -16,7 +16,7 @@ import { BILLING_PROFILE, billingReady, makeTenant, makeUser } from "../../test/
 // Invoices (admin-panel spec §5.5): issue, chain, submit, PDF, mail, correct, annul. Gipuzkoa is the fake
 // sender (TICKETBAI_SEND=off in the test preload): every POST lands in tbaiOutbox and gets fakeTbai's answer.
 
-const P12 = readFileSync(join(import.meta.dir, "fixtures/tbai/test.p12"));
+const P12 = readFileSync(join(import.meta.dir, "../../test/fixtures/tbai/test.p12"));
 const YEAR = madrid(new Date()).iso.slice(0, 4);
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string; data?: { reason?: string } }) => `${e.code}:${e.data?.reason ?? ""}`);
 

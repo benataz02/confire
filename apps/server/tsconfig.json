@@ -3,5 +3,7 @@
   "compilerOptions": {
     "jsx": "react-jsx"
   },
-  "include": ["src", "../../scripts"]
+  "include": ["src", "../../scripts"],
+  // The tests were never type-checked in test/; 110 errors in 21 files when co-located (2026-12-02).
+  "exclude": ["src/**/*.test.ts"]
 }

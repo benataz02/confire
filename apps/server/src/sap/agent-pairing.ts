@@ -163,7 +163,7 @@ function lanAddress(): string | null {
   return null;
 }
 
-const DIST = new URL("../../agent/dist/", import.meta.url).pathname;
+const DIST = new URL("../../../agent/dist/", import.meta.url).pathname;
 
 const bundledAgentVersion: string | null = (() => {
   try { return readFileSync(`${DIST}VERSION`, "utf8").trim() || null; } catch { return null; }
