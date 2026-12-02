@@ -7,7 +7,7 @@ import { stepOptions } from "@confire/ui/timeline/stepView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
-import type { TextFn } from "../../../features/labels.ts";
+import type { TextFn } from "../../../features/documents/labels.ts";
 import { useI18n } from "../../../i18n.ts";
 import { viewsQuery } from "@confire/ui/views.ts";
 import { meQuery, orpc } from "../../../orpc.ts";

@@ -1,5 +1,5 @@
 import type { FormField, HeaderConfig, Section } from "@confire/ui/types.ts";
-import type { TextFn } from "./labels.ts";
+import type { TextFn } from "../documents/labels.ts";
 import { upper } from "@confire/ui/format.ts";
 
 // The new-client onboarding form (spec §5.3), declared like apps/app's features/b1/business-partners:

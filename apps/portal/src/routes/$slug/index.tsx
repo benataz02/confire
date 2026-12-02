@@ -13,8 +13,8 @@ import { money } from "@confire/ui/money.ts";
 import { formatLocale } from "@confire/ui/format.ts";
 import { useGreeting } from "@confire/ui/greeting.ts";
 import { meQuery, orpc } from "../../orpc.ts";
-import { DOC_PAGES } from "../../features/documents.ts";
-import { Journey, journeyTexts, type HomeInquiry, type Next } from "../../components/Journey.tsx";
+import { DOC_PAGES } from "../../features/documents/documents.ts";
+import { Journey, journeyTexts, type HomeInquiry, type Next } from "../../features/projects/Journey.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { useI18n } from "../../i18n.ts";
 

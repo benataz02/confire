@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "../auth-client.ts";
 import { client, meQuery } from "../orpc.ts";
 import { AuthCard, AuthHead, AuthTile } from "@confire/ui/auth/AuthLayout.tsx";
-import { PortalAuthLayout } from "../components/AuthChrome.tsx";
+import { PortalAuthLayout } from "../shell/AuthChrome.tsx";
 import { useI18n } from "../i18n.ts";
 import { hardRedirect, loginUrl } from "@confire/ui/host.ts";
-import { portalMe } from "../lib/guards.ts";
+import { portalMe } from "../shell/guards.ts";
 
 // Signed in on a supplier's portal without a seat there (spec §4.4, §9). First auto-join: a verified
 // address on a domain the supplier registered to a company joins it as viewer, and lands home. If

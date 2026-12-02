@@ -10,14 +10,14 @@ import { THEMES, useAppearance } from "@confire/ui/appearance.ts";
 import { ImpersonationStrip } from "@confire/ui/ImpersonationStrip.tsx";
 import { LANGUAGES, useLanguage } from "@confire/ui/i18n.ts";
 import { useI18n } from "../i18n.ts";
-import { ROLE_KEY } from "../features/labels.ts";
+import { ROLE_KEY } from "../features/documents/labels.ts";
 import { authClient } from "../auth-client.ts";
 import { lobbyQuery, meQuery, notifications, orpc, type Me } from "../orpc.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
 import { initials } from "@confire/ui/format.ts";
 import { useEntityNav } from "@confire/ui/EntityLink.tsx";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
-import { DOC_PAGES } from "../features/documents.ts";
+import { DOC_PAGES } from "../features/documents/documents.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/ShellSearch.tsx";
 
 // The supplier's portal chrome (spec §9): the same NavigationLayout + ShellBar + SideNavigation

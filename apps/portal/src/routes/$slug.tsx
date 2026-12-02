@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { portalMe } from "../lib/guards.ts";
-import { PortalShell } from "../components/PortalShell.tsx";
+import { portalMe } from "../shell/guards.ts";
+import { PortalShell } from "../shell/PortalShell.tsx";
 
 // One supplier's portal, `/<slug>/…`, and the shell for every page that needs a seat there. The pages
 // before a seat (an invitation, onboarding) are `$slug_.*`: same URLs, not nested, so neither this

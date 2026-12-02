@@ -6,11 +6,11 @@ import { ObjectPageSkeleton } from "@confire/ui/object-page/ObjectPageSkeleton.t
 import { useLocalize } from "@confire/ui/metadata.ts";
 import { authClient } from "../auth-client.ts";
 import { client, meQuery, orpc } from "../orpc.ts";
-import { InvitationUnusable } from "../components/AuthChrome.tsx";
+import { InvitationUnusable } from "../shell/AuthChrome.tsx";
 import { authUrl, hardRedirect } from "@confire/ui/host.ts";
-import { invitationGuard } from "../lib/guards.ts";
+import { invitationGuard } from "../shell/guards.ts";
 import { useI18n } from "../i18n.ts";
-import { ONBOARDING_HEADER, ONBOARDING_LOCKED, onboardingSections } from "../features/onboarding.ts";
+import { ONBOARDING_HEADER, ONBOARDING_LOCKED, onboardingSections } from "../features/onboarding/onboarding.ts";
 
 // The new-client form (spec §5.3): the BP-create ObjectPage, unchanged, over the section tree in
 // features/onboarding.ts and the constraints `onboarding.formSchema` builds for this invitation. Not

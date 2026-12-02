@@ -7,7 +7,7 @@ import { useDetailView } from "@confire/ui/useDetailView.ts";
 import { PrintActions } from "@confire/ui/PrintActions.tsx";
 import type { HeaderConfig } from "@confire/ui/types.ts";
 import { meQuery, orpc } from "../../../orpc.ts";
-import { DOC_PAGES, docFeature, isDocEntity, type DocEntity } from "../../../features/documents.ts";
+import { DOC_PAGES, docFeature, isDocEntity, type DocEntity } from "../../../features/documents/documents.ts";
 import { useI18n } from "../../../i18n.ts";
 
 // One of the company's SAP documents (spec §9, §13.1): read-only, Preview of its print layout, and a

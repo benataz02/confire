@@ -3,12 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator, MessageStrip } from "@ui5/webcomponents-react";
 import { AuthCard, AuthChip, AuthHead, initials } from "@confire/ui/auth/AuthLayout.tsx";
 import { authClient } from "../auth-client.ts";
-import { ROLE_HELP_KEY, ROLE_KEY } from "../features/labels.ts";
+import { ROLE_HELP_KEY, ROLE_KEY } from "../features/documents/labels.ts";
 import { useI18n } from "../i18n.ts";
 import { meQuery, orpc } from "../orpc.ts";
-import { InvitationUnusable, PortalAuthLayout, SignedInAs } from "../components/AuthChrome.tsx";
+import { InvitationUnusable, PortalAuthLayout, SignedInAs } from "../shell/AuthChrome.tsx";
 import { hardRedirect } from "@confire/ui/host.ts";
-import { invitationGuard } from "../lib/guards.ts";
+import { invitationGuard } from "../shell/guards.ts";
 
 // The invitation link (spec §5.2): `portal.<domain>/<slug>/accept/<id>`. The server checks everything
 // again on accept; this page only says what joining means, or why it can't. A new-client invitation

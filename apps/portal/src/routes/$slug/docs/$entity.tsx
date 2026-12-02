@@ -9,7 +9,7 @@ import { PrintActions } from "@confire/ui/PrintActions.tsx";
 import type { ListQuery, Row } from "@confire/ui/types.ts";
 import { viewsQuery } from "@confire/ui/views.ts";
 import { meQuery, orpc } from "../../../orpc.ts";
-import { docFeature, isDocEntity, type DocEntity } from "../../../features/documents.ts";
+import { docFeature, isDocEntity, type DocEntity } from "../../../features/documents/documents.ts";
 import { useI18n } from "../../../i18n.ts";
 
 // Documents ▸ <entity> (spec §9, §13.1): the company's own SAP documents, columns from the tenant's

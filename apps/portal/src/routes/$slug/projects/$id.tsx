@@ -14,7 +14,7 @@ import { money } from "@confire/ui/money.ts";
 import { uploadFile } from "@confire/ui/files.ts";
 import { client, meQuery, orpc, type Me } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
-import { journeyTexts } from "../../../components/Journey.tsx";
+import { journeyTexts } from "../../../features/projects/Journey.tsx";
 
 // A project's page (client-project-page spec, "The project page"): where it stands on its lifecycle, the
 // conversation, and the client's moves on it (pipelines spec §5.4, the payload's `moves`) — Accept/Decline
