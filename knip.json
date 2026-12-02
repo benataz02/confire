@@ -1,0 +1,62 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/**/*.{ts,mjs}"
+      ]
+    },
+    "apps/server": {
+      "entry": [
+        "src/instrument.ts",
+        "test/**/*.test.ts"
+      ]
+    },
+    "apps/app": {
+      "entry": [
+        "src/routes/**/*.tsx",
+        "**/*.test.ts"
+      ]
+    },
+    "apps/portal": {
+      "entry": [
+        "src/routes/**/*.tsx",
+        "**/*.test.ts"
+      ]
+    },
+    "apps/admin": {
+      "entry": [
+        "src/routes/**/*.tsx",
+        "**/*.test.ts"
+      ]
+    },
+    "apps/site": {
+      "entry": [
+        "scripts/*.ts",
+        "test/**/*.test.ts",
+        "public/lang.js"
+      ]
+    },
+    "packages/*": {
+      "entry": [
+        "src/index.ts",
+        "**/*.test.ts"
+      ]
+    }
+  },
+  "ignore": [
+    "b1-mcp-server/**",
+    ".claude/**",
+    ".agents/**"
+  ],
+  "ignoreDependencies": [
+    "@modelcontextprotocol/server",
+    "@tanstack/intent",
+    "@tanstack/router-core"
+  ],
+  "ignoreBinaries": [
+    "go",
+    "objdump"
+  ],
+  "tanstack-router": false
+}

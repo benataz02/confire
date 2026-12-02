@@ -50,6 +50,7 @@
     "test:app": "bun test apps/app",
     "test:ui": "bun test packages/ui",
     "test:site": "bun test apps/site",
+    "dead": "bunx knip@6.49.0",
     "kill": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/kill-dev.ps1",
     "seed:agent": "bun --env-file=.env scripts/seed-agent.ts",
     "dev:agent": "bun --cwd apps/agent dev",
