@@ -61,13 +61,6 @@ export const SaveZ = z.discriminatedUnion("kind", [
   z.object({ ...base, kind: z.literal("query"), query: MasterdataQueryZ }),
 ]);
 
-/** Column keys per table, the namespace checkModel validates against. */
-export const knownTables = (rows: MasterdataRow[]) =>
-  rows.map((t) => ({
-    name: t.name,
-    columns: t.kind === "query" ? (t.query?.columns ?? []) : t.columns.map((c) => c.key),
-  }));
-
 // The list's four derived columns. They are presentation strings the page used to build while it
 // held every row; sorting and filtering them server-side is what forces them into SQL.
 // ponytail: CASE expressions over jsonb for a table that holds tens of rows — if masterdata ever

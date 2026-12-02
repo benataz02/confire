@@ -384,3 +384,10 @@ export async function bindEntryValues(
   const operations = { ...canonical.operations, ...(await cachedOperations(model, rows, domains, cache)) };
   return { domains, tables, prices, operations };
 }
+
+/** Column keys per table, the namespace checkModel validates against. */
+export const knownTables = (rows: MasterdataRow[]) =>
+  rows.map((t) => ({
+    name: t.name,
+    columns: t.kind === "query" ? (t.query?.columns ?? []) : t.columns.map((c) => c.key),
+  }));

@@ -1,38 +1,18 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
-import { and, eq, notInArray } from "drizzle-orm";
-import { db, EXTERNAL_ROLES, member, oauthClient, organization, sapConnection } from "@confire/db";
+import { eq } from "drizzle-orm";
+import { db, oauthClient, sapConnection } from "@confire/db";
 import { auth } from "../platform/auth.ts";
 import { adminProcedure, sessionProcedure } from "../orpc/base.ts";
 import { sapConnectionExists } from "./seed-agent.ts";
+import { isAdmin, oneMembership, ownedTenant } from "./onboarding.ts";
 import { sapOptionalOf } from "./sap-optional.ts";
 import { agentStatus, issuePairingCode } from "./agent-pairing.ts";
 import { portalSeats } from "../portal/members.ts";
 import { profileOf } from "../billing/invoices.ts";
 import { appTenantUrl, portalTenantUrl } from "../platform/tenant.ts";
 import { t } from "../platform/i18n/index.ts";
-
-/** Workspace setup has no workspace in its path — the user's one staff membership is the tenant.
- *  Customer seats are members too, and never count (auth.ts' organizationLimit). */
-async function oneMembership(userId: string) {
-  const [row] = await db
-    .select({ tenantId: organization.id, slug: organization.slug, name: organization.name, role: member.role })
-    .from(member)
-    .innerJoin(organization, eq(organization.id, member.organizationId))
-    .where(and(eq(member.userId, userId), notInArray(member.role, EXTERNAL_ROLES)))
-    .limit(1);
-  return row;
-}
-
-const isAdmin = (role: string) => role === "owner" || role === "admin";
-
-/** Onboarding's tenant: the user's one staff workspace, which they must own or administer. */
-export async function ownedTenant(userId: string): Promise<string> {
-  const row = await oneMembership(userId);
-  if (!row || !isAdmin(row.role)) throw new ORPCError("FORBIDDEN");
-  return row.tenantId;
-}
 
 /** What onboarding still asks an admin (admin-panel spec §5.4): billing details, then the agent. Only a
  *  workspace still onboarding (no agent yet) is asked for billing here; an older one gets a notice. */
