@@ -96,7 +96,8 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
 - **Boundaries** (`scripts/architecture.test.ts`, runtime imports, part of `bun test`): packages
   never import an app; nothing imports a route file; `platform/` imports no feature except auth.ts'
   org-creation hook; no feature imports another's router (the assistant's tools are the
-  procedures); no import cycle spans two server folders.
+  procedures); no file-level import cycle crosses two server folders. Folder dependencies are not yet
+  one-way: the folder pairs that import each other are listed in the test, a list that may only shrink.
 
 ## Tenancy and auth (security-critical)
 

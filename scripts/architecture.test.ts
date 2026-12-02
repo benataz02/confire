@@ -73,3 +73,41 @@ test("no runtime import cycle spans two server folders", () => {
   for (const v of nodes) if (!index.has(v)) visit(v);
   expect(crossing).toEqual([]);
 });
+
+
+// Folder pairs that import each other today (repo-tidy final review): the list may only shrink. A new
+// pair fails; a pair that goes away fails too, until its line is deleted. The composition roots (root
+// files, orpc/router.ts) and the portal process's entry (portal/index.ts, portal/orpc/) are units of
+// their own, not their folder.
+const TWO_WAY = [
+  "access <-> entities",
+  "access <-> orpc",
+  "assistant <-> entities",
+  "assistant <-> reports",
+  "billing <-> sap",
+  "configurator <-> entities",
+  "configurator <-> masterdata",
+  "configurator <-> sap",
+  "crm <-> platform",
+  "documents <-> entities",
+  "documents <-> notifications",
+  "entities <-> sap",
+  "files <-> portal-api",
+  "masterdata <-> models",
+  "platform <-> sap",
+  "platform <-> views",
+  "portal <-> sap",
+];
+
+test("server folders import each other only where they already did (a ratchet)", () => {
+  const unit = (f: string) => {
+    const rest = f.slice(SERVER.length);
+    if (!rest.includes("/") || rest === "orpc/router.ts") return "(root)";
+    if (rest === "portal/index.ts" || rest.startsWith("portal/orpc/")) return "portal-api";
+    return rest.split("/")[0]!;
+  };
+  const way = new Set(edges((from, to) => serverCode(from) && serverCode(to) && imports.has(to))
+    .map((e) => e.split(" -> ").map(unit)).filter(([a, b]) => a !== b).map(([a, b]) => `${a} > ${b}`));
+  const pairs = [...way].map((w) => w.split(" > ")).filter(([a, b]) => a! < b! && way.has(`${b} > ${a}`)).map(([a, b]) => `${a} <-> ${b}`);
+  expect(pairs.sort()).toEqual(TWO_WAY);
+});
