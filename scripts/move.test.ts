@@ -57,6 +57,13 @@ test("query suffixes survive, package.json targets and repo-relative paths in do
   expect(read("README.md")).toBe("See pkg/src/router.ts and ../pkg/src/orpc/router.tsx.\n");
 });
 
+test("the script's own files are left alone: their paths are fixtures", () => {
+  const fixture = 'repo({ "a/y.ts": "" }); move(root, "a/y.ts\\tb/y.ts\\n"); import "@confire/ui/a.ts";\n';
+  repo({ "a/y.ts": "", "packages/ui/src/a.ts": "", "scripts/move.test.ts": fixture });
+  move(root, "a/y.ts\tb/y.ts\npackages/ui/src/a.ts\tpackages/ui/src/b/a.ts\n");
+  expect(read("scripts/move.test.ts")).toBe(fixture);
+});
+
 test("a mapping naming an untracked file is refused before anything moves", () => {
   repo({ "a/x.ts": "" });
   expect(() => move(root, "a/nope.ts\tb/nope.ts\n")).toThrow("a/nope.ts");

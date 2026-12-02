@@ -11,8 +11,9 @@ import { join, posix } from "node:path";
 const CODE = /\.(tsx?|mts|m?js|astro|css)$/;
 const MANIFEST = /(^|\/)(package|tsconfig[\w.-]*)\.json$/;
 const TEXT = /\.(md|ya?ml|json|toml|sh|txt|html|properties)$|(^|\/)(Dockerfile|Caddyfile|\.dockerignore)[^/]*$/;
-// Not rewritten as text: the mappings themselves, historical plans, the lockfile.
-const FROZEN = /\.tsv$|^docs\/superpowers\/plans\/|(^|\/)bun\.lock$/;
+// Never rewritten: the mappings themselves, historical plans, the lockfile, and this script and its
+// test (their paths are fixtures).
+const FROZEN = /\.tsv$|^docs\/superpowers\/plans\/|(^|\/)bun\.lock$|^scripts\/move(\.test)?\.ts$/;
 const SPEC = /(["'`])((?:\.\.?\/|@confire\/ui\/)[^"'`\n$*]*?\.[a-z0-9]+)(\?[\w&=-]+)?\1/g;
 const GLOB = /(["'`])(\.\.?\/[^"'`\n]*\*[^"'`\n]*)\1/g;
 const UI = "packages/ui/src/";
@@ -77,10 +78,10 @@ export function move(root: string, mapping: string): { moved: number; rewritten:
   const contents = new Map<string, string>();
   for (const file of tracked) {
     const code = CODE.test(file) || MANIFEST.test(file);
-    if (!code && !TEXT.test(file)) continue;
+    if ((!code && !TEXT.test(file)) || FROZEN.test(file)) continue;
     const before = readFileSync(join(root, file), "utf8");
     let text = code ? rewriteSpecs(file, before) : before;
-    if (!FROZEN.test(file) && oldPaths.length) text = text.replace(PATHS, (p) => map.get(p)!);
+    if (oldPaths.length) text = text.replace(PATHS, (p) => map.get(p)!);
     if (text !== before) contents.set(file, text);
     if (!CODE.test(file)) continue;
     for (const [, , glob] of before.matchAll(GLOB)) {
