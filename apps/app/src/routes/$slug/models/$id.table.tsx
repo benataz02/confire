@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { TablePage } from "../../../components/model-builder/TablePage.tsx";
-import { tableSearch } from "../../../components/model-builder/paramRoute.ts";
+import { TablePage } from "../../../features/model-builder/TablePage.tsx";
+import { tableSearch } from "../../../features/model-builder/paramRoute.ts";
 
 export const Route = createFileRoute("/$slug/models/$id/table")({
   validateSearch: tableSearch,

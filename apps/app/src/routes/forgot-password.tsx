@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { MessageStrip } from "@ui5/webcomponents-react";
 import { AuthCard, AuthField, AuthHead, AuthTile } from "@confire/ui/auth/AuthLayout.tsx";
 import { authClient } from "../auth-client.ts";
-import { AuthLayout } from "../components/AuthLayout.tsx";
+import { AuthLayout } from "../features/auth/AuthLayout.tsx";
 import { authUrl, guardRedirect, currentSlug } from "@confire/ui/host.ts";
 import { useI18n } from "../i18n.ts";
 

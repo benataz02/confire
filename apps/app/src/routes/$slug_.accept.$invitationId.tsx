@@ -4,7 +4,7 @@ import { BusyIndicator, MessageStrip } from "@ui5/webcomponents-react";
 import { AuthCard, AuthChip, AuthHead, initials } from "@confire/ui/auth/AuthLayout.tsx";
 import { authUrl, guardRedirect, hardRedirect, tenantUrl } from "@confire/ui/host.ts";
 import { authClient, sessionQuery } from "../auth-client.ts";
-import { AuthLayout } from "../components/AuthLayout.tsx";
+import { AuthLayout } from "../features/auth/AuthLayout.tsx";
 import { useI18n } from "../i18n.ts";
 import { client, orpc } from "../orpc.ts";
 

@@ -146,7 +146,7 @@ up).
 
 ### The diff: `modelChanges`
 
-A pure function in `apps/app/src/components/model-builder/versionDiff.ts`, with a test beside it:
+A pure function in `apps/app/src/features/model-builder/versionDiff.ts`, with a test beside it:
 
 ```ts
 type Change = {

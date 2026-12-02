@@ -10,8 +10,8 @@ import { usePhone } from "@confire/ui/phone.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
-import { useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
-import { factLabel, FindCompaniesDialog, FitIntent, SourceMark, useCrmSettings } from "../../../components/crm/Prospecting.tsx";
+import { useCrmInvalidate, useT } from "../../../features/crm/shared.tsx";
+import { factLabel, FindCompaniesDialog, FitIntent, SourceMark, useCrmSettings } from "../../../features/crm/Prospecting.tsx";
 
 // The review queue (CRM spec 2026-11-23 §5.4): the companies runs proposed, best fit first, beside the one
 // under review — its fit reasons with their quotes, its intent, what research read. One press decides: A

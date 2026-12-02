@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ParamPage } from "../../../components/model-builder/ParamPage.tsx";
-import { paramSearch } from "../../../components/model-builder/paramRoute.ts";
+import { ParamPage } from "../../../features/model-builder/ParamPage.tsx";
+import { paramSearch } from "../../../features/model-builder/paramRoute.ts";
 
 export const Route = createFileRoute("/$slug/models/$id/parameter")({
   validateSearch: paramSearch,

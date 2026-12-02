@@ -10,8 +10,8 @@ import { CALL_OUTCOMES, channelRule, type Fact } from "@confire/db/crm";
 import { usePhone } from "@confire/ui/phone.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
-import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../components/crm/shared.tsx";
-import { factLabel, FitIntent, SourceMark, useCrmSettings } from "../../../components/crm/Prospecting.tsx";
+import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../features/crm/shared.tsx";
+import { factLabel, FitIntent, SourceMark, useCrmSettings } from "../../../features/crm/Prospecting.tsx";
 
 // The calling desk (CRM spec 2026-11-23 §5.3): today's calls on the left — open call tasks due by today,
 // then companies never contacted — and the call in hand on the right: its brief, then the outcome row.

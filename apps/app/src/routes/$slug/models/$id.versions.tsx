@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { VersionsPage, type VersionsSearch } from "../../../components/model-builder/VersionsPage.tsx";
+import { VersionsPage, type VersionsSearch } from "../../../features/model-builder/VersionsPage.tsx";
 
 // Inside the $id layout, so the builder's record stays alive here: opening Versions is not leaving
 // the model, and a restore writes into that record.

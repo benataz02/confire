@@ -10,9 +10,9 @@ import { useListView } from "@confire/ui/useListView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
-import { listColumns } from "../../../components/board/listColumns.tsx";
-import { Board } from "../../../components/board/Board.tsx";
-import { useBoardView, ViewToggle } from "../../../components/board/ViewToggle.tsx";
+import { listColumns } from "../../../features/configurator/board/listColumns.tsx";
+import { Board } from "../../../features/configurator/board/Board.tsx";
+import { useBoardView, ViewToggle } from "../../../features/configurator/board/ViewToggle.tsx";
 
 type TextFn = (key: string, ...args: Array<string | number>) => string;
 

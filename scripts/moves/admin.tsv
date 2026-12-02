@@ -1,0 +1,6 @@
+apps/admin/src/components/AdminShell.tsx	apps/admin/src/shell/AdminShell.tsx
+apps/admin/src/components/Gate.tsx	apps/admin/src/shell/Gate.tsx
+apps/admin/src/billing.ts	apps/admin/src/features/billing/billing.ts
+apps/admin/src/components/FieldsForm.tsx	apps/admin/src/features/billing/FieldsForm.tsx
+apps/admin/src/components/PdfPreview.tsx	apps/admin/src/features/billing/PdfPreview.tsx
+apps/admin/src/components/UserActions.tsx	apps/admin/src/features/users/UserActions.tsx

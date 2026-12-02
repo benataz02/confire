@@ -1,0 +1,8 @@
+apps/portal/src/components/PortalShell.tsx	apps/portal/src/shell/PortalShell.tsx
+apps/portal/src/components/AuthChrome.tsx	apps/portal/src/shell/AuthChrome.tsx
+apps/portal/src/lib/guards.ts	apps/portal/src/shell/guards.ts
+apps/portal/src/features/documents.ts	apps/portal/src/features/documents/documents.ts
+apps/portal/src/features/documents.test.ts	apps/portal/src/features/documents/documents.test.ts
+apps/portal/src/features/labels.ts	apps/portal/src/features/documents/labels.ts
+apps/portal/src/features/onboarding.ts	apps/portal/src/features/onboarding/onboarding.ts
+apps/portal/src/components/Journey.tsx	apps/portal/src/features/projects/Journey.tsx

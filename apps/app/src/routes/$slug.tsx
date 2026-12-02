@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ORPCError } from "@orpc/client";
 import { meQuery, orpc } from "../orpc.ts";
 import { authUrl, guardRedirect, isSlug, loginUrl } from "@confire/ui/host.ts";
-import { AppShell } from "../components/AppShell.tsx";
+import { AppShell } from "../shell/AppShell.tsx";
 
 // The workspace `/<slug>/…`, and the app shell for every signed-in page. The sign-in pages are static
 // routes, which outrank this one; the bare origin is `index.tsx`. A link carries `slug` over from the

@@ -9,8 +9,8 @@ import { toast } from "@confire/ui/toast.ts";
 import type { Row, Section } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc, useIsAdmin } from "../../../../orpc.ts";
-import { PipelineCanvas } from "../../../../components/crm/PipelineCanvas.tsx";
-import { useCrmInvalidate, useT } from "../../../../components/crm/shared.tsx";
+import { PipelineCanvas } from "../../../../features/crm/PipelineCanvas.tsx";
+import { useCrmInvalidate, useT } from "../../../../features/crm/shared.tsx";
 
 // One pipeline (CRM spec 2026-11-23 §5.3): an ObjectPage with an explicit Save whose canvas is the steps.
 // pipelineProblems is the record's `validate`, the same gate the server applies on save; a step deals sit

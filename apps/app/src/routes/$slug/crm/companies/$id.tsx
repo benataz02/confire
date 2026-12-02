@@ -13,9 +13,9 @@ import { t as headT, title } from "../../../../head.ts";
 import { client, orpc, useCurrency } from "../../../../orpc.ts";
 import {
   ActivityComposer, ActivityTimeline, DatedCheck, DealDialog, stepWords, useCrmInvalidate, useT, type ActivityRow, type T,
-} from "../../../../components/crm/shared.tsx";
-import { PeoplePanel, type PersonRow } from "../../../../components/crm/PeoplePanel.tsx";
-import { AfterCallActions, FitIntent } from "../../../../components/crm/Prospecting.tsx";
+} from "../../../../features/crm/shared.tsx";
+import { PeoplePanel, type PersonRow } from "../../../../features/crm/PeoplePanel.tsx";
+import { AfterCallActions, FitIntent } from "../../../../features/crm/Prospecting.tsx";
 
 // One company (CRM spec 2026-11-23 §5.3): its fields and facts saved with the page's Save; its people,
 // activities and deals act at once, each through its own crm.* procedure. `/crm/companies/new` creates.

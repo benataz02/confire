@@ -17,9 +17,9 @@ import type { Row, Section } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { client, meQuery, orpc, useCurrency } from "../../../../orpc.ts";
 import { b1Label } from "../../../../features/b1/localize.ts";
-import { ActivityComposer, ActivityTimeline, dateOnly, useCrmInvalidate, useT, type ActivityRow, type T } from "../../../../components/crm/shared.tsx";
-import { DealMoveMenu, useMoveDeal } from "../../../../components/crm/DealBoard.tsx";
-import { AfterCallActions } from "../../../../components/crm/Prospecting.tsx";
+import { ActivityComposer, ActivityTimeline, dateOnly, useCrmInvalidate, useT, type ActivityRow, type T } from "../../../../features/crm/shared.tsx";
+import { DealMoveMenu, useMoveDeal } from "../../../../features/crm/DealBoard.tsx";
+import { AfterCallActions } from "../../../../features/crm/Prospecting.tsx";
 
 // One deal (CRM spec 2026-11-23 §5.3): its step on its pipeline with the step's criteria, its activities,
 // and the configurations made for it — read, never written: their step as the app keeps it and their SAP

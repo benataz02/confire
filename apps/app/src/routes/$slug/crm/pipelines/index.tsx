@@ -10,7 +10,7 @@ import { toast } from "@confire/ui/toast.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc, useIsAdmin } from "../../../../orpc.ts";
-import { useCrmInvalidate, useT } from "../../../../components/crm/shared.tsx";
+import { useCrmInvalidate, useT } from "../../../../features/crm/shared.tsx";
 
 // CRM → Pipelines (CRM spec 2026-11-23 §5.3), admins: Name, Default, Steps, Deals on it; New pipeline;
 // Delete refused while a deal uses it (and for the default). A row opens the canvas.

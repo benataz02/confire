@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
-import { ReportPage } from "../../../reports/ReportPage.tsx";
+import { ReportPage } from "../../../features/reports/ReportPage.tsx";
 
 // A saved report (Joule spec §5.8): the report alone; its chat is the assistant panel.
 export const Route = createFileRoute("/$slug/reports/$id")({

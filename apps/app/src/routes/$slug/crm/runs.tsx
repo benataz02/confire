@@ -8,8 +8,8 @@ import { sortRows } from "@confire/ui/sortRows.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
-import { dateTime, useT } from "../../../components/crm/shared.tsx";
-import { FindCompaniesDialog } from "../../../components/crm/Prospecting.tsx";
+import { dateTime, useT } from "../../../features/crm/shared.tsx";
+import { FindCompaniesDialog } from "../../../features/crm/Prospecting.tsx";
 
 // CRM → Runs (CRM spec 2026-11-23 §5.4): the list-building passes started by hand, newest first — what
 // each was asked, how many companies it proposed, what it cost, why it stopped. Refreshed while one runs.

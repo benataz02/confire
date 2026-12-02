@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import {
   Button, ObjectPage, ObjectPageHeader, ObjectPageSection, ObjectPageTitle, Text, Title, Toolbar, ToolbarButton,
 } from "@ui5/webcomponents-react";
-import { BillingNotice } from "../../components/settings/BillingSettings.tsx";
+import { BillingNotice } from "../../features/settings/BillingSettings.tsx";
 import { Tile, type TileProps } from "@confire/ui/Tile.tsx";
 import { useGreeting } from "@confire/ui/greeting.ts";
 import { HOME_KEY, type HomeLayout, type PinnedTile } from "@confire/ui/homeLayout.ts";
@@ -19,7 +19,7 @@ import { formatLocale } from "@confire/ui/format.ts";
 import { useI18n } from "../../i18n.ts";
 import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../../features/b1/index.ts";
 import { b1Label } from "../../features/b1/localize.ts";
-import { formatValue } from "../../reports/widgets.ts";
+import { formatValue } from "../../features/reports/widgets.ts";
 
 // The workspace home, the portal home's layout: the caller's own figures first, then the side nav's
 // groups, each a section of launchpad tiles. A tile's count is a to-do, and the tile opens its list

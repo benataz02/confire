@@ -9,16 +9,16 @@ import { viewsQuery } from "@confire/ui/views.ts";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/useListView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
-import { listColumns } from "../../../components/board/listColumns.tsx";
-import { Board } from "../../../components/board/Board.tsx";
-import { useBoardView, ViewToggle } from "../../../components/board/ViewToggle.tsx";
+import { listColumns } from "../../../features/configurator/board/listColumns.tsx";
+import { Board } from "../../../features/configurator/board/Board.tsx";
+import { useBoardView, ViewToggle } from "../../../features/configurator/board/ViewToggle.tsx";
 import { EntityLink } from "@confire/ui/EntityLink.tsx";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
 import { useI18n } from "../../../i18n.ts";
-import { copyToQuoteBlock } from "../../../components/configurator/copyToQuote.ts";
+import { copyToQuoteBlock } from "../../../features/configurator/copyToQuote.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 export const Route = createFileRoute("/$slug/configurations/")({

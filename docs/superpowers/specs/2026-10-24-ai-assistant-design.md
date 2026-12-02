@@ -556,7 +556,7 @@ New dependencies are listed as direct dependencies wherever they are imported:
 | Per-workspace MCP resource | One resource, `https://mcp.<DOMAIN>`; the workspace is the token's `tenant` claim, the consent's reference (§4.10). |
 | Prices | Checked 2026-11-02 (the 2026-10-24 table had Sonnet 5.5's cache read at $0.10): Sonnet 5.5 $2 / $2.50 5-min write / $4 1-hour write / $0.20 cache read / $10; Opus 5.5 $4 / $5 / $8 / $0.20 / $20; Haiku 5.5 $0.10 / $0.125 / $0.20 / $0.01 / $0.50 (×5 past 100k prompt tokens). |
 | Prompt wording, effort | `EXTRACT_SYSTEM`, `INTAKE_SYSTEM` and `SYSTEM` in `apps/server/src/assistant/`; effort left at the model's default until the eval has about 30 cases (§6). |
-| Data in the chat | Cards, not prose: the tool's name picks the card (`apps/app/src/assistant/cards/registry.tsx`), the card draws the tool's output, and the model writes one or two sentences around it. |
+| Data in the chat | Cards, not prose: the tool's name picks the card (`apps/app/src/features/assistant/cards/registry.tsx`), the card draws the tool's output, and the model writes one or two sentences around it. |
 | Product name | "Assistant" (`da` icon): "Joule" is SAP's. |
 
 ## 10. My calls

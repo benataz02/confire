@@ -10,7 +10,7 @@ import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/useListView.ts";
 import { confirm } from "@confire/ui/confirm.ts";
 import { toast } from "@confire/ui/toast.ts";
-import { InviteNewClientDialog } from "../../../components/portal/BpPortal.tsx";
+import { InviteNewClientDialog } from "../../../features/b1/BpPortal.tsx";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 type TextFn = (key: string, ...args: Array<string | number>) => string;

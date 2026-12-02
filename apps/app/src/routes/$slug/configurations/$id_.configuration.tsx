@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { orpc } from "../../../orpc.ts";
 import { t, title } from "../../../head.ts";
-import { ConfigProcessPage } from "../../../components/configurator/ConfigProcessPage.tsx";
+import { ConfigProcessPage } from "../../../features/configurator/ConfigProcessPage.tsx";
 
 // A client request's configuration, beside its project page ($id.tsx) rather than nested in it (the
 // trailing `_`, as $id_.quote.tsx). A configuration staff made for themselves has no project page:

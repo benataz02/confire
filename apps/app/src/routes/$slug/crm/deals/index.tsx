@@ -10,9 +10,9 @@ import { useListView } from "@confire/ui/useListView.ts";
 import type { ListFeature, ListQuery, SystemView, ViewState, Row } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc, useCurrency } from "../../../../orpc.ts";
-import { useBoardView, ViewToggle } from "../../../../components/board/ViewToggle.tsx";
-import { DealBoard } from "../../../../components/crm/DealBoard.tsx";
-import { DealDialog, useT } from "../../../../components/crm/shared.tsx";
+import { useBoardView, ViewToggle } from "../../../../features/configurator/board/ViewToggle.tsx";
+import { DealBoard } from "../../../../features/crm/DealBoard.tsx";
+import { DealDialog, useT } from "../../../../features/crm/shared.tsx";
 
 // CRM → Deals (CRM spec 2026-11-23 §5.3): views All, Mine, Stalled, and List | Board (`?view=board`, one
 // pipeline as columns). Stalled is computed on read by the server.

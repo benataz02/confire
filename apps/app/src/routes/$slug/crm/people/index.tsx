@@ -5,7 +5,7 @@ import { useListView } from "@confire/ui/useListView.ts";
 import type { ListFeature, ListQuery } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc } from "../../../../orpc.ts";
-import { useT } from "../../../../components/crm/shared.tsx";
+import { useT } from "../../../../features/crm/shared.tsx";
 
 // CRM → People (CRM spec 2026-11-23 §5.3): every contact, where it came from, whether it was told (art. 14)
 // and whether it objected. A row opens its company, where people are edited.

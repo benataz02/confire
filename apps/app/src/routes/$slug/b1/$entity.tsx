@@ -17,11 +17,11 @@ import { useDetailView } from "@confire/ui/useDetailView.ts";
 import { useEntityNav } from "@confire/ui/EntityLink.tsx";
 import { toast } from "@confire/ui/toast.ts";
 import { withMail } from "@confire/ui/mailToast.ts";
-import { useNotifyClient } from "../../../components/NotifyClient.tsx";
+import { useNotifyClient } from "../../../shell/NotifyClient.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { PrintActions } from "@confire/ui/PrintActions.tsx";
 import { CloseQuotations, CopyTo } from "../../../features/b1/documents.tsx";
-import { InviteNewClientDialog } from "../../../components/portal/BpPortal.tsx";
+import { InviteNewClientDialog } from "../../../features/b1/BpPortal.tsx";
 import { t, title } from "../../../head.ts";
 import type { EntityFeature, ListQuery, Row } from "@confire/ui/types.ts";
 

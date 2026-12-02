@@ -7,8 +7,8 @@ import { useListView } from "@confire/ui/useListView.ts";
 import type { ListFeature, ListQuery, SystemView, ViewState } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc } from "../../../../orpc.ts";
-import { dateOnly, useT } from "../../../../components/crm/shared.tsx";
-import { FindCompaniesDialog } from "../../../../components/crm/Prospecting.tsx";
+import { dateOnly, useT } from "../../../../features/crm/shared.tsx";
+import { FindCompaniesDialog } from "../../../../features/crm/Prospecting.tsx";
 
 // CRM → Companies (CRM spec 2026-11-23 §5.3): views All, Mine, Parked, Due today, declared in code — the
 // active companies; phase 2 (§5.4) adds To review (what runs proposed) and Rejected, and Find companies.

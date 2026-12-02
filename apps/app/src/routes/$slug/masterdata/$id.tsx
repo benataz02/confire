@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
-import { MasterdataEditor } from "../../../components/masterdata/MasterdataEditor.tsx";
+import { MasterdataEditor } from "../../../features/masterdata/MasterdataEditor.tsx";
 
 export const Route = createFileRoute("/$slug/masterdata/$id")({ head: () => title(t("NAV_MASTERDATA")), component: Editor });
 

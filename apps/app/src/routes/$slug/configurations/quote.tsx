@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { canWrite } from "@confire/db/sap-access";
 import { t, title } from "../../../head.ts";
-import { QuoteCreatePage } from "../../../components/configurator/QuoteCreatePage.tsx";
+import { QuoteCreatePage } from "../../../features/configurator/QuoteCreatePage.tsx";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
