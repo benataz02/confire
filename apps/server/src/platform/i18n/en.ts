@@ -62,7 +62,7 @@ export const en = {
   PROJECT_MOVED_ON: "This project is “{0}” now — reload to see what changed",
   CONFIG_CHANGED_WHILE_CHECKING: "The configuration changed while it was being checked — try again",
 
-  // Configurations (orpc/routers/configs.ts, config-project.ts, config-patch.ts)
+  // Configurations (configurator/: router.ts, config-project.ts, config-patch.ts)
   MODEL_NOT_FOUND: "Model not found",
   REQUEST_MODEL_IS_CLIENTS: "A request's model is the client's",
   REQUEST_CUSTOMER_IS_CLIENTS: "A request's customer is the client's",
@@ -122,7 +122,7 @@ export const en = {
   QUOTE_CHECK_NO_UDF: "Cannot check for an existing quotation: {0} is missing from Sales Quotation in SAP. Create it (alphanumeric, length 64) and try again. ({1})",
   QUOTE_NO_DOCENTRY: "SAP created the quotation but returned no DocEntry",
 
-  // SAP documents and lists (orpc/routers/entities.ts, doc-copy.ts, entity-read.ts, entity-list.ts, list-sql.ts)
+  // SAP documents and lists (entities/: router.ts, doc-copy.ts, entity-read.ts, entity-list.ts; platform/list-sql.ts)
   ENTITY_READ_ONLY: "{0} is read-only in Confire",
   COPY_NO_FLOW: "No document flow from {0} to {1}",
   ENTITY_NEIGHBOUR_NEEDS_KEY: "prev/next needs the current key",
@@ -172,7 +172,7 @@ export const en = {
   SAP_REJECTED: "SAP rejected the request: {0}",
   SAP_DOC_CHANGED: "The SAP document changed since it was read: {0}",
 
-  // Masterdata and models (orpc/routers/masterdata.ts, models.ts, lookups.ts)
+  // Masterdata and models (masterdata/router.ts, models/router.ts, configurator/lookups.ts)
   MASTERDATA_ROW_CELLS: "Row has {0} cells, expected {1}",
   MASTERDATA_NAME_TAKEN: "A table named '{0}' already exists",
   MASTERDATA_IN_USE: "{0}. Remove the reference there first.",
@@ -188,7 +188,7 @@ export const en = {
   MODEL_IN_USE: "{0} is used by existing configurations",
   MODELS_IN_USE: "{0} are used by existing configurations",
 
-  // The portal's people and invitations (portal/members.ts, orpc/routers/portal.ts, portal/orpc/*)
+  // The portal's people and invitations (portal/members.ts, portal/staff-router.ts, portal/orpc/*)
   MEMBER_IS_STAFF: "This account works for the supplier: staff use its internal app, not the portal",
   MEMBER_OTHER_COMPANY: "This account already belongs to another company on this portal",
   MEMBER_UNKNOWN: "No such member in this company",
@@ -249,7 +249,7 @@ export const en = {
   FILE_TOO_LARGE: "A file can be up to 10 MB",
   FILE_EMPTY: "The file is empty",
 
-  // The assistant (assistant/*, orpc/routers/assistant.ts)
+  // The assistant (assistant/*, assistant/router.ts)
   ASSISTANT_OFF: "The assistant is off for this workspace",
   MCP_OFF: "External AI (MCP) is off for this workspace: an admin turns it on in Settings → Assistant",
   ASSISTANT_UNAVAILABLE: "The assistant is not set up on this server (no Claude API key)",

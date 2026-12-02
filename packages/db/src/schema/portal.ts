@@ -48,7 +48,7 @@ export const portalCompany = pgTable(
     cardName: text("card_name").notNull(),
     cardType: text("card_type").$type<PortalCardType>().notNull(),
     /** The BP's SAP language, `BusinessPartners.LanguageCode` → `UserLanguages.Code`: what its mail is
-     *  written in (mail/layout.tsx `mailLang`). Copied whenever Confire reads or writes the BP — an
+     *  written in (apps/server/src/platform/mail/layout.tsx `mailLang`). Copied whenever Confire reads or writes the BP — an
      *  invitation, an onboarding submit, an edit on the Object Page. ponytail: a change made in SAP
      *  itself lands at the next of those; re-read it at send time if that lag ever matters. */
     languageCode: integer("language_code"),

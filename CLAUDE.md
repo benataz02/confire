@@ -22,6 +22,8 @@ bun run db:generate          # migration SQL for a schema change. commit it
 bun run auth:generate        # regenerate schema/auth.ts after a Better Auth config change
 bun run build:site / test:site   # dist tests need build:site; browser tests need CHROME=<chromium>
 bun run test:ui              # @confire/ui tests
+bun run dead                 # knip: unused files, exports and deps; exit 0 = clean
+bun scripts/move.ts <map.tsv> # move files (old<TAB>new): git mv + every import and repo path rewritten
 ```
 
 No lint. **Type-checking is the gate, per project** (no root tsconfig):
@@ -29,7 +31,8 @@ No lint. **Type-checking is the gate, per project** (no root tsconfig):
 ```bash
 bunx tsc -p <project>/tsconfig.json --noEmit
 # packages/{b1,config-engine,db,ui}, apps/{server,app,portal,admin,site}
-# apps/site: `bun --cwd apps/site astro sync` first. apps/server also covers ../../scripts
+# apps/site: `bun --cwd apps/site astro sync` first. apps/server also covers ../../scripts, not its
+# *.test.ts (never type-checked)
 bun --cwd apps/app build     # also regenerates routeTree.gen.ts (gitignored); same for apps/portal
 ```
 
@@ -65,7 +68,7 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
   in with Google Workspace on that domain (`operatorDenial`, `auth.ts`). Billing/TicketBAI:
   `apps/server/src/billing/` (`invoices.ts` the only writer of billing tables; spec
   `2026-11-16-admin-panel-design.md`).
-- **Agent** (`2026-10-21-agent-autosetup-design.md`): thin. It holds SAP sessions and forwards an
+- **Agent**: thin. It holds SAP sessions and forwards an
   allowlist (`allow.go`, the security boundary) on `/{b1|beas}/request`, `/print`, `/health`. SAP
   credentials never leave the box. Pairing: `agent-pairing.ts` + `cloudflare.ts`; with
   `CF_API_TOKEN` unset the agent URL is localhost. **Dev vs prod is a database row
@@ -74,9 +77,30 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
   `COMPANY_CHANGED` and `adoptCompany` (`b1.ts`) clears the tenant's cache. Decide company-bound
   steps off `Connector.companyDb`, never a second read.
 
+## Layout (a folder is a module)
+
+- **Server** (`apps/server/src/`): one folder per feature: access, assistant, billing, configurator,
+  crm, documents, entities, files, home, lifecycle, masterdata, models, notifications, portal,
+  reports, sap, views. Its procedures are `router.ts` (or `<name>-router.ts`: `entities/b1-router.ts`,
+  `portal/staff-router.ts`, `access/invitations-router.ts`, `configurator/requests-router.ts`); its mail
+  templates and its tests (`*.test.ts`) sit beside it; `test/` keeps the harness, mock agent and
+  fixtures. `platform/` is what every feature stands on (auth, serve, tenant, i18n, mail transport,
+  crypto, list SQL). `orpc/base.ts` holds the builders; `orpc/router.ts`, `portal/orpc/router.ts` and
+  `admin/orpc/router.ts` compose the three APIs.
+- **Frontends**: `src/routes/` (file routes; paths are URLs, never imported), `src/shell/` (the
+  frame), `src/features/<feature>/` (pages, declared configs, and in the staff app the feature's i18n
+  part `<area>.<locale>.properties`; nav/shell/notifications/admin parts stay in `i18n/parts/`).
+- **`@confire/ui`**: `shell/`, `feedback/` (toast, confirm, PageMessages), `format/`, `views/`,
+  `home/`, `list-report/`, `object-page/`, `timeline/`, `cfl/`, `configurator/` …; the root keeps
+  host, i18n, source, client (the apps' QueryClient and RPC link), types.
+- **Boundaries** (`scripts/architecture.test.ts`, runtime imports, part of `bun test`): packages
+  never import an app; nothing imports a route file; `platform/` imports no feature except auth.ts'
+  org-creation hook; no feature imports another's router (the assistant's tools are the
+  procedures); no import cycle spans two server folders.
+
 ## Tenancy and auth (security-critical)
 
-Spec: `2026-10-19-path-tenancy-design.md`. Staff on `app.<DOMAIN>/<slug>/…`, portal on
+Staff on `app.<DOMAIN>/<slug>/…`, portal on
 `portal.<DOMAIN>/<slug>/…`. The slug is the `$slug` route param. Navigate with
 `useNavigate({ from: "/$slug" })` and `to: "/$slug/…"`; switching tenants is a full page load.
 
@@ -131,10 +155,10 @@ Write these only through their module; both processes import them.
   `prospect.ts` (runs, `crm_settings`). AI research (`research.ts`) keeps a web fact only if its quote is
   in a page fetched in that call; outside requests go through `prospect.ts`' `net` (refused in tests).
   Nothing sends: `tel:` / `mailto:` only.
-- **Portal** (`2026-10-07-portal-redesign.md`): client requests are configurations with
+- **Portal**: client requests are configurations with
   `portalCardCode`; the engine runs server-side. Files are `configuration_file` rows behind
   `files.ts`. Onboarding: `portal/onboarding-form.ts`.
-- **Mail** (`apps/server/src/mail/`): `sendMail` is Resend or console; fire-and-forget, never throws,
+- **Mail** (`platform/mail/`; each template beside its feature, e.g. `documents/letter.tsx`): `sendMail` is Resend or console; fire-and-forget, never throws,
   except the demo form, which awaits. Client mail uses the company's SAP language. Business documents
   go out from the tenant's Microsoft 365 mailbox (`document-mail.ts`), never from the assistant or MCP.
 - **Assistant** (`apps/server/src/assistant/`, `2026-10-24-ai-assistant-design.md`): staff only.
@@ -183,7 +207,7 @@ list (`price-list.ts`); a missing price costs 0 and is flagged, never an error.
 - **Writes**: ETag always (412 → `CONFLICT`, no force path). Only the curated entities are writable
   (Quotations, Orders, BusinessPartners, Items); DeliveryNotes/Invoices are copy targets only.
   Copies carry `BaseType`/`BaseEntry`/`BaseLine`.
-- **Idempotent quote write-back**: `U_CF_Key` hash checked before create (`docs/sap-b1-durable-writes.md`);
+- **Idempotent quote write-back**: `U_CF_Key` hash checked before create;
   a missing UDF refuses to post. UDFs are installed by `ensureUdfs`, never by hand.
 - `compileList`: a filter or search on a missing field is an error; select/orderby on one is dropped.
 

@@ -9,7 +9,7 @@ import { eu } from "./eu.ts";
 // bundles have. English is the base each language is laid over, so a text nobody has translated yet
 // reads in English. SAP's own messages come in the same language (Spanish for Basque, which SAP lacks:
 // `agentTarget`'s X-Confire-Language), and a model's rule messages in the
-// words its author wrote. Mail has its own rule (mail/layout.tsx `mailLang`): a mail has no request.
+// words its author wrote. Mail has its own rule (platform/mail/layout.tsx `mailLang`): a mail has no request.
 
 export type Lang = "en" | "es" | "eu";
 export type TextKey = keyof typeof en;

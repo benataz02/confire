@@ -6,7 +6,7 @@ import type { Certificate } from "./certificate.ts";
 // sample uses; under it a signed subtree renders, on its apex, every namespace in scope there, sorted by
 // prefix by code point — so canonical SignedInfo carries the root's `xmlns:T` and `xmlns:ds`, and
 // canonical SignedProperties those two plus `xmlns:xades`, though the document writes each only once.
-// xmlsec1 verifies the result independently (test/ticketbai.test.ts).
+// xmlsec1 verifies the result independently (billing/ticketbai.test.ts).
 // ponytail: RSA keys only (rsa-sha256). Izenpe's and FNMT's certificates are RSA; an EC one would need
 // ecdsa-sha256 here and the r||s signature encoding.
 

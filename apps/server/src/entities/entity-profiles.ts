@@ -1,5 +1,5 @@
 // The curated set: the handful of B1 entities Confire lets a user change, and exactly which fields.
-// Everything else B1 exposes stays read-only, enforced in the router (see orpc/routers/entities.ts).
+// Everything else B1 exposes stays read-only, enforced in the router (see entities/router.ts).
 //
 // Hand-written on purpose. Inferring "which fields are safe to edit" from $metadata is a rules
 // engine nobody asked for, and it would guess wrong on precisely the fields (posting dates,

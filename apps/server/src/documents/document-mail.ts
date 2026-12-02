@@ -25,7 +25,7 @@ import { t } from "../platform/i18n/index.ts";
 // Document mail (spec docs/superpowers/specs/2026-11-06-document-mail-design.md): a sales document
 // posted from one of Confire's create pages, sent on to the customer from the supplier's own
 // Microsoft 365 mailbox, its PDF attached — and, when it belongs to a project, onto the project's
-// timeline. The ONLY writer of `document_mail`. Confire's own mail (Resend, mail/mailer.ts) stays for
+// timeline. The ONLY writer of `document_mail`. Confire's own mail (Resend, platform/mail/mailer.ts) stays for
 // notifications: a tenant's business documents never leave from Confire's sending domain.
 //
 // The mailbox is connected once per workspace by an admin, through Microsoft's delegated OAuth code

@@ -19,7 +19,7 @@ import type { InputPatch } from "./config-patch.ts";
 import { t } from "../platform/i18n/index.ts";
 
 // The configuration engine's server half: model, lookups, calculate, value-help paging. Moved out
-// of orpc/routers/configs.ts (spec §7.5) because that module imports orpc/base.ts and with it the
+// of the configs router (configurator/router.ts, spec §7.5) because that module imports orpc/base.ts and with it the
 // internal auth.ts, which the portal process must not build. Both processes import this one.
 
 /** Every masterdata row of a tenant, in the shape the resolvers take. `id` is in there because it
