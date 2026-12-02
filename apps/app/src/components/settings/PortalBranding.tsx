@@ -14,14 +14,14 @@ import { Block } from "./Block.tsx";
 // mail wear, each falling back to the workspace's own. Postgres only (portalSettings.general), so
 // SAP being down never costs this card.
 
-export type General = Awaited<ReturnType<typeof client.portalSettings.general>>;
+type General = Awaited<ReturnType<typeof client.portalSettings.general>>;
 
 /** One query for the tab's P7 cards; each renders its own loading and error. */
-export function useGeneral() {
+function useGeneral() {
   return useQuery(orpc.portalSettings.general.queryOptions());
 }
 
-export function GeneralCard({ id, title, subtitle, children }: {
+function GeneralCard({ id, title, subtitle, children }: {
   id: string; title: string; subtitle: string; children: (current: General) => ReactNode;
 }) {
   const q = useGeneral();

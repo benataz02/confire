@@ -29,7 +29,7 @@ export function rootField(ds: Dataset, name: string, seen = new Set<string>()): 
 }
 
 /** A widget's measures in a fixed order: a KPI's value, per, compare; a chart's in order. */
-export const measuresOf = (w: Widget): (Measure | undefined)[] =>
+const measuresOf = (w: Widget): (Measure | undefined)[] =>
   w.kind === "kpi" ? [w.value, w.per, w.compare] : w.kind === "chart" ? w.measures : [];
 
 const groupNamesOf = (w: Widget): string[] =>

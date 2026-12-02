@@ -14,7 +14,7 @@ export { sortRows };
 
 export type Report = Awaited<ReturnType<typeof client.reports.get>>;
 export type Result = NonNullable<Report["lastResult"]>;
-export type WidgetResult = Result["widgets"][number];
+type WidgetResult = Result["widgets"][number];
 export type ChartResult = Extract<WidgetResult, { kind: "chart" }>;
 export type KpiResult = Extract<WidgetResult, { kind: "kpi" }>;
 export type TableResult = Extract<WidgetResult, { kind: "table" }>;

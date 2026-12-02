@@ -6,7 +6,7 @@ import { linkedForPreview } from "./lines.ts";
 // Only domain refs affect lookup resolution. Sending this skeleton (instead of the full draft)
 // keeps the TanStack query key stable while the admin types expressions, so the agent is only hit
 // when a lookup source actually changes.
-export function lookupSkeleton(d: ModelDef): ModelDef {
+function lookupSkeleton(d: ModelDef): ModelDef {
   return {
     name: "",
     parameters: d.parameters.map((p) => ({ key: p.key, label: "", type: p.type, ui: p.ui, domain: p.domain })),

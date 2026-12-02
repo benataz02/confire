@@ -34,7 +34,7 @@ async function projectFor(tenantId: string, configId: string, actor: Actor) {
  *  revision diff and the configuration itself; a snapshot of every stored cell, salesperson
  *  overrides included, is not theirs to read. Nor is why a document was not emailed: a sent
  *  document's `error` (document-mail spec §5.8) is staff's. */
-export function externalPayload(p: ProjectEventPayload | null): ProjectEventPayload | null {
+function externalPayload(p: ProjectEventPayload | null): ProjectEventPayload | null {
   if (!p) return p;
   if ("inputs" in p) {
     const { inputs: _inputs, ...rest } = p;

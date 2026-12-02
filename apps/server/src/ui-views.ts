@@ -23,8 +23,8 @@ import { t } from "./i18n/index.ts";
 /** Who is asking. `shared`: whether the caller sees the tenant's shared views at all. */
 export type ViewCtx = { tenantId: string; userId: string; isAdmin: boolean; shared: boolean };
 
-export const VisibilityZ = z.enum(["personal", "shared"]);
-export const TableIdZ = z.string().min(1).max(200);
+const VisibilityZ = z.enum(["personal", "shared"]);
+const TableIdZ = z.string().min(1).max(200);
 
 /** A list view's state or an object view's, decided by the table id — so a list can never be
  *  saved with an object page's layout and the other way round. */
@@ -166,7 +166,7 @@ export async function seedViews(tenantId: string, userId: string): Promise<void>
 
 /** The user's own SAP sales employee (`{ code, name }`, picked in the user menu), under a
  *  `ui_user_state` key: it only narrows a list, so it is the user's to set. */
-export const SALES_PERSON_KEY = "b1:salesPerson";
+const SALES_PERSON_KEY = "b1:salesPerson";
 
 /** `mine` on a B1 list is no SAP field: it becomes SalesPersonCode against the caller's own sales
  *  employee — `yes` eq, `no` ne, both nothing. `code` undefined = none picked yet, refused. */

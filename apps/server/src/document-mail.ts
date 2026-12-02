@@ -95,7 +95,7 @@ const keep = (tenantId: string, a: TokenAnswer) =>
  * Reconnect and fails the send.
  * ponytail: two sends at once may both redeem; harmless, Microsoft keeps the older refresh token valid.
  */
-export async function graphToken(tenantId: string): Promise<string> {
+async function graphToken(tenantId: string): Promise<string> {
   const hit = tokens.get(tenantId);
   if (hit && hit.until > Date.now()) return hit.token;
   const [row] = await db.select({ refreshToken: documentMail.refreshToken }).from(documentMail)
@@ -292,7 +292,7 @@ export type MailAnswer = { to: string[] } | { skipped: "NO_EMAIL" | "NOT_CONNECT
 type Plan = { to: string[]; lang: MailLang; from?: string } | { skipped: "NO_EMAIL" | "NOT_CONNECTED" | "FAILED"; error?: string };
 
 /** The posted document: what its print, its recipients and its timeline entry read. */
-export type PostedDoc = { DocEntry?: unknown; DocNum?: unknown; CardCode?: unknown; ContactPersonCode?: unknown; DocType?: unknown };
+type PostedDoc = { DocEntry?: unknown; DocNum?: unknown; CardCode?: unknown; ContactPersonCode?: unknown; DocType?: unknown };
 /** What afterPost reads when a post has no representation: createQuote's update and dedup paths. */
 const POSTED_SELECT = ["DocEntry", "DocNum", "CardCode", "ContactPersonCode", "DocType"];
 

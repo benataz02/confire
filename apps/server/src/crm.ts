@@ -437,7 +437,7 @@ export async function settingsOf(tenantId: string): Promise<CrmSettingsDoc> {
 }
 
 /** Fit again, from the company's columns, facts and signals, against the workspace's settings. */
-export async function refreshFit(tenantId: string, id: string, settings?: CrmSettingsDoc): Promise<void> {
+async function refreshFit(tenantId: string, id: string, settings?: CrmSettingsDoc): Promise<void> {
   const s = settings ?? await settingsOf(tenantId);
   const [c] = await db.select().from(company).where(and(eq(company.id, id), eq(company.tenantId, tenantId))).limit(1);
   if (c) await db.update(company).set({ fit: fitOf(c, s) }).where(eq(company.id, id));

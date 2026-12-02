@@ -5,7 +5,7 @@
 // stays the same from turn to turn, so the prompt cache and the thinking of earlier turns hold. A
 // hint, never a permission: every tool still runs through its procedure's builder.
 
-export type PageKind = "configure" | "general" | "model" | "report";
+type PageKind = "configure" | "general" | "model" | "report";
 export type Page = {
   kind: PageKind;
   section: (p: { configId?: string; name?: string; dirty: boolean; model?: { id: string | null; name: string; dirty: boolean } }) => string;
@@ -70,7 +70,7 @@ export const REPORT: Page = {
   section: () => "This chat is a report's: load the report skill if it is not in this chat yet. The report is on screen beside this chat, drawn from what report_set stored. Build and change it with report_set. From here you change nothing in SAP and start no configuration.",
 };
 
-export const PAGES: Record<string, Page> = {
+const PAGES: Record<string, Page> = {
   // A client's request: `$id` is its project page, which route.ts makes CONFIGURE_CHAT (no form on it).
   "/$slug/configurations/$id": configure,
   "/$slug/configurations/$id_/configuration": configure,
@@ -105,7 +105,7 @@ How you answer:
 Each user turn opens with a <context> note from Confire, not from the user: the page they are on and the language to answer in. The latest note is what holds now.`;
 
 export const LANGUAGES = { en: "English", es: "Spanish", eu: "Basque" } as const;
-export const languageLine = (l: keyof typeof LANGUAGES) => `Answer in ${LANGUAGES[l]}.`;
+const languageLine = (l: keyof typeof LANGUAGES) => `Answer in ${LANGUAGES[l]}.`;
 
 /** The note that opens each user turn: Confire's, not the user's words (SYSTEM says how to read it). */
 export const contextText = (section: string, language: keyof typeof LANGUAGES) =>

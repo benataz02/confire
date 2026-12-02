@@ -1,6 +1,6 @@
 /** Path of the model a URL belongs to: `/<slug>/models/<id>`, and `/models/new` is an id.
  *  The id is one segment, so `/models/new` and `/models/newish` are different models. */
-export function modelPathRoot(pathname: string): string | null {
+function modelPathRoot(pathname: string): string | null {
   return pathname.match(/^(\/[^/]+\/models\/[^/]+)/)?.[1] ?? null;
 }
 

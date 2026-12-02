@@ -23,7 +23,7 @@ import { stepText, t } from "./i18n/index.ts";
 // instead of a lost write. Once a write commits, notify.ts tells whoever is eligible, off the request path.
 
 export type Side = "internal" | "external";
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type DbOrTx = typeof db | Tx;
 
 /** Who acts. `cardCode` is the portal seat's company — the external fence, always read against a
@@ -130,7 +130,7 @@ async function fencedRow(q: DbOrTx, tenantId: string, configId: string, actor: A
 }
 
 /** The configuration's `created` event. */
-export const recordCreated = (q: DbOrTx, tenantId: string, configId: string, actor: Actor, payload?: ProjectEventPayload) =>
+const recordCreated = (q: DbOrTx, tenantId: string, configId: string, actor: Actor, payload?: ProjectEventPayload) =>
   append(q, { tenantId, configId, kind: "created", actor, payload });
 
 /** The inputs frozen last — a client's move to staff's turn, or entering `quoted` — the baseline a

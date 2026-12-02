@@ -8,7 +8,7 @@ import { tbaiEnv, unpaidByTenant } from "../billing/invoices.ts";
 // Timestamps are the JS clock's, compared through the columns so their encoder applies.
 
 /** Seen within this long = online now (markSeen stamps at most once a minute; the bell polls every 30 s). */
-export const ONLINE_MS = 2 * 60_000;
+const ONLINE_MS = 2 * 60_000;
 
 const EXTERNAL = new Set<string>(EXTERNAL_ROLES);
 

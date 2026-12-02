@@ -147,7 +147,7 @@ const schemaOf = (s: unknown): unknown => {
  *  any of them changes the hash, and the thinking of earlier runs is then not sent back (threads.ts
  *  `replayable`). Bump THINKING_EPOCH to drop every stored block once. */
 const THINKING_EPOCH = 1;
-export function prefixHash(system: { content: string }[], tools: AnyServerTool[]): string {
+function prefixHash(system: { content: string }[], tools: AnyServerTool[]): string {
   return createHash("sha256").update(JSON.stringify({
     epoch: THINKING_EPOCH, adapter: ADAPTER_VERSION, model: ASSISTANT_MODEL, effort: CHAT_EFFORT, skills: SKILLS_FINGERPRINT,
     options: { ...modelOptions(), ...CHAT_OPTIONS },

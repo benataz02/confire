@@ -21,7 +21,7 @@ import { t as text } from "../i18n/index.ts";
 // only; anything the model was not sure of, or that disagrees with the configuration, is asked.
 
 /** A masterdata list up to this many rows is written out whole in the model block (`listRows`). */
-export const ENUM_MAX = 60;
+const ENUM_MAX = 60;
 
 export type FileSource = { file: string; page: number | null; quote: string };
 export type Extraction = {
@@ -32,7 +32,7 @@ export type Extraction = {
   notes: string[];
 };
 
-export type Question = {
+type Question = {
   key: string;
   why: "differs" | "not_an_option" | "out_of_range" | "unavailable" | "unsure" | "ambiguous";
   detail: string;
@@ -328,7 +328,7 @@ export function planApply(
 // --- the call and its write ----------------------------------------------------------------------
 
 /** Frozen, so it caches with the model block after it. */
-export const EXTRACT_SYSTEM = `You read a manufacturer's quote request (the client's drawings, photos and pasted email text) and fill in the parameters of the configuration model described below.
+const EXTRACT_SYSTEM = `You read a manufacturer's quote request (the client's drawings, photos and pasted email text) and fill in the parameters of the configuration model described below.
 
 - Fill every parameter the request states, directly or through what it says of a list's rows. Never assume a default or pick a value because it is common.
 - A parameter whose list is written out below with its rows is picked by what the request says of the part: the one row whose columns match everything stated (material, alloy, temper, thickness, size…), e.g. a drawing's "Al 5005 H24, e=3" picks the 5005 H24 row whose thickness column is 3. Quote the text that matched. When several rows match, or none does exactly, the field goes to \`unsure\` with the closest rows' values as candidates.

@@ -33,7 +33,7 @@ export async function syncMasterdata(
 }
 
 /** True when this row has never synced, or its `syncMinutes` have elapsed. */
-export const isStale = (r: MasterdataRow): boolean => {
+const isStale = (r: MasterdataRow): boolean => {
   if (r.kind !== "query" || !r.query) return false;
   if (!r.syncedAt) return true;
   const mins = r.query.syncMinutes;

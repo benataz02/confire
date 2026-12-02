@@ -1,8 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-export const hashToken = (token: string): string =>
-  createHash("sha256").update(token).digest("hex");
-
 // Symmetric encryption for credentials the server must be able to *use*, not just compare:
 // today only sap_connection.secret. AES-256-GCM, key derived from BETTER_AUTH_SECRET (any length —
 // it is hashed to 32 bytes), so rotating that secret makes every stored one unreadable. Format: iv.tag.ciphertext, base64url, so it round-trips in a text

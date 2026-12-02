@@ -9,7 +9,7 @@ import type { Row } from "./accessTree.ts";
 
 const LEVELS: readonly SapLevel[] = ["none", "read", "write"];
 const LEVEL_TEXT: Record<SapLevel, string> = { none: "ACCESS_NONE", read: "ACCESS_READ", write: "ACCESS_WRITE" };
-export const groupText = (g: string) => `SAP_GROUP_${g.replace(/-/g, "_").toUpperCase()}`;
+const groupText = (g: string) => `SAP_GROUP_${g.replace(/-/g, "_").toUpperCase()}`;
 const muted = { color: "var(--sapContent_LabelColor)" };
 
 /** What the access cells read that changes while the table stays: through a context, because a column's

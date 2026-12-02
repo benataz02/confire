@@ -188,7 +188,7 @@ function bool(v: Val, n: Ast): boolean {
   return v;
 }
 
-export function evalAst(n: Ast, scope: Scope): Val {
+function evalAst(n: Ast, scope: Scope): Val {
   switch (n.t) {
     case "lit":
       return n.v;

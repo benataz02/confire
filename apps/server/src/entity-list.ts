@@ -69,7 +69,7 @@ const condition = (cond: FilterCond, f: B1Field, path = f.name, beas?: boolean):
 /** The `$filter` text of a list's conditions, ANDed. `fields` is by the name a condition uses,
  *  `path` what the Service Layer calls it (a crossjoin prefixes the set). A condition on a field
  *  that is not there is an error: dropping it would answer more than was asked. */
-export function compileFilter(
+function compileFilter(
   fields: Map<string, B1Field>, filter: FilterCond[], entity: string, path: (field: string) => string = (x) => x, beas?: boolean,
 ): string | undefined {
   let out: string | undefined;

@@ -113,13 +113,13 @@ export async function tenantCurrency(tenantId: string): Promise<string | null> {
   }
 }
 
-export const transportFor = (c: Connector, target: "b1" | "beas"): B1Transport =>
+const transportFor = (c: Connector, target: "b1" | "beas"): B1Transport =>
   target === "beas" ? c.beas : c.b1;
 
 /** Map a B1Error to the closest ORPCError. Status + code come off the wire intact, so this is a
  *  lookup rather than a regex over a message. Agent-auth 401 is the exception: it never reached
  *  SAP, so it must not be phrased as a SAP rejection. Anything else is rethrown untouched. */
-export function toOrpcError(e: unknown): unknown {
+function toOrpcError(e: unknown): unknown {
   if (e instanceof ORPCError) return e;
   if (!(e instanceof B1Error)) return e;
   const message = e.message;

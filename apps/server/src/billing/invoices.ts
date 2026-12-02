@@ -111,7 +111,7 @@ async function loadCertificate(): Promise<Certificate> {
 
 const { pdf: _pdf, ...viewColumns } = getTableColumns(invoice);
 const view = { ...viewColumns, hasPdf: sql<boolean>`${invoice.pdf} is not null` };
-export type InvoiceView = Awaited<ReturnType<typeof getInvoice>>;
+type InvoiceView = Awaited<ReturnType<typeof getInvoice>>;
 
 export async function getInvoice(id: string) {
   const [row] = await db.select(view).from(invoice).where(eq(invoice.id, id)).limit(1);
@@ -126,7 +126,7 @@ export async function listInvoices(tenantId: string, { tenantView }: { tenantVie
     .where(and(eq(invoice.tenantId, tenantId), tenantView ? visibleToTenant : undefined))
     .orderBy(desc(invoice.issuedAt), desc(invoice.createdAt));
 }
-export const visibleToTenant = and(isNotNull(invoice.number), eq(invoice.tbaiStatus, "received"), eq(invoice.environment, "prod"));
+const visibleToTenant = and(isNotNull(invoice.number), eq(invoice.tbaiStatus, "received"), eq(invoice.environment, "prod"));
 
 /** What each tenant still owes, EUR cents, and how many of its invoices are past due. Reckoned per
  *  original invoice: its total plus its received correctives' (negative, by differences), while it is not
@@ -473,7 +473,7 @@ export async function invoicePreview(id: string): Promise<{ name: string; data: 
 }
 
 /** The stored PDF (null before receipt) — for the download routes. */
-export async function invoicePdf(id: string): Promise<Buffer | null> {
+async function invoicePdf(id: string): Promise<Buffer | null> {
   const [row] = await db.select({ pdf: invoice.pdf }).from(invoice).where(eq(invoice.id, id)).limit(1);
   return row?.pdf ?? null;
 }

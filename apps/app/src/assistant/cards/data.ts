@@ -10,7 +10,7 @@ import { entityPath } from "@confire/ui/navigation.ts";
 
 /** A route under `/$slug`, with the list's URL filters. */
 export type CardLink = { to: string; search?: Record<string, string> };
-export type CardRow = {
+type CardRow = {
   id: string; title: string; description?: string; info?: string; infoState?: ValueState; icon?: string; link?: CardLink;
 };
 export type ListCardData = { items: CardRow[]; total: number; openAll: CardLink | null };

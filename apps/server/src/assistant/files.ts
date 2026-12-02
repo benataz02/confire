@@ -25,7 +25,7 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 
 /** The type the assistant reads the bytes as, or null when it reads none of them. A spreadsheet's
  *  type is only its label (by its extension): what the bytes are decided whether it is one. */
-export function readableType(b: Buffer, name: string): string | null {
+function readableType(b: Buffer, name: string): string | null {
   return docType(b) ?? (isSheet(b, name) ? SHEET_MIME[name.split(".").pop()?.toLowerCase() ?? ""] ?? XLSX_MIME : null);
 }
 
@@ -34,7 +34,7 @@ export type FileRef = { kind: "assistant" | "project"; id: string; name: string;
 export const FileRefZ = z.object({ kind: z.enum(["assistant", "project"]), id: z.uuid(), name: z.string().min(1), mime: z.string() });
 
 /** Raw bytes per model call: Claude takes 32 MB a request, and base64 grows the bytes by 4/3. */
-export const REQUEST_FILE_CAP = 24 * 1024 * 1024;
+const REQUEST_FILE_CAP = 24 * 1024 * 1024;
 
 /** A file part's Confire metadata: the adapter forwards `title` only. */
 export type FileMeta = { title: string; file: FileRef };

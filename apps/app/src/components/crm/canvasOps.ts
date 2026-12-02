@@ -4,7 +4,7 @@ import { newStepKey, outcomeOf, type DealOutcome, type DealStep } from "@confire
 // draws two groups — the chain (open and won steps, in list order) and the lost exits under it — so every
 // move stays inside its group; the list keeps one order, the chain's steps first.
 
-export const isLost = (s: DealStep) => outcomeOf(s) === "lost";
+const isLost = (s: DealStep) => outcomeOf(s) === "lost";
 export const chainOf = (steps: readonly DealStep[]) => steps.filter((s) => !isLost(s));
 export const lostOf = (steps: readonly DealStep[]) => steps.filter(isLost);
 

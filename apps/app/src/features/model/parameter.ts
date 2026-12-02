@@ -11,12 +11,12 @@ import { placeParam } from "../../components/model-builder/structureOps.ts";
 type Translate = (key: string, ...params: string[]) => string;
 
 /** A control that can hold one type only sets it, and Type stays locked while it is picked. */
-export const CONTROL_TYPE: Partial<Record<Param["ui"], Param["type"]>> = { textarea: "string", checkbox: "boolean", slider: "number" };
+const CONTROL_TYPE: Partial<Record<Param["ui"], Param["type"]>> = { textarea: "string", checkbox: "boolean", slider: "number" };
 
 /** Switching control: its type, and a slider gets a range plus a default at its min — the handle
  *  always shows a position, so an empty value would draw as the min while the quote still waits.
  *  A list domain stays: the slider steps through its options. */
-export function withControl(p: Param, ui: Param["ui"]): Partial<Param> {
+function withControl(p: Param, ui: Param["ui"]): Partial<Param> {
   const type = CONTROL_TYPE[ui] ?? p.type;
   if (ui === "slider" && p.domain?.kind === "options") return { ui, type };
   if (ui === "slider") {
@@ -87,7 +87,7 @@ function domainIssue(p: Param, t: Translate): string | undefined {
 /** The parameter, checked against the model with it spliced in — so an unsaved rename resolves the
  *  way it will once saved. `at` is its index there: what checkModel's paths and the expression
  *  fields' ids name. */
-export function checkParam(draft: ModelDef, tables: TableCols[], p: Param) {
+function checkParam(draft: ModelDef, tables: TableCols[], p: Param) {
   const scope = modelWithParam(draft, p);
   const at = scope.parameters.findIndex((x) => x.key === p.key);
   const mine = at < 0 ? [] : checkModel(scope, tables).filter((x) => x.path.startsWith(`parameters[${at}]`));

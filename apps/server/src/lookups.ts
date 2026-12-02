@@ -31,7 +31,7 @@ export const DEFAULT_PAGE = Math.max(1, Number(process.env.B1_PAGE_SIZE) || 100)
  *  cap, since an open parameter wider than that could not be enumerated anyway. */
 const ENUM_MAX = 200;
 
-export type QueryPage = {
+type QueryPage = {
   rows: Record<string, unknown>[];
   /** $skip for the next page; absent = the last page. */
   nextSkip?: number;
@@ -68,7 +68,7 @@ export type RowCache = (kind: "masterdata" | "price_list", key: string, q?: RowQ
 /** A live read plus the two display-only fields the value-help dialog reads, and the sync
  *  frequency. Structurally the `query` column of config_masterdata; spelled out here so this
  *  module stays DB-free. */
-export type MasterdataQuery = QuerySource & {
+type MasterdataQuery = QuerySource & {
   labels?: Record<string, string>;
   hidden?: string[];
   syncMinutes?: number;
@@ -103,7 +103,7 @@ const asVal = (v: unknown): Val =>
   : typeof v === "object" ? null
   : String(v);
 
-export function tablesFromMasterdata(rows: MasterdataRow[]): Record<string, ResolvedTable> {
+function tablesFromMasterdata(rows: MasterdataRow[]): Record<string, ResolvedTable> {
   const out: Record<string, ResolvedTable> = {};
   for (const t of rows) if (t.kind === "table") out[t.name] = { columns: t.columns.map((c) => c.key), rows: t.rows };
   return out;
@@ -111,7 +111,7 @@ export function tablesFromMasterdata(rows: MasterdataRow[]): Record<string, Reso
 
 /** The query rows a model actually reads as a lookup. Masterdata is tenant-wide, so without this
  *  filter every model would load every tenant query. */
-export function queryRowsFor(model: ModelDef, rows: MasterdataRow[]): MasterdataQueryRow[] {
+function queryRowsFor(model: ModelDef, rows: MasterdataRow[]): MasterdataQueryRow[] {
   const named = referencedTables(model);
   return rows.filter((r): r is MasterdataQueryRow => r.kind === "query" && !!r.query && named.has(r.name));
 }
@@ -127,7 +127,7 @@ function project(ref: LookupRef, t: ResolvedTable, name: string, valueCol: strin
   return refRows(ref, t).map((r) => ({ value: r[vi] ?? null, label: String(r[li] ?? r[vi] ?? "") }));
 }
 
-export function optionsFromRef(ref: LookupRef, tables: Record<string, ResolvedTable>): Option[] {
+function optionsFromRef(ref: LookupRef, tables: Record<string, ResolvedTable>): Option[] {
   if (ref.source === "manual") return ref.options.map((o) => ({ value: o.value, label: o.label ?? String(o.value) }));
   const t = tables[ref.table];
   if (!t) throw new Error(text("LOOKUP_TABLE_UNKNOWN", ref.table));

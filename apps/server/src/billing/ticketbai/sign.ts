@@ -14,7 +14,7 @@ const DS = "http://www.w3.org/2000/09/xmldsig#";
 const XADES = "http://uri.etsi.org/01903/v1.3.2#";
 const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
 const SHA256 = "http://www.w3.org/2001/04/xmlenc#sha256";
-export const POLICY_URL = "https://www.gipuzkoa.eus/ticketbai/sinadura";
+const POLICY_URL = "https://www.gipuzkoa.eus/ticketbai/sinadura";
 /** SHA-256 of the policy document served at POLICY_URL (TicketBAI_Política_firma_v_1_2.pdf, 19-02-2026),
  *  computed 2026-11-16. Gipuzkoa's 2024 sample still carries v1.1's hash: a reissued policy changes this. */
 export const POLICY_HASH = "4LDJbY5hqHHHX858s9QV1P8yVGzo6H23P/iNRRv+PnQ=";

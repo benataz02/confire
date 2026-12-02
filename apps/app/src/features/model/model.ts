@@ -10,7 +10,7 @@ import type { ModelArea } from "@confire/config-engine";
 type Translate = (key: string, ...params: string[]) => string;
 
 /** Section ids, also the issue mapping's (builderMessages' sectionOf). */
-export const MODEL_SECTIONS = { settings: "settings", params: "params", rules: "rules", outputs: "outputs", history: "history" } as const satisfies Record<ModelArea, string>;
+const MODEL_SECTIONS = { settings: "settings", params: "params", rules: "rules", outputs: "outputs", history: "history" } as const satisfies Record<ModelArea, string>;
 
 export const modelSections = (t: Translate): Section[] => [
   {

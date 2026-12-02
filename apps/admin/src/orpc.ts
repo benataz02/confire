@@ -20,4 +20,3 @@ export const orpc = createTanstackQueryUtils(client);
 
 /** Who is at the panel, and why not (the root's gate). Cached for the page session. */
 export const meQuery = orpc.me.queryOptions({ staleTime: Infinity, retry: false });
-export type Me = Awaited<ReturnType<typeof client.me>>;

@@ -10,7 +10,7 @@ import type { DbOrTx } from "./lifecycle.ts";
 // steps; pipelineProblems is the gate on save, and a step deals sit on may not be removed — everything
 // else applies to them at once. Admins only (crmAdminProcedure). Configurations never read this.
 
-export const DealStepZ = z.object({
+const DealStepZ = z.object({
   key: z.string().max(40),
   label: z.string().max(200).optional(),
   outcome: z.enum(["open", "won", "lost"]).optional(),

@@ -93,7 +93,7 @@ const REVISION_WORDS: Record<MailLang, { yes: string; no: string; batches: strin
 };
 
 /** A revision as the lines its mail lists — the timeline's Revision, as text. */
-export function revisionLines(d: RevisionDiff, labels: Record<string, string>, lang: MailLang = "en"): string[] {
+function revisionLines(d: RevisionDiff, labels: Record<string, string>, lang: MailLang = "en"): string[] {
   const w = REVISION_WORDS[lang];
   const show = (v: unknown): string =>
     v === undefined || v === null || v === "" ? "—"

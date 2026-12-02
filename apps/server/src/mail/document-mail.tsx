@@ -49,7 +49,7 @@ export const letterSubject = (p: DocumentLetterProps) => `${p.brandName} — ${l
 
 const text = { color: "#1d2433", fontSize: 15, lineHeight: "24px", margin: "0 0 12px" } as const;
 
-export function DocumentLetter(p: DocumentLetterProps) {
+function DocumentLetter(p: DocumentLetterProps) {
   const w = LETTER[p.lang];
   const line = w.attached(docOf(p.lang, p.entity).our, p.docNum);
   return (
@@ -73,7 +73,7 @@ export type MailFailedProps = { docName: string; docNum: string; cardCode: strin
 
 const failedSubject = (p: MailFailedProps) => `${p.docName} ${p.docNum} was not emailed`;
 
-export function MailFailedMail(p: MailFailedProps) {
+function MailFailedMail(p: MailFailedProps) {
   return (
     <Layout brand={CONFIRE} preview={failedSubject(p)}>
       <H1>{failedSubject(p)}</H1>

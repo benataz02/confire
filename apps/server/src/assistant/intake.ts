@@ -29,7 +29,7 @@ export type Proposal = {
 };
 
 /** Frozen, so it caches with the model list after it. */
-export const INTAKE_SYSTEM = `You sort a manufacturer's incoming quote request (the client's drawings, photos and pasted email text) before anyone configures it.
+const INTAKE_SYSTEM = `You sort a manufacturer's incoming quote request (the client's drawings, photos and pasted email text) before anyone configures it.
 
 Answer:
 - modelId: the one model below the request is for, or null when none clearly fits. Never pick one to have an answer.

@@ -42,7 +42,7 @@ const staff = (userId: string): Actor => ({ userId, side: "internal" });
 
 // Similarity help: rank cached historic rows against the live (unsaved) entries. `values` are
 // the row's mapped param values, coerced to each param's type — what the Copy button applies.
-export async function searchSimilarRows(tenantId: string, configId: string, entries: Entries, items?: Entries[]) {
+async function searchSimilarRows(tenantId: string, configId: string, entries: Entries, items?: Entries[]) {
   const [project] = await db
     .select({ modelId: configuration.modelId })
     .from(configuration)

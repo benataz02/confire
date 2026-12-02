@@ -70,7 +70,7 @@ export async function hasWorkAccount(userId: string, email: string): Promise<boo
 
 /** Whether the user's Google sign-in is a Google Workspace account on `email`'s own domain (`hd`): the
  *  admin panel's second factor is that Workspace's 2-Step Verification (spec 2026-11-16 §5.2). */
-export async function isWorkspaceSignIn(userId: string, email: string): Promise<boolean> {
+async function isWorkspaceSignIn(userId: string, email: string): Promise<boolean> {
   const domain = email.toLowerCase().split("@")[1];
   return (await idTokenClaims(userId)).some(({ providerId, claims }) =>
     providerId === "google" && isWorkAccount("google", claims)
@@ -154,7 +154,7 @@ const orgPlugin = organization({
 });
 
 /** The organization a user is staff of — at most one (organizationLimit) — or undefined. */
-export async function staffOrgOf(userId: string): Promise<string | undefined> {
+async function staffOrgOf(userId: string): Promise<string | undefined> {
   const [row] = await db.select({ id: schema.member.organizationId }).from(schema.member)
     .where(and(eq(schema.member.userId, userId), notInArray(schema.member.role, EXTERNAL_ROLES))).limit(1);
   return row?.id;
@@ -360,7 +360,7 @@ export async function rememberActiveOrganization(
 }
 
 /** How often a session's lastSeenAt may move: the bell polls every 30 s, a write a minute is plenty. */
-export const SEEN_EVERY_MS = 60_000;
+const SEEN_EVERY_MS = 60_000;
 
 /** Stamps the session as seen now — "online now" in the admin panel (spec 2026-11-16 §5.3). A heartbeat,
  *  because Better Auth moves `updatedAt` at most once a day. The bell's poll calls it, in both apps. */

@@ -7,7 +7,7 @@ import { historyKey, type Entries, type ModelDef, type Val } from "@confire/conf
 // the item of one row and the width of another.
 
 export type HistoryDef = NonNullable<ModelDef["history"]>;
-export type ParamMatch = {
+type ParamMatch = {
   param: string; column: string; match: "exact" | "closeness" | "contains";
   weight: number; score: number; value: Val;
 };

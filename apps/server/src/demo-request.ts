@@ -21,9 +21,9 @@ const Lang = z.enum(["en", "es", "eu"]).catch("en");
 
 // The qualifying selects. The site deploys apart from this server, so an answer missing or unknown
 // (an old cached page, a newer form, a tampered value) is "" and still mailed, never refused.
-export const ERP = ["b1", "b1-beas", "sap-other", "other"] as const;
-export const VOLUME = ["lt10", "10-50", "50-200", "gt200"] as const;
-export const ROLE = ["management", "sales", "engineering", "it", "other"] as const;
+const ERP = ["b1", "b1-beas", "sap-other", "other"] as const;
+const VOLUME = ["lt10", "10-50", "50-200", "gt200"] as const;
+const ROLE = ["management", "sales", "engineering", "it", "other"] as const;
 const answer = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values).or(z.literal("")).catch("");
 
 export type Fit = "call" | "email" | "not-b1";
@@ -62,7 +62,7 @@ function utmOf(referer: string | undefined): Record<string, string> {
 
 /** The request in the CRM of the sales workspace, when one is named and exists. Never throws: a failure is
  *  logged and reported, and the visitor's answer is the mail's. */
-export async function recordLead(fields: DemoRequest, utm: Record<string, string>): Promise<void> {
+async function recordLead(fields: DemoRequest, utm: Record<string, string>): Promise<void> {
   const slug = process.env.SALES_WORKSPACE || "";
   if (!slug) return;
   try {

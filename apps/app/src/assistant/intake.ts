@@ -9,7 +9,7 @@ import { client } from "../orpc.ts";
 
 /** What the assistant reads, by the browser's type or the name's extension (a CSV's type is often
  *  empty). The server tells by the bytes; this only spares an upload it would refuse. */
-export const READABLE = [
+const READABLE = [
   "application/pdf", "image/png", "image/jpeg",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel",
   "application/vnd.oasis.opendocument.spreadsheet", "text/csv",

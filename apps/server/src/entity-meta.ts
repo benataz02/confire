@@ -30,7 +30,7 @@ export const beasSchemas = (tenantId: string, beas: B1Transport, refresh = false
   cached(tenantId, "beas_schemas", "", async () => ({ company: companyOf(beas), data: parseEntitySchemas(await beas.metadata()) }), { refresh });
 
 /** Reject an entity name the tenant's B1 does not expose, before it can reach a URL. */
-export async function assertEntity(tenantId: string, b1: B1Transport, name: string): Promise<B1EntityRef> {
+async function assertEntity(tenantId: string, b1: B1Transport, name: string): Promise<B1EntityRef> {
   const found = (await entityList(tenantId, b1)).find((e) => e.name === name);
   if (!found) throw new Error(t("ENTITY_SET_UNKNOWN", name));
   return found;
@@ -42,7 +42,7 @@ export async function assertEntity(tenantId: string, b1: B1Transport, name: stri
 // field, a section or a column here — the feature does — it only says what a declared one is.
 // No value helps: those are declared CFLs on the web side, as in Beas.
 
-export type FieldConstraint = {
+type FieldConstraint = {
   Type: B1FieldKind;
   EdmType: string;
   Label?: string;

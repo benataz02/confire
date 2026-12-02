@@ -116,8 +116,6 @@ export const SKILL_LIST = [
   { name: "model", description: "Building or changing a configuration model in the model builder, the masterdata it uses, and reading or restoring a model's versions.", instructions: MODEL },
 ] as const;
 
-export type SkillName = (typeof SKILL_LIST)[number]["name"];
-
 const TEMPLATE = "Load a skill before work it covers, then follow it; one already loaded in this chat is in the history, so reuse it.\n\n{skills}";
 
 /** The chat's middleware: the `load_skill` tool, its catalog in the tool's description. */

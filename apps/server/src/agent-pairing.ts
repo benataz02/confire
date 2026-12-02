@@ -55,7 +55,7 @@ export const PairBody = z.object({
 });
 
 /** A refusal the agent shows its user as is. */
-export class PairingError extends Error {
+class PairingError extends Error {
   constructor(readonly status: 400 | 404 | 503, message: string) {
     super(message);
   }
@@ -114,7 +114,7 @@ const STAMP = Buffer.from(STAMP_MARKER + " ".repeat(256));
 /** The exe with `server` written into its stamp slot, so the agent pairs with the server it was
  *  downloaded from. null when the slot is not there exactly once (an older build) or the URL does
  *  not fit. */
-export function stampServer(exe: Buffer, server: string): Buffer | null {
+function stampServer(exe: Buffer, server: string): Buffer | null {
   const at = exe.indexOf(STAMP);
   const url = Buffer.from(server);
   if (at < 0 || exe.indexOf(STAMP, at + 1) >= 0 || url.length > 256) return null;
@@ -165,7 +165,7 @@ function lanAddress(): string | null {
 
 const DIST = new URL("../../agent/dist/", import.meta.url).pathname;
 
-export const bundledAgentVersion: string | null = (() => {
+const bundledAgentVersion: string | null = (() => {
   try { return readFileSync(`${DIST}VERSION`, "utf8").trim() || null; } catch { return null; }
 })();
 
@@ -190,7 +190,7 @@ type AgentServices = { b1: boolean; beas: boolean; print: { gateway: boolean; cr
 
 /** The print engines an agent's /health reports, from either shape: an old agent's entity list
  *  means the Gateway is set up when it names any, and it never has Direct. */
-export function printServices(p: unknown): { gateway: boolean; crystal: boolean } {
+function printServices(p: unknown): { gateway: boolean; crystal: boolean } {
   if (Array.isArray(p)) return { gateway: p.length > 0, crystal: false };
   const o = p && typeof p === "object" ? (p as Record<string, unknown>) : {};
   return { gateway: o.gateway === true, crystal: o.crystal === true };

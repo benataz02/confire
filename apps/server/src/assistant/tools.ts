@@ -130,7 +130,7 @@ export function missingSources(input: CalcInput & Record<string, unknown>): stri
 }
 
 /** `configs.calculate` with a source required for every written value: no value from nowhere. */
-export function sourcedCalculate(ctx: CtxOf): AnyServerTool {
+function sourcedCalculate(ctx: CtxOf): AnyServerTool {
   const base = configsRouter.calculate["~orpc"].inputSchemas!.at(-1) as unknown as z.ZodObject;
   // No margin: it is the shop's commercial call, not a value read off a request.
   const input = base.omit({ margin: true }).extend({
@@ -148,7 +148,7 @@ export function sourcedCalculate(ctx: CtxOf): AnyServerTool {
 }
 
 /** The quotation as the quote page would post it; the panel draws it with "Review and post". */
-export const proposeQuotation = (ctx: ToolCtx): AnyServerTool =>
+const proposeQuotation = (ctx: ToolCtx): AnyServerTool =>
   procedureTool("configs.quoteDraft", configsRouter.quoteDraft as AnyProcedure, ctx, {
     name: "propose_quotation",
     describe: "Prepare the quotation of a configuration's picks for the user to review: the lines and totals SAP would get. It posts nothing: the user reviews and posts it on the quote page, from the card this shows.",
@@ -165,7 +165,7 @@ type SapEntity = keyof typeof CARD_FIELDS;
 
 /** SAP reads for the chat: three entity sets, the card's fields always in, the total asked for.
  *  Business partners are customers only: the chat looks them up to be a configuration's customer. */
-export const readSap = (ctx: CtxOf): AnyServerTool =>
+const readSap = (ctx: CtxOf): AnyServerTool =>
   procedureTool("entities.rows", entitiesRouter.rows as AnyProcedure, ctx, {
     cap: true,
     input: z.object({
@@ -215,7 +215,7 @@ function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
 }
 
 /** The SAP tools, each its b1 procedure. `b1.post` is the user's click and never one of them. */
-export const B1_TOOLS = ["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy"] as const;
+const B1_TOOLS = ["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy"] as const;
 /** The SAP tools that write: a proposal they answer ends the run (route.ts), like ask_user. */
 export const B1_WRITES: ReadonlySet<string> = new Set(["b1_write", "b1_copy"]);
 
@@ -376,7 +376,7 @@ export function proposalMessage(p: Proposal): string {
 type QuoteDraft = Awaited<ReturnType<typeof quoteDraft>>;
 /** The quotation as it will be posted: the customer, the currency and every line, with the AI's header
  *  over the draft's — QUOTE_HEADER lets it set CardCode and DocCurrency, so the user sees both. */
-export function quotationMessage(d: QuoteDraft, header: Record<string, unknown> = {}): string {
+function quotationMessage(d: QuoteDraft, header: Record<string, unknown> = {}): string {
   const h: Record<string, unknown> = { ...d.data, ...header };
   const lines = (h.DocumentLines as Record<string, unknown>[] | undefined) ?? [];
   const head = Object.entries(h).filter(([k]) => k !== "DocumentLines").map(([k, v]) => {

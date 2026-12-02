@@ -17,7 +17,7 @@ export type PdfInvoice = {
 };
 
 /** The reasons TicketBAI's `Codigo` names (ClaveTipoFacturaType). */
-export const CORRECTIVE_REASONS: Record<string, string> = {
+const CORRECTIVE_REASONS: Record<string, string> = {
   R1: "Error fundado en derecho y Art. 80 Uno, Dos y Seis LIVA",
   R2: "Artículo 80 Tres LIVA (concurso de acreedores)",
   R3: "Artículo 80 Cuatro LIVA (créditos incobrables)",

@@ -263,7 +263,7 @@ export async function refusal(res: Response): Promise<string> {
 
 // --- TheirStack ---------------------------------------------------------------------------------------
 
-export const bandOf = (n: number | null | undefined): string | null =>
+const bandOf = (n: number | null | undefined): string | null =>
   n == null ? null : n < 10 ? "1-9" : n < 50 ? "10-49" : n < 250 ? "50-249" : n < 1000 ? "250-999" : "1000+";
 
 const TS_PAGE = 25;

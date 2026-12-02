@@ -25,7 +25,7 @@ export const PatchZ = {
 
 /** Where a written value came from (assistant spec §4.7): the exact text read off a file, or the
  *  user's own words in a chat. */
-export const SourceZ = z.union([
+const SourceZ = z.union([
   z.object({
     file: z.string().min(1).describe("The file's name"),
     page: z.number().int().nullable().describe("The page it was read on, or null for an image"),

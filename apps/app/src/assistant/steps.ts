@@ -6,7 +6,7 @@ import type { UIMessage } from "@tanstack/ai-react";
 
 type Part = UIMessage["parts"][number];
 export type ToolCall = Extract<Part, { type: "tool-call" }>;
-export type Thinking = Extract<Part, { type: "thinking" }>;
+type Thinking = Extract<Part, { type: "thinking" }>;
 export type Step = ToolCall | Thinking;
 export type Block =
   | { kind: "text"; part: Extract<Part, { type: "text" }> }

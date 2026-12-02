@@ -37,7 +37,7 @@ function MultiDefault({ ctx }: { ctx: ControlContext }) {
 }
 
 // Friendly name, glyph, and the one-line rule that decides when each control is the right one.
-export const UI_META: Record<Param["ui"], { text: string; icon: string; hint: string }> = {
+const UI_META: Record<Param["ui"], { text: string; icon: string; hint: string }> = {
   input: { text: "MODEL_UI_INPUT", icon: "edit", hint: "MODEL_UI_INPUT_HINT" },
   textarea: { text: "MODEL_UI_TEXTAREA", icon: "document-text", hint: "MODEL_UI_TEXTAREA_HINT" },
   dropdown: { text: "MODEL_UI_DROPDOWN", icon: "slim-arrow-down", hint: "MODEL_UI_DROPDOWN_HINT" },

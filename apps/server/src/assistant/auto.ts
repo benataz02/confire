@@ -20,14 +20,14 @@ export const userAutoWrite = async (tenantId: string, userId: string): Promise<b
 /** The tools whose answer can carry text a client wrote: a client's request lists (their names), and
  *  — named by the input field holding the configuration — any configuration that is a client's
  *  request (its entries, its comments on the timeline, its name). Read by the chat's guard (route.ts). */
-export const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["requests_rows"]);
-export const CLIENT_PROJECT_TOOLS: Readonly<Record<string, string>> = {
+const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["requests_rows"]);
+const CLIENT_PROJECT_TOOLS: Readonly<Record<string, string>> = {
   configs_get: "id", configs_calculate: "id", configs_select: "id", configs_similar: "id",
   propose_quotation: "configIds", timeline_list: "configId",
 };
 
 /** A configuration that is a client's request (portal), in this workspace. */
-export async function isClientProject(tenantId: string, configId: unknown): Promise<boolean> {
+async function isClientProject(tenantId: string, configId: unknown): Promise<boolean> {
   if (typeof configId !== "string" || !/^[0-9a-f-]{36}$/i.test(configId)) return false;
   const [p] = await db.select({ id: configuration.id }).from(configuration)
     .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId), isNotNull(configuration.portalCardCode))).limit(1);

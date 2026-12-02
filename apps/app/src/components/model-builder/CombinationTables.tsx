@@ -15,7 +15,7 @@ type Update = (fn: (d: ModelDef) => ModelDef) => void;
 type Cell = Exclude<Val, string[]>;
 
 // "true"/"false" -> boolean, numeric -> number, "" -> null, else string.
-export const parseLit = (s: string): Cell =>
+const parseLit = (s: string): Cell =>
   s === "" ? null : s === "true" ? true : s === "false" ? false : !Number.isNaN(Number(s)) ? Number(s) : s;
 
 /** A grid row's place in its list — what a selection hands back. */

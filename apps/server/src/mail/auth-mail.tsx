@@ -19,7 +19,7 @@ export function VerifyEmail({ brand, name, url }: AuthMailProps) {
   );
 }
 
-export function ResetPassword({ brand, name, url }: AuthMailProps) {
+function ResetPassword({ brand, name, url }: AuthMailProps) {
   return (
     <Layout brand={brand} preview={`Reset your ${brand.name} password`}>
       <H1>Reset your password</H1>

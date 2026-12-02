@@ -60,7 +60,7 @@ const INVITATION_COPY: Record<MailLang, (p: InvitationProps, until: string) => I
 const invitationCopy = (p: InvitationProps) =>
   INVITATION_COPY[p.lang](p, p.expiresAt.toLocaleDateString(MAIL_LOCALE[p.lang], { day: "numeric", month: "long", year: "numeric" }));
 
-export function PortalInvitation(p: InvitationProps) {
+function PortalInvitation(p: InvitationProps) {
   const c = invitationCopy(p);
   return (
     <Layout brand={p.brand} preview={c.subject} lang={p.lang}>
@@ -214,7 +214,7 @@ const CLIENT_COPY_EN: ClientCopy = {
 
 const CLIENT_COPY: Record<MailLang, ClientCopy> = { en: CLIENT_COPY_EN, es: CLIENT_COPY_ES };
 
-export function ClientProjectMail(p: ClientProjectProps) {
+function ClientProjectMail(p: ClientProjectProps) {
   const c = CLIENT_COPY[p.lang][p.kind](p);
   const ui = CLIENT_UI[p.lang];
   return (
@@ -293,7 +293,7 @@ const STAFF_COPY: Record<StaffEventKind, (p: StaffRequestProps) => { subject: st
   }),
 };
 
-export function StaffRequestMail(p: StaffRequestProps) {
+function StaffRequestMail(p: StaffRequestProps) {
   const c = STAFF_COPY[p.kind](p);
   return (
     <Layout brand={p.brand} preview={c.lead}>
@@ -316,7 +316,7 @@ export type ClientOnboardedProps = {
   brand: Brand; clientName: string; clientEmail: string; cardCode: string; cardName: string; url: string;
 };
 
-export function ClientOnboardedMail(p: ClientOnboardedProps) {
+function ClientOnboardedMail(p: ClientOnboardedProps) {
   return (
     <Layout brand={p.brand} preview={`${p.cardName} is on your customer portal`}>
       <H1>{p.cardName} is on your customer portal</H1>

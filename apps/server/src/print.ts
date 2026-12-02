@@ -21,10 +21,10 @@ import { cached } from "./sap-cache.ts";
 
 export type PrintedDocument = { pdf: string; fileName: string };
 
-export const REPORT_PREFIX: Record<string, string> = { Quotations: "QUT", Orders: "RDR", DeliveryNotes: "DLN", Invoices: "INV" };
+const REPORT_PREFIX: Record<string, string> = { Quotations: "QUT", Orders: "RDR", DeliveryNotes: "DLN", Invoices: "INV" };
 
 /** B1's report code for a document: QUT2 prints an items quotation, QUT1 a service one. */
-export const reportCode = (entity: string, docType: unknown): string =>
+const reportCode = (entity: string, docType: unknown): string =>
   REPORT_PREFIX[entity] + (docType === "dDocument_Service" ? "1" : "2");
 
 

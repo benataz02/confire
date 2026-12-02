@@ -16,7 +16,7 @@ import { t } from "./i18n/index.ts";
 // exclusive, one open invitation per address and workspace. Each is checked on send for a known
 // account and again on accept, under the user row's lock (the schema has no unique (org, user) index).
 
-export const STAFF_ROLES = ["admin", "member"] as const;
+const STAFF_ROLES = ["admin", "member"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 const INVITATION_DAYS = 14;

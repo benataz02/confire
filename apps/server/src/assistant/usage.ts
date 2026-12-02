@@ -12,7 +12,7 @@ import { t as text } from "../i18n/index.ts";
 /** $ per million tokens; `cacheWrite` is the 5-minute write, `cacheWrite1h` the 1-hour one. Checked
  *  2026-11-02 against the Claude API skill's pricing (Sonnet 5.5 cache reads are $0.20, not 0.1x). */
 type Price = { input: number; cacheWrite: number; cacheWrite1h: number; cacheRead: number; output: number; over100k?: Omit<Price, "over100k"> };
-export const PRICES: Record<string, Price> = {
+const PRICES: Record<string, Price> = {
   "claude-sonnet-5-5": { input: 2, cacheWrite: 2.5, cacheWrite1h: 4, cacheRead: 0.20, output: 10 },
   "claude-opus-5-5": { input: 4, cacheWrite: 5, cacheWrite1h: 8, cacheRead: 0.20, output: 20 },
   "claude-haiku-5-5": {
@@ -54,7 +54,7 @@ export type Meter = {
 };
 
 /** Claude's web search: $10 per 1,000 searches, on top of tokens (web fetch costs tokens only). */
-export const WEB_SEARCH_USD = 0.01;
+const WEB_SEARCH_USD = 0.01;
 
 /** The skill a `load_skill` call names. */
 const skillOf = (args: string): string | null => {
@@ -178,7 +178,7 @@ export async function offReason(tenantId: string): Promise<"switch" | "no_key" |
   return available() ? null : "no_key";
 }
 
-export const overLimit = async (tenantId: string): Promise<boolean> => (await monthUsage(tenantId)).cost >= MONTHLY_LIMIT_USD;
+const overLimit = async (tenantId: string): Promise<boolean> => (await monthUsage(tenantId)).cost >= MONTHLY_LIMIT_USD;
 
 /** Before any model call: the workspace's switch, a provider to call, and money left this month. */
 export async function assertAssistant(tenantId: string): Promise<void> {

@@ -92,8 +92,8 @@ export function table(rows: Record<string, unknown>[]) {
 
 // --- proposals -----------------------------------------------------------------------------------
 
-export type Change = { before: unknown; after: unknown };
-export const ProposalZ = z.object({
+type Change = { before: unknown; after: unknown };
+const ProposalZ = z.object({
   op: z.enum(["create", "update", "copy"]),
   entity: EntityZ,
   key: KeyZ.optional(),

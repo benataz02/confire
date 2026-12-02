@@ -178,7 +178,7 @@ type Ctx = { companyId: string; personId: string | null; dealId: string | null; 
 /** Fill from notes: what the note proposes, before → after, each line ticked to apply; Accept applies the
  *  ticked ones through the usual procedures (a task, the person's title, the deal's qualification, an
  *  email permission with this note as evidence). */
-export function FillFromNotesDialog({ activityId, ctx, onClose }: { activityId: string; ctx: Ctx; onClose: () => void }) {
+function FillFromNotesDialog({ activityId, ctx, onClose }: { activityId: string; ctx: Ctx; onClose: () => void }) {
   const t = useT();
   const invalidate = useCrmInvalidate();
   const q = useQuery({ ...orpc.crm.activities.fillFromNotes.queryOptions({ input: { id: activityId } }), staleTime: Infinity, retry: false });
@@ -254,7 +254,7 @@ export function FillFromNotesDialog({ activityId, ctx, onClose }: { activityId: 
 
 /** Draft follow-up: the model writes the email from the note in the person's language; the user's own
  *  mail client opens it (Confire sends nothing) and an `email` activity is logged. */
-export function DraftFollowUpDialog({ activityId, to, companyId, personId, onClose }: {
+function DraftFollowUpDialog({ activityId, to, companyId, personId, onClose }: {
   activityId: string; to: string | null; companyId: string; personId: string | null; onClose: () => void;
 }) {
   const t = useT();

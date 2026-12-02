@@ -21,7 +21,7 @@ export type PersonRow = {
 type CompanyCtx = { id: string; name: string; country: string | null; exclusionCheckedAt: Date | string | null };
 
 /** `mailto:` with the follow-up's subject and body; France's footer when the rule asks for it. */
-export function mailtoOf(p: PersonRow, company: CompanyCtx, t: T, footer: boolean) {
+function mailtoOf(p: PersonRow, company: CompanyCtx, t: T, footer: boolean) {
   const body = [t("CRM_MAIL_BODY", p.name.split(" ")[0] ?? p.name), footer ? `\n\n—\n${t("CRM_MAIL_FOOTER_FR")}` : ""].join("");
   return `mailto:${encodeURIComponent(p.email ?? "")}?subject=${encodeURIComponent(t("CRM_MAIL_SUBJECT", company.name))}&body=${encodeURIComponent(body)}`;
 }
@@ -140,7 +140,7 @@ export function PeoplePanel({ company, people }: { company: CompanyCtx; people: 
 }
 
 /** Add or edit a person. */
-export function PersonDialog({ companyId, person, onClose }: { companyId: string; person: PersonRow | null; onClose: () => void }) {
+function PersonDialog({ companyId, person, onClose }: { companyId: string; person: PersonRow | null; onClose: () => void }) {
   const t = useT();
   const invalidate = useCrmInvalidate();
   const [f, setF] = useState({
@@ -184,7 +184,7 @@ const BASES: Basis[] = ["consent", "customer", "legitimate_interest"];
 
 /** What a channel may be used for, as a person records it: allowed or objected, on what basis, with the
  *  evidence (the call, the email, the contract). */
-export function PermissionDialog({ person, onClose }: { person: PersonRow; onClose: () => void }) {
+function PermissionDialog({ person, onClose }: { person: PersonRow; onClose: () => void }) {
   const t = useT();
   const invalidate = useCrmInvalidate();
   const [channel, setChannel] = useState<PermissionChannel>("email");

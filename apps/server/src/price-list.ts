@@ -12,7 +12,7 @@ import { entry, fail, fill, isFresh, type RowsHeader } from "./sap-cache.ts";
 // configuration's Refresh (`configs.sync`). SAP must allow ITM1 in b1s_sqltable.conf and grant the
 // user SQL queries; a refusal is the entry's `error`, which the configuration names (no fallback).
 
-export const PRICE_PAGE = 500;
+const PRICE_PAGE = 500;
 
 /** The list a model's prices come from — only a model with a BOM has prices to read. */
 export const priceListOf = (def: ModelDef): number | undefined => (def.bom.length ? def.pricing.priceList : undefined);

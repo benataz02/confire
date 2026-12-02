@@ -34,7 +34,7 @@ const HOUR = 60 * MINUTE;
 /** How long each kind lasts. null: no clock — forever (a company's local currency is fixed when its
  *  database is created; a schema until Refresh or PARSER_EPOCH), until the next run (a report), or
  *  the entry's own (a masterdata's `syncMinutes`, passed by its caller). */
-export const LIFETIME_MS: Record<CacheKind, number | null> = {
+const LIFETIME_MS: Record<CacheKind, number | null> = {
   schema: null, entity_list: 24 * HOUR, beas_schemas: 24 * HOUR, currency: null, open_counts: 10 * MINUTE,
   print_layout: 2 * HOUR, masterdata: null, price_list: 24 * HOUR, report: null,
 };

@@ -17,7 +17,7 @@ export type DocumentFlow = {
   label: string;
 };
 
-export const DOCUMENT_FLOWS: DocumentFlow[] = [
+const DOCUMENT_FLOWS: DocumentFlow[] = [
   { source: "Quotations", target: "Orders", baseType: 23, label: "Sales Quotation to Sales Order" },
   { source: "Orders", target: "DeliveryNotes", baseType: 17, label: "Sales Order to Delivery" },
   { source: "Orders", target: "Invoices", baseType: 17, label: "Sales Order to Invoice" },

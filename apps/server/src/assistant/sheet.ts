@@ -98,7 +98,7 @@ type Rel = { Id: string; Target: string };
 type Attrs = Record<string, string | undefined>;
 
 /** Each pivot table as one block of text, or none. Never throws: a pivot it cannot read is left out. */
-export function pivotText(b: Buffer): string[] {
+function pivotText(b: Buffer): string[] {
   try {
     const zipped = CFB.read(b, { type: "buffer" });
     const file = (path: string) => {

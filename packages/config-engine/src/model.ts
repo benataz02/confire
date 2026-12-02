@@ -129,7 +129,7 @@ export const OperationZ = z.object({
  *  the line follows Beas the way a BOM line follows the price list — never a copied number. */
 export const OPERATION_VARS = ["beasSetup", "beasRun", "beasRate"] as const;
 
-export const HistoryMappingZ = z.object({
+const HistoryMappingZ = z.object({
   param: KeyZ,
   /** Set: `param` is a column of this table — the items grid — matched against every row; the best one counts. */
   table: KeyZ.optional(),
@@ -137,7 +137,6 @@ export const HistoryMappingZ = z.object({
   match: z.enum(["exact", "closeness", "contains"]),
   weight: z.number().positive().default(1),
 });
-export type HistoryMapping = z.infer<typeof HistoryMappingZ>;
 
 /** A mapping's key in `configs.similar`'s entries and values: the parameter's own, or
  *  `<table>.<column>` — a dot no KeyZ holds, so the two never collide. */

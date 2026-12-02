@@ -6,7 +6,7 @@ import { amount, madrid, totals, type Line } from "./money.ts";
 // signature's document digest is the SHA-256 of exactly this string (sign.ts), with no canonicalizer.
 
 export type Party = { nif: string; name: string; postalCode?: string; address?: string };
-export type Software = { license: string; developerNif: string; name: string; version: string };
+type Software = { license: string; developerNif: string; name: string; version: string };
 /** The invoice this one chains to: its series, number, issue date (dd-mm-yyyy) and 100 signature chars. */
 export type Previous = { series: string; number: string; date: string; signature100: string } | null;
 export type CorrectiveCode = "R1" | "R2" | "R3" | "R4" | "R5";
@@ -20,7 +20,7 @@ export type AltaInput = {
 export type AnulacionInput = { issuer: Party; series: string; number: string; date: string; software: Software };
 
 /** C14N text escaping (the attribute values we write are our own constants and ids). */
-export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r/g, "&#xD;");
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r/g, "&#xD;");
 const el = (name: string, ...children: (string | false | null | undefined)[]) => `<${name}>${children.filter(Boolean).join("")}</${name}>`;
 const txt = (name: string, value: string) => el(name, esc(value));
 

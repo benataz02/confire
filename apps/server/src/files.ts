@@ -21,7 +21,7 @@ import { localizeError, t } from "./i18n/index.ts";
 // tenant in its path — is a tenant's branding logo (D20): a mail needs an absolute public URL for it.
 
 export const FILE_MAX = 10 * 1024 * 1024;
-export const LOGO_MAX = 1024 * 1024;
+const LOGO_MAX = 1024 * 1024;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The body, counted on the stream: null as soon as it passes `max`, never buffered past it (the

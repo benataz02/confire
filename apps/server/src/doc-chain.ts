@@ -141,7 +141,7 @@ const SLOTS = 50;
 const COLS = "H.ObjType, L.DocEntry, L.LineNum, L.BaseType, L.BaseEntry, L.BaseLine, L.U_CF_Config, L.ShipDate, " +
   "H.DocNum, H.DocDate, H.DocStatus, H.CardCode, H.DocTotal";
 const OURS = `(${Array.from({ length: SLOTS }, (_, i) => `Q.DocEntry = :q${i + 1}`).join(" OR ")})`;
-export const CHAIN_SQL = [
+const CHAIN_SQL = [
   `SELECT ${COLS} FROM QUT1 L INNER JOIN OQUT H ON H.DocEntry = L.DocEntry INNER JOIN OQUT Q ON Q.DocEntry = L.DocEntry WHERE ${OURS}`,
   `SELECT ${COLS} FROM RDR1 L INNER JOIN ORDR H ON H.DocEntry = L.DocEntry INNER JOIN OQUT Q ON Q.DocEntry = L.BaseEntry ` +
     `WHERE L.BaseType = 23 AND ${OURS}`,

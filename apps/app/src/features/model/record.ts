@@ -6,14 +6,13 @@ import type { Row } from "@confire/ui/types.ts";
 // with no mapping), the constraints split by kind (the page lists them apart), and the portal
 // columns of the `config_model` row beside them.
 
-export type PortalPricing = "indicative" | "request";
+type PortalPricing = "indicative" | "request";
 /** What the builder saves: the definition and the two portal columns beside it. */
 export type ModelRow = { definition: ModelDef; portal: boolean; portalPricing: PortalPricing };
 
 const PRICING = ["priceList", "operationTable", "margin", "quoteItemCode"] as const;
 const HISTORY = ["table", "mappings", "display"] as const;
 
-export type ExprRule = Extract<Constraint, { kind: "expr" }>;
 export type ComboTable = Extract<Constraint, { kind: "table" }>;
 
 export function toRecord(m: ModelRow): Row {

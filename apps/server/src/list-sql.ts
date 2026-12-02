@@ -17,7 +17,7 @@ import { t } from "./i18n/index.ts";
  *  column, or a `sql` expression for values the row derives (`customer->>'cardName'`).
  *  `kind` decides only two things: whether free-text search touches the column, and nothing else —
  *  the expression is expected to already carry the right SQL type, so there is no casting here. */
-export type SqlField = { col: Column | SQL; kind: "string" | "number" | "date" | "enum" };
+type SqlField = { col: Column | SQL; kind: "string" | "number" | "date" | "enum" };
 export type SqlFields = Record<string, SqlField>;
 
 /** Column and SQL are different overloads on every drizzle operator, so a `Column | SQL` union

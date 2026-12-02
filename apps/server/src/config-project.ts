@@ -181,14 +181,14 @@ export async function liveEngine(
 
 /** The General fields' message keys. `__`: they share the page's data-param namespace with
  *  parameter and table keys. */
-export const NAME_KEY = "__name";
-export const CUSTOMER_KEY = "__customer";
-export const BATCHES_KEY = "__batches";
+const NAME_KEY = "__name";
+const CUSTOMER_KEY = "__customer";
+const BATCHES_KEY = "__batches";
 
 /** What a project still needs before it is calculated and quoted, in form order: General's name,
  *  customer and batch quantities, then the model's required parameters and items grid. Empty is
  *  the whole gate — the calculation waits for it, and the page's Create quote shows once it is. */
-export function missingOf(
+function missingOf(
   model: ModelDef, lookups: ResolvedLookups, prop: Propagation,
   p: Pick<Configuration, "name" | "customer" | "batches" | "tables">,
 ): Notice[] {
@@ -223,7 +223,7 @@ function inLanguage(n: Notice): Notice {
  *  masterdata row the model reads changed in a refill or was edited after it — a price change must
  *  reach the candidates, not only the quotation, and a refill that read the same rows changes
  *  nothing. Absent counts as stale. */
-export function isStale(calculatedAt: Date | null, model: LoadedModel, md: MasterdataRow[], prices: PriceState | null): boolean {
+function isStale(calculatedAt: Date | null, model: LoadedModel, md: MasterdataRow[], prices: PriceState | null): boolean {
   if (!calculatedAt) return true;
   if (calculatedAt < model.updatedAt) return true;
   if (prices?.changedAt && prices.changedAt > calculatedAt) return true;

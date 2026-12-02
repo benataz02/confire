@@ -46,14 +46,14 @@ export const CopyInputZ = CopyZ.extend({
 export type CopyInput = z.infer<typeof CopyInputZ>;
 
 /** Writes are curated-only. */
-export const curated = (entity: string): EntityProfile => {
+const curated = (entity: string): EntityProfile => {
   const p = profileOf(entity);
   if (!p) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_READ_ONLY", entity) });
   return p;
 };
 
 /** A copy's flow and its source documents, read from B1 — for the draft and for the post alike. */
-export async function copySources(b1: B1Transport, input: z.infer<typeof CopyZ>) {
+async function copySources(b1: B1Transport, input: z.infer<typeof CopyZ>) {
   const flow = findFlow(input.sourceEntity, input.targetEntity);
   if (!flow)
     throw new ORPCError("BAD_REQUEST", { message: t("COPY_NO_FLOW", input.sourceEntity, input.targetEntity) });
@@ -63,9 +63,9 @@ export async function copySources(b1: B1Transport, input: z.infer<typeof CopyZ>)
 }
 
 /** A part line and the item it goes on: its own code, or SAP's spelling of an item made since. */
-export type Part = PartLine & { item: string };
+type Part = PartLine & { item: string };
 /** An item a copy creates: `from` is the generic item it duplicates. */
-export type NewItem = { code: string; name: string; from: string };
+type NewItem = { code: string; name: string; from: string };
 
 /**
  * A copy and what it has to make first (doc-copy.ts, "configured parts"): the sources as they will be

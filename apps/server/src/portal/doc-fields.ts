@@ -15,7 +15,7 @@ export const DocEntityZ = z.enum(DOC_ENTITIES);
  *  shows total and status to the client. */
 export const ALWAYS = ["DocEntry", "DocNum", "DocDate", "DocumentStatus", "DocTotal", "DocCurrency"];
 /** The fence field (§13): a list appends `CardCode eq …` after compiling, so it is never a column. */
-export const NEVER = ["CardCode"];
+const NEVER = ["CardCode"];
 /** An entity with no setting shows these, the internal lists' own columns. Not Comments: B1's
  *  Remarks often hold internal notes, so an admin opts it in. */
 export const DOC_DEFAULTS: PortalDocFields = {

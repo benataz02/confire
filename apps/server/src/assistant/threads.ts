@@ -190,7 +190,7 @@ const fileOf = (p: ContentPart): FileRef | null =>
 /** A user turn's page context (route.ts `contextPart`): what the user is looking at, for the model
  *  only. It rides in the stored turn, so the prompt prefix stays the same from turn to turn; the
  *  panel, the chat search and `lastDrop` never show it. */
-export const isContext = (p: ContentPart): boolean =>
+const isContext = (p: ContentPart): boolean =>
   p.type === "text" && !!(p.metadata as { pageContext?: boolean } | undefined)?.pageContext;
 
 /** Stored messages as the panel gets them: without the page context parts. */
@@ -206,7 +206,7 @@ export type MessageMeta = { prefix?: string; resetThinking?: boolean; at?: strin
 const metaOf = (m: ModelMessage) => (m.metadata ?? {}) as MessageMeta;
 
 /** An earlier run's message without its thinking. */
-export function withoutThinking(m: ModelMessage): ModelMessage {
+function withoutThinking(m: ModelMessage): ModelMessage {
   if (!m.thinking?.length) return m;
   const { thinking: _t, blockOrder, ...rest } = m;
   const order = blockOrder?.filter((b) => b.type !== "thinking");

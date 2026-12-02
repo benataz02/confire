@@ -177,7 +177,7 @@ const itemKey = (v: Val | undefined) => (typeof v === "string" ? v.trim().toUppe
  *  cache is one filtered page of SAP, not its item master. Keyed case-blind, as SQL Server's
  *  collation matches, and answered in SAP's own spelling.
  *  ponytail: one call per code — a grid is a handful of parts; one `or` filter if they grow. */
-export async function sapItemsOf(b1: B1Transport, project: ConfigurationRow, model: ModelDef): Promise<SapItems> {
+async function sapItemsOf(b1: B1Transport, project: ConfigurationRow, model: ModelDef): Promise<SapItems> {
   const items = itemsTableOf(model);
   const codes = new Set((items ? project.tables[items.key] ?? [] : []).map((r) => r[ITEM_COL]).filter((v): v is string => !!itemKey(v)).map((v) => v.trim()));
   const found = await Promise.all([...codes].map(async (code) => {
@@ -230,7 +230,7 @@ export function buildQuoteSeed(
 
 /** Engineered value and cost of the selected candidates. Same builder as the lines, so the stored
  *  margin matches the quotation that was sent to the cent. */
-export function quotedTotals(
+function quotedTotals(
   project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups,
 ): { value: number; cost: number } {
   const { value, cost } = buildQuoteLines(project, model, lookups);

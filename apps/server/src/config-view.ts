@@ -99,7 +99,7 @@ export function uncataloguedOperations(candidates: ConfigCandidate[]): string[] 
 }
 
 /** The view, from a live project. Pure: everything it reads is already loaded. */
-export function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" | "lookups" | "prop" | "missing" | "calculation">) {
+function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" | "lookups" | "prop" | "missing" | "calculation">) {
   const { row, lookups, prop } = live;
   const model = live.model.definition;
   const stored = row.candidates;
@@ -157,7 +157,6 @@ export function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "pr
     issues: issuesOf(live, capped),
   };
 }
-export type ConfigView = ReturnType<typeof composeView>;
 
 /** A staff read: the live project (refreshed when stale and writable), composed. */
 export async function configView(tenantId: string, where: SQL, cache?: RowCache) {

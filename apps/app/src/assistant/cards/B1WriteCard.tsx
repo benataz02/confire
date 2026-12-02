@@ -13,7 +13,7 @@ import type { CardCtx } from "./registry.tsx";
 // (auto mode, or after Post) shows the record and opens it.
 
 type Change = { before: unknown; after: unknown };
-export type B1Proposal = {
+type B1Proposal = {
   op: "create" | "update" | "copy"; entity: string; key?: unknown; etag?: string;
   payload: Record<string, unknown>; changes?: Record<string, Change>; title?: string;
 };

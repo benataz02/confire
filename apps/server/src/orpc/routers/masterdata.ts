@@ -19,7 +19,7 @@ import { t } from "../../i18n/index.ts";
 import { addModelVersion } from "../../model-versions.ts";
 import { assertSap } from "../../sap-access.ts";
 
-export { masterdataRows };
+;
 
 // Tenant masterdata: one entity, two kinds. "table" keeps its values here; "query" keeps a live
 // B1/Beas read. Models reference either by name (a rename is carried into them: save) and never

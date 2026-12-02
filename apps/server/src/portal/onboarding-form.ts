@@ -16,16 +16,16 @@ import { t } from "../i18n/index.ts";
 /** No setting can put these on the form: the server's own (CardCode, CardType, Series, the dedup
  *  key, and the header's phone, email and default contact, which leadPayload copies from the
  *  contact) and the commercial terms a supplier sets, never its prospect. */
-export const ONBOARDING_DENYLIST = new Set([
+const ONBOARDING_DENYLIST = new Set([
   "CardCode", "CardType", "Series", "U_CF_Key", "Phone1", "EmailAddress", "ContactPerson",
   "CreditLimit", "MaxCommitment", "PriceListNum", "DiscountPercent", "PayTermsGrpCode", "SalesPersonCode",
 ]);
 
 /** The Company section's code defaults, always first. The admin's extras follow in settings order. */
-export const COMPANY_DEFAULTS = ["CardName", "FederalTaxID"];
+const COMPANY_DEFAULTS = ["CardName", "FederalTaxID"];
 const ADDRESS = ["Street", "ZipCode", "City", "Country"];
 const CONTACT = ["FirstName", "LastName", "Phone1", "E_Mail"];
-export const SHIP_TO_SAME = "ShipToSame";
+const SHIP_TO_SAME = "ShipToSame";
 /** Required by code. A hidden Ship-to (ShipToSame) is not validated, on the page or here. */
 const REQUIRED = ["CardName", "FederalTaxID", "BillTo.Street", "BillTo.City", "BillTo.Country", "ShipTo.Street", "ShipTo.City", "ShipTo.Country", "Contact.LastName"];
 export const COUNTRY_FIELDS = ["BillTo.Country", "ShipTo.Country"];
