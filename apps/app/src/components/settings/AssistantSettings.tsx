@@ -23,7 +23,8 @@ export function AssistantSettings() {
   );
 }
 
-function SwitchCard() {
+/** The workspace's settings and their save, which the three switch cards share. */
+function useAssistantSettings() {
   const i18n = useI18n();
   const qc = useQueryClient();
   const q = useQuery(orpc.assistant.settings.queryOptions());
@@ -33,6 +34,12 @@ function SwitchCard() {
       void qc.invalidateQueries({ queryKey: orpc.assistant.key() });
     },
   }));
+  return { q, save };
+}
+
+function SwitchCard() {
+  const i18n = useI18n();
+  const { q, save } = useAssistantSettings();
   return (
     <Block id="assistant-switch" title={i18n.getText("ASSISTANT_SWITCH")} subtitle={i18n.getText("ASSISTANT_SWITCH_SUB")}
       actions={q.data ? (
@@ -54,14 +61,7 @@ function SwitchCard() {
  *  each user still turns it on for themselves beside the chat box. */
 function AutoWriteCard() {
   const i18n = useI18n();
-  const qc = useQueryClient();
-  const q = useQuery(orpc.assistant.settings.queryOptions());
-  const save = useMutation(orpc.assistant.saveSettings.mutationOptions({
-    onSuccess: () => {
-      toast(i18n.getText("ASSISTANT_SAVED"));
-      void qc.invalidateQueries({ queryKey: orpc.assistant.key() });
-    },
-  }));
+  const { q, save } = useAssistantSettings();
   return (
     <Block id="assistant-auto" title={i18n.getText("ASSISTANT_AUTO")} subtitle={i18n.getText("ASSISTANT_AUTO_SUB")}
       actions={q.data ? (
@@ -80,14 +80,7 @@ function AutoWriteCard() {
  *  for every workspace; the sign-in says whose. */
 function McpCard() {
   const i18n = useI18n();
-  const qc = useQueryClient();
-  const q = useQuery(orpc.assistant.settings.queryOptions());
-  const save = useMutation(orpc.assistant.saveSettings.mutationOptions({
-    onSuccess: () => {
-      toast(i18n.getText("ASSISTANT_SAVED"));
-      void qc.invalidateQueries({ queryKey: orpc.assistant.key() });
-    },
-  }));
+  const { q, save } = useAssistantSettings();
   const on = save.isPending ? save.variables?.mcp : q.data?.mcp;
   return (
     <Block id="assistant-mcp" title={i18n.getText("ASSISTANT_MCP")} subtitle={i18n.getText("ASSISTANT_MCP_SUB")}

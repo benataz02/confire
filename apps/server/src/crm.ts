@@ -89,10 +89,16 @@ export async function createCompany(tenantId: string, userId: string, input: Com
     await refreshFit(tenantId, ins!.id);
     return { id: ins!.id };
   } catch (e) {
-    if (!isUnique(e)) throw e;
-    const dup = values.domain ? await companyByDomain(tenantId, values.domain) : undefined;
-    throw new ORPCError("CONFLICT", { message: dup ? t("CRM_COMPANY_EXISTS", dup.name) : t("CRM_CARD_CODE_TAKEN"), data: { id: dup?.id ?? null } });
+    throw await conflictOf(tenantId, e, values);
   }
+}
+
+/** What a failed company write throws: a unique violation is a CONFLICT naming the company that
+ *  already has the domain (or saying the CardCode is taken); anything else as it came. */
+async function conflictOf(tenantId: string, e: unknown, values: { domain?: string | null }): Promise<unknown> {
+  if (!isUnique(e)) return e;
+  const dup = values.domain ? await companyByDomain(tenantId, values.domain) : undefined;
+  return new ORPCError("CONFLICT", { message: dup ? t("CRM_COMPANY_EXISTS", dup.name) : t("CRM_CARD_CODE_TAKEN"), data: { id: dup?.id ?? null } });
 }
 
 export async function updateCompany(tenantId: string, userId: string, id: string, input: CompanyInput): Promise<void> {
@@ -105,9 +111,7 @@ export async function updateCompany(tenantId: string, userId: string, id: string
     await db.update(company).set({ ...values, updatedAt: new Date() }).where(eq(company.id, id));
     await refreshFit(tenantId, id);
   } catch (e) {
-    if (!isUnique(e)) throw e;
-    const dup = values.domain ? await companyByDomain(tenantId, values.domain) : undefined;
-    throw new ORPCError("CONFLICT", { message: dup ? t("CRM_COMPANY_EXISTS", dup.name) : t("CRM_CARD_CODE_TAKEN"), data: { id: dup?.id ?? null } });
+    throw await conflictOf(tenantId, e, values);
   }
 }
 
