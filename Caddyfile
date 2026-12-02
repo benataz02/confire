@@ -15,13 +15,17 @@
 # demo VM, deploy/vm.sh) serves plain HTTP instead: Cloudflare's tunnel terminates TLS there.
 # `encode`: the SPA bundles are UI5-sized (the largest ~740 KB, ~250 KB gzipped) and Hono's
 # serveStatic sends them raw. Safe because nothing here streams (no SSE, no oRPC event iterators).
+# `X-Robots-Tag` on every host but the site: indexed /<slug>/ URLs would publish who the tenants are.
+# A header, not a robots.txt Disallow: a crawler that may not fetch a page never sees its noindex.
 
 {$SITE_SCHEME:https}://app.{$DOMAIN} {
+	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
 	reverse_proxy server:3000
 }
 
 {$SITE_SCHEME:https}://portal.{$DOMAIN} {
+	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
 	reverse_proxy portal:3001
 }
@@ -30,12 +34,14 @@
 # staff process answers this host with MCP only (mcp.ts; index.ts splits it off by host before the app).
 # No `encode`: MCP answers may be a server-sent event stream.
 {$SITE_SCHEME:https}://mcp.{$DOMAIN} {
+	header X-Robots-Tag "noindex, nofollow"
 	reverse_proxy server:3000
 }
 
 # The platform admin panel (spec 2026-11-16-admin-panel-design.md): Confire's operators only, the staff
 # process's second listener. Compose publishes nothing for :3002; Caddy reaches it on the compose network.
 {$SITE_SCHEME:https}://admin.{$DOMAIN} {
+	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
 	reverse_proxy server:3002
 }

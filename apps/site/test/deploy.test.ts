@@ -6,6 +6,13 @@ import { join } from "node:path";
 // deploy/site.sh (spec 2026-10-30 §11.2; `deploy/vm.sh site` runs it): a sha as the
 // command, a gzipped tar of dist on stdin, an atomic switch of ~/site/current, five releases kept.
 
+test("every host but the marketing site is noindex (tenant slugs stay out of search)", () => {
+  const caddy = readFileSync(new URL("../../../Caddyfile", import.meta.url), "utf8");
+  const hosts = [...caddy.matchAll(/^\{\$SITE_SCHEME:https\}:\/\/(\w+)\.\{\$DOMAIN\} \{\n([^]*?)^\}/gm)];
+  expect(hosts.map((h) => h[1]).sort()).toEqual(["admin", "app", "mcp", "portal", "www"]);
+  for (const [, host, body] of hosts) if (host !== "www") expect(body).toContain('header X-Robots-Tag "noindex, nofollow"');
+});
+
 const SCRIPT = new URL("../../../deploy/site.sh", import.meta.url).pathname;
 
 function tarball(page: string): Uint8Array {
