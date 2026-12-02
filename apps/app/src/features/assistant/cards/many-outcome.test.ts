@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { manyOutcome } from "./many-outcome.ts";
+import { isMany, manyOutcome } from "./many-outcome.ts";
 
 const t = (k: string, ...a: string[]) => `${k}(${a.join("|")})`;
 
@@ -15,4 +15,13 @@ test("a bulk outcome groups failures by reason and stays short however many fail
 
 test("a clean bulk outcome is one line", () => {
   expect(manyOutcome({ written: { entity: "Items", count: 3 }, failed: [] }, 3, t)).toBe("ASSISTANT_B1_POSTED_MANY(3|3|Items)");
+});
+
+test("b1_write's many-record answers go to the bulk card; one record's to B1WriteCard", () => {
+  expect(isMany({ proposal: { op: "updateMany" } })).toBe(true);
+  expect(isMany({ written: { entity: "Items", count: 2 }, failed: [] })).toBe(true);
+  expect(isMany({ unchanged: 3, note: "Nothing to change" })).toBe(true);
+  expect(isMany({ proposal: { op: "update" } })).toBe(false);
+  expect(isMany({ written: { entity: "Orders", key: 5 }, row: {} })).toBe(false);
+  expect(isMany(null)).toBe(false);
 });

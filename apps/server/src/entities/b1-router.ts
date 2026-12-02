@@ -238,19 +238,36 @@ type FromField = { from: string };
 const isFrom = (v: unknown): v is FromField => !!v && typeof v === "object" && typeof (v as FromField).from === "string";
 
 /** The rule form: the records a filter finds (at most BATCH_CAP, else refused with the count), each
- *  given `set` with every `{ from }` read off that record. The AI names the change, never the values. */
+ *  given `set` with every `{ from }` read off that record (a field of the same type). The AI names the
+ *  change, never the values. */
 async function ruleWrites(c: WriteCtx, entity: string, where: FilterCond[], set: Record<string, unknown>): Promise<ManyWrite[]> {
   const schema = await schemaOf(c, entity);
   const fields = Object.keys(set);
   const from = Object.values(set).filter(isFrom).map((v) => v.from);
   const query: ListQuery = { select: [...new Set([...fields, ...from])], filter: where, orderby: [] };
   checkQueryNames(schema, query);
-  const page = await readRows(c.b1, schema, entity,
-    { query: { ...query, select: [...new Set([...schema.keys, ...query.select])] }, pageSize: BATCH_CAP + 1, count: true },
-    { tenantId: c.tenantId, key: "b1-tool" });
-  if (page.rows.length > BATCH_CAP)
-    throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_TOO_MANY", String(page.total ?? page.rows.length), String(BATCH_CAP)) });
-  return page.rows.map((r) => ({
+  // A rule sets ordinary fields only: a key or a collection would fail on every record in SAP.
+  const kind = new Map(scalarFields(schema).map((f) => [f.name, f.kind]));
+  const bare = fields.filter((f) => schema.keys.includes(f) || !kind.has(f));
+  if (bare.length) throw new ORPCError("BAD_REQUEST", { message: t("B1_RULE_TARGET", bare.join(", ")) });
+  for (const [f, v] of Object.entries(set))
+    if (isFrom(v) && kind.get(v.from) !== kind.get(f))
+      throw new ORPCError("BAD_REQUEST", { message: t("B1_RULE_TYPES", v.from, String(kind.get(v.from)), f, String(kind.get(f))) });
+  // Every page: a Service Layer may serve fewer rows a page than asked, and the cap counts them all.
+  const rows: Record<string, unknown>[] = [];
+  let total: number | undefined;
+  let cursor: string | undefined;
+  do {
+    const page = await readRows(c.b1, schema, entity,
+      { query: { ...query, select: [...new Set([...schema.keys, ...query.select])] }, pageSize: BATCH_CAP + 1, cursor, count: !cursor },
+      { tenantId: c.tenantId, key: "b1-tool" });
+    rows.push(...page.rows);
+    total ??= page.total ?? undefined;
+    cursor = page.rows.length ? page.nextCursor ?? undefined : undefined;
+  } while (cursor && rows.length <= BATCH_CAP);
+  if (rows.length > BATCH_CAP)
+    throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_TOO_MANY", String(total ?? rows.length), String(BATCH_CAP)) });
+  return rows.map((r) => ({
     key: schema.keys.length === 1 ? r[schema.keys[0]!] as Key : Object.fromEntries(schema.keys.map((k) => [k, r[k]])) as Key,
     data: Object.fromEntries(fields.map((f) => { const v = set[f]; return [f, isFrom(v) ? r[v.from] ?? null : v]; })),
   }));
@@ -258,8 +275,9 @@ async function ruleWrites(c: WriteCtx, entity: string, where: FilterCond[], set:
 
 /** Post a bulk proposal row by row, each with its own ETag in If-Match (a record changed since is B1's
  *  412 → CONFLICT): a failing row is reported and the rest go on. Updates only, so a retry is safe.
- *  ponytail: sequential, two SL calls a row (PATCH, re-read); skip the re-read or use `$batch` if 200
- *  rows prove too slow (bulk spec, "Later"). */
+ *  No re-read after the PATCH (the outcome needs no row), so a write that went through is never
+ *  reported failed by a read after it. ponytail: sequential, one SL call a row; `$batch` if 200 rows
+ *  prove too slow (bulk spec, "Later"). */
 async function postRows(c: WriteCtx, p: ManyProposal): Promise<ManyPosted> {
   if (!canWrite(c.access, p.entity)) throw forbidden(p.entity);
   const failed: ManyPosted["failed"] = [];
@@ -273,7 +291,7 @@ async function postRows(c: WriteCtx, p: ManyProposal): Promise<ManyPosted> {
     }
     try {
       const data = Object.fromEntries(p.fields.map((f, i) => [f, r.after[i]]));
-      await postWrite(c, await prepareWrite(c, "schema", { op: "update", entity: p.entity, key: r.key, etag: r.etag, data }));
+      await postWrite(c, await prepareWrite(c, "schema", { op: "update", entity: p.entity, key: r.key, etag: r.etag, data }), { reread: false });
       count++;
     } catch (e) {
       if (e instanceof ORPCError && e.code === "SERVICE_UNAVAILABLE") down = e;
@@ -436,21 +454,43 @@ export const b1Router = {
 
   write: userProcedure
     .meta(openapi({
-      summary: "Create or change an SAP record",
-      description: `Create a record (no \`key\`) or change one (\`key\`, and the \`etag\` from your b1_read if you read it) of any set the user may write (\`writable\` in b1_find/b1_schema), with SAP's field names — any field of the record, a document's DocumentLines included (on a change, a line with its LineNum changes that line; one without is added). \`data\` holds only what to set. Required on create: what b1_schema marks \`required\` (else SAP names what is missing). A wrong field name is refused with the closest real ones. ${WRITE_NOTE}`,
+      summary: "Create or change SAP records",
+      description: `Create a record (\`data\`, no \`key\`) or change one (\`key\`, \`data\`, and the \`etag\` from your b1_read if you read it) of any set the user may write (\`writable\` in b1_find/b1_schema), with SAP's field names — any field of the record, a document's DocumentLines included (on a change, a line with its LineNum changes that line; one without is added). \`data\` holds only what to set. Required on create: what b1_schema marks \`required\` (else SAP names what is missing). The same change to several records of one set (up to ${BATCH_CAP}) is one call, never one per record: \`where\` (b1_read's filter) with \`set\` (field → a value, or \`{ "from": "<field>" }\` for another field of the same record and type) — the server finds the records itself, so prefer it whenever every new value is a literal or another field — else \`writes\` (each record's \`key\`, \`etag\` and \`data\`, every one setting the same fields). Records that already have the values are left out. A wrong field name is refused with the closest real ones. ${WRITE_NOTE}`,
     }))
     .input(z.object({
       entity: EntityZ.describe("SAP's entity set name, e.g. Orders"),
-      key: KeyZ.optional().describe("The record to change; absent = create"),
+      key: KeyZ.optional().describe("One record to change; absent = create"),
       etag: z.string().optional().describe("The etag b1_read answered with the record; a record changed since is refused"),
-      data: z.record(z.string(), z.unknown()).describe("Field → value, SAP's names"),
+      data: z.record(z.string(), z.unknown()).optional().describe("One record: field → value, SAP's names"),
+      writes: z.array(z.object({
+        key: KeyZ, etag: z.string().optional(), data: z.record(z.string(), z.unknown()),
+      })).min(1).max(BATCH_CAP).optional().describe("Many records: one per record, each setting the same fields"),
+      where: z.array(FilterCondZ).min(1).optional().describe("Many records: which, as b1_read's filter conditions, AND-combined"),
+      set: z.record(z.string(), z.union([FilterScalarZ, z.null(), z.object({ from: z.string() })])).optional()
+        .describe('With where: field → new value, or { "from": "<field>" } to copy another field of the same record'),
     }))
     .handler(async ({ input, context }) => {
       const c = await ctxOf(context);
-      const p = await prepareWrite(c, "schema", input.key === undefined
-        ? { op: "create", entity: input.entity, data: input.data }
-        : { op: "update", entity: input.entity, key: input.key, etag: input.etag, data: input.data }, { readBefore: true });
-      return postOrPropose(context, c, p);
+      const one = input.data !== undefined;
+      const list = input.writes !== undefined;
+      const rule = input.where !== undefined || input.set !== undefined;
+      if ([one, list, rule].filter(Boolean).length !== 1 || (!one && (input.key !== undefined || input.etag !== undefined))
+        || (rule && (!input.where || !input.set || !Object.keys(input.set).length)))
+        throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_ONE_FORM") });
+      if (one) {
+        const p = await prepareWrite(c, "schema", input.key === undefined
+          ? { op: "create", entity: input.entity, data: input.data! }
+          : { op: "update", entity: input.entity, key: input.key, etag: input.etag, data: input.data! }, { readBefore: true });
+        return postOrPropose(context, c, p);
+      }
+      // Before any SAP read, so a member without Write sees no before-image.
+      if (!canWrite(c.access, input.entity)) throw forbidden(input.entity);
+      if (rule) return proposeMany(context, c, input.entity, await ruleWrites(c, input.entity, input.where!, input.set!));
+      const writes = input.writes! as ManyWrite[];
+      const shape = (d: Record<string, unknown>) => Object.keys(d).sort().join(",");
+      if (!shape(writes[0]!.data) || writes.some((w) => shape(w.data) !== shape(writes[0]!.data)))
+        throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_SAME_FIELDS") });
+      return proposeMany(context, c, input.entity, writes);
     }),
 
   copy: userProcedure
@@ -464,37 +504,7 @@ export const b1Router = {
       return postOrPropose(context, c, await prepareWrite(c, "schema", { op: "copy", input }));
     }),
 
-  writeMany: userProcedure
-    .meta(openapi({
-      summary: "Change many SAP records at once",
-      description: `The same change to up to ${BATCH_CAP} records of one set, in one call — never one b1_write per record. Either \`writes\` (each record's \`key\`, the \`etag\` from your b1_read if you read it, and \`data\`; every write sets the same fields), or \`where\` (b1_read's filter) with \`set\` (field → a value, or \`{ "from": "<field>" }\` for another field of the same record): the server finds the records itself, so prefer it whenever every new value is a literal or another field. Records that already have the values are left out. ${WRITE_NOTE}`,
-    }))
-    .input(z.object({
-      entity: EntityZ.describe("SAP's entity set name, e.g. Items"),
-      writes: z.array(z.object({
-        key: KeyZ, etag: z.string().optional(), data: z.record(z.string(), z.unknown()),
-      })).min(1).max(BATCH_CAP).optional().describe("One per record, each setting the same fields"),
-      where: z.array(FilterCondZ).min(1).optional().describe("Which records: b1_read's filter conditions, AND-combined"),
-      set: z.record(z.string(), z.union([FilterScalarZ, z.null(), z.object({ from: z.string() })])).optional()
-        .describe('Field → new value, or { "from": "<field>" } to copy another field of the same record'),
-    }))
-    .handler(async ({ input, context }) => {
-      const c = await ctxOf(context);
-      // Before any SAP read, so a member without Write sees no before-image.
-      if (!canWrite(c.access, input.entity)) throw forbidden(input.entity);
-      const list = input.writes !== undefined;
-      const rule = input.where !== undefined || input.set !== undefined;
-      if (list === rule || (!list && (!input.where || !input.set || !Object.keys(input.set).length)))
-        throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_ONE_FORM") });
-      if (!list) return proposeMany(context, c, input.entity, await ruleWrites(c, input.entity, input.where!, input.set!));
-      const writes = input.writes! as ManyWrite[];
-      const shape = (d: Record<string, unknown>) => Object.keys(d).sort().join(",");
-      if (!shape(writes[0]!.data) || writes.some((w) => shape(w.data) !== shape(writes[0]!.data)))
-        throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_SAME_FIELDS") });
-      return proposeMany(context, c, input.entity, writes);
-    }),
-
-  /** The user's accept of a bulk proposal (the card's Post all, MCP's elicitation): like `post`,
+  /** The user's accept of a bulk proposal from b1.write (the card's Post all, MCP's elicitation): like `post`,
    *  never a tool and never in the MCP filter. */
   postMany: userProcedure
     .input(z.object({ proposal: ManyProposalZ }))

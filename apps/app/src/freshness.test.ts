@@ -20,6 +20,7 @@ test("an SAP write made here refreshes the lists, the record walk, the progress 
   const o = orpc as never as Record<string, Record<string, { mutationOptions(): object }>>;
   expect(refreshedBy(o.configs!.createQuote!)).toEqual(all);
   expect(refreshedBy(o.b1!.post!)).toEqual(all);
+  expect(refreshedBy(o.b1!.postMany!)).toEqual(all);
   expect(refreshedBy(o.entities!.update!)).toEqual(all);
   expect(refreshedBy(o.entities!.copy!)).toEqual(all);
 });

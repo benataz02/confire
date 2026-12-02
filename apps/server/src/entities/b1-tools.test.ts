@@ -76,7 +76,7 @@ test("a proposal of a SAP write ends the run; a written answer or another tool d
   ];
   expect(proposed(turn("b1_write", { proposal: { op: "create" } }))).toBe(true);
   expect(proposed(turn("b1_copy", { proposal: { op: "copy" } }))).toBe(true);
-  expect(proposed(turn("b1_write_many", { proposal: { op: "updateMany" } }))).toBe(true);
+  expect(proposed(turn("b1_write", { proposal: { op: "updateMany" } }))).toBe(true);
   expect(proposed(turn("b1_write", { written: { entity: "Orders" } }))).toBe(false);
   expect(proposed(turn("b1_read", { proposal: 1 }))).toBe(false);
   // A masterdata proposal always waits for the admin's Create (model-assistant spec §6).
@@ -84,9 +84,9 @@ test("a proposal of a SAP write ends the run; a written answer or another tool d
   expect(untilAsked({ messages: turn("masterdata_list", []), iterationCount: 1 } as never)).toBe(true);
 });
 
-test("the chat's one tool set reaches SAP but never b1.post", () => {
-  for (const name of CHAT_TOOLS) expect(procedureOf(name)).not.toBe(router.b1.post);
-  expect(CHAT_TOOLS).toEqual(expect.arrayContaining(["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy", "b1_write_many"]));
+test("the chat's one tool set reaches SAP but never b1.post or b1.postMany", () => {
+  for (const name of CHAT_TOOLS) expect([router.b1.post, router.b1.postMany]).not.toContain(procedureOf(name) as never);
+  expect(CHAT_TOOLS).toEqual(expect.arrayContaining(["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy"]));
 });
 
 describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
@@ -413,10 +413,10 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(rows).toEqual([]); // nothing turned auto on by itself
   });
 
-  test("writeMany: one proposal for many records, unchanged ones left out", async () => {
+  test("write (many): one proposal for many records, unchanged ones left out", async () => {
     const w = await world();
     agent.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i, Comments: i === 3 ? "x" : "old" }));
-    const out = await call(router.b1.writeMany, { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "x" } })) }, w.staff);
+    const out = await call(router.b1.write, { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "x" } })) }, w.staff);
     expect("proposal" in out && out.proposal).toMatchObject({
       op: "updateMany", entity: "Orders", fields: ["Comments"], title: "Change 2 Orders: Comments",
       rows: [{ key: 1, before: ["old"], after: ["x"] }, { key: 2, before: ["old"], after: ["x"] }],
@@ -425,10 +425,10 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["old", "old", "x"]);
   });
 
-  test("writeMany refuses mixed fields, a key twice, and nothing to change", async () => {
+  test("write (many) refuses mixed fields, a key twice, and nothing to change", async () => {
     const w = await world();
     agent.store.Orders = [1, 2].map((i) => ({ ...order(), DocEntry: i }));
-    const many = (writes: object[]) => call(router.b1.writeMany, { entity: "Orders", writes } as never, w.staff);
+    const many = (writes: object[]) => call(router.b1.write, { entity: "Orders", writes } as never, w.staff);
     expect(await message(many([{ key: 1, data: { Comments: "a" } }, { key: 2, data: { ShipToCode: "b" } }]))).toContain("same fields");
     expect(await message(many([{ key: 1, data: { Comments: "a" } }, { key: 1, data: { Comments: "b" } }]))).toContain("twice");
     expect(await many([{ key: 1, data: { Comments: "old" } }])).toMatchObject({ unchanged: 1 });
@@ -438,50 +438,51 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     const w = await world();
     agent.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i }));
     const input = { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "new" } })) };
-    const { proposal } = (await call(router.b1.writeMany, input, w.staff)) as { proposal: ManyProposal };
+    const { proposal } = (await call(router.b1.write, input, w.staff)) as { proposal: ManyProposal };
     agent.store.Orders![1]!["@odata.etag"] = 'W/"999"'; // someone edits order 2 in SAP meanwhile
     const r = await call(router.b1.postMany, { proposal }, w.staff);
     expect(r).toMatchObject({ written: { entity: "Orders", count: 2 }, failed: [{ key: 2, code: "CONFLICT" }] });
     expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["new", "old", "new"]);
-    const again = await call(router.b1.writeMany, input, w.staff);
+    const again = await call(router.b1.write, input, w.staff);
     expect("proposal" in again && again.proposal.rows.map((x) => x.key)).toEqual([2]);
   });
 
-  test("writeMany: auto mode posts at once; without Write it is FORBIDDEN before any SAP read", async () => {
+  test("write (many): auto mode posts at once; without Write it is FORBIDDEN before any SAP read", async () => {
     const w = await world();
     agent.store.Orders = [1, 2].map((i) => ({ ...order(), DocEntry: i }));
     const input = { entity: "Orders", writes: [1, 2].map((key) => ({ key, data: { Comments: "auto" } })) };
     await autoOn(w);
-    expect(await call(router.b1.writeMany, input, w.staff)).toMatchObject({ written: { entity: "Orders", count: 2 }, failed: [] });
+    expect(await call(router.b1.write, input, w.staff)).toMatchObject({ written: { entity: "Orders", count: 2 }, failed: [] });
     expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["auto", "auto"]);
 
     await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Orders: "read" } });
     const mark = agent.calls.length;
-    expect(await code(call(router.b1.writeMany, { ...input, writes: [{ key: 1, data: { Comments: "no" } }] }, w.staff))).toBe("FORBIDDEN");
+    expect(await code(call(router.b1.write, { ...input, writes: [{ key: 1, data: { Comments: "no" } }] }, w.staff))).toBe("FORBIDDEN");
     expect(agent.calls.slice(mark).filter((c) => c.body?.entitySet === "Orders")).toEqual([]);
     await storePreset(w.tenantId, "member", DEFAULT_PRESETS.member);
   });
 
-  test("writeMany rule: copies one field into another on every match", async () => {
+  test("write (many) rule: copies one field into another on every match", async () => {
     const w = await world();
     agent.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i, CardName: `R${i}`, Comments: i === 3 ? "R3" : "old", CardCode: i === 2 ? "C2" : "C1" }));
-    const out = await call(router.b1.writeMany, { entity: "Orders", where: [{ field: "CardCode", op: "eq", value: "C1" }], set: { Comments: { from: "CardName" } } }, w.staff);
+    const out = await call(router.b1.write, { entity: "Orders", where: [{ field: "CardCode", op: "eq", value: "C1" }], set: { Comments: { from: "CardName" } } }, w.staff);
     // order 2 is filtered out, order 3 already has the value
     expect("proposal" in out && out.proposal).toMatchObject({ fields: ["Comments"], unchanged: 1, rows: [{ key: 1, before: ["old"], after: ["R1"] }] });
     expect("proposal" in out && out.proposal.rows).toHaveLength(1);
     expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["old", "old", "R3"]);
   });
 
-  test("writeMany rule refuses an unknown field, too many matches, both forms, and a member without Write before reading", async () => {
+  test("write (many) rule refuses an unknown field, too many matches, both forms, and a member without Write before reading", async () => {
     const w = await world();
     agent.store.Orders = Array.from({ length: 201 }, (_, i) => ({ ...order(), DocEntry: i + 1 }));
     const where = [{ field: "CardCode", op: "eq", value: "C1" }];
-    const rule = (set: object, extra = {}) => call(router.b1.writeMany, { entity: "Orders", where, set, ...extra } as never, w.staff);
+    const rule = (set: object, extra = {}) => call(router.b1.write, { entity: "Orders", where, set, ...extra } as never, w.staff);
     expect(await message(rule({ Comments: { from: "CardNme" } }))).toContain("CardName");
     expect(await message(rule({ Commnts: "x" }))).toContain("Comments");
     expect(await message(rule({ Comments: "x" }))).toContain("201 records match");
-    expect(await message(rule({ Comments: "x" }, { writes: [{ key: 1, data: { Comments: "x" } }] }))).toContain("either");
-    expect(await message(rule({}))).toContain("either");
+    expect(await message(rule({ Comments: "x" }, { writes: [{ key: 1, data: { Comments: "x" } }] }))).toContain("one form");
+    expect(await message(rule({}))).toContain("one form");
+    expect(await message(call(router.b1.write, { entity: "Orders", key: 1, writes: [{ key: 1, data: { Comments: "x" } }] } as never, w.staff))).toContain("one form");
 
     await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Orders: "read" } });
     const mark = agent.calls.length;
@@ -490,10 +491,10 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     await storePreset(w.tenantId, "member", DEFAULT_PRESETS.member);
   });
 
-  test("writeMany names the record a refused write is about", async () => {
+  test("write (many) names the record a refused write is about", async () => {
     const w = await world();
     agent.store.Orders = [1, 2].map((i) => ({ ...order(), DocEntry: i }));
-    const r = await message(call(router.b1.writeMany, { entity: "Orders", writes: [1, 99, 2].map((key) => ({ key, data: { Comments: "x" } })) }, w.staff));
+    const r = await message(call(router.b1.write, { entity: "Orders", writes: [1, 99, 2].map((key) => ({ key, data: { Comments: "x" } })) }, w.staff));
     expect(r).toStartWith("99: ");
   });
 
@@ -503,7 +504,7 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     down.metadata.xml = EDMX;
     await connectTenant(w.tenantId, down);
     down.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i }));
-    const { proposal } = (await call(router.b1.writeMany, { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "new" } })) }, w.staff)) as { proposal: ManyProposal };
+    const { proposal } = (await call(router.b1.write, { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "new" } })) }, w.staff)) as { proposal: ManyProposal };
     let armed = true;
     // The agent goes away while order 2 is being written.
     Object.defineProperty(down.store.Orders[1]!, "DocEntry", { enumerable: true, get() { if (armed) { armed = false; down.stop(); } return 2; } });
@@ -511,5 +512,40 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(r.written.count).toBe(1);
     expect(r.failed.map((f) => [f.key, f.code])).toEqual([[2, "SERVICE_UNAVAILABLE"], [3, "SERVICE_UNAVAILABLE"]]);
     expect(r.failed[1]!.message).toContain("Not attempted");
+  });
+
+  test("write (many) rule sets ordinary fields only, copies between fields of one type, and reads every page", async () => {
+    const w = await world();
+    agent.store.Orders = Array.from({ length: 30 }, (_, i) => ({ ...order(), DocEntry: i + 1 }));
+    const where = [{ field: "CardCode", op: "eq", value: "C1" }];
+    const rule = (set: object) => call(router.b1.write, { entity: "Orders", where, set } as never, w.staff);
+    expect(await message(rule({ DocEntry: 7 }))).toContain("DocEntry");
+    expect(await message(rule({ DocumentLines: null }))).toContain("DocumentLines");
+    expect(await message(rule({ Comments: { from: "DocTotal" } }))).toContain("same type");
+    // A Service Layer that serves 20 rows a page, whatever was asked: the rule still finds all 30.
+    agent.limits.page = 20;
+    try {
+      const out = await rule({ Comments: "x" });
+      expect("proposal" in out && out.proposal.rows).toHaveLength(30);
+      agent.store.Orders = Array.from({ length: 201 }, (_, i) => ({ ...order(), DocEntry: i + 1 }));
+      expect(await message(rule({ Comments: "x" }))).toContain("201 records match");
+    } finally {
+      agent.limits.page = Infinity;
+    }
+  });
+
+  test("postMany refuses a proposal for a set the member cannot write, and a wildcard ETag", async () => {
+    const w = await world();
+    agent.store.Orders = [1, 2].map((i) => ({ ...order(), DocEntry: i }));
+    const { proposal } = (await call(router.b1.write, { entity: "Orders", writes: [1, 2].map((key) => ({ key, data: { Comments: "new" } })) }, w.staff)) as { proposal: ManyProposal };
+    const wild = await call(router.b1.postMany, { proposal: { ...proposal, rows: proposal.rows.map((r) => ({ ...r, etag: "*" })) } }, w.staff);
+    expect(wild).toMatchObject({ written: { count: 0 }, failed: [{ key: 1, code: "BAD_REQUEST" }, { key: 2, code: "BAD_REQUEST" }] });
+    await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Orders: "read" } });
+    try {
+      expect(await code(call(router.b1.postMany, { proposal }, w.staff))).toBe("FORBIDDEN");
+    } finally {
+      await storePreset(w.tenantId, "member", DEFAULT_PRESETS.member);
+    }
+    expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["old", "old"]);
   });
 });

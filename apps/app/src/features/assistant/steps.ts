@@ -15,7 +15,7 @@ export type Block =
 
 /** The tools whose result asks the user for a decision, or to check what was written for them (a
  *  read's values, each with its source, so a wrong one is corrected): their card is drawn in the chat. */
-export const DECISION: ReadonlySet<string> = new Set(["read_request", "extract_values", "ask_user", "propose_quotation", "b1_write", "b1_copy", "b1_write_many", "masterdata_propose"]);
+export const DECISION: ReadonlySet<string> = new Set(["read_request", "extract_values", "ask_user", "propose_quotation", "b1_write", "b1_copy", "masterdata_propose"]);
 
 // A drop's file label rides on the text part's metadata, which the client type does not declare.
 const shown = (p: Extract<Part, { type: "text" }>) =>

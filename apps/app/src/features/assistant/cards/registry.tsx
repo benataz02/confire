@@ -20,6 +20,7 @@ import { QuoteCard, type QuoteDraft } from "./QuoteCard.tsx";
 import { ChoiceCard, type Ask } from "./ChoiceCard.tsx";
 import { B1WriteCard, type B1WriteOut } from "./B1WriteCard.tsx";
 import { B1WriteManyCard, type B1WriteManyOut } from "./B1WriteManyCard.tsx";
+import { isMany } from "./many-outcome.ts";
 import { MasterdataCard, type MasterdataProposal } from "./MasterdataCard.tsx";
 
 // Tool name → card (plan "The look"). The tool's name picks the card, never the model, and the card
@@ -61,7 +62,7 @@ const DOC_TITLE: Record<string, string> = { Quotations: "NAV_QUOTATIONS", Orders
 export const CARDS: ReadonlySet<string> = new Set([
   "configs_rows", "requests_rows", "entities_rows", "configs_get", "configs_select", "configs_calculate",
   "configs_queryPage", "configs_similar", "configs_models", "configs_create", "home_overview", "read_request",
-  "extract_values", "propose_quotation", "timeline_list", "ask_user", "b1_write", "b1_copy", "b1_write_many", "masterdata_propose",
+  "extract_values", "propose_quotation", "timeline_list", "ask_user", "b1_write", "b1_copy", "masterdata_propose",
 ]);
 
 export function renderTool(part: ToolPart, ctx: Ctx): ReactNode {
@@ -201,9 +202,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
       return <ChoiceCard ask={input as Ask} ctx={ctx} />;
     case "b1_write":
     case "b1_copy":
-      return <B1WriteCard out={out as B1WriteOut} ctx={ctx} />;
-    case "b1_write_many":
-      return <B1WriteManyCard out={out as B1WriteManyOut} ctx={ctx} />;
+      return isMany(out) ? <B1WriteManyCard out={out as B1WriteManyOut} ctx={ctx} /> : <B1WriteCard out={out as B1WriteOut} ctx={ctx} />;
     case "masterdata_propose":
       return <MasterdataCard out={out as MasterdataProposal} ctx={ctx} />;
     case "propose_quotation":

@@ -7,7 +7,7 @@ import { ObjectCard } from "./kit.tsx";
 import { manyOutcome, type ManyPosted } from "./many-outcome.ts";
 import type { CardCtx } from "./registry.tsx";
 
-// A bulk SAP write (tool `b1_write_many`; bulk spec 2026-12-02): every record it will change, before →
+// A bulk SAP write (tool `b1_write` with `writes` or `where` + `set`; bulk spec 2026-12-02): every record it will change, before →
 // after, with one Post all and Discard. Post all is the user's click (`b1.postMany`, which no tool
 // reaches); the outcome — how many posted, which failed and why — goes to the chat as the user's next
 // message, so the model can retry only those.

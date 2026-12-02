@@ -225,8 +225,9 @@ export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteReque
     if (etag && now.etag && etag !== now.etag) throw new ORPCError("CONFLICT", { message: t("ENTITY_CHANGED_SINCE_READ", w.entity) });
     etag ??= now.etag;
   }
-  // No If-Match is a silent overwrite of a concurrent edit, and there is no force path.
-  if (!etag) throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_NO_ETAG", w.entity) });
+  // No If-Match is a silent overwrite of a concurrent edit, and there is no force path: a wildcard
+  // (a hand-made request's `*`) is no ETag either.
+  if (!etag || etag === "*") throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_NO_ETAG", w.entity) });
   return { op: "update", entity: w.entity, keys: schema.keys, key, etag, payload, ...(before ? { before } : {}) };
 }
 
@@ -239,8 +240,9 @@ const keyOfRow = (keys: string[], row: Record<string, unknown>): Key | null => {
 };
 
 /** Send a prepared write. An update carries If-Match (a stale one is B1's 412 → CONFLICT) and is
- *  read again for its new ETag; a create answers the document (`prefer: representation`). */
-export async function postWrite(ctx: WriteCtx, p: Prepared): Promise<Posted> {
+ *  read again for its new ETag — unless `reread: false` (a bulk post needs no row; a BusinessPartner is
+ *  still read, for the portal's copy of its language); a create answers the document. */
+export async function postWrite(ctx: WriteCtx, p: Prepared, o: { reread?: boolean } = {}): Promise<Posted> {
   if (p.op !== "update") {
     // Item, quotation line, then the order: the only order in which each step can be done again.
     if (p.op === "copy" && p.parts.length) await makeParts(ctx, p.parts, p.make);
@@ -250,6 +252,7 @@ export async function postWrite(ctx: WriteCtx, p: Prepared): Promise<Posted> {
     return { entity: p.entity, key: keyOfRow(p.keys, row), row, etag: res.etag ?? null };
   }
   await viaB1(() => ctx.b1.updateEntity(p.entity, p.key, p.payload, { etag: p.etag }));
+  if (o.reread === false && p.entity !== "BusinessPartners") return { entity: p.entity, key: p.key, row: {}, etag: null };
   // B1's PATCH answers 204; re-read so the caller gets the new ETag rather than a stale one.
   const fresh = await viaB1(() => ctx.b1.readEntity(p.entity, p.key));
   const row = fresh.data as Record<string, unknown>;

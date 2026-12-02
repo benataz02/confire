@@ -2,6 +2,14 @@
 
 *2026-12-02. Extends `2026-11-02-b1-tools-design.md` §5 (writes, proposals, MCP) and the assistant spec §4.10.*
 
+*Amended 2026-12-02 (after the first merge):* there is **no `b1_write_many` tool and no `b1.writeMany`**.
+`b1.write` (tool `b1_write`) takes one of three forms: `data` (one record, as before), `writes`, or
+`where` + `set`; the last two answer the `ManyProposal` below and everything else here holds. The chat
+card and MCP pick the bulk path by the answer (`op: "updateMany"`). Also since: `postMany` no longer
+re-reads a record after its PATCH (BusinessPartners aside), so one SL call a row; the rule reads every
+page; a rule's targets must be ordinary non-key fields and a `from` must have the target's type; an
+ETag `*` is refused in `prepareWrite`; `b1.postMany` refreshes the lists (`freshness.ts`).
+
 ## Why
 
 The user asked an AI (over MCP) to copy field A into field B on 131 Items. Confire answered with 131

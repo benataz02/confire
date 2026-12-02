@@ -4,6 +4,12 @@
 
 export type ManyPosted = { written: { entity: string; count: number }; failed: { key: unknown; code: string; message: string }[] };
 
+/** b1_write's answer for many records (B1WriteManyCard): a bulk proposal, its outcome, or nothing to change. */
+export const isMany = (out: unknown): boolean => {
+  const o = out as { proposal?: { op?: string }; written?: object; unchanged?: unknown } | null;
+  return !!o && (o.proposal?.op === "updateMany" || (!!o.written && "count" in o.written) || typeof o.unchanged === "number");
+};
+
 const MAX = 1500;
 const KEYS = 10;
 const keyText = (k: unknown) => (typeof k === "object" ? JSON.stringify(k) : String(k));

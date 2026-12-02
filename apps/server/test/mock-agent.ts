@@ -46,6 +46,8 @@ export type MockAgent = {
    *  `beas`: whether it serves Beas (its entity sets are `store["beas:<set>"]`, served whole, the filter
    *  ignored — attribution, not the filter, keeps strangers out) */
   health: { print: unknown; beas: boolean };
+  /** the most rows the Service Layer serves a page of an entity list, whatever `maxpagesize` asked */
+  limits: { page: number };
   stop: () => void;
 };
 
@@ -101,8 +103,8 @@ function applyFilter(rows: Record<string, unknown>[], filter: string | undefined
 
 /** One page of `rows` as B1 serves it: `Prefer: odata.maxpagesize` (0 = none, default 20) per page,
  *  `$top` over all, and an `@odata.nextLink` (the same query, `$skip` on) while rows remain. */
-function page(rows: Record<string, unknown>[], body: Record<string, any>) {
-  const size = body.query?.maxPageSize === 0 ? Infinity : body.query?.maxPageSize ?? 20;
+function page(rows: Record<string, unknown>[], body: Record<string, any>, cap = Infinity) {
+  const size = Math.min(body.query?.maxPageSize === 0 ? Infinity : body.query?.maxPageSize ?? 20, cap);
   const skip = body.query?.skip ?? 0;
   const all = rows.slice(0, body.query?.top ?? Infinity);
   const value = all.slice(skip, skip + size);
@@ -117,6 +119,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
   const company = { db: "SBODEMO" };
   const missingUdf = new Set<string>();
   const metadata = { xml: "", beas: "" };
+  const limits = { page: Infinity };
   const defaultLayouts: Record<string, string> = {};
   const pldLayouts = new Set<string>();
   const health: { print: unknown; beas: boolean } = { print: ["Quotations"], beas: false };
@@ -161,7 +164,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
             if (noApply.has(body.entitySet)) return fail(400, -1000, "Invalid $apply");
             return Response.json({ status: 200, data: page(store[`${body.entitySet}#apply`] ?? [], body) });
           }
-          return Response.json({ status: 200, data: page(applyFilter(rows, filter), body) });
+          return Response.json({ status: 200, data: page(applyFilter(rows, filter), body, limits.page) });
         }
         case "/create": {
           // The print layout services, as a live B1 answers them (print spec §6).
@@ -277,7 +280,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
 
   return {
     url: `http://localhost:${server.port}`,
-    store, calls, missingUdf, metadata, company, noApply, defaultLayouts, pldLayouts, health,
+    store, calls, missingUdf, metadata, company, noApply, defaultLayouts, pldLayouts, health, limits,
     stop: () => void server.stop(true),
   };
 }

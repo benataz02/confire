@@ -21,9 +21,9 @@ test("the MCP tool set is the chat's, less the thread's, plus the confirmed writ
   const tools = mcpTools(() => ({ headers: new Headers() }));
   const names = tools.map((t) => t.name);
   expect(names).toEqual([...MCP_TOOL_NAMES]);
-  for (const n of ["b1_post", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
+  for (const n of ["b1_post", "b1_post_many", "b1_write_many", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
   const hint = (k: string) => tools.filter((t) => (t.metadata as { annotations?: Record<string, boolean> } | undefined)?.annotations?.[k]).map((t) => t.name);
-  const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "b1_write_many", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
+  const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
   expect(names.filter((n) => !hint("readOnlyHint").includes(n))).toEqual(writes);
   expect(hint("destructiveHint")).toEqual(writes.filter((n) => n !== "configs_create"));
 });
@@ -294,10 +294,10 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       expect(agent.store.Orders![0]!.Comments).toBe("new");
     });
 
-    test("b1_write_many: one confirmation listing every record; a decline posts nothing; an accept posts all", async () => {
+    test("b1_write of many records: one confirmation listing every record; a decline posts nothing; an accept posts all", async () => {
       agent.store.Orders = [1, 2, 3].map((i) => ({ ...order(), DocEntry: i }));
       const w = await world();
-      const many = tool("b1_write_many");
+      const many = tool("b1_write");
       const input = { entity: "Orders", writes: [1, 2, 3].map((key) => ({ key, data: { Comments: "new" } })) };
       const before = asks.length;
       expect(await many.execute(input, run(w, "decline"))).toEqual({ posted: false, note: "Not posted: the user declined." });
@@ -309,10 +309,10 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       expect(agent.store.Orders!.every((o) => o.Comments === "new")).toBe(true);
     });
 
-    test("b1_write_many on spec 2026: the accept posts what the first run showed, not what a re-run finds", async () => {
+    test("b1_write of many records on spec 2026: the accept posts what the first run showed, not what a re-run finds", async () => {
       agent.store.Orders = [1, 2].map((i) => ({ ...order(), DocEntry: i, CardName: `N${i}` }));
       const w = await world();
-      const many = tool("b1_write_many");
+      const many = tool("b1_write");
       const input = { entity: "Orders", where: [{ field: "CardCode", op: "eq", value: "C1" }], set: { Comments: { from: "CardName" } } };
       await expect(many.execute(input, run(w, "pending"))).rejects.toBeInstanceOf(ToolInputRequiredError);
       expect(asks.at(-1)).toContain("• 1 · Comments: old → N1");

@@ -252,8 +252,8 @@ made as the agent's SAP user. The user's toggle lives by the chat box, not in Se
 
 ### 5.8 Bulk writes
 
-*2026-12-02*: the same change to up to 200 records is one call and one confirmation — `b1.writeMany`
-(a list, or a filter + `set` with `{ from }`) answering one proposal, posted by `b1.postMany` (never a
+*2026-12-02*: the same change to up to 200 records is one call and one confirmation — `b1.write`
+with `writes` or `where` + `set` (a list, or a filter + `set` with `{ from }`) answering one proposal, posted by `b1.postMany` (never a
 tool). Spec: `2026-12-02-bulk-sap-writes-design.md`.
 
 ## 6. Calls made in this design (not the user's — check these)

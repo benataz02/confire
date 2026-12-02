@@ -5,7 +5,7 @@ import type { orpc as Orpc } from "./orpc.ts";
  *  (B1 rows 30 s, SAP progress and documents 60 s) are for changes made in SAP itself. Called from the
  *  QueryClient's MutationCache on every successful mutation. */
 export function afterSapWrite(qc: QueryClient, orpc: typeof Orpc, m: Mutation<unknown, unknown, unknown, unknown>): void {
-  const writes = [orpc.entities.create, orpc.entities.update, orpc.entities.copy, orpc.entities.close, orpc.configs.createQuote, orpc.b1.post];
+  const writes = [orpc.entities.create, orpc.entities.update, orpc.entities.copy, orpc.entities.close, orpc.configs.createQuote, orpc.b1.post, orpc.b1.postMany];
   if (!writes.some((p) => matchMutation({ mutationKey: p.mutationKey() }, m))) return;
   // neighbor: a new record moves the walk's ends, and those keys never go stale on their own.
   for (const queryKey of [orpc.entities.rows.key(), orpc.entities.neighbor.key(), orpc.configs.progress.key(), orpc.timeline.documents.key()])
