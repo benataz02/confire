@@ -67,6 +67,7 @@
         "@ui5/webcomponents-fiori": "catalog:",
         "@ui5/webcomponents-icons": "catalog:",
         "@ui5/webcomponents-react": "catalog:",
+        "@ui5/webcomponents-react-base": "catalog:",
         "@ui5/webcomponents-react-charts": "catalog:",
         "better-auth": "catalog:",
         "diff": "^9.0.0",

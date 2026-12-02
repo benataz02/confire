@@ -134,7 +134,7 @@ export async function readRows(
   };
 }
 
-/** One row, with its ETag — which is what makes a curated edit safe. The schema decides string
+/** One row, with its ETag — which is what makes an edit safe. The schema decides string
  *  vs integer quoting: a digit-looking ItemCode is not an Int32 key. */
 export async function readOne(b1: B1Transport, schema: B1EntitySchema, entity: string, raw: Key, beas?: boolean) {
   let key: Key;

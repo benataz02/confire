@@ -18,7 +18,7 @@ export type Page = {
  *  set is `MCP_TOOL_NAMES`. */
 export const CHAT_TOOLS: readonly string[] = [
   "configs_models", "configs_create", "configs_rows", "requests_rows", "home_overview", "timeline_list", "entities_rows",
-  // SAP itself (b1-tools spec §5.6): read anything, write the curated records — proposals unless auto.
+  // SAP itself (b1-tools spec §5.6): read anything, write what the user's SAP access allows — proposals unless auto.
   "b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy",
   // Beas, the manufacturing add-on: read only.
   "beas_schema", "beas_read",

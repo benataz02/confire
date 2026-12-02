@@ -124,7 +124,6 @@ export const en = {
   QUOTE_NO_DOCENTRY: "SAP created the quotation but returned no DocEntry",
 
   // SAP documents and lists (entities/: router.ts, doc-copy.ts, entity-read.ts, entity-list.ts; platform/list-sql.ts)
-  ENTITY_READ_ONLY: "{0} is read-only in Confire",
   COPY_NO_FLOW: "No document flow from {0} to {1}",
   ENTITY_NEIGHBOUR_NEEDS_KEY: "prev/next needs the current key",
   ENTITY_NOT_EDITABLE: "Not editable on {0}: {1}",

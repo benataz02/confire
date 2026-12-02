@@ -1,5 +1,6 @@
-// The curated set: the handful of B1 entities Confire lets a user change, and exactly which fields.
-// Everything else B1 exposes stays read-only, enforced in the router (see entities/router.ts).
+// The pages' field rule: which fields an entity page's form may change. Whether a user writes a set at
+// all is their SAP access (Settings → Users, @confire/db/sap-access) and nothing else; a set with no
+// profile here is written by the tools (every schema field), and by the pages only on its U_ fields.
 //
 // Hand-written on purpose. Inferring "which fields are safe to edit" from $metadata is a rules
 // engine nobody asked for, and it would guess wrong on precisely the fields (posting dates,
@@ -8,8 +9,7 @@
 // Only the WRITE rule lives here. How a page looks — title, sections, columns — is the declared
 // feature config in apps/app/src/features; entities.metadata hands this rule to the browser as
 // `Editable`/`Required`, so the form and the allowlist read one rule and cannot drift.
-// DeliveryNotes and Invoices are deliberately absent: they are read-only copy targets, and
-// absence here is what makes them so.
+// DeliveryNotes and Invoices are absent: the pages make them by copy only (doc-copy.ts' allowlist).
 
 export type EntityProfile = {
   /** header fields a user may change. NOT a display list — this is the write allowlist. */
@@ -43,7 +43,11 @@ export const ENTITY_PROFILES: Record<string, EntityProfile> = {
   },
 };
 
-export const profileOf = (entity: string): EntityProfile | undefined => ENTITY_PROFILES[entity];
+const NO_FIELDS: EntityProfile = { editable: [], requiredOnCreate: [], editableCollections: [] };
+
+/** Own keys only: "constructor" must not resolve to an inherited function. */
+export const profileOf = (entity: string): EntityProfile =>
+  Object.hasOwn(ENTITY_PROFILES, entity) ? ENTITY_PROFILES[entity]! : NO_FIELDS;
 
 /** Keep only fields the profile allows, plus U_ UDFs (a tenant's own columns are theirs to set).
  *  Returns the filtered payload and what it dropped, so the caller can refuse rather than
@@ -72,11 +76,11 @@ export function missingRequired(profile: EntityProfile, data: Record<string, unk
   });
 }
 
-/** Documents Confire can ask SAP to render as a PDF. Same shape of rule as ENTITY_PROFILES: the
+/** Documents Confire can ask SAP to render as a PDF. The
  *  list is the boundary, enforced in the routers, not by which page drew a button. An entry
  *  here also needs a matching layout code in the agent's `apiGateway.layouts`. */
 export const PRINTABLE = new Set(["Quotations", "Orders", "DeliveryNotes", "Invoices"]);
 
-/** Beas entity sets the entity pages read (`entities.*`, read-only: no profile), on the Beas transport
+/** Beas entity sets the entity pages read (`entities.*`, read-only: no write procedure takes one), on the Beas transport
  *  with Beas' schema. Every other name is B1's. */
 export const BEAS_ENTITIES: ReadonlySet<string> = new Set(["Reclamation"]);

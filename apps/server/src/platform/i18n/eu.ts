@@ -117,7 +117,6 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   QUOTE_CHECK_NO_UDF: "Ezin da egiaztatu eskaintza bat badagoen: {0} falta da SAPeko Salmenta-eskaintzan. Sortu ezazu (alfanumerikoa, 64 luzera) eta saiatu berriro. ({1})",
   QUOTE_NO_DOCENTRY: "SAPek eskaintza sortu du, baina ez du DocEntry-rik itzuli",
 
-  ENTITY_READ_ONLY: "{0} irakurtzeko soilik da Confiren",
   COPY_NO_FLOW: "Ez dago dokumentu-fluxurik {0} → {1}",
   ENTITY_NEIGHBOUR_NEEDS_KEY: "aurrekoak/hurrengoak uneko gakoa behar du",
   ENTITY_NOT_EDITABLE: "Ezin da editatu ({0}): {1}",

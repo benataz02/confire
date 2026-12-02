@@ -12,7 +12,7 @@ export function Block({ id, title, subtitle, actions, fill, children }: {
 }) {
   return (
     <ObjectPageSubSection id={id} titleText={title} actions={actions}
-      style={fill ? { flex: 1, minHeight: 0, display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" } : undefined}>
+      style={fill ? { flex: 1, minHeight: 0, display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
       {/* The subsection paints the panel but leaves its content flush with the edge. */}
       <FlexBox direction="Column" style={{ padding: "1rem", gap: "0.75rem", ...(fill ? { height: "100%", boxSizing: "border-box" } : {}) }}>
         {subtitle ? <Text style={{ color: "var(--sapContent_LabelColor)" }}>{subtitle}</Text> : null}

@@ -62,7 +62,7 @@ export type EntityConstraints = {
   name: string;
   label: string;
   keys: string[];
-  /** has a curated profile: the page may offer Edit/Create at all */
+  /** the user's Write on the set: the page may offer Edit/Create at all */
   writable: boolean;
   fields: Record<string, FieldConstraint>;
 };
@@ -99,7 +99,7 @@ function constraintOf(f: B1Field, rule: { editable: boolean; required: boolean; 
 /**
  * One cached schema + the entity's write profile -> what the browser merges into its declared
  * fields. Applied on read, so the schemas already sitting in sap_cache stay valid: nothing in
- * here is stored. `profile` absent = read-only (no Editable anywhere, `writable: false`).
+ * here is stored. `profile` absent = no Write (no Editable anywhere, `writable: false`).
  */
 export function toConstraints(schema: B1EntitySchema, profile: EntityProfile | undefined): EntityConstraints {
   const editable = new Set(profile?.editable ?? []);

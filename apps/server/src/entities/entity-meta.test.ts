@@ -4,7 +4,7 @@ import { db, sapCache, type B1EntitySchema } from "@confire/db";
 import type { B1Transport } from "@confire/b1";
 import { entityList, entitySchema, toConstraints } from "./entity-meta.ts";
 import { put } from "../sap/sap-cache.ts";
-import { ENTITY_PROFILES } from "./entity-profiles.ts";
+import { ENTITY_PROFILES, profileOf } from "./entity-profiles.ts";
 import { makeTenant } from "../../test/harness.ts";
 
 /** Any call on this transport is a trip to the customer's agent — the whole point of the stored
@@ -85,6 +85,13 @@ describe("toConstraints", () => {
     expect(editable).toEqual([]);
     expect(c.fields.U_Note?.Editable).toBeUndefined();
     expect(c.fields.DocumentLines?.Fields?.ItemCode?.Editable).toBeUndefined();
+  });
+
+  test("a writable set with no page profile: only its U_ fields are the page's", () => {
+    const c = toConstraints(doc("Invoices"), profileOf("Invoices"));
+    expect(c.writable).toBe(true);
+    expect(Object.entries(c.fields).filter(([, f]) => f.Editable).map(([k]) => k)).toEqual(["U_Note"]);
+    expect(profileOf("constructor")).toEqual(profileOf("Invoices"));
   });
 
   test("an enum option sends B1's member name and shows it without its prefix", () => {

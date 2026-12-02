@@ -117,7 +117,6 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   QUOTE_CHECK_NO_UDF: "No se puede comprobar si ya existe una oferta: falta {0} en Oferta de ventas en SAP. Créelo (alfanumérico, longitud 64) e inténtelo de nuevo. ({1})",
   QUOTE_NO_DOCENTRY: "SAP ha creado la oferta pero no ha devuelto ningún DocEntry",
 
-  ENTITY_READ_ONLY: "{0} es de solo lectura en Confire",
   COPY_NO_FLOW: "No hay flujo de documentos de {0} a {1}",
   ENTITY_NEIGHBOUR_NEEDS_KEY: "anterior/siguiente necesita la clave actual",
   ENTITY_NOT_EDITABLE: "No editable en {0}: {1}",

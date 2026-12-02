@@ -105,7 +105,8 @@ export function SapMatrix({ tree, userView, search, disabled, nonce, onSet }: {
       },
     },
     ...(userView ? [{
-      id: "base", Header: t("ACCESS_COL_ROLE"), accessor: "base", width: 110,
+      // Next to go: on a phone the row's Changed mark and reset button say it differs from the role.
+      id: "base", Header: t("ACCESS_COL_ROLE"), accessor: "base", width: 110, responsiveMinWidth: 480,
       Cell: ({ row }: AnalyticalTableCellInstance) =>
         (row.original as Row).base ? <Text style={muted}>{t(LEVEL_TEXT[(row.original as Row).base!])}</Text> : null,
     }] : []),

@@ -22,8 +22,8 @@ import { background } from "../notifications/notify.ts";
 //   profile — the pages': the profile's fields only (pickEditable), as ever.
 //   schema  — the tools': every field of the cached schema, collections and their lines included; a
 //             name not in the schema is refused, naming it — never dropped and read as "empty".
-// Both rules first require a curated entity (`curated`). That one check is what opening writes to
-// every entity later changes (spec §5.4).
+// Which sets a user writes is their SAP access alone (Settings → Users), checked once at the top of
+// `prepareWrite` (b1-tools spec §5.4, opened 2026-12-02).
 
 export type FieldRule = "profile" | "schema";
 /** `companyDb`: the company the connector carries; `userId`: who posts — what a copy's step names;
@@ -44,13 +44,6 @@ export const CopyInputZ = CopyZ.extend({
   lines: z.array(z.object({ baseEntry: z.number().int(), baseLine: z.number().int(), quantity: z.number().positive() })).min(1).optional(),
 });
 export type CopyInput = z.infer<typeof CopyInputZ>;
-
-/** Writes are curated-only. */
-const curated = (entity: string): EntityProfile => {
-  const p = profileOf(entity);
-  if (!p) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_READ_ONLY", entity) });
-  return p;
-};
 
 /** A copy's flow and its source documents, read from B1 — for the draft and for the post alike. */
 async function copySources(b1: B1Transport, input: z.infer<typeof CopyZ>) {
@@ -205,7 +198,7 @@ export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteReque
   else if (!canWrite(ctx.access, w.entity)) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", w.entity) });
   if (w.op === "copy") {
     // A copy keeps its header allowlist (CopyHeaderZ) under either rule: its targets include
-    // DeliveryNotes and Invoices, which are not curated.
+    // DeliveryNotes and Invoices, which have no page profile.
     const { flow, sources, parts, make } = await planCopy(ctx.b1, w.input);
     let payload: Record<string, unknown>;
     try {
@@ -216,7 +209,7 @@ export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteReque
     return { op: "copy", entity: flow.target, keys: ["DocEntry"], input: w.input, payload, parts, make };
   }
 
-  const profile = curated(w.entity);
+  const profile = profileOf(w.entity);
   const schema = await schemaOf(ctx, w.entity);
   if (w.op === "create") return { op: "create", entity: w.entity, keys: schema.keys, payload: ruled(rule, profile, schema, w.entity, w.data, true) };
 

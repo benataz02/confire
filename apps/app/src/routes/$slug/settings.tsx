@@ -6,6 +6,7 @@ import {
   BusyIndicator, Form, FormGroup, FormItem, Button, Label, MessageStrip, FlexBox, ObjectPage, ObjectPageSection, ObjectStatus,
   SegmentedButton, SegmentedButtonItem, Text,
 } from "@ui5/webcomponents-react";
+import { useViewportRange } from "@ui5/webcomponents-react-base/hooks";
 import { NotificationSettings } from "@confire/ui/notifications/Notifications.tsx";
 import { formatLocale } from "@confire/ui/format/format.ts";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
@@ -64,9 +65,11 @@ function Settings() {
   // CRM: only where it is on (the workspace SALES_WORKSPACE names; CRM spec 2026-11-23 §5.4).
   const crm = !!useQuery(meQuery).data?.crm;
   // Users fits the page: its matrix fills the window, and the ObjectPage's own spacer below a section
-  // (room to scroll the last one up) would add a scroll with nothing in it.
+  // (room to scroll the last one up) would add a scroll with nothing in it. Not on a phone: its controls
+  // alone fill the window, so the page scrolls and the tables keep heights of their own (UsersTab).
+  const phone = useViewportRange() === "Phone";
   const section = (id: SettingsTab, text: string, content: ReactNode) => (
-    <ObjectPageSection key={id} id={id} titleText={text} hideTitleText fitContent={id === "users"}>{content}</ObjectPageSection>
+    <ObjectPageSection key={id} id={id} titleText={text} hideTitleText fitContent={id === "users" && !phone}>{content}</ObjectPageSection>
   );
   return (
     <FlexBox direction="Column" style={{ height: "100%" }}>

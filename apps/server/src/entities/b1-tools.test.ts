@@ -135,8 +135,13 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     const wrong = await message(prepareWrite(c, "schema", upd({ ShiptoCode: "S1", DocumentLines: [{ LineNum: 0, Qty: 3 }] })));
     expect(wrong).toContain("ShiptoCode (did you mean ShipToCode?)");
     expect(wrong).toContain("DocumentLines.Qty");
+    // Only the user's SAP access decides the set: without Write, both rules refuse; with it, a set no
+    // page profiles is the schema rule's, and the pages' rule keeps to its U_ fields.
+    const readOnly = { ...c, access: { fallback: "read" as const, levels: {} } };
     for (const rule of ["profile", "schema"] as const)
-      expect(await code(prepareWrite(c, rule, { op: "create", entity: "Invoices", data: { CardCode: "C1" } }))).toBe("FORBIDDEN");
+      expect(await code(prepareWrite(readOnly, rule, { op: "create", entity: "Invoices", data: { CardCode: "C1" } }))).toBe("FORBIDDEN");
+    expect(await prepareWrite(c, "schema", { op: "create", entity: "Invoices", data: { CardCode: "C1" } })).toMatchObject({ op: "create", payload: { CardCode: "C1" } });
+    expect(await message(prepareWrite(c, "profile", { op: "create", entity: "Invoices", data: { CardCode: "C1" } }))).toContain("CardCode");
     // The pages' procedure is unchanged: profile fields only.
     expect(await code(call(router.entities.update, { entity: "Orders", key: 5, etag: 'W/"1"', data: { ShipToCode: "S1" } }, w.staff))).toBe("BAD_REQUEST");
     const ok = await call(router.entities.update, { entity: "Orders", key: 5, etag: 'W/"1"', data: { Comments: "page" } }, w.staff);

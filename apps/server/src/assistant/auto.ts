@@ -76,8 +76,8 @@ export async function chatHasClientContent(tenantId: string, userId: string, thr
 }
 
 /** Both switches on, and none of the exceptions: no client content in the chat (files, a client's
- *  request, a read of what a client wrote — this run's or an earlier one's), not an Invoice copy (it
- *  posts to the accounts and is undone only by a credit memo), not an MCP call — Confire cannot see
+ *  request, a read of what a client wrote — this run's or an earlier one's), not an Invoice (copied or
+ *  written, it posts to the accounts and is undone only by a credit memo), not an MCP call — Confire cannot see
  *  what an external AI read, so over MCP every write is a proposal the user confirms (spec §4.10).
  *  No thread and no MCP = a browser call: no exception. */
 export async function autoWrite(

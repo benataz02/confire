@@ -24,8 +24,8 @@ import { assertSap } from "../access/sap-access.ts";
 // proposals; the chat adds nothing. `b1.post` is the user's click and is never a tool.
 //
 // Reads go over every entity set the Service Layer exposes that the user may read (sap-access.ts):
-// find leaves the others out, schema and read refuse them. Writes are the curated entities with every
-// field of their schema — the `schema` field rule — and answer a proposal unless auto mode is on
+// find leaves the others out, schema and read refuse them. Writes go to every set the user may write, with
+// every field of its schema — the `schema` field rule — and answer a proposal unless auto mode is on
 // (assistant/auto.ts).
 
 const MAX_FOUND = 30;
@@ -208,7 +208,7 @@ export const b1Router = {
           name: e.name,
           ...(e.label !== e.name ? { label: e.label } : {}),
           categories: cats,
-          writable: !!profileOf(e.name) && canWrite(access, e.name),
+          writable: canWrite(access, e.name),
           copyTo: flowsFrom(e.name).map((f) => f.target).filter((t) => canWrite(access, t)),
         })),
         total: hits.length,
@@ -226,11 +226,10 @@ export const b1Router = {
       const access = await context.sapAccess();
       const c = await ctxOf(context);
       const schema = await schemaOf(c, input.entity);
-      const profile = profileOf(input.entity);
       if (input.collection) return described(schema, input.collection);
       return {
-        ...described(schema, undefined, new Set(profile?.requiredOnCreate ?? [])),
-        writable: !!profile && canWrite(access, schema.name),
+        ...described(schema, undefined, new Set(profileOf(input.entity).requiredOnCreate)),
+        writable: canWrite(access, schema.name),
         copyTo: flowsFrom(schema.name).map((f) => f.target).filter((t) => canWrite(access, t)),
       };
     }),
@@ -334,10 +333,10 @@ export const b1Router = {
   write: userProcedure
     .meta(openapi({
       summary: "Create or change an SAP record",
-      description: `Create a record (no \`key\`) or change one (\`key\`, and the \`etag\` from your b1_read if you read it) of Quotations, Orders, BusinessPartners or Items, with SAP's field names — any field of the record, a document's DocumentLines included (on a change, a line with its LineNum changes that line; one without is added). \`data\` holds only what to set. Required on create: Quotations/Orders CardCode and DocumentLines; BusinessPartners CardCode, CardName, CardType; Items ItemCode, ItemName. A wrong field name is refused with the closest real ones. ${WRITE_NOTE}`,
+      description: `Create a record (no \`key\`) or change one (\`key\`, and the \`etag\` from your b1_read if you read it) of any set the user may write (\`writable\` in b1_find/b1_schema), with SAP's field names — any field of the record, a document's DocumentLines included (on a change, a line with its LineNum changes that line; one without is added). \`data\` holds only what to set. Required on create: what b1_schema marks \`required\` (else SAP names what is missing). A wrong field name is refused with the closest real ones. ${WRITE_NOTE}`,
     }))
     .input(z.object({
-      entity: EntityZ.describe("Quotations, Orders, BusinessPartners or Items"),
+      entity: EntityZ.describe("SAP's entity set name, e.g. Orders"),
       key: KeyZ.optional().describe("The record to change; absent = create"),
       etag: z.string().optional().describe("The etag b1_read answered with the record; a record changed since is refused"),
       data: z.record(z.string(), z.unknown()).describe("Field → value, SAP's names"),
@@ -367,7 +366,7 @@ export const b1Router = {
    *  with the proposal's ETag — a record changed since answers CONFLICT, and the card says to ask
    *  again. Never a tool and never in the MCP filter: the model cannot approve its own proposal.
    *  ponytail: a lost response followed by a retry can post twice; add a command id (`U_CF_Key`, as
-   *  quotations do) to the curated tables if that shows up. */
+   *  quotations do) to the written tables if that shows up. */
   post: userProcedure
     .input(z.object({ proposal: ProposalZ }))
     .handler(async ({ input, context }) => {

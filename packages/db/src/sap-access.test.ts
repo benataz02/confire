@@ -34,11 +34,11 @@ test("inherited object keys fall back", () => {
   expect(levelOf(a, "constructor")).toBe("none");
   expect(canRead(a, "constructor")).toBe(false);
 });
-test("admin default is write on everything", () => {
+test("admin default reads everything, writes only the sales documents and partners", () => {
   const a = DEFAULT_PRESETS.admin;
-  expect(canWrite(a, "Orders")).toBe(true);
+  for (const e of ["Quotations", "Orders", "BusinessPartners", "DeliveryNotes", "Invoices", "Reclamation"]) expect(canWrite(a, e)).toBe(true);
   expect(canRead(a, "Users")).toBe(true);
-  expect(canWrite(a, "Users")).toBe(true);
+  for (const e of ["Users", "Items", "PriceLists", "UserFieldsMD"]) expect(canWrite(a, e)).toBe(false);
 });
 test("sapRoleOf", () => {
   expect(sapRoleOf("admin")).toBe("admin");

@@ -21,9 +21,9 @@ import { assertSap, isCustomerHelp } from "../access/sap-access.ts";
 
 // The B1 entity surface: read an entity's constraints, page rows, open one row — for any entity
 // set. Which entities a user can *browse* is the web's declared feature registry; this router does
-// not enumerate B1 for them any more. Writing is different: update/create/copy work only on the
-// curated entities in entity-profiles.ts, and only on the fields those profiles name (the `profile`
-// field rule). That rule lives in entity-write.ts, shared with the assistant's b1.* tools, not in
+// not enumerate B1 for them any more. Writing is different: update/create/copy need the user's Write on the
+// set (sap-access.ts), and change only the fields its entity-profiles.ts profile names, plus U_ (the
+// `profile` field rule). That rule lives in entity-write.ts, shared with the assistant's b1.* tools, not in
 // whether a page happened to draw a button. Every read needs the user's Read on its set (sap-access.ts;
 // a Beas set by its own name), the customer value help's own query aside (isCustomerHelp).
 //
@@ -32,7 +32,7 @@ import { assertSap, isCustomerHelp } from "../access/sap-access.ts";
 
 const b1Of = async (tenantId: string) => (await tenantConnector(tenantId)).b1;
 /** Where an entity page reads: a BEAS_ENTITIES set on the Beas transport with Beas' schema (read-only:
- *  no profile, so no write procedure takes it), anything else on B1's. */
+ *  no write procedure takes it), anything else on B1's. */
 async function sourceOf(tenantId: string, entity: string, refresh?: boolean) {
   const c = await tenantConnector(tenantId);
   if (!BEAS_ENTITIES.has(entity))
@@ -110,7 +110,7 @@ export const entitiesRouter = {
       }) };
     }),
 
-  /** One row, with its ETag — which is what makes a curated edit safe. */
+  /** One row, with its ETag — which is what makes an edit safe. */
   one: userProcedure
     .input(z.object({ entity: EntityZ, key: KeyZ }))
     .use(requireSap("read").adaptInput((i: { entity: string }) => i.entity))
@@ -148,7 +148,7 @@ export const entitiesRouter = {
       return { key: hit === undefined || hit === null ? null : (hit as string | number) };
     }),
 
-  /** Curated update. Requires the ETag read back with the row: without If-Match a concurrent
+  /** Update. Requires the ETag read back with the row: without If-Match a concurrent
    *  edit is a silent overwrite, and B1 answers a stale one with 412 -> CONFLICT. */
   update: userProcedure
     .input(z.object({
@@ -163,7 +163,7 @@ export const entitiesRouter = {
       return { row, etag };
     }),
 
-  /** Curated create. `prefer: representation` means the created document comes back in one call.
+  /** Create. `prefer: representation` means the created document comes back in one call.
    *  `notify`: email the document to the customer (document-mail spec §5.3) — a sales document only;
    *  absent is no. A created document belongs to no project. */
   create: userProcedure

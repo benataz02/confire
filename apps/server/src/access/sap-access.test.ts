@@ -23,7 +23,7 @@ describe("sap-access store", () => {
   test("no rows: the default preset; owner: everything, no query", async () => {
     const { tenantId, memberId } = await staff("member");
     expect(await accessOf(tenantId, memberId, "member")).toEqual({ fallback: DEFAULT_PRESETS.member.fallback, levels: DEFAULT_PRESETS.member.levels });
-    expect(await accessOf(tenantId, memberId, "admin")).toEqual({ fallback: "write", levels: {} });
+    expect(await accessOf(tenantId, memberId, "admin")).toEqual(DEFAULT_PRESETS.admin);
     expect(await accessOf("x", "no-such-member", "owner")).toEqual(OWNER_ACCESS);
     expect(await presetsOf(tenantId)).toEqual(DEFAULT_PRESETS);
   });
@@ -243,11 +243,11 @@ describe.skipIf(!process.env.DATABASE_URL)("reads follow the user's access", () 
     expect(found.entities.find((e) => e.name === "Quotations")?.copyTo).not.toContain("Orders");
   });
 
-  test("Write on a set Confire never writes is stored, but the curated fence stands: not writable", async () => {
+  test("Write on any set is the one answer: a set with no page profile is writable", async () => {
     const w = await world("member", { Activities: "write" });
-    expect((await call(router.entities.metadata, { entity: "Activities" }, w.staff)).writable).toBe(false);
+    expect((await call(router.entities.metadata, { entity: "Activities" }, w.staff)).writable).toBe(true);
     const found = await call(router.b1.find, { query: "Activities" }, w.staff);
-    expect(found.entities.find((e) => e.name === "Activities")).toMatchObject({ writable: false });
+    expect(found.entities.find((e) => e.name === "Activities")).toMatchObject({ writable: true });
   });
 
   test("BusinessPartners none: the customer help still reads, nothing wider does", async () => {

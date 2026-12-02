@@ -205,8 +205,9 @@ list (`price-list.ts`); a missing price costs 0 and is flagged, never an error.
 - **The runtime never touches SAP for lookups**: everything cached is `sap_cache`
   (`2026-11-09-sap-cache-design.md`). Freshness is a TTL checked on read (no job runner); refills
   stream inside one transaction; an entry from another company counts as absent.
-- **Writes**: ETag always (412 → `CONFLICT`, no force path). Only the curated entities are writable
-  (Quotations, Orders, BusinessPartners, Items); DeliveryNotes/Invoices are copy targets only.
+- **Writes**: ETag always (412 → `CONFLICT`, no force path). Which sets a user writes is their SAP access (Settings →
+  Users) alone; the tools write every schema field, the pages only their `entity-profiles.ts` fields
+  (plus `U_`); DeliveryNotes/Invoices pages make them by copy only.
   Copies carry `BaseType`/`BaseEntry`/`BaseLine`.
 - **Idempotent quote write-back**: `U_CF_Key` hash checked before create;
   a missing UDF refuses to post. UDFs are installed by `ensureUdfs`, never by hand.

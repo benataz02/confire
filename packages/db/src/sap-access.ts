@@ -7,15 +7,20 @@ export type SapPreset = { fallback: SapLevel; levels: Record<string, SapLevel> }
 export type SapAccess = SapPreset;
 export type SapRole = "admin" | "member";
 
-/** The Member default's write list (the curated entities + the copy targets). Only that: Write can be
- *  stored on any set, and whether Confire writes a set at all is `curated()`'s fence, not this. */
+/** The Member default's write list (the pages' entities + the copy targets). Write on a set is the
+ *  only thing that lets Confire write it, from any page, tool or MCP. */
 export const WRITABLE: ReadonlySet<string> = new Set([
   "Quotations", "Orders", "BusinessPartners", "Items", "DeliveryNotes", "Invoices",
 ]);
 
 /** No stored row = this preset, so a new workspace and a new SAP entity set need no backfill. */
 export const DEFAULT_PRESETS: Record<SapRole, SapPreset> = {
-  admin: { fallback: "write", levels: {} },
+  // Reads everything, writes only the sales documents and partners (user, 2026-12-02): Write is the
+  // only fence on a write. Reclamation is Beas' (read-only in Confire today).
+  admin: {
+    fallback: "read",
+    levels: Object.fromEntries(["Quotations", "Orders", "BusinessPartners", "DeliveryNotes", "Invoices", "Reclamation"].map((e) => [e, "write"])),
+  },
   member: {
     fallback: "read",
     levels: {

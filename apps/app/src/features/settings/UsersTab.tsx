@@ -1,10 +1,11 @@
-import { useCallback, useDeferredValue, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AnalyticalTable, BusyIndicator, Button, FlexBox, Icon, Input, Label, List, ListItemStandard, MessageStrip, Option, Panel,
   ObjectStatus, SegmentedButton, SegmentedButtonItem, Select, Text, Title,
   type AnalyticalTableCellInstance, type AnalyticalTableColumnDefinition, type AnalyticalTableInstance,
 } from "@ui5/webcomponents-react";
+import { useViewportRange } from "@ui5/webcomponents-react-base/hooks";
 import {
   levelOf, OWNER_ACCESS, resolveAccess, SAP_LEVELS, type SapLevel, type SapPreset,
 } from "@confire/db/sap-access";
@@ -35,20 +36,15 @@ const FILTER_TEXT: Record<UserFilter, string> = {
 };
 const muted = { color: "var(--sapContent_LabelColor)" };
 
-// Below the desktop width the picker folds into a panel above the matrix (the matrix needs the room).
-const NARROW = "(max-width: 1023px)";
-const subscribe = (cb: () => void) => {
-  const m = matchMedia(NARROW);
-  m.addEventListener("change", cb);
-  return () => m.removeEventListener("change", cb);
-};
-const useNarrow = () => useSyncExternalStore(subscribe, () => matchMedia(NARROW).matches);
-
 export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: (who: string) => void }) {
   const i18n = useI18n();
   const t = i18n.getText.bind(i18n);
   const qc = useQueryClient();
-  const narrow = useNarrow();
+  // Below the desktop width the picker folds into a panel above the matrix (the matrix needs the room). On a
+  // phone the page scrolls instead of fitting the window (settings.tsx), so the tables get heights of their own.
+  const range = useViewportRange();
+  const phone = range === "Phone";
+  const narrow = phone || range === "Tablet";
   const q = useQuery(orpc.access.get.queryOptions());
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -303,7 +299,7 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
       {role === "owner" ? <MessageStrip design="Information" hideCloseButton>{t("ACCESS_OWNER_READONLY")}</MessageStrip>
         : readOnly ? <MessageStrip design="Information" hideCloseButton>{t("ACCESS_ADMIN_READONLY")}</MessageStrip> : null}
       {data.entities ? (
-        <div style={{ flex: 1, minHeight: "16rem" }}>
+        <div style={phone ? { height: "70dvh" } : { flex: 1, minHeight: "16rem" }}>
           <SapMatrix tree={tree} userView={!!personal} search={query.trim()} disabled={busy || readOnly} nonce={nonce} onSet={onSet} />
         </div>
       ) : role === "owner" ? null : <MessageStrip design="Information" hideCloseButton>{t("ACCESS_NO_ENTITIES")}</MessageStrip>}
@@ -319,7 +315,7 @@ export function UsersTab({ who = "role:member", onWho }: { who?: string; onWho: 
     <FlexBox direction="Column" style={{ gap: "0.75rem", ...fill }}>
       <Panel collapsed={!pickerOpen} onToggle={(e) => setPickerOpen(!e.target.collapsed)} style={{ flexShrink: 0 }}
         headerText={`${t("ACCESS_PICK")}: ${user ? user.name : presetTitle(role)}`}>
-        {pickerOpen ? <div style={{ height: "min(32rem, 50vh)" }}>{picker}</div> : null}
+        {pickerOpen ? <div style={{ height: phone ? "75dvh" : "min(32rem, 50vh)" }}>{picker}</div> : null}
       </Panel>
       {pickerOpen ? null : <div style={{ flex: 1, minHeight: 0 }}>{detail}</div>}
     </FlexBox>

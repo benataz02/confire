@@ -78,10 +78,10 @@ export const DEFAULT_PRESETS: Record<"admin" | "member", SapPreset>;
 
 - `fallback` covers every entity set a preset does not name — including ones SAP adds later.
 - `DEFAULT_PRESETS` is the preset when a workspace has no row (no seeding, no backfill):
-  - **admin**: `{ fallback: "write" }`.
+  - **admin**: `{ fallback: "write" }`. Since 2026-12-02 (user): `{ fallback: "read" }` with Quotations, Orders, BusinessPartners, DeliveryNotes, Invoices, Reclamation `write`.
   - **member**: `{ fallback: "read" }`, the four curated entities + DeliveryNotes/Invoices `write`
     (today's behaviour), and today's `ADMIN_ONLY_READS` list `none`.
-- Write is honoured on any set, as stored (user, 2026-11-27). Whether Confire writes a set at all is still the curated list (`curated()`/`entity-profiles.ts`), a separate fence this rule does not touch.
+- Write is honoured on any set, as stored (user, 2026-11-27). ~~Whether Confire writes a set at all is still the curated list~~ — since 2026-12-02 (user) this rule is the only fence: Write on a set lets Confire write it (b1-tools spec §5.4).
 - It lives in `@confire/db` beside `pipeline`, so the server and the app read one rule.
 - Tested (`sap-access.test.ts`): precedence, owner, fallback, Write on any set.
 
@@ -216,7 +216,7 @@ Settings description), b1-tools spec pointer to this one.
 
 ## Calls made (not discussed — check these)
 
-1. Levels None/Read/Write. Write can be set on any entity set from the screen (user, 2026-11-27); whether Confire writes a set at all is still the curated list.
+1. Levels None/Read/Write. Write can be set on any entity set from the screen (user, 2026-11-27); since 2026-12-02 it is the only answer to whether Confire writes a set.
 2. Member default keeps today's behaviour (read all, write the curated four + copy targets, HR/security none).
 3. A schema read needs Read (today HR schemas are readable to all).
 4. Copy to Orders creating items needs Orders write only, not Items write.

@@ -43,7 +43,7 @@ Goals
 
 Non-goals (now)
 - Per-user SAP accounts. Every SAP call uses the agent's one service login, as today.
-- Writing to every entity. Planned later; this design keeps it to one check to change (§5.4).
+- Writing to every entity. Planned later; this design keeps it to one check to change (§5.4). Done 2026-12-02.
 - Payments (the sample's `b1_create_payment`), deletes, `$apply` aggregation, Beas.
 - Personal-data redaction (the sample's `PersonalFieldsSetups` classification): FP2608-only, and the
   assistant acts for a staff member who already sees those fields on Confire's pages.
@@ -62,7 +62,7 @@ Anti-goals — it fails if, even when it works:
 | SAP account | The agent's service account; per-user accounts dropped for now. |
 | Old Service Layers | Must work on versions before FP2608 (no `$metadata` options). |
 | Writes | `write` and `copy` included; `create_payment` out. |
-| Which entities | Curated entities only, every field of their schema. All entities later, not now. |
+| Which entities | Curated entities only, every field of their schema. All entities later, not now. **2026-12-02 (user): every set the user's SAP access writes (Settings → Users is the one source).** |
 | Field rule scope | All fields for the tools only; the pages keep their curated field lists. |
 | Code | Written once: one implementation, used by pages, chat and MCP. |
 | Auto mode | Users choose confirm or auto; an admin allows auto for the workspace first. |
@@ -210,7 +210,14 @@ cannot set it. No thread (a browser call, MCP) = no file exception; MCP's own ap
 
 The curated check is one function used by both rules. Opening writes to every entity later is
 changing that check for the `schema` rule (and `b1.find`'s `writable`); the schema, the proposal and
-the card already handle any entity. Not now.
+the card already handle any entity.
+
+**Done 2026-12-02** (user: Settings → Users must be the single source of truth). `curated()` is gone:
+`prepareWrite`'s `canWrite` is the only entity check, and `writable` (b1.find, b1.schema,
+entities.metadata) is `canWrite`. `entity-profiles.ts` keeps only the pages' field lists; a set with no
+profile is written by the tools on every schema field and by the pages on its `U_` fields. The auto-mode
+Invoice exception covers any write to Invoices, copy or not. The admin preset became Read with Write on
+Quotations, Orders, BusinessPartners, DeliveryNotes, Invoices and Reclamation only (the user, same day), so nothing widens by default.
 
 ### 5.5 MCP (phase 3)
 
