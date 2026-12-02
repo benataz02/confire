@@ -5,7 +5,7 @@ import * as Sentry from "@sentry/bun";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import {
-  chat, chatParamsFromRequestBody, maxIterations, toServerSentEventsResponse,
+  chat, chatParamsFromRequestBody, convertSchemaToJsonSchema, maxIterations, toServerSentEventsResponse,
   type AgentLoopStrategy, type AnyServerTool, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk, type UIMessage,
 } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
@@ -18,14 +18,14 @@ import { errorStatus } from "../platform/serve.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
 import { chatHasClientContent, readsClientContent } from "./auto.ts";
 import { modelBlock } from "./extract.ts";
-import { ASSISTANT_MODEL, CHAT_EFFORT, modelOptions, textAdapter } from "./model.ts";
+import { ASSISTANT_MODEL, CHAT_EFFORT, chatAdapter, modelOptions } from "./model.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, LANGUAGES, pageFor, REPORT, SYSTEM } from "./pages.ts";
 import { LOAD_SKILL, SKILLS, SKILLS_FINGERPRINT } from "./skills.ts";
 import {
   appendMessages, dehydrate, hydrate, ownThread, releaseLease, renewLease, replayable, takeLease, type MessageMeta,
 } from "./threads.ts";
 import { fileParts, FileRefZ, unlabeled, type FileRef } from "./files.ts";
-import { ASK_USER, B1_WRITES, chatTools, type Taint } from "./tools.ts";
+import { ASK_USER, B1_WRITES, chatTools, skillTools, type Taint } from "./tools.ts";
 import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
 import { localizeError, t } from "../platform/i18n/index.ts";
@@ -133,16 +133,17 @@ const ADAPTER_VERSION = (() => {
   }
 })();
 
-const schemaOf = (s: unknown): unknown => {
+/** A tool's schema as the adapter sends it (tools.ts leans it), not as zod alone would write it. */
+const schemaOf = (s: AnyServerTool["inputSchema"]): unknown => {
   try {
-    return s instanceof z.ZodType ? z.toJSONSchema(s, { unrepresentable: "any" }) : s ?? null;
+    return convertSchemaToJsonSchema(s) ?? null;
   } catch {
     return String(s);
   }
 };
 
-/** What a thinking block is signed against, as one hash: the system prompts, the tools on the wire
- *  (the skills middleware's `load_skill` by its fingerprint),
+/** What a thinking block is signed against, as one hash: the system prompts, every tool the run may
+ *  send (a skill's own join mid-thread, appended; the skills middleware's `load_skill` by its fingerprint),
  *  the model and its thinking settings, the provider options and the adapter. A deploy that changes
  *  any of them changes the hash, and the thinking of earlier runs is then not sent back (threads.ts
  *  `replayable`). Bump THINKING_EPOCH to drop every stored block once. */
@@ -340,7 +341,7 @@ export function assistantRoutes(): Hono {
     const abortController = new AbortController();
     c.req.raw.signal.addEventListener("abort", () => abortController.abort());
     const stream = chat({
-      adapter: textAdapter(),
+      adapter: chatAdapter(),
       ...ids,
       messages: [
         ...replayable(hydrated, prefix).map((h) => (Array.isArray(h.content) ? { ...h, content: unlabeled(h.content) } : h)),
@@ -353,7 +354,7 @@ export function assistantRoutes(): Hono {
       // Thinking summarized, so the panel can show it (and Sonnet 5.5's notes between tool calls).
       reasoning: { level: CHAT_EFFORT, summary: true },
       promptCache: "short",
-      middleware: [SKILLS, meter(m), budget(tenantId), guard, refusals, saver],
+      middleware: [SKILLS, skillTools(tools), meter(m), budget(tenantId), guard, refusals, saver],
       abortController,
     });
     return toServerSentEventsResponse(stream, { abortController });

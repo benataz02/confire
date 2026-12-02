@@ -5,7 +5,7 @@ import { db, aiUsage, assistantSettings, assistantThread, configModel, configura
 import type { ModelMessage } from "@tanstack/ai";
 import { useTestAdapter } from "./model.ts";
 import { assistantRoutes, CHAT_OPTIONS, completeUpTo, REFUSAL_EVENT } from "./route.ts";
-import { CHAT_TOOLS } from "./pages.ts";
+import { CHAT_TOOLS, SKILL_TOOLS } from "./pages.ts";
 import { newThread, releaseLease, renewLease, takeLease, threadFor } from "./threads.ts";
 import { MONTHLY_LIMIT_USD } from "./usage.ts";
 import { router } from "../orpc/router.ts";
@@ -18,6 +18,8 @@ import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, asRequest } from
 afterEach(() => useTestAdapter(null));
 
 const HOME = { routeId: "/$slug", params: {} };
+/** What a run sends before any skill is loaded: the fixed set less each skill's own, then load_skill. */
+const FIRST = [...CHAT_TOOLS.filter((n) => !Object.values(SKILL_TOOLS).flat().includes(n)), "load_skill"];
 
 /** A stored user turn's own words, and its page note (the panel never shows the note). */
 const said = (m: ModelMessage) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === "text" && !(p.metadata as { pageContext?: boolean } | undefined)?.pageContext).map((p) => (p.type === "text" ? p.content : "")).join("") : m.content);
@@ -174,8 +176,8 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     await (await w.post({ text: "a" })).text();
     w.fake.setResponses([look]);
     await (await w.post({ text: "b", route: { routeId: "/$slug/models/$id", params: { id: "x" } } })).text();
-    // the skills middleware adds load_skill after the fixed set (skills.ts)
-    expect(seen[0]!.tools).toEqual([...CHAT_TOOLS, "load_skill"]);
+    // the skills middleware adds load_skill after the fixed set (skills.ts); a skill's own tools wait for it
+    expect(seen[0]!.tools).toEqual(FIRST);
     expect(seen[1]!.tools).toEqual(seen[0]!.tools);
     expect(seen[1]!.system).toBe(seen[0]!.system);
     expect(seen[1]!.last).toContain("model builder");
@@ -205,7 +207,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     w.fake.setResponses([({ request }) => { system = JSON.stringify(request.systemPrompts); tools = (request.tools ?? []).map((x) => x.name); return { text: "ok" }; }]);
     await (await w.post({ text: "What is missing?" })).text();
     expect(system).toContain("# Model: Cable");
-    expect(tools).toEqual([...CHAT_TOOLS, "load_skill"]);
+    expect(tools).toEqual(FIRST);
   });
 
   test("an error mid-run keeps the user's message", async () => {
@@ -346,6 +348,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     w.fake.setResponses([
       { toolCalls: [{ name: "configs_create", input: { modelId: m!.id, name: "ACME cable" } }] },
+      { toolCalls: [{ name: "load_skill", input: { name: "report" } }] },
       { toolCalls: [{ name: "report_set", input: { definition: CONFIRE_REPORT } }] },
       { text: "ok" },
     ]);

@@ -11,10 +11,11 @@ export type Page = {
   section: (p: { configId?: string; name?: string; dirty: boolean; model?: { id: string | null; name: string; dirty: boolean } }) => string;
 };
 
-/** Every chat run's tools, by name, sorted: one fixed list on every page (the skills middleware adds
- *  `load_skill` after them, skills.ts). A thread's history holds the
- *  calls of any of them (a request naming a tool it does not define is refused), and a chat that
- *  creates a configuration goes straight on with it. Over MCP the set is `MCP_TOOL_NAMES`. */
+/** Every tool a chat run may send, by name, sorted: one fixed list on every page (the skills middleware
+ *  adds `load_skill` after them, skills.ts), less a skill's own tools until the thread loads that skill
+ *  (SKILL_TOOLS). A thread's history holds the calls of any of them (a request naming a tool it does not
+ *  define is refused), and a chat that creates a configuration goes straight on with it. Over MCP the
+ *  set is `MCP_TOOL_NAMES`. */
 export const CHAT_TOOLS: readonly string[] = [
   "configs_models", "configs_create", "configs_rows", "requests_rows", "home_overview", "timeline_list", "entities_rows",
   // SAP itself (b1-tools spec §5.6): read anything, write the curated records — proposals unless auto.
@@ -31,6 +32,14 @@ export const CHAT_TOOLS: readonly string[] = [
   "model_guide", "model_get", "model_edit", "model_versions", "model_restore",
   "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
 ].toSorted();
+
+/** A skill's own tools, by skill (skills.ts SKILL_LIST): not sent until the thread loads the skill or
+ *  holds a call of one of them, then added mid-conversation (tools.ts `skillTools`). The guide stays on
+ *  the list: any staff user may read it. */
+export const SKILL_TOOLS: Readonly<Record<string, readonly string[]>> = {
+  model: ["model_get", "model_edit", "model_versions", "model_restore", "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose"],
+  report: ["report_set"],
+};
 
 const about = (p: { configId?: string; name?: string }) =>
   `This chat is about the configuration "${p.name ?? ""}" (id ${p.configId}). Load the configure skill if it is not in this chat yet. Read the configuration with configs_get before answering about it: the user may have changed it since you last looked.`;

@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { db, configModel, configuration } from "@confire/db";
 import { requireAdmin } from "../orpc/base.ts";
-import { CHAT_TOOLS, GENERAL, pageFor, SYSTEM } from "./pages.ts";
-import { SKILL_LIST } from "./skills.ts";
-import { CARD_FIELDS, chatTools, LIST_CAP, missingSources, procedureOf, withoutVisuals, type ToolCtx } from "./tools.ts";
+import { CHAT_TOOLS, GENERAL, pageFor, SKILL_TOOLS, SYSTEM } from "./pages.ts";
+import { SKILL_LIST, SKILLS } from "./skills.ts";
+import { chat, convertSchemaToJsonSchema, toolDefinition, type AnyServerTool } from "@tanstack/ai";
+import { fakeText } from "@tanstack/ai/testing";
+import { CARD_FIELDS, chatTools, leanSchema, LIST_CAP, mcpTools, missingSources, procedureOf, skillTools, withoutVisuals, type ToolCtx } from "./tools.ts";
 import { newThread } from "./threads.ts";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { readsClientContent } from "./auto.ts";
@@ -59,10 +62,82 @@ test("the model skill is in the catalog, and the prompt routes to it", () => {
 test("ask_user may carry a detail, drawn above its question: a plan to approve", () => {
   const ask = chatTools({ headers: new Headers(), tenantId: "t", userId: "u", thread: { id: "x" } as never, meter: {} as never, taint: { client: false } })
     .find((t) => t.name === "ask_user")!;
-  const schema = (ask as unknown as { inputSchema: { safeParse: (v: unknown) => { success: boolean; data?: { detail?: string } } } }).inputSchema;
-  const r = schema.safeParse({ question: "Build it like this?", options: [{ label: "Yes, build it" }, { label: "Change something" }], detail: "- Width: 500–2000 mm" });
-  expect(r.success).toBe(true);
-  expect(r.data?.detail).toBe("- Width: 500–2000 mm");
+  // The engine validates a call through the schema's Standard Schema `validate`, as here.
+  const schema = (ask as unknown as { inputSchema: { "~standard": { validate: (v: unknown) => { value?: { detail?: string }; issues?: unknown } } } }).inputSchema;
+  const r = schema["~standard"].validate({ question: "Build it like this?", options: [{ label: "Yes, build it" }, { label: "Change something" }], detail: "- Width: 500–2000 mm" });
+  expect(r.issues).toBeUndefined();
+  expect(r.value?.detail).toBe("- Width: 500–2000 mm");
+  expect(schema["~standard"].validate({ question: "Which?", options: [] }).issues).toBeDefined();
+});
+
+test("tool schemas go out lean: no regex beside a format, no ±2^53 bounds; zod still validates", () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  expect(leanSchema({
+    type: "object",
+    properties: {
+      id: { type: "string", format: "uuid", pattern: "^[0-9a-f-]+$" },
+      n: { type: "integer", minimum: -max, maximum: max },
+      top: { type: "integer", exclusiveMinimum: 0, maximum: 500 },
+      code: { type: "string", pattern: "^[A-Z]+$" },
+      byKey: { type: "object", propertyNames: { type: "string" }, additionalProperties: { type: "number" } },
+      // a property's name is not a keyword, nor is a default's content
+      format: { type: "string", default: { pattern: "x", format: "y" } },
+      pattern: { type: "string" },
+    },
+  })).toEqual({
+    type: "object",
+    properties: {
+      id: { type: "string", format: "uuid" },
+      n: { type: "integer" },
+      top: { type: "integer", exclusiveMinimum: 0, maximum: 500 },
+      code: { type: "string", pattern: "^[A-Z]+$" },
+      byKey: { type: "object", additionalProperties: { type: "number" } },
+      format: { type: "string", default: { pattern: "x", format: "y" } },
+      pattern: { type: "string" },
+    },
+  });
+  const ctx = { headers: new Headers(), tenantId: "t", userId: "u", thread: { id: "x" } as never, meter: {} as never, taint: { client: false } };
+  for (const tool of [...chatTools(ctx), ...mcpTools(() => ({ headers: new Headers() }))]) {
+    const wire = JSON.stringify(convertSchemaToJsonSchema(tool.inputSchema));
+    expect(wire).not.toContain(String(max));
+    expect(wire).not.toContain("[0-9a-fA-F]{8}");
+  }
+  const get = chatTools(ctx).find((t) => t.name === "configs_get")!;
+  expect((get.inputSchema as unknown as { "~standard": { validate: (v: unknown) => { issues?: unknown } } })["~standard"].validate({ id: "nope" }).issues).toBeDefined();
+});
+
+test("a skill's own tools: the model skill's and report_set, each in CHAT_TOOLS", () => {
+  expect(SKILL_TOOLS.model!.toSorted()).toEqual([...MODEL_TOOLS, ...MASTERDATA_TOOLS].toSorted());
+  expect(SKILL_TOOLS.report).toEqual(["report_set"]);
+  for (const [skill, names] of Object.entries(SKILL_TOOLS)) {
+    expect(SKILL_LIST.map((s) => s.name)).toContain(skill as never);
+    for (const n of names) expect(CHAT_TOOLS).toContain(n);
+  }
+  expect(Object.values(SKILL_TOOLS).flat()).not.toContain("model_guide");
+});
+
+test("a skill's tools join the run once it loads the skill, as a mid-conversation addition", async () => {
+  const tool = (name: string) => toolDefinition({ name, description: name, inputSchema: z.object({}) }).server(async () => ({ ok: true })) as AnyServerTool;
+  const tools = ["configs_rows", "model_get", "report_set"].map(tool);
+  const fake = fakeText();
+  // As chatAdapter() turns it on for the real adapter.
+  Object.assign(fake, { midConversationChannels: { tools: true, systemPrompts: false } });
+  const sent: { tools: string[]; changes: unknown }[] = [];
+  const seen = (request: { tools?: { name: string }[]; midConversationChanges?: unknown }) =>
+    sent.push({ tools: (request.tools ?? []).map((x) => x.name), changes: request.midConversationChanges });
+  fake.setResponses([
+    ({ request }) => { seen(request); return { toolCalls: [{ name: "load_skill", input: { name: "model" } }] }; },
+    ({ request }) => { seen(request); return { text: "ok" }; },
+  ]);
+  await chat({ adapter: fake, threadId: "t", messages: [{ role: "user", content: "build a model" }], tools, middleware: [SKILLS, skillTools(tools)], stream: false });
+  expect(sent[0]!.tools).toEqual(["configs_rows", "load_skill"]);
+  expect(sent[1]!.tools.toSorted()).toEqual(["configs_rows", "load_skill", "model_get"]);
+  // Added after load_skill's result (where the API takes a system message), the start point untouched:
+  // the cached prefix holds.
+  expect(sent[1]!.changes).toEqual({ start: { tools: ["configs_rows", "load_skill"], systemPrompts: 0 }, changes: [{ before: 3, tools: ["model_get"] }] });
+  // A history that called one keeps it defined, skill loaded or not.
+  const later = skillTools(tools).onConfig!({} as never, { messages: [{ role: "assistant", content: null, toolCalls: [{ id: "1", type: "function", function: { name: "report_set", arguments: "{}" } }] }], tools: [tools[0]!], systemPrompts: [] } as never);
+  expect((later as { tools: { name: string }[] }).tools.map((x) => x.name)).toEqual(["configs_rows", "report_set"]);
 });
 
 test("the chat re-runs the intake steps and may ask: its history may hold their calls", () => {

@@ -7,6 +7,7 @@ import type { AnyServerTool } from "@tanstack/ai";
 import { auth, TENANT_CLAIM } from "../platform/auth.ts";
 import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
 import { MCP_TOOL_NAMES, mcpTools, proposalMessage } from "./tools.ts";
+import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { makeTenant, makeUser, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
 import { router } from "../orpc/router.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
@@ -84,6 +85,24 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
   const client = (bearer: string, extra: Record<string, string> = {}) =>
     createMCPClient({ transport: { type: "http", url: endpoint, headers: { authorization: `Bearer ${bearer}`, ...extra } } });
   const LIST = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+  const ADMIN_ONLY = new Set<string>([...MODEL_TOOLS, ...MASTERDATA_TOOLS]);
+
+  test("the list is the user's, by their role now: a member's lacks the admin-only tools, an admin's has every one", async () => {
+    const w = await world();
+    const admin = await makeUser("admin", w.tenantId);
+    const names = async (sub: string) => {
+      const c = await client(await token(sub, w.tenantId));
+      try {
+        return (await c.tools()).map((t) => t.name).sort();
+      } finally {
+        await c.close?.();
+      }
+    };
+    expect(await names(admin.userId)).toEqual([...MCP_TOOL_NAMES].sort());
+    const mine = await names(w.u.userId);
+    expect(mine).toEqual(MCP_TOOL_NAMES.filter((n) => !ADMIN_ONLY.has(n)).sort());
+    expect(mine).toContain("model_guide");
+  });
 
   test("no token or another audience's: 401 with the protected-resource challenge", async () => {
     const res = await post(null, LIST);
@@ -135,7 +154,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     const c = await client(await token(a.u.userId, a.tenantId), { [TENANT_HEADER]: b.slug });
     try {
       const listed = (await c.tools()).map((t) => t.name).sort();
-      expect(listed).toEqual([...MCP_TOOL_NAMES].sort());
+      expect(listed).toEqual(MCP_TOOL_NAMES.filter((n) => !ADMIN_ONLY.has(n)).sort());
       const out = await c.callTool("configs_models", {}) as { content: { text: string }[]; isError?: boolean };
       expect(out.isError).toBeFalsy();
       expect(out.content[0]!.text).not.toContain("Brackets of B");
@@ -186,7 +205,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
 
     const c = await client(access_token);
     try {
-      expect((await c.tools()).length).toBe(MCP_TOOL_NAMES.length);
+      expect((await c.tools()).length).toBe(MCP_TOOL_NAMES.length - ADMIN_ONLY.size);
     } finally {
       await c.close?.();
     }

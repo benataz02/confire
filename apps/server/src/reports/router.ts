@@ -36,7 +36,7 @@ export const reportsRouter = {
   set: userProcedure
     .meta(openapi({
       summary: "Build or change this report",
-      description: "Build or change the report of this chat: send the whole definition each time (the report skill says how). The first call makes this chat the new report's chat. Confire checks it, reads SAP and Confire, and computes every figure; the page beside the chat shows the report. The answer is a summary — each KPI's value, each chart's first categories, each table's row count, partial reads and warnings — never the rows: describe the report from it. A refusal lists every problem with the closest real names: fix them all and call again.",
+      description: "Build or change the report of this chat: send the whole definition each time (the report skill says how). The first call makes this chat the new report's chat. Confire checks it, reads SAP and Confire, and computes every figure; the page beside the chat shows the report. The answer is a summary — each KPI's value, each chart's first categories, each table's row count, partial reads and warnings — never the rows: describe the report from it. A refusal lists every problem with the closest real names: fix them all and call again. In the definition, every `filter` is ANDed conditions with SAP's field names, dates as tokens (@today, @today-12M, @startOfMonth, @startOfYear-1Y; D, W, M, Y); a measure's `dataset` is a dataset's id, `field` the field it totals (none for count), and `minus` (sum/avg only) a field subtracted, e.g. DocTotal minus VatSum = net.",
     }))
     .input(z.object({ definition: ReportDefZ }))
     .handler(async ({ input, context }) => {

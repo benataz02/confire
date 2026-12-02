@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/bun";
 import { and, eq } from "drizzle-orm";
 import { call, ORPCError, type AnyProcedure } from "@orpc/server";
 import { getOpenAPIMeta } from "@orpc/openapi";
-import { toolDefinition, type AnyServerTool } from "@tanstack/ai";
+import { toolDefinition, type AnyServerTool, type ChatMiddleware, type ModelMessage } from "@tanstack/ai";
 import { configuration, ListQueryZ, type ListQuery } from "@confire/db";
 import { SourcesZ } from "../configurator/config-patch.ts";
 import { LIST_CAP } from "../entities/entity-read.ts";
@@ -22,7 +22,8 @@ import { extractInto, modelBlock } from "./extract.ts";
 import { fileParts } from "./files.ts";
 import { CUSTOMERS_ONLY, readRequest } from "./intake.ts";
 import { lastDrop, type Thread } from "./threads.ts";
-import { CHAT_TOOLS } from "./pages.ts";
+import { CHAT_TOOLS, SKILL_TOOLS } from "./pages.ts";
+import { LOAD_SKILL } from "./skills.ts";
 import type { Meter } from "./usage.ts";
 import type { ModelDef } from "@confire/config-engine";
 import { masterdataTools, mcpModelTools, modelTools, type PageModel } from "./model-tools.ts";
@@ -220,6 +221,10 @@ const B1_TOOLS = ["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy"] as c
 /** The SAP tools that write: a proposal they answer ends the run (route.ts), like ask_user. */
 export const B1_WRITES: ReadonlySet<string> = new Set(["b1_write", "b1_copy"]);
 
+/** A b1 write's description without its proposal note (b1-router WRITE_NOTE): the chat's SYSTEM says
+ *  that rule once for both, and MCP adds its own (CONFIRM_NOTE). */
+const b1Gist = (p: AnyProcedure) => (getOpenAPIMeta(p)?.description ?? "").split("Unless auto mode is on")[0]!.trim();
+
 /** The tool's name, which the route's loop strategy stops on. */
 export const ASK_USER = "ask_user";
 
@@ -286,7 +291,10 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     entities_rows: readSap(ctx),
     beas_schema: t("b1.beasSchema", b1Router.beasSchema, { name: "beas_schema" }),
     beas_read: t("b1.beasRead", b1Router.beasRead, { name: "beas_read" }),
-    ...Object.fromEntries(B1_TOOLS.map((n) => [n, t(`b1.${n.slice(3)}`, b1Router[n.slice(3) as keyof typeof b1Router])])),
+    ...Object.fromEntries(B1_TOOLS.map((n) => {
+      const p = b1Router[n.slice(3) as keyof typeof b1Router];
+      return [n, t(`b1.${n.slice(3)}`, p, B1_WRITES.has(n) ? { describe: b1Gist(p as AnyProcedure) } : undefined)];
+    })),
     propose_quotation: proposeQuotation(ctx),
     // The report of a report's chat (reports spec §5.1): the procedure refuses any other chat.
     report_set: t("reports.set", reportsRouter.set, { name: "report_set" }),
@@ -315,14 +323,79 @@ export function procedureOf(name: string): AnyProcedure | undefined {
   return map[name] as AnyProcedure | undefined;
 }
 
-/** A chat run's tools: `CHAT_TOOLS`, in its (sorted) order — the same on every page. */
+/** JSON Schema keywords whose value is data, and those whose value maps names to schemas. */
+const DATA_KEYS = new Set(["enum", "const", "default", "examples"]);
+const MAP_KEYS = new Set(["properties", "patternProperties", "$defs", "definitions"]);
+
+/** A tool's JSON Schema less what tells the model nothing: zod's regex beside a `format` (a uuid's is
+ *  166 characters), an integer's ±2^53 bounds, a record's `propertyNames: { type: "string" }`. ~2.4k
+ *  tokens of every chat request and of the MCP tool list (2026-12-02). */
+export function leanSchema(s: unknown): unknown {
+  if (Array.isArray(s)) return s.map(leanSchema);
+  if (!s || typeof s !== "object") return s;
+  const o = s as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(o).flatMap(([k, v]): [string, unknown][] => {
+    if (k === "pattern" && "format" in o) return [];
+    if ((k === "minimum" || k === "maximum") && Math.abs(v as number) === Number.MAX_SAFE_INTEGER) return [];
+    if (k === "propertyNames" && JSON.stringify(v) === '{"type":"string"}') return [];
+    if (DATA_KEYS.has(k)) return [[k, v]];
+    if (MAP_KEYS.has(k) && v && typeof v === "object") return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, leanSchema(p)]))]];
+    return [[k, leanSchema(v)]];
+  }));
+}
+
+/** The tool as sent, chat and MCP alike: its schema's JSON leaned, its input still validated by zod. */
+function lean(tool: AnyServerTool): AnyServerTool {
+  type Json = { input: (o: { target: string }) => Record<string, unknown> };
+  const std = (tool.inputSchema as { "~standard"?: { jsonSchema?: Json } } | undefined)?.["~standard"];
+  const json = std?.jsonSchema;
+  if (!json) return tool;
+  const input = (o: { target: string }) => leanSchema(json.input(o)) as Record<string, unknown>;
+  return { ...tool, inputSchema: { "~standard": { ...std, jsonSchema: { ...json, input } } } } as AnyServerTool;
+}
+
+/** A chat run's tools: `CHAT_TOOLS`, in its (sorted) order — the same on every page; a skill's own go
+ *  out once the thread loads it (`skillTools`). */
 export function chatTools(ctx: ToolCtx): AnyServerTool[] {
   const all = allTools(ctx);
   return CHAT_TOOLS.map((n) => {
     const tool = all[n];
     if (!tool) throw new Error(`No assistant tool '${n}'`);
-    return tool;
+    return lean(tool);
   });
+}
+
+const LATER = new Set(Object.values(SKILL_TOOLS).flat());
+
+/** The tools a history brings: a skill's own once it loads that skill, and every tool it called (a
+ *  request must define each tool its history names). */
+function broughtBy(messages: ModelMessage[]): Set<string> {
+  const on = new Set<string>();
+  for (const c of messages.flatMap((m) => m.toolCalls ?? [])) {
+    on.add(c.function.name);
+    if (c.function.name !== LOAD_SKILL) continue;
+    try {
+      for (const name of SKILL_TOOLS[(JSON.parse(c.function.arguments) as { name?: string }).name ?? ""] ?? []) on.add(name);
+    } catch { /* arguments that do not parse load nothing */ }
+  }
+  return on;
+}
+
+/**
+ * The chat's tools on the wire: the run's `tools` less a skill's own (SKILL_TOOLS), which join from the
+ * model call after the thread loads that skill — the model skill's ~8.2k tokens and report_set's ~4.5k,
+ * of every turn that loads neither (2026-12-02). With the adapter's tools channel (model.ts `chatAdapter`) the engine sends
+ * them as a `tool_addition` where they joined, so the cached prefix and earlier thinking hold; a later
+ * run of the thread brings them again from its history. Runs before every model call, so idempotent.
+ */
+export function skillTools(all: AnyServerTool[]): ChatMiddleware {
+  return {
+    name: "skill-tools",
+    onConfig: (_ctx, config) => {
+      const on = broughtBy(config.messages);
+      return { tools: [...config.tools.filter((x) => !LATER.has(x.name)), ...all.filter((x) => LATER.has(x.name) && on.has(x.name))] };
+    },
+  };
 }
 
 // --- MCP (assistant spec §4.10) ------------------------------------------------------------------
@@ -358,7 +431,7 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
     postQuotation(ctx),
     modelGuideTool(ctx),
     ...mcpModelTools(ctx),
-  ].map((tool) => ({ ...tool, metadata: { ...tool.metadata, annotations: HINTS[tool.name as McpToolName] } }));
+  ].map((tool) => ({ ...lean(tool), metadata: { ...tool.metadata, annotations: HINTS[tool.name as McpToolName] } }));
 }
 
 /** The names mcpTools registers: the MCP surface, which the tests hold to exactly. */
@@ -465,7 +538,7 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
   const meta = getOpenAPIMeta(p);
   return toolDefinition({
     name,
-    description: `${(meta?.description ?? "").split("Unless auto mode is on")[0]!.trim()} ${CONFIRM_NOTE}`,
+    description: `${b1Gist(p)} ${CONFIRM_NOTE}`,
     inputSchema: p["~orpc"].inputSchemas!.at(-1) as z.ZodType,
   }).server(async (args: unknown, toolCall: unknown) => {
     const context = contextOf(ctx(toolCall));

@@ -143,7 +143,8 @@ async function proposalOf(c: CallCtx, masterdata: Masterdata): Promise<Proposal>
 }
 
 const FILTERS = "A filter is OData with SAP's typed values: B1 text and enum members in single quotes (SalesItem eq 'tYES', ItemType eq 'itItems'), numbers bare, startswith/contains; Beas only <field> <operator> <value> (eq, ne, gt, ge, lt, le, like, startwith, endwith), no functions, booleans bare true/false — and Beas pages only with an orderby.";
-const SHAPES = "Shapes: a table — { name: \"Finishes\", kind: \"table\", columns: [{ key: \"code\", label: \"Code\", type: \"string\" }, { key: \"name\", label: \"Finish\", type: \"string\" }, { key: \"pricePerM2\", label: \"Price per m²\", type: \"number\" }], rows: [[\"ANO\", \"Anodised\", 12.5], [\"RAW\", \"Raw\", 0]] }; a B1 query — { name: \"Profiles\", kind: \"query\", query: { target: \"b1\", query: { entitySet: \"Items\", filter: \"ItemsGroupCode eq 105 and Valid eq 'tYES'\", orderby: \"ItemCode\" }, columns: [\"ItemCode\", \"ItemName\", \"SalesUnitWeight\"], labels: { ItemName: \"Profile\" }, hidden: [\"SalesUnitWeight\"] } }; a Beas operations catalogue, which each operation field splits with `where` — { name: \"Operations\", kind: \"query\", query: { target: \"beas\", query: { entitySet: \"OperationsCatalog\", orderby: \"OperationId\" }, columns: [\"OperationId\", \"Description\", \"ResourceId\", \"SetupTime\", \"ProductionTime\", \"QuantityPer\", \"CostRate\", \"OpGroup\"], hidden: [\"SetupTime\", \"ProductionTime\", \"QuantityPer\", \"CostRate\", \"OpGroup\"], syncMinutes: 60 } }. model_guide's masterdata topic has the rest.";
+// The shapes are model_guide's, said once there (the masterdata topic; whole ones in the example topic).
+const SHAPES = "Its JSON: model_guide's masterdata topic; whole ones in its example topic.";
 
 /** The reads a masterdata needs, the same in the chat and over MCP. */
 function masterdataReads(ctx: CtxOf): Record<string, AnyServerTool> {

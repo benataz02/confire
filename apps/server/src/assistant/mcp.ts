@@ -11,6 +11,7 @@ import { auth, TENANT_CLAIM } from "../platform/auth.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
 import { mcpTools, type CallCtx } from "./tools.ts";
+import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { rateLimit } from "./usage.ts";
 import { langOf, t, withLang } from "../platform/i18n/index.ts";
 
@@ -31,15 +32,24 @@ const callCtx = (call: unknown): CallCtx => {
   return { headers: c.headers, mcpUserId: c.mcpUserId };
 };
 
-const server = createMCPServer({
+const serverOf = (tools: ReturnType<typeof mcpTools>) => createMCPServer({
   name: "confire",
-  version: process.env.SENTRY_RELEASE ?? "dev",
-  tools: mcpTools(callCtx),
+  version: process.env.SENTRY_RELEASE || "dev",
+  tools,
   // Spec 2025 clients elicit (confirm a write) only on an open session; one staff process holds them.
   // ponytail: in-memory sessions (30 idle minutes); a shared store if the staff process ever scales out.
   sessions: "memory",
   onerror: (e) => Sentry.captureException(e),
 });
+
+/** What only an admin may call: the model and masterdata tools, whose procedures are admin-only
+ *  (assistant-tools.test.ts checks each). Hidden from a member's list, and each procedure still refuses. */
+const ADMIN_ONLY = new Set<string>([...MODEL_TOOLS, ...MASTERDATA_TOOLS]);
+
+/** One server per tool set, picked per request by the token user's live role. A spec 2025 session
+ *  lives in its server: after a role change the client is told the session is gone, and its new
+ *  session lists the new set. */
+const servers = { admin: serverOf(mcpTools(callCtx)), staff: serverOf(mcpTools(callCtx).filter((x) => !ADMIN_ONLY.has(x.name))) };
 
 /** A refusal before the handshake, as a JSON-RPC error the client can show. */
 const refuse = (status: number, code: string, message: string) =>
@@ -53,8 +63,9 @@ const serveMcp: Parameters<typeof requireMcpAuth>[1] = async (request, claims) =
     .from(organization).leftJoin(assistantSettings, eq(assistantSettings.tenantId, organization.id))
     .where(eq(organization.id, tenantId)).limit(1);
   if (!org?.slug) return refuse(403, "FORBIDDEN", t("NOT_A_MEMBER"));
+  let role: string;
   try {
-    await membershipOf(org.slug, userId);
+    ({ role } = await membershipOf(org.slug, userId));
   } catch (e) {
     if (e instanceof ORPCError) return refuse(403, e.code, e.message);
     throw e;
@@ -65,7 +76,7 @@ const serveMcp: Parameters<typeof requireMcpAuth>[1] = async (request, claims) =
   const lang = request.headers.get("accept-language");
   if (lang) headers.set("accept-language", lang);
   const context: McpContext = { headers, mcpUserId: userId };
-  return server.handle(request, {
+  return servers[role === "admin" || role === "owner" ? "admin" : "staff"].handle(request, {
     // Spec 2025 sessions belong to (clientId, sub), so another token cannot resume this one's.
     authInfo: {
       token: request.headers.get("authorization")?.replace(/^\S+\s+/, "") ?? "",

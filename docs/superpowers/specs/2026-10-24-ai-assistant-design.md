@@ -592,3 +592,13 @@ model block) never changes. A drop is no longer the Haiku intake: its files ride
 (`refs`) and the chat decides what they are for; the configure skill starts from `read_request` (the
 same Haiku call, now a tool whose card waits for Create — the run ends on it). Spreadsheets are read
 as text (`assistant/sheet.ts`).
+
+## 12. Skill tools, and MCP lists by role (2026-12-02)
+
+- A skill's own tools (`SKILL_TOOLS`, `pages.ts`: the model skill's model and masterdata tools, the
+  report skill's `report_set`) are not sent until the thread loads that skill or holds a call of one.
+  Then the engine adds them as a mid-conversation `tool_addition` (beta; `tools.ts` `skillTools`,
+  `model.ts` `chatAdapter`), so the cached prefix and replayed thinking still hold. ~12.7k tokens
+  off every turn that loads neither.
+- Over MCP, `tools/list` follows the token user's live role: a member's lacks the admin-only model
+  and masterdata tools (`mcp.ts`, one server per set). Their procedures still refuse a member.

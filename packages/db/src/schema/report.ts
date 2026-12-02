@@ -8,7 +8,9 @@ import { AggZ, FilterCondZ, FilterValueZ } from "./variant.ts";
 // whole, like a model; every open runs it again, so "last 12 months" stays the last 12 months.
 
 const Name = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
-const Filters = z.array(FilterCondZ).default([]).describe("ANDed conditions with SAP's field names; dates may be @today, @today-12M, @startOfMonth, @startOfYear-1Y (D, W, M, Y)");
+// A filter and a measure's fields recur in every dataset and widget: report_set's description (reports/
+// router.ts) says what they hold, once, not each copy of the schema the model is sent.
+const Filters = z.array(FilterCondZ).default([]);
 
 export const FormatZ = z.enum(["money", "number", "percent"]);
 export type Format = z.infer<typeof FormatZ>;
@@ -16,10 +18,10 @@ export const ChartKindZ = z.enum(["column", "bar", "line", "composed", "columnTr
 export type ChartKind = z.infer<typeof ChartKindZ>;
 
 export const MeasureZ = z.object({
-  dataset: z.string().describe("The dataset's id"),
+  dataset: z.string(),
   agg: AggZ,
-  field: z.string().optional().describe("The field to total; none for count"),
-  minus: z.string().optional().describe("sum/avg only: a field subtracted, e.g. DocTotal minus VatSum = net"),
+  field: z.string().optional(),
+  minus: z.string().optional(),
   filter: Filters,
   label: z.string(),
   format: FormatZ.default("number"),

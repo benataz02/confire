@@ -3,10 +3,10 @@
 // (it spends real money); `grade` is pure and tested.
 
 import { chat, toolDefinition, type AnyServerTool, type ModelMessage } from "@tanstack/ai";
-import { ASSISTANT_MODEL, modelOptions, textAdapter } from "./model.ts";
+import { ASSISTANT_MODEL, chatAdapter, modelOptions } from "./model.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, SYSTEM } from "./pages.ts";
 import { LOAD_SKILL, SKILLS } from "./skills.ts";
-import { chatTools } from "./tools.ts";
+import { chatTools, skillTools } from "./tools.ts";
 import { CHAT_OPTIONS, untilAsked } from "./route.ts";
 import { costOf, tokensOf } from "./usage.ts";
 
@@ -197,7 +197,7 @@ export async function runScenario(s: Scenario, effort: Effort): Promise<{ transc
   let cost = 0;
   try {
     const r = await chat({
-      adapter: textAdapter(),
+      adapter: chatAdapter(),
       threadId: `eval-${crypto.randomUUID()}`,
       messages,
       systemPrompts: [{ content: SYSTEM, metadata: cache }, ...(s.block ? [{ content: s.block, metadata: cache }] : [])],
@@ -207,6 +207,7 @@ export async function runScenario(s: Scenario, effort: Effort): Promise<{ transc
       reasoning: { level: effort, summary: true },
       middleware: [
         SKILLS,
+        skillTools(tools),
         // load_skill is the skills middleware's tool, not one of `tools`: recorded as it is called
         { name: "record", onGuardToolCall: (_ctx, call) => { if (call.toolName === LOAD_SKILL) t.calls.push({ name: LOAD_SKILL, input: (call.args ?? {}) as Record<string, any> }); } },
         { name: "cost", onUsage: (ctx, u) => { calls++; cost += costOf(ctx.model, tokensOf(u)); } },
