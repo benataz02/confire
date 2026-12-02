@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { AggSpecZ, canRead, canWrite, ListQueryZ, type AggSpec, type ListQuery, type SapAccess } from "@confire/db";
+import { AggSpecZ, canRead, canWrite, FilterCondZ, FilterScalarZ, ListQueryZ, type AggSpec, type ListQuery, type SapAccess } from "@confire/db";
 import { CATEGORY_NAMES, categoriesOf, type B1EntitySchema, type B1Field, type Key } from "@confire/b1";
 import { requireSap, userProcedure } from "../orpc/base.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
@@ -177,6 +177,74 @@ type Ctx = { tenantId: string; userId: string; assistantThreadId?: string; assis
 /** Post it, or answer it as a proposal: auto mode decides (§5.3). */
 async function postOrPropose(c: Ctx, w: WriteCtx, p: Prepared) {
   return (await autoWrite(c, { target: p.entity })) ? written(await postWrite(w, p)) : { proposal: proposalOf(p) };
+}
+
+// --- many records (bulk spec 2026-12-02) -----------------------------------------------------------
+
+/** Records one bulk write may touch: every one is a line of the confirmation, none hidden. */
+export const BATCH_CAP = 200;
+
+/** A bulk update as one proposal, compact (the chat's model reads it): `before`/`after` in `fields`
+ *  order, each row with the ETag it was read with. */
+export const ManyProposalZ = z.object({
+  op: z.literal("updateMany"),
+  entity: EntityZ,
+  title: z.string(),
+  fields: z.array(z.string()).min(1),
+  rows: z.array(z.object({ key: KeyZ, etag: z.string(), before: z.array(z.unknown()), after: z.array(z.unknown()) })).min(1).max(BATCH_CAP),
+  /** records left out: they already had these values */
+  unchanged: z.number().int().optional(),
+});
+export type ManyProposal = z.infer<typeof ManyProposalZ>;
+export type ManyPosted = { written: { entity: string; count: number }; failed: { key: Key; code: string; message: string }[] };
+type ManyWrite = { key: Key; etag?: string; data: Record<string, unknown> };
+
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const forbidden = (entity: string) => new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", entity) });
+
+/** Every write through the one write core (its access, field rule and ETag), each record read for its
+ *  before → after; records that would not change are left out. Auto mode decides, as for one write. */
+async function proposeMany(context: Ctx, c: WriteCtx, entity: string, writes: ManyWrite[]) {
+  const fields = Object.keys(writes[0]!.data);
+  const seen = new Set<string>();
+  const rows: ManyProposal["rows"] = [];
+  for (const w of writes) {
+    const p = await prepareWrite(c, "schema", { op: "update", entity, key: w.key, etag: w.etag, data: w.data }, { readBefore: true });
+    if (p.op !== "update") continue;
+    const id = JSON.stringify(p.key);
+    if (seen.has(id)) throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_DUPLICATE", typeof p.key === "object" ? id : String(p.key)) });
+    seen.add(id);
+    const after = fields.map((f) => p.payload[f] ?? null);
+    const before = fields.map((f, i) => (Array.isArray(after[i]) ? linesBefore(p.before?.[f], after[i]) : p.before?.[f] ?? null));
+    if (!before.every((b, i) => sameValue(b, after[i]))) rows.push({ key: p.key, etag: p.etag, before, after });
+  }
+  if (!rows.length) return { unchanged: writes.length, note: t("B1_MANY_UNCHANGED", String(writes.length)) };
+  const unchanged = writes.length - rows.length;
+  const proposal: ManyProposal = {
+    op: "updateMany", entity, title: t("B1_TITLE_UPDATE_MANY", String(rows.length), entity, fields.join(", ")), fields, rows,
+    ...(unchanged ? { unchanged } : {}),
+  };
+  return (await autoWrite(context, { target: entity })) ? postRows(c, proposal) : { proposal };
+}
+
+/** Post a bulk proposal row by row, each with its own ETag in If-Match (a record changed since is B1's
+ *  412 → CONFLICT): a failing row is reported and the rest go on. Updates only, so a retry is safe.
+ *  ponytail: sequential, two SL calls a row (PATCH, re-read); skip the re-read or use `$batch` if 200
+ *  rows prove too slow (bulk spec, "Later"). */
+async function postRows(c: WriteCtx, p: ManyProposal): Promise<ManyPosted> {
+  if (!canWrite(c.access, p.entity)) throw forbidden(p.entity);
+  const failed: ManyPosted["failed"] = [];
+  let count = 0;
+  for (const r of p.rows) {
+    try {
+      const data = Object.fromEntries(p.fields.map((f, i) => [f, r.after[i]]));
+      await postWrite(c, await prepareWrite(c, "schema", { op: "update", entity: p.entity, key: r.key, etag: r.etag, data }));
+      count++;
+    } catch (e) {
+      failed.push({ key: r.key, code: e instanceof ORPCError ? e.code : "INTERNAL_SERVER_ERROR", message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { written: { entity: p.entity, count }, failed };
 }
 
 const WRITE_NOTE = "Unless auto mode is on, this writes nothing: it answers a `proposal` that the user posts or discards with a click. In Confire's chat your turn ends on that answer, so say in one short sentence what you propose before you call it. Never say a record was written unless the answer has `written`.";
@@ -359,6 +427,40 @@ export const b1Router = {
       const c = await ctxOf(context);
       return postOrPropose(context, c, await prepareWrite(c, "schema", { op: "copy", input }));
     }),
+
+  writeMany: userProcedure
+    .meta(openapi({
+      summary: "Change many SAP records at once",
+      description: `The same change to up to ${BATCH_CAP} records of one set, in one call — never one b1_write per record. Either \`writes\` (each record's \`key\`, the \`etag\` from your b1_read if you read it, and \`data\`; every write sets the same fields), or \`where\` (b1_read's filter) with \`set\` (field → a value, or \`{ "from": "<field>" }\` for another field of the same record): the server finds the records itself, so prefer it whenever every new value is a literal or another field. Records that already have the values are left out. ${WRITE_NOTE}`,
+    }))
+    .input(z.object({
+      entity: EntityZ.describe("SAP's entity set name, e.g. Items"),
+      writes: z.array(z.object({
+        key: KeyZ, etag: z.string().optional(), data: z.record(z.string(), z.unknown()),
+      })).min(1).max(BATCH_CAP).optional().describe("One per record, each setting the same fields"),
+      where: z.array(FilterCondZ).min(1).optional().describe("Which records: b1_read's filter conditions, AND-combined"),
+      set: z.record(z.string(), z.union([FilterScalarZ, z.null(), z.object({ from: z.string() })])).optional()
+        .describe('Field → new value, or { "from": "<field>" } to copy another field of the same record'),
+    }))
+    .handler(async ({ input, context }) => {
+      const c = await ctxOf(context);
+      // Before any SAP read, so a member without Write sees no before-image.
+      if (!canWrite(c.access, input.entity)) throw forbidden(input.entity);
+      const list = input.writes !== undefined;
+      const rule = input.where !== undefined || input.set !== undefined;
+      if (list === rule || !list) throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_ONE_FORM") });
+      const writes = input.writes! as ManyWrite[];
+      const shape = (d: Record<string, unknown>) => Object.keys(d).sort().join(",");
+      if (!shape(writes[0]!.data) || writes.some((w) => shape(w.data) !== shape(writes[0]!.data)))
+        throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_SAME_FIELDS") });
+      return proposeMany(context, c, input.entity, writes);
+    }),
+
+  /** The user's accept of a bulk proposal (the card's Post all, MCP's elicitation): like `post`,
+   *  never a tool and never in the MCP filter. */
+  postMany: userProcedure
+    .input(z.object({ proposal: ManyProposalZ }))
+    .handler(async ({ input, context }) => postRows(await ctxOf(context), input.proposal)),
 
   /** The user's click on a proposal (the spec's `b1.apply`: oRPC's client reserves `apply`, `call` and
    *  `bind` as proxy keys, so a procedure named `apply` cannot be called from a browser). The same

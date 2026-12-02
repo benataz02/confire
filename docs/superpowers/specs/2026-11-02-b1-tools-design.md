@@ -245,6 +245,12 @@ elicit posts nothing.
   ("Posted Order 1234" / "Discarded"), the way the choice card's pick does, so the model knows.
 - **Steps**: `b1_find`/`b1_schema`/`b1_read` are steps with a summary ("12 found"); no card in v1.
 
+### 5.7 Bulk writes
+
+*2026-12-02*: the same change to up to 200 records is one call and one confirmation — `b1.writeMany`
+(a list, or a filter + `set` with `{ from }`) answering one proposal, posted by `b1.postMany` (never a
+tool). Spec: `2026-12-02-bulk-sap-writes-design.md`.
+
 ### 5.7 Settings
 
 Settings → Assistant (admin) gets the workspace's auto-mode switch, with a line saying writes are
