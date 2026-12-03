@@ -1,0 +1,55 @@
+// The license rule: what a workspace may use. Pure and shared (the server enforces, the app hides), plus the
+// one read — docs/superpowers/specs/2026-12-03-licensing-design.md. A missing row fails closed.
+import { eq } from "drizzle-orm";
+import { db } from "./client.ts";
+import { license } from "./schema/license.ts";
+
+export type Addon = "configurator" | "portal";
+export type Band = "s" | "m" | "l";
+export type LicenseNeed = Addon | "requests" | "active";
+
+// Placeholders the founder can change here (spec §4): staff users per band, and the AI hard stop in USD.
+export const BANDS: Record<Band, { maxStaff: number; ceilingUsd: number }> = {
+  s: { maxStaff: 5, ceilingUsd: 25 },
+  m: { maxStaff: 15, ceilingUsd: 75 },
+  l: { maxStaff: Infinity, ceilingUsd: 200 },
+};
+
+export type LicenseRow = typeof license.$inferSelect;
+export type Effective = { active: boolean; demo: boolean; configurator: boolean; portal: boolean; band: Band };
+
+const asBand = (b: string | undefined): Band => (b === "m" || b === "l" ? b : "s");
+
+/** Demo opens everything; otherwise the columns, an add-on only inside an active license. */
+export function effectiveLicense(row: LicenseRow | null | undefined): Effective {
+  if (!row) return { active: false, demo: false, configurator: false, portal: false, band: "s" };
+  const band = asBand(row.band);
+  if (row.demoSince) return { active: true, demo: true, configurator: true, portal: true, band };
+  const active = !!row.activeSince;
+  return { active, demo: false, configurator: active && !!row.configuratorSince, portal: active && !!row.portalSince, band };
+}
+
+export function allows(e: Effective, need: LicenseNeed): boolean {
+  if (need === "active") return e.active;
+  if (need === "requests") return e.configurator && e.portal;
+  return e[need];
+}
+
+export function bandFor(staff: number): Band {
+  return staff <= BANDS.s.maxStaff ? "s" : staff <= BANDS.m.maxStaff ? "m" : "l";
+}
+
+export const overBand = (band: Band, staff: number): boolean => staff > BANDS[band].maxStaff;
+
+/** The workspace's own override, else its band's (a missing row is band S). */
+export function ceilingUsd(row: Pick<LicenseRow, "band" | "aiCeilingUsd"> | null | undefined): number {
+  return row?.aiCeilingUsd != null ? Number(row.aiCeilingUsd) : BANDS[asBand(row?.band)].ceilingUsd;
+}
+
+/** Passing it is a signal for the operator, nothing more. */
+export const allowanceUsd = (ceiling: number): number => ceiling / 3;
+
+export async function licenseOf(tenantId: string): Promise<{ row: LicenseRow | null; effective: Effective }> {
+  const [row = null] = await db.select().from(license).where(eq(license.tenantId, tenantId));
+  return { row, effective: effectiveLicense(row) };
+}

@@ -260,6 +260,13 @@
       "when": 1796304702018,
       "tag": "0036_ai_action",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796312854491,
+      "tag": "0037_license",
+      "breakpoints": true
     }
   ]
 }

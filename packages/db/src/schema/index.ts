@@ -10,3 +10,4 @@ export * from "./document-mail.ts";
 export * from "./billing.ts";
 export * from "./sap-access.ts";
 export * from "./crm.ts";
+export * from "./license.ts";

@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { account, configuration, db, EXTERNAL_ROLES, externalRole, member, organization, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
+import { account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
 import type { ModelDef } from "@confire/config-engine";
 import { auth, OPERATOR } from "../src/platform/auth.ts";
 import { authUrl, TENANT_HEADER } from "../src/platform/tenant.ts";
@@ -10,11 +10,28 @@ export { call } from "@orpc/server";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 
-export async function makeTenant(): Promise<{ tenantId: string; slug: string }> {
+/** Born licensed (active, both add-ons, band L) so feature tests need no setup; pass `values` to
+ *  override columns, or `null` for a workspace with no license row. */
+export async function makeTenant(lic: Partial<typeof license.$inferInsert> | null = {}): Promise<{ tenantId: string; slug: string }> {
   const slug = `t${uid()}`;
   const tenantId = crypto.randomUUID();
   await db.insert(organization).values({ id: tenantId, name: slug, slug, createdAt: new Date() });
+  if (lic) {
+    const now = new Date();
+    await db.insert(license).values({ activeSince: now, configuratorSince: now, portalSince: now, band: "l", ...lic, tenantId });
+  }
   return { tenantId, slug };
+}
+
+/** Upsert a workspace's license row (columns not named keep their value; a new row starts empty). */
+export async function setTestLicense(tenantId: string, values: Partial<typeof license.$inferInsert>): Promise<void> {
+  await db.insert(license).values({ ...values, tenantId }).onConflictDoUpdate({ target: license.tenantId, set: values });
+}
+
+/** An open grant for `email` (demo unless `values` say otherwise); resolves its id. */
+export async function makeGrant(email: string, values: Partial<typeof licenseGrant.$inferInsert> = {}): Promise<string> {
+  const [g] = await db.insert(licenseGrant).values({ demo: true, createdBy: "test-operator", ...values, email: email.toLowerCase() }).returning({ id: licenseGrant.id });
+  return g!.id;
 }
 
 type Placed = { tenantId: string; portalCardCode?: string | null; step?: string; clientPrivate?: boolean };

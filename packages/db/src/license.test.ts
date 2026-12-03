@@ -1,0 +1,30 @@
+import { expect, test } from "bun:test";
+import { allowanceUsd, allows, bandFor, ceilingUsd, effectiveLicense, overBand, type LicenseRow } from "./license.ts";
+
+const now = new Date();
+const row = (p: Partial<LicenseRow> = {}): LicenseRow => ({
+  tenantId: "t", activeSince: null, demoSince: null, band: "s", configuratorSince: null, portalSince: null, aiCeilingUsd: null,
+  configuratorDemoAt: null, portalDemoAt: null, updatedAt: now, updatedBy: null, ...p,
+});
+
+test("a missing row is inactive, band s, no add-ons", () =>
+  expect(effectiveLicense(null)).toEqual({ active: false, demo: false, configurator: false, portal: false, band: "s" }));
+test("an add-on without active opens nothing", () =>
+  expect(effectiveLicense(row({ configuratorSince: now })).configurator).toBe(false));
+test("demo opens everything whatever the columns", () =>
+  expect(effectiveLicense(row({ demoSince: now }))).toMatchObject({ active: true, demo: true, configurator: true, portal: true }));
+test("requests need both add-ons", () => {
+  expect(allows(effectiveLicense(row({ activeSince: now, configuratorSince: now })), "requests")).toBe(false);
+  expect(allows(effectiveLicense(row({ activeSince: now, configuratorSince: now, portalSince: now })), "requests")).toBe(true);
+});
+test("bands", () => {
+  expect([bandFor(5), bandFor(6), bandFor(15), bandFor(16)]).toEqual(["s", "m", "m", "l"]);
+  expect(overBand("s", 6)).toBe(true);
+  expect(overBand("l", 999)).toBe(false);
+});
+test("ceiling: override, else the band's", () => {
+  expect(ceilingUsd({ band: "m", aiCeilingUsd: null })).toBe(75);
+  expect(ceilingUsd({ band: "m", aiCeilingUsd: "120" })).toBe(120);
+  expect(ceilingUsd(null)).toBe(25);
+  expect(allowanceUsd(75)).toBe(25);
+});
