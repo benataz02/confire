@@ -31,11 +31,13 @@ const formatField = (formData: Row, fields: Record<string, FieldConstraint> | un
  *  the parameter is declared on its :host, so only the host's own style overrides it. */
 const TRAIL_BESIDE_NAV = { flex: 1, minWidth: 0, "--_ui5_breadcrumbs_margin": "0" };
 
-/** The create title, or the record's title field — and while that is empty, the create title or the
- *  entity's label. */
+/** The create title, or the record's title field — and while that is empty, its key (an item with no
+ *  ItemName reads as its ItemCode, not as "New item"), the create title or the entity's label. */
 export function recordTitle(header: HeaderConfig, ctx: HeaderActionContext, label: string, t: (key: string, ...params: Array<string | number>) => string): string {
   if (ctx.isNew) return header.createTitle ?? t("UI_NEW", label);
-  return formatField(ctx.formData, ctx.constraints?.fields, header.titleField) || header.createTitle || label;
+  const keyField = ctx.constraints?.keys.length === 1 ? ctx.constraints.keys[0] : undefined;
+  return formatField(ctx.formData, ctx.constraints?.fields, header.titleField)
+    || (keyField ? String(ctx.formData[keyField] ?? "") : "") || header.createTitle || label;
 }
 
 /** Title: {@link recordTitle}. Subtitle: the subtitle fields, formatted by their metadata type. */
