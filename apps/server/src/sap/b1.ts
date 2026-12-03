@@ -100,13 +100,19 @@ export const quotationIn = (p: { b1DocEntry: number | null; b1Company: string | 
  *  No new transport method: CompanyService_GetAdminInfo is a plain GET directly under the Service
  *  Layer base, which is exactly the URL readEntitySet builds when there are no query options. It
  *  answers with a single object, not a collection, so there is no `rowsOf` here. */
-export async function tenantCurrency(tenantId: string): Promise<string | null> {
+export const tenantCurrency = (tenantId: string) => adminInfo(tenantId, "currency", "LocalCurrency");
+
+/** The SAP company's own name (its administration settings), for the shell. Same read and the same
+ *  never-throws as tenantCurrency, but on a clock: an admin can rename the company. */
+export const tenantCompanyName = (tenantId: string) => adminInfo(tenantId, "company_name", "CompanyName");
+
+async function adminInfo(tenantId: string, kind: "currency" | "company_name", field: string): Promise<string | null> {
   try {
-    return await cached(tenantId, "currency", "", async () => {
+    return await cached(tenantId, kind, "", async () => {
       const conn = await tenantConnector(tenantId);
-      const cur = ((await conn.b1.readEntitySet("CompanyService_GetAdminInfo")).data as { LocalCurrency?: unknown } | null)?.LocalCurrency;
-      if (typeof cur !== "string" || !cur) throw new Error("no LocalCurrency");
-      return { company: conn.companyDb, data: cur };
+      const v = ((await conn.b1.readEntitySet("CompanyService_GetAdminInfo")).data as Record<string, unknown> | null)?.[field];
+      if (typeof v !== "string" || !v) throw new Error(`no ${field}`);
+      return { company: conn.companyDb, data: v };
     });
   } catch {
     return null;

@@ -20,7 +20,9 @@ export type WorkspaceRow = {
   unpaid: { cents: number; overdue: number };
   /** The license (spec 2026-12-03-licensing-design.md): the AI hard stop, the allowance an operator watches, the band and whether staff exceed it. */
   ceiling: number; allowance: number; band: Band; overBand: boolean;
-  demo: boolean; active: boolean; configurator: boolean; portal: boolean;
+  demo: boolean; active: boolean; configurator: boolean; portal: boolean; crm: boolean;
+  /** Confire's own workspace, where leads land. */
+  sales: boolean;
 };
 
 /** Every workspace with its staff and clients (EXTERNAL_ROLES), its members online now, and this
@@ -56,7 +58,7 @@ export async function listWorkspaces(): Promise<{ rows: WorkspaceRow[] }> {
         ...o, staff: n, clients: clients.get(o.id) ?? 0, online: onlineBy.get(o.id) ?? 0, aiCost: aiBy.get(o.id) ?? 0,
         unpaid: unpaid.get(o.id) ?? { cents: 0, overdue: 0 },
         ceiling, allowance: allowanceUsd(ceiling), band: e.band, overBand: overBand(e.band, n),
-        demo: e.demo, active: e.active, configurator: e.configurator, portal: e.portal,
+        demo: e.demo, active: e.active, configurator: e.configurator, portal: e.portal, crm: e.crm, sales: !!row?.sales,
       };
     }),
   };

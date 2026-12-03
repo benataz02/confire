@@ -5,9 +5,12 @@ CREATE TABLE "license" (
 	"band" text DEFAULT 's' NOT NULL,
 	"configurator_since" timestamp with time zone,
 	"portal_since" timestamp with time zone,
+	"crm_since" timestamp with time zone,
 	"ai_ceiling_usd" numeric,
 	"configurator_demo_at" timestamp with time zone,
 	"portal_demo_at" timestamp with time zone,
+	"crm_demo_at" timestamp with time zone,
+	"sales" boolean DEFAULT false NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_by" text
 );
@@ -19,6 +22,7 @@ CREATE TABLE "license_grant" (
 	"demo" boolean DEFAULT false NOT NULL,
 	"configurator" boolean DEFAULT false NOT NULL,
 	"portal" boolean DEFAULT false NOT NULL,
+	"crm" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by" text NOT NULL,
 	"used_at" timestamp with time zone,
@@ -26,6 +30,7 @@ CREATE TABLE "license_grant" (
 );
 --> statement-breakpoint
 ALTER TABLE "license" ADD CONSTRAINT "license_tenant_id_organization_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "license_one_sales" ON "license" USING btree ("sales") WHERE "license"."sales";--> statement-breakpoint
 CREATE UNIQUE INDEX "license_grant_open_email" ON "license_grant" USING btree ("email") WHERE "license_grant"."used_at" is null;
 --> statement-breakpoint
 INSERT INTO "license" ("tenant_id", "band", "demo_since", "updated_at")

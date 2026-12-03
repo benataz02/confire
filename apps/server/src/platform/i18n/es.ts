@@ -274,7 +274,6 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   DOCUMENT_MAIL_TOO_LARGE: "El PDF ocupa {0} MB, y Microsoft solo admite adjuntos de menos de 3 MB.",
   DOCUMENT_MAIL_NOT_PRINTABLE: "{0} no se puede enviar al cliente por correo",
   // The CRM (CRM spec 2026-11-23 §5.3).
-  CRM_OFF: "El CRM no está activado en este espacio de trabajo.",
   CRM_NOT_STAFF: "Solo se puede indicar a alguien del equipo de este espacio.",
   CRM_PERSON_NOT_OF_COMPANY: "Esa persona no trabaja en esta empresa.",
   CRM_PERMISSION_NEEDS_PERSON: "Elige quién pidió información por email.",
@@ -312,6 +311,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   LICENSE_ACTIVE: "Este espacio de trabajo no está activo. Contacte con Confire.",
   LICENSE_CONFIGURATOR: "Este espacio de trabajo no tiene el Configurador. Un administrador puede pedir una demo en Confire.",
   LICENSE_PORTAL: "Este espacio de trabajo no tiene el Portal. Un administrador puede pedir una demo en Confire.",
+  LICENSE_CRM: "Este espacio de trabajo no tiene el CRM. Un administrador puede pedir una demo en Confire.",
   LICENSE_REQUESTS: "Las solicitudes de clientes necesitan el Configurador y el Portal.",
   NO_GRANT: "Confire funciona por invitación: pida una demo en confire.ai.",
   DEMO_REQUEST_IMPERSONATING: "Un operador con la sesión de un miembro no puede pedir una demo en su nombre.",

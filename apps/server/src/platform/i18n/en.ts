@@ -288,7 +288,6 @@ export const en = {
   DOCUMENT_MAIL_TOO_LARGE: "The PDF is {0} MB, and Microsoft takes attachments under 3 MB.",
   DOCUMENT_MAIL_NOT_PRINTABLE: "{0} cannot be emailed to the client",
   // The CRM (CRM spec 2026-11-23 §5.3).
-  CRM_OFF: "The CRM is not switched on for this workspace.",
   CRM_NOT_STAFF: "Only a member of this workspace's staff can be named here.",
   CRM_PERSON_NOT_OF_COMPANY: "That person does not work at this company.",
   CRM_PERMISSION_NEEDS_PERSON: "Choose who asked for information by email.",
@@ -327,6 +326,7 @@ export const en = {
   LICENSE_ACTIVE: "This workspace is not active. Contact Confire.",
   LICENSE_CONFIGURATOR: "This workspace does not have the Configurator. An admin can ask for a demo in Confire.",
   LICENSE_PORTAL: "This workspace does not have the Portal. An admin can ask for a demo in Confire.",
+  LICENSE_CRM: "This workspace does not have the CRM. An admin can ask for a demo in Confire.",
   LICENSE_REQUESTS: "Clients' requests need the Configurator and the Portal.",
   NO_GRANT: "Confire is by invitation: ask for a demo at confire.ai.",
   DEMO_REQUEST_IMPERSONATING: "An operator signed in as a member cannot ask for a demo on their behalf.",

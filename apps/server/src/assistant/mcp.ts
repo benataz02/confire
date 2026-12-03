@@ -13,6 +13,7 @@ import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
 import { effectiveLicense, type Effective } from "@confire/db/license";
 import { mcpToolNames, mcpTools, type CallCtx } from "./tools.ts";
 import { rateLimit } from "./usage.ts";
+import { NO_CONFIGURATOR } from "./pages.ts";
 import { loggedTool, type McpWho } from "./actions.ts";
 import { langOf, t, withLang } from "../platform/i18n/index.ts";
 
@@ -32,9 +33,6 @@ const callCtx = (call: unknown): CallCtx => {
   rateLimit(c.mcpUserId);
   return { headers: c.headers, mcpUserId: c.mcpUserId };
 };
-
-/** Told to the client when the Configurator's tools are not there, so its AI says why. */
-const NO_CONFIGURATOR = "This workspace does not have the Configurator: configuring products and quoting from a configuration are not available. An admin can ask for a demo in Confire.";
 
 const serverOf = (role: "admin" | "staff", lic: Effective) => createMCPServer({
   name: "confire",

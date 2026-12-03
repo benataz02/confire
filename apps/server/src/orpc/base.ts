@@ -129,21 +129,8 @@ export const portalStaffAdminProcedure = userProcedure.use(requireLicense("porta
 /** Clients' requests: both add-ons. */
 export const requestsProcedure = userProcedure.use(requireLicense("requests"));
 
-/** Whether the CRM is on in this workspace (CRM spec 2026-11-23 §5.3): built as a tenant feature, switched
- *  on for the one workspace SALES_WORKSPACE names (the demo form's sales workspace too).
- *  ponytail: one workspace by env; a per-workspace operator switch beside sapOptional when tenants get it. */
-export const crmEnabled = (slug: string): boolean => {
-  const sales = process.env.SALES_WORKSPACE || "";
-  return !!sales && slug === sales;
-};
-
-const requireCrm = base.$context<InitialContext & { tenantSlug: string }>().middleware(({ context, next }) => {
-  if (!crmEnabled(context.tenantSlug)) throw new ORPCError("FORBIDDEN", { message: t("CRM_OFF") });
-  return next({});
-});
-
-/** Staff of the CRM's workspace: every CRM procedure. */
-export const crmProcedure = userProcedure.use(requireCrm);
+/** The CRM (CRM spec 2026-11-23 §5.3): every CRM procedure. */
+export const crmProcedure = userProcedure.use(requireLicense("crm"));
 /** Its admins/owners: pipelines. */
 export const crmAdminProcedure = crmProcedure.use(requireAdmin);
 

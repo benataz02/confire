@@ -153,8 +153,9 @@ Write these only through their module; both processes import them.
   pipelines return with the CRM, for deals. Custom steps are moved by people; fixed steps (`quoted`, `ordered`, `delivered`, `invoiced`, Beas
   `in_production`/`reclamation`) only by SAP documents, followed per quotation line (`doc-chain.ts`
   `lineChain`, one stored SQL query).
-- **CRM** (`2026-11-23-sales-lifecycle-crm-design.md` §5.3–5.4): on for the workspace `SALES_WORKSPACE`
-  names (`crmProcedure`). Writers: `crm.ts` (companies, people, activities), `deals.ts`, `pipelines.ts`,
+- **CRM** (`2026-11-23-sales-lifecycle-crm-design.md` §5.3–5.4): an add-on like Configurator and Portal
+  (`crmProcedure`). Leads (site form, in-app demo requests) land in the one workspace an operator marks
+  as Confire's sales workspace (`license.sales`, `salesTenant`). Writers: `crm.ts` (companies, people, activities), `deals.ts`, `pipelines.ts`,
   `prospect.ts` (runs, `crm_settings`). AI research (`research.ts`) keeps a web fact only if its quote is
   in a page fetched in that call; outside requests go through `prospect.ts`' `net` (refused in tests).
   Nothing sends: `tel:` / `mailto:` only.

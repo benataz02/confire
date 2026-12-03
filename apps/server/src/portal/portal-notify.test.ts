@@ -435,7 +435,9 @@ describe("files", () => {
     await call(router.configs.move, { id, to: "in_review" }, s.as(s.admin.cookie));
     const mail = (await mailSince(m))(s.buyer.email)[0]!;
     expect(mail.from).toBe(`"Müller & Söhne" <${s.slug}@${mailDomain}>`);
-    expect(mail.html).toContain(`/files/${logoId}`);
+    // A plain-http logo (the test's localhost) cannot load in a mail client: the name's initial stands in.
+    expect(mail.html).not.toContain(`/files/${logoId}`);
+    expect(mail.html).toMatch(/>M<\/td>/);
     expect(mail.html).toContain("#0a6ed1");
   });
 });

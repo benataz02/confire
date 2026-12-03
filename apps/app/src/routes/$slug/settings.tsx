@@ -62,8 +62,8 @@ function Settings() {
   };
   // Until the workspace has billing details (admin-panel spec §5.4), every admin tab says so.
   const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
-  // CRM: only where it is on (the workspace SALES_WORKSPACE names; CRM spec 2026-11-23 §5.4).
-  const crm = !!useQuery(meQuery).data?.crm;
+  // CRM: only with its add-on (CRM spec 2026-11-23 §5.4).
+  const crm = !!useQuery(meQuery).data?.license.crm;
   // Users fits the page: its matrix fills the window, and the ObjectPage's own spacer below a section
   // (room to scroll the last one up) would add a scroll with nothing in it. Not on a phone: its controls
   // alone fill the window, so the page scrolls and the tables keep heights of their own (UsersTab).

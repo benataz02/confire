@@ -44,7 +44,6 @@ test("platform/ imports no feature but auth.ts' org-creation hook", () => {
     .toEqual([
       `${SERVER}platform/auth.ts -> ${SERVER}views/ui-views.ts`,
       `${SERVER}platform/auth.ts -> ${SERVER}crm/pipelines.ts`,
-      `${SERVER}platform/auth.ts -> ${SERVER}sap/sap-optional.ts`,
     ].sort());
 });
 
@@ -94,7 +93,6 @@ const TWO_WAY = [
   "entities <-> sap",
   "files <-> portal-api",
   "masterdata <-> models",
-  "platform <-> sap",
   "platform <-> views",
   "portal <-> sap",
 ];

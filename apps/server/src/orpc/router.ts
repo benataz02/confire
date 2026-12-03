@@ -18,9 +18,9 @@ import { accessRouter } from "../access/router.ts";
 import { invitationsRouter } from "../access/invitations-router.ts";
 import { crmRouter } from "../crm/router.ts";
 import { accessOf } from "../access/sap-access.ts";
-import { crmEnabled, sessionProcedure, membershipOf } from "./base.ts";
+import { sessionProcedure, membershipOf } from "./base.ts";
 import { sapOptionalOf } from "../sap/sap-optional.ts";
-import { tenantBeas, tenantCurrency } from "../sap/b1.ts";
+import { tenantBeas, tenantCompanyName, tenantCurrency } from "../sap/b1.ts";
 import { rememberActiveOrganization } from "../platform/auth.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
 import { effectiveLicense } from "@confire/db/license";
@@ -41,6 +41,8 @@ export const router = {
     await rememberActiveOrganization(context.session, membership.tenantId);
     return {
       ...membership, user: context.user, currency: await tenantCurrency(membership.tenantId),
+      // The SAP company's name for the ShellBar; null when SAP has never answered (never throws).
+      companyName: await tenantCompanyName(membership.tenantId),
       // The agent serves Beas: the side nav, search and home show Beas' pages (Reclamations).
       beas: await tenantBeas(membership.tenantId),
       // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
@@ -49,14 +51,13 @@ export const router = {
       sap: await accessOf(membership.tenantId, membership.memberId, membership.role),
       // A workspace that runs without SAP (CRM spec §5.3): the shell leaves out the B1 pages and the model builder.
       sapOptional: await sapOptionalOf(membership.tenantId),
-      // The CRM is on here (crmEnabled): the side navigation shows it.
-      crm: crmEnabled(membership.slug),
       // What this workspace may use (licensing spec §5.2): the shell hides what the server would refuse,
       // and a locked add-on's page says when an admin asked for its demo.
       license: {
         ...effectiveLicense(licenseRow),
         configuratorDemoAt: licenseRow?.configuratorDemoAt?.toISOString() ?? null,
         portalDemoAt: licenseRow?.portalDemoAt?.toISOString() ?? null,
+        crmDemoAt: licenseRow?.crmDemoAt?.toISOString() ?? null,
       },
     };
   }),

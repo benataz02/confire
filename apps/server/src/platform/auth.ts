@@ -20,7 +20,6 @@ import { authMail } from "./auth-mail.tsx";
 import { t } from "./i18n/index.ts";
 import { seedViews } from "../views/ui-views.ts";
 import { seedPipeline } from "../crm/pipelines.ts";
-import { setSapOptional } from "../sap/sap-optional.ts";
 
 /** The web's SLUG_RE is UX; this is the gate. Better Auth takes any non-empty slug, and one the path
  *  rule cannot hand back is a workspace no URL can ever reach — with a one-workspace limit and
@@ -152,10 +151,6 @@ const orgPlugin = organization({
       await applyGrant(organization.id, user.email);
       await seedViews(organization.id, user.id);
       await seedPipeline(organization.id);
-      // Confire's own workspace (SALES_WORKSPACE) runs without SAP from birth, so onboarding skips the
-      // agent and billing steps; the admin panel's switch can still turn it back.
-      const sales = process.env.SALES_WORKSPACE || "";
-      if (sales && organization.slug === sales) await setSapOptional(organization.id, true);
     },
   },
 });

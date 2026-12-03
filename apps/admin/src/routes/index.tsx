@@ -46,7 +46,7 @@ function Workspaces() {
     return sortRows(hits.map((r) => ({
       ...r, createdAt: toIsoDay(new Date(r.createdAt)), unpaid: r.unpaid.cents, overdue: r.unpaid.overdue, band: r.band.toUpperCase(),
       license: r.demo ? "Demo" : r.active ? "" : "Inactive",
-      addons: [r.configurator && "Configurator", r.portal && "Portal"].filter(Boolean).join(", ") || "—",
+      addons: [r.configurator && "Configurator", r.portal && "Portal", r.crm && "CRM"].filter(Boolean).join(", ") || "—",
     })) as Row[], state.sortBy);
   }, [q.data, search, state.sortBy]);
   const cellTemplates = useMemo(() => ({
@@ -96,7 +96,7 @@ function Grants() {
   const refresh = () => void qc.invalidateQueries({ queryKey: orpc.grants.key() });
   const rows = useMemo(() => sortRows((q.data ?? []).map((g) => ({
     id: g.id, email: g.email, band: g.band.toUpperCase(), createdAt: toIsoDay(new Date(g.createdAt)),
-    what: g.demo ? "Demo" : ["License", g.configurator && "Configurator", g.portal && "Portal"].filter(Boolean).join(", "),
+    what: g.demo ? "Demo" : ["License", g.configurator && "Configurator", g.portal && "Portal", g.crm && "CRM"].filter(Boolean).join(", "),
   })) as Row[], state.sortBy), [q.data, state.sortBy]);
   const revoke = useMutation({
     mutationFn: (id: string) => client.grants.revoke({ id }),
@@ -121,12 +121,12 @@ function Grants() {
 
 /** A grant: the address is mailed the sign-in link; its first workspace is born in demo or with these licenses. */
 function AllowWorkspace({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [form, setForm] = useState({ email: "", band: "s" as "s" | "m" | "l", demo: true, configurator: false, portal: false });
+  const [form, setForm] = useState({ email: "", band: "s" as "s" | "m" | "l", demo: true, configurator: false, portal: false, crm: false });
   const create = useMutation({
     mutationFn: () => client.grants.create({ ...form, email: form.email.trim() }),
     onSuccess: () => { toast("Grant sent"); onDone(); onClose(); },
   });
-  const check = (k: "demo" | "configurator" | "portal", text: string) => (
+  const check = (k: "demo" | "configurator" | "portal" | "crm", text: string) => (
     <CheckBox text={text} checked={form[k]} disabled={k !== "demo" && form.demo} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.checked }))} />
   );
   return (
@@ -150,6 +150,7 @@ function AllowWorkspace({ onClose, onDone }: { onClose: () => void; onDone: () =
             {check("demo", "Demo (everything, until an operator turns it off)")}
             {check("configurator", "Configurator")}
             {check("portal", "Portal")}
+            {check("crm", "CRM")}
           </FlexBox>
         </FormItem>
       </Form>

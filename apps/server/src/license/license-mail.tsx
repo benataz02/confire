@@ -1,5 +1,5 @@
-import type { Addon } from "@confire/db/license";
-import { Action, CONFIRE, Fine, H1, Layout, P } from "../platform/mail/layout.tsx";
+import { ADDON_NAME, type Addon } from "@confire/db/license";
+import { Action, CONFIRE, Facts, Fine, H1, Layout, P } from "../platform/mail/layout.tsx";
 import type { Mail } from "../platform/mail/mailer.ts";
 
 // Licensing mail (spec 2026-12-03 §5.5), Confire's own and in English (CLAUDE.md, Mail): the grantee's
@@ -24,7 +24,6 @@ export const grantMail = (p: GrantProps & { to: string }): Mail => ({
 });
 
 type LicenseOnProps = { license: "active" | Addon; workspace: string; url: string };
-const ADDON_NAME: Record<Addon, string> = { configurator: "Configurator", portal: "Portal" };
 const onSubject = (l: LicenseOnProps["license"]) => (l === "active" ? "Your workspace is active again" : `${ADDON_NAME[l]} is now on`);
 
 function LicenseOnMail({ license, workspace, url }: LicenseOnProps) {
@@ -58,7 +57,7 @@ function UpsellRequestMail(p: UpsellProps) {
   return (
     <Layout brand={CONFIRE} preview={upsellSubject(p)} replyable>
       <H1>{ADDON_NAME[p.addon]} demo requested</H1>
-      {rows.map(([k, v]) => <P key={k}><b>{k}:</b> {v}</P>)}
+      <Facts rows={rows} />
       <Action brand={CONFIRE} href={p.url}>Open in the admin panel</Action>
       <Fine>Or open this link: {p.url}</Fine>
     </Layout>

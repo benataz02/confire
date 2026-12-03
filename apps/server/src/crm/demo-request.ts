@@ -3,8 +3,7 @@ import * as Sentry from "@sentry/bun";
 import { z } from "zod";
 import { DemoRequestMail, type DemoRequest } from "./demo-mail.tsx";
 import { sendMail, type Mail, type SendResult } from "../platform/mail/mailer.ts";
-import { eq } from "drizzle-orm";
-import { db, organization } from "@confire/db";
+import { salesTenant } from "@confire/db/license";
 import { readCapped } from "../files/files.ts";
 import { recordDemoRequest } from "./crm.ts";
 import { isFreeMail } from "../portal/members.ts";
@@ -14,8 +13,7 @@ import { isFreeMail } from "../portal/members.ts";
 // mail, this one is awaited: it is the request's only record, so a failed send is an error page the
 // visitor sees (with the public contact address), never a request that silently vanished.
 // Since the CRM (spec 2026-11-23 §5.3) it is also a company, a person and a call task in the sales workspace
-// SALES_WORKSPACE names; that write never decides the answer — the mail still does.
-// ponytail: one fixed sales workspace by env; a setting if another tenant ever needs its own site form.
+// (an operator's switch, `salesTenant`); that write never decides the answer — the mail still does.
 
 const Lang = z.enum(["en", "es", "eu"]).catch("en");
 
@@ -60,20 +58,18 @@ function utmOf(referer: string | undefined): Record<string, string> {
   }
 }
 
-/** The request in the CRM of the sales workspace, when one is named and exists. Never throws: a failure is
+/** The request in the CRM of the sales workspace, when there is one. Never throws: a failure is
  *  logged and reported, and the visitor's answer is the mail's. */
 async function recordLead(fields: DemoRequest, utm: Record<string, string>): Promise<void> {
-  const slug = process.env.SALES_WORKSPACE || "";
-  if (!slug) return;
   try {
-    const [org] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, slug)).limit(1);
-    if (!org) return;
+    const sales = await salesTenant();
+    if (!sales) return;
     const domain = fields.email.trim().toLowerCase().split("@")[1] ?? "";
     const note = [
       `[${demoFit(fields)}] ERP: ${fields.erp || "—"} · ${fields.volume || "—"} · ${fields.role || "—"}`,
       fields.message,
     ].filter(Boolean).join("\n\n");
-    await recordDemoRequest(org.id, {
+    await recordDemoRequest(sales, {
       name: fields.name, email: fields.email, company: fields.company,
       domain: domain && !isFreeMail(domain) ? domain : null, note,
       ref: Object.entries(utm).map(([k, v]) => `${k}=${v}`).join("&") || undefined,

@@ -7,14 +7,26 @@ import { b1Label, localizedB1Feature, useCodeNames } from "../../../features/b1/
 import { t, title } from "../../../head.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
-import { useDetailView } from "@confire/ui/views/useDetailView.ts";
+import { keyOf, useDetailView } from "@confire/ui/views/useDetailView.ts";
+import { orpc } from "../../../orpc.ts";
 
 // One record of a declared B1 entity. Editing is offered when the server says the entity is
 // writable, on the fields its write allowlist names, and every save carries the ETag read with
 // the row — a concurrent change comes back as a conflict instead of a silent overwrite.
 
 export const Route = createFileRoute("/$slug/b1/$entity_/$key")({
-  head: ({ params }) => title(params.key, b1Label(params.entity, t)),
+  // As configs/$id: the page's own queries (same keys), warmed so the tab names the record the way its
+  // header does (DocNum, CardName…) rather than by the route key (DocEntry). Only the title is kept:
+  // the router holds loader data for minutes. A failed read stays the page's own error.
+  loader: ({ context, params }) => {
+    const field = b1Feature(params.entity)?.detail.header.titleField;
+    if (!field) return undefined;
+    const { queryClient: qc } = context;
+    return qc.ensureQueryData(orpc.entities.metadata.queryOptions({ input: { entity: params.entity } }))
+      .then((c) => qc.ensureQueryData(orpc.entities.one.queryOptions({ input: { entity: params.entity, key: keyOf(c, params.key) } })))
+      .then((r) => ({ title: String(r.row[field] ?? "") || params.key }), () => undefined);
+  },
+  head: ({ loaderData, params }) => title(loaderData?.title, b1Label(params.entity, t)),
   beforeLoad: ({ params, context }) => {
     if (!b1Feature(params.entity)) throw redirect({ to: "/$slug", params });
     // The server refuses the read anyway; this shows the not-found page instead of an error.

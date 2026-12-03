@@ -169,7 +169,7 @@ type LicenseView = Awaited<ReturnType<typeof client.workspaces.get>>["license"];
 type LicensePatch = Omit<Parameters<typeof client.licenses.set>[0], "id">;
 const day = (d: Date | string | null | undefined) => (d ? toIsoDay(new Date(d)) : "");
 const MUTED = { color: "var(--sapContent_LabelColor)" };
-const ADDONS = [["configurator", "Configurator"], ["portal", "Portal"]] as const;
+const ADDONS = [["configurator", "Configurator"], ["portal", "Portal"], ["crm", "CRM"]] as const;
 
 /** What demo off leaves (licensing spec §5.3): the stored license, or nothing at all. */
 function demoOffText({ row }: LicenseView): string {
@@ -190,7 +190,7 @@ function License({ id, license: l, onDone }: { id: string; license: LicenseView;
   });
   const row = l.row;
   const busy = set.isPending;
-  const toggle = (key: "demo" | "active" | "configurator" | "portal", label: string, since: Date | string | null | undefined, note: string) => (
+  const toggle = (key: "demo" | "active" | (typeof ADDONS)[number][0], label: string, since: Date | string | null | undefined, note: string) => (
     <FlexBox direction="Column" gap="0.25rem">
       <FlexBox alignItems="Center" gap="0.5rem">
         <Switch id={`license-${key}`} checked={!!since} disabled={busy} onChange={async (e) => {
@@ -224,6 +224,13 @@ function License({ id, license: l, onDone }: { id: string; license: LicenseView;
         <Text style={MUTED}>Staff users the band allows, and its AI ceiling.</Text>
       </FlexBox>
       {ADDONS.map(([k, label]) => <div key={k}>{toggle(k, label, row?.[`${k}Since`], `Needs Active (or Demo). On tells its admins "${label} is now on".`)}</div>)}
+      <FlexBox direction="Column" gap="0.25rem">
+        <FlexBox alignItems="Center" gap="0.5rem">
+          <Switch id="license-sales" checked={!!row?.sales} disabled={busy} onChange={(e) => set.mutate({ sales: e.target.checked })} />
+          <Label for="license-sales">Confire's sales workspace</Label>
+        </FlexBox>
+        <Text style={MUTED}>The site's demo form and in-app demo requests land in its CRM, while it has the CRM. One at a time: on here takes it off the other.</Text>
+      </FlexBox>
       <FlexBox direction="Column" gap="0.25rem">
         <FlexBox alignItems="Center" gap="0.5rem" wrap="Wrap">
           <Text>{`AI this month: ${money(l.ai.cost, "USD")} · allowance ${money(l.ai.allowance, "USD")} · ceiling`}</Text>

@@ -274,7 +274,6 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   DOCUMENT_MAIL_TOO_LARGE: "PDFak {0} MB ditu, eta Microsoftek 3 MB baino gutxiagoko eranskinak onartzen ditu.",
   DOCUMENT_MAIL_NOT_PRINTABLE: "{0}: ezin zaio bezeroari posta bidez bidali",
   // The CRM (CRM spec 2026-11-23 §5.3).
-  CRM_OFF: "CRMa ez dago aktibatuta lan-eremu honetan.",
   CRM_NOT_STAFF: "Lan-eremu honetako taldeko norbait bakarrik adieraz daiteke hemen.",
   CRM_PERSON_NOT_OF_COMPANY: "Pertsona hori ez da enpresa honetakoa.",
   CRM_PERMISSION_NEEDS_PERSON: "Aukeratu nork eskatu zuen informazioa emailez.",
@@ -312,6 +311,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   LICENSE_ACTIVE: "Lan-eremu hau ez dago aktibo. Jarri harremanetan Confirerekin.",
   LICENSE_CONFIGURATOR: "Lan-eremu honek ez du Konfiguratzailerik. Administratzaile batek demo bat eska dezake Confiren.",
   LICENSE_PORTAL: "Lan-eremu honek ez du Atariarik. Administratzaile batek demo bat eska dezake Confiren.",
+  LICENSE_CRM: "Lan-eremu honek ez du CRMrik. Administratzaile batek demo bat eska dezake Confiren.",
   LICENSE_REQUESTS: "Bezeroen eskaerek Konfiguratzailea eta Ataria behar dituzte.",
   NO_GRANT: "Confire gonbidapen bidez dabil: eskatu demo bat confire.ai-n.",
   DEMO_REQUEST_IMPERSONATING: "Kide baten saioarekin sartutako operadore batek ezin du haren izenean demo bat eskatu.",

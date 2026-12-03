@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { Body, Button, Column, Container, Head, Heading, Html, Img, Preview, Row, Section, Text } from "react-email";
-import { authUrl } from "../tenant.ts";
+import { Body, Button, Column, Container, Head, Heading, Hr, Html, Img, Preview, Row, Section, Text } from "react-email";
 
 // The one frame every mail is drawn in. Inline styles rather than <Tailwind>: email clients drop
 // <style> blocks and `rem`, and inline objects need no CSS compile per render. Tables, not flexbox
@@ -17,8 +16,9 @@ export type Brand = {
   sender?: string;
 };
 
-// The staff app serves apps/app/public, so the logo URL is its own.
-export const CONFIRE: Brand = { name: "Confire", logoUrl: `${authUrl}/confire-logo.png` };
+// The marketing site's copy (apps/site/public): one https URL every deployment's mail can load, dev's
+// included (a localhost logo is a broken image in any webmail).
+export const CONFIRE: Brand = { name: "Confire", logoUrl: "https://confire.ai/confire-logo.png", accent: "#5a3cf4" };
 
 /** A client mail's language: its company's SAP language, `BusinessPartners.LanguageCode` →
  *  `UserLanguages.Code`, whose codes are SAP's built-in languages (3 English, 23 Spanish, 25 Spanish
@@ -39,9 +39,28 @@ const FOOTER: Record<MailLang, { sentWith: string; noReply: string }> = {
   es: { sentWith: "enviado con Confire", noReply: "Este es un mensaje automático. No se reciben respuestas en esta dirección." },
 };
 
-// SAP Horizon blue, the auth pages' link colour: 4.9:1 against white.
+// The brand's palette (packages/brand/brand.css; copied: a mail takes no CSS variables).
+const C = { bg: "#f6f6f3", surface: "#ffffff", ink: "#111216", ink2: "#4a4e57", ink3: "#686d77", line: "#e3e3de" };
+// SAP Horizon blue for a tenant that set no accent: 4.9:1 against white.
 const DEFAULT_ACCENT = "#0a6ed1";
-const font = '-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const accentOf = (brand: Brand) => brand.accent ?? DEFAULT_ACCENT;
+const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+/** The logo, or the name's initial on the accent: a mail client cannot load a plain-http logo (dev's
+ *  localhost, a tenant's), and a broken image is worse than none. A td, so Outlook paints it too. */
+function Mark({ brand }: { brand: Brand }) {
+  if (brand.logoUrl?.startsWith("https://")) {
+    return <Img src={brand.logoUrl} alt="" width="32" height="32" style={{ borderRadius: 8, display: "block" }} />;
+  }
+  return (
+    <table role="presentation" cellPadding={0} cellSpacing={0}><tbody><tr>
+      <td style={{
+        backgroundColor: accentOf(brand), borderRadius: 8, color: "#ffffff", fontFamily: font, fontSize: 16, fontWeight: 700,
+        height: 32, lineHeight: "32px", textAlign: "center", width: 32,
+      }}>{Array.from(brand.name.trim())[0]?.toUpperCase()}</td>
+    </tr></tbody></table>
+  );
+}
 
 export function Layout({ brand, preview, lang = "en", replyable = false, children }: {
   brand: Brand; preview: string; lang?: MailLang;
@@ -51,57 +70,79 @@ export function Layout({ brand, preview, lang = "en", replyable = false, childre
 }) {
   return (
     <Html lang={lang}>
-      <Head />
-      <Body style={{ backgroundColor: "#f5f7fb", fontFamily: font, margin: 0, padding: "24px 0" }}>
+      <Head>
+        {/* Light only, as the brand: Apple Mail and Outlook would otherwise invert the accent. */}
+        <meta name="color-scheme" content="light only" />
+        <meta name="supported-color-schemes" content="light" />
+      </Head>
+      <Body style={{ backgroundColor: C.bg, fontFamily: font, margin: 0, padding: "40px 12px" }}>
         <Preview>{preview}</Preview>
-        <Container style={{ backgroundColor: "#ffffff", border: "1px solid #e2e6ee", borderRadius: 8, maxWidth: 560 }}>
-          <Section style={{ backgroundColor: "#0a0e1a", borderRadius: "8px 8px 0 0", padding: "16px 32px" }}>
+        <Container style={{ maxWidth: 560 }}>
+          <Section style={{ padding: "0 4px 20px" }}>
             <Row>
-              {brand.logoUrl ? (
-                <Column style={{ width: 44 }}>
-                  <Img src={brand.logoUrl} alt="" width="32" height="32" style={{ borderRadius: 6 }} />
-                </Column>
-              ) : null}
+              <Column style={{ width: 44 }}><Mark brand={brand} /></Column>
               <Column>
-                <Text style={{ color: "#eaf0fb", fontSize: 18, fontWeight: 600, margin: 0 }}>{brand.name}</Text>
+                <Text style={{ color: C.ink, fontSize: 17, fontWeight: 650, letterSpacing: "-0.2px", margin: 0 }}>{brand.name}</Text>
               </Column>
             </Row>
           </Section>
-          <Section style={{ padding: "8px 32px 24px" }}>{children}</Section>
+          <Section style={{
+            backgroundColor: C.surface, border: `1px solid ${C.line}`, borderRadius: 14, padding: "36px 36px 32px",
+          }}>
+            {/* The accent's one mark above the heading; a td's bgcolor, so Outlook draws it. */}
+            <table role="presentation" cellPadding={0} cellSpacing={0}><tbody><tr>
+              <td style={{ backgroundColor: accentOf(brand), borderRadius: 2, fontSize: 0, height: 4, lineHeight: "4px", width: 32 }}>&nbsp;</td>
+            </tr></tbody></table>
+            {children}
+          </Section>
+          {/* Every mail but the demo request is a no-reply notification: mail.<domain> receives nothing (mailer.ts). */}
+          <Text style={{ color: C.ink3, fontSize: 12, lineHeight: "18px", margin: "24px 0 0", textAlign: "center" }}>
+            {brand.name === CONFIRE.name ? <b style={{ color: C.ink2 }}>Confire</b> : <><b style={{ color: C.ink2 }}>{brand.name}</b> · {FOOTER[lang].sentWith}</>}
+            {replyable ? null : <><br />{FOOTER[lang].noReply}</>}
+          </Text>
         </Container>
-        {/* Every mail but the demo request is a no-reply notification: mail.<domain> receives nothing (mailer.ts). */}
-        <Text style={{ color: "#8a97b8", fontSize: 12, lineHeight: "18px", textAlign: "center", margin: "16px 0 0" }}>
-          {brand.name === CONFIRE.name ? "Confire" : `${brand.name} · ${FOOTER[lang].sentWith}`}
-          {replyable ? null : <><br />{FOOTER[lang].noReply}</>}
-        </Text>
       </Body>
     </Html>
   );
 }
 
 export const H1 = ({ children }: { children: ReactNode }) => (
-  <Heading as="h1" style={{ color: "#0c1326", fontSize: 22, fontWeight: 600, margin: "24px 0 8px" }}>{children}</Heading>
+  <Heading as="h1" style={{ color: C.ink, fontSize: 24, fontWeight: 700, letterSpacing: "-0.4px", lineHeight: "31px", margin: "20px 0 12px" }}>{children}</Heading>
 );
 
 export const P = ({ children }: { children: ReactNode }) => (
-  <Text style={{ color: "#41495c", fontSize: 15, lineHeight: "24px", margin: "8px 0" }}>{children}</Text>
+  <Text style={{ color: C.ink2, fontSize: 15, lineHeight: "24px", margin: "8px 0" }}>{children}</Text>
 );
 
 /** Small print under the action: the link spelled out for clients that strip buttons. */
 export const Fine = ({ children }: { children: ReactNode }) => (
-  <Text style={{ color: "#5b6478", fontSize: 13, lineHeight: "20px", margin: "8px 0", wordBreak: "break-all" }}>{children}</Text>
+  <Text style={{ color: C.ink3, fontSize: 13, lineHeight: "20px", margin: "8px 0", overflowWrap: "anywhere", wordBreak: "break-word" }}>{children}</Text>
 );
 
+/** Label/value rows on a quiet panel: the facts a mail is about. */
+export const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
+  <Section style={{ backgroundColor: C.bg, borderRadius: 10, margin: "16px 0", padding: "6px 20px" }}>
+    {rows.map(([k, v], i) => (
+      <Row key={k} style={{ borderTop: i ? `1px solid ${C.line}` : undefined }}>
+        <Column style={{ color: C.ink3, fontSize: 13, padding: "10px 16px 10px 0", verticalAlign: "top", width: 120 }}>{k}</Column>
+        <Column style={{ color: C.ink, fontSize: 14, fontWeight: 500, padding: "10px 0", wordBreak: "break-word" }}>{v}</Column>
+      </Row>
+    ))}
+  </Section>
+);
+
+/** The one button, then a hairline: every Action is followed by its link spelled out (Fine). */
 export const Action = ({ brand, href, children }: { brand: Brand; href: string; children: ReactNode }) => (
-  <Section style={{ margin: "20px 0" }}>
+  <Section style={{ margin: "28px 0 0" }}>
     <Button
       href={href}
       style={{
-        backgroundColor: brand.accent ?? DEFAULT_ACCENT, borderRadius: 6, boxSizing: "border-box",
-        color: "#ffffff", fontSize: 15, fontWeight: 600, padding: "12px 20px", textDecoration: "none",
+        backgroundColor: accentOf(brand), borderRadius: 999, boxSizing: "border-box",
+        color: "#ffffff", fontSize: 15, fontWeight: 600, padding: "13px 26px", textDecoration: "none",
       }}
     >
       {children}
     </Button>
+    <Hr style={{ borderColor: C.line, margin: "32px 0 16px" }} />
   </Section>
 );

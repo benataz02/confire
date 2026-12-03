@@ -60,6 +60,7 @@ test("demo opens every router whatever the columns", async () => {
   expect(await call(router.requests.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect(await call(router.portalInvitations.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect((await call(router.me, undefined, as(a, slug))).license).toEqual({
-    active: true, demo: true, configurator: true, portal: true, band: "l", configuratorDemoAt: asked.toISOString(), portalDemoAt: null,
+    active: true, demo: true, configurator: true, portal: true, crm: true, band: "l",
+    configuratorDemoAt: asked.toISOString(), portalDemoAt: null, crmDemoAt: null,
   });
 });

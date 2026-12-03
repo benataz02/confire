@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { afterEach, beforeAll, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { fakeText, type FakeResponseStep } from "@tanstack/ai/testing";
 import { aiUsage, assistantSettings, company, crmSettings, db, person, prospectRun } from "@confire/db";
@@ -23,12 +23,10 @@ const as = (u: { cookie: string }) => ({ context: { headers: tenantHeaders(sales
 beforeAll(async () => {
   sales = await makeTenant();
   await seedPipeline(sales.tenantId);
-  process.env.SALES_WORKSPACE = sales.slug;
   admin = await makeUser("admin", sales.tenantId);
   member = await makeUser("member", sales.tenantId);
   await db.insert(assistantSettings).values({ tenantId: sales.tenantId, assistant: true });
 });
-afterAll(() => { delete process.env.SALES_WORKSPACE; });
 afterEach(() => { useTestAdapter(null); useTestNet(null); });
 
 // --- pure ---------------------------------------------------------------------------------------------
@@ -285,16 +283,13 @@ test("rejected companies stay, teach the next run, and are never proposed again"
 
 test("a run is refused before anything is spent when a source cannot run", async () => {
   const other = await makeTenant();
-  process.env.SALES_WORKSPACE = other.slug;
-  try {
-    const u = await makeUser("member", other.tenantId);
-    const h = { context: { headers: tenantHeaders(other.slug, u.cookie) } };
-    await expect(call(router.crm.runs.start, { brief: "x y z", filters: { sources: ["theirstack"], country: "ES", provinces: [], max: 5 } }, h))
-      .rejects.toMatchObject({ code: "BAD_REQUEST" }); // no TheirStack key
-    await expect(call(router.crm.runs.start, { brief: "x y z", filters: { sources: ["web"], country: "ES", provinces: [], max: 5 } }, h))
-      .rejects.toMatchObject({ code: "ASSISTANT_OFF" });
-    expect(await db.select().from(prospectRun).where(eq(prospectRun.tenantId, other.tenantId))).toEqual([]);
-  } finally { process.env.SALES_WORKSPACE = sales.slug; }
+  const u = await makeUser("member", other.tenantId);
+  const h = { context: { headers: tenantHeaders(other.slug, u.cookie) } };
+  await expect(call(router.crm.runs.start, { brief: "x y z", filters: { sources: ["theirstack"], country: "ES", provinces: [], max: 5 } }, h))
+    .rejects.toMatchObject({ code: "BAD_REQUEST" }); // no TheirStack key
+  await expect(call(router.crm.runs.start, { brief: "x y z", filters: { sources: ["web"], country: "ES", provinces: [], max: 5 } }, h))
+    .rejects.toMatchObject({ code: "ASSISTANT_OFF" });
+  expect(await db.select().from(prospectRun).where(eq(prospectRun.tenantId, other.tenantId))).toEqual([]);
 });
 
 test("BORME scans only the provinces asked, matching by name", async () => {

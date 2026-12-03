@@ -17,7 +17,7 @@ followed until the add-on is on.
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**
-- Three licenses: **SAP + AI** (the base, every paying workspace), **Configurator** and **Portal** (add-ons).
+- Four licenses: **SAP + AI** (the base, every paying workspace), **Configurator**, **Portal** and **CRM** (add-ons).
 - **Nobody creates a workspace or starts onboarding without a license or demo** (the founder, 2026-12-03). An
   operator first **grants** an email address (band, licenses or demo); only that user can create a
   workspace, and it is born with what the grant says. Everyone else sees "Confire is by invitation: ask for
@@ -40,7 +40,6 @@ followed until the add-on is on.
 - A free trial or pilot state: a workspace is licensed from day one (the founder, 2026-12-03).
 - Overage billing for AI.
 - Per-seat enforcement (blocking invitations past the band).
-- Making the CRM a license: it stays the one `SALES_WORKSPACE` (env).
 - A license history table: the row keeps when each add-on started and who changed it last.
 - Building the product catalog for the portal (its own spec); this design only must not stand in its way.
 
@@ -59,6 +58,7 @@ followed until the add-on is on.
 | **SAP + AI** (base) | The SAP link (agent, cache), the B1/Beas pages and sales documents, document mail, printing, reports, home, the in-app assistant, MCP. |
 | **Configurator** | Models, masterdata, configurations, quoting from a configuration, email/PDF intake into a configuration. |
 | **Portal** | The customer portal: sign-in, documents, company page, notifications; portal invitations and settings in the staff app. Later the product catalog. |
+| **CRM** | Companies, people, the calling desk, deals and pipelines, AI prospecting (CRM spec 2026-11-23). |
 | Configurator **and** Portal | Clients' requests (configurations from the portal) and the portal's configurable catalog. |
 
 - **Bands** (my call; numbers are placeholders the founder can change in one constant): **S** up to 5
@@ -99,12 +99,13 @@ the work.
 |---|---|
 | `tenant_id` | PK, FK `organization.id`, cascade |
 | `active_since` | timestamptz; null = not active (deactivated by an operator) |
-| `demo_since` | timestamptz; null = off. On = active with both add-ons, whatever the other columns say |
+| `demo_since` | timestamptz; null = off. On = active with every add-on, whatever the other columns say |
 | `band` | `s` \| `m` \| `l` |
 | `configurator_since` | timestamptz; null = off |
-| `portal_since` | timestamptz; null = off |
+| `portal_since`, `crm_since` | timestamptz; null = off |
 | `ai_ceiling_usd` | numeric; null = the band's ceiling |
-| `configurator_demo_at`, `portal_demo_at` | timestamptz; an open demo request; null = none |
+| `configurator_demo_at`, `portal_demo_at`, `crm_demo_at` | timestamptz; an open demo request; null = none |
+| `sales` | Confire's own workspace, where leads land; at most one row (partial unique index) |
 | `updated_at`, `updated_by` | the last operator change |
 
 An add-on needs an active workspace: `configurator_since` without `active_since` opens nothing. Every check
@@ -118,7 +119,7 @@ created, from its grant (§5.5).
 |---|---|
 | `id` | uuid PK |
 | `email` | lower-cased; one open grant per address (unique where `used_at` is null) |
-| `band`, `demo`, `configurator`, `portal` | what the workspace is born with (`demo` or a license; a license is always active) |
+| `band`, `demo`, `configurator`, `portal`, `crm` | what the workspace is born with (`demo` or a license; a license is always active) |
 | `created_at`, `created_by` | the operator |
 | `used_at`, `tenant_id` | the workspace it created; null = open |
 **Reads** go through one function in `@confire/db` (`licenseOf`, beside `sap-access` and `lifecycle`), so
@@ -140,7 +141,7 @@ row and its grant's use, which `applyGrant` in `@confire/db/license` writes from
   MCP route (403 `NOT_ACTIVE` before the handshake), `/api/assistant` and the file routes refuse too.
   `me` answers `license.active`; the shell shows a "this workspace is not active, contact Confire" page.
 
-- **Staff oRPC.** `orpc/base.ts` gets `requireLicense("configurator" | "portal")` beside `requireCrm`,
+- **Staff oRPC.** `orpc/base.ts` gets `requireLicense("configurator" | "portal" | "crm")`,
   and builders using it. Refusal: `FORBIDDEN` with a `LICENSE_REQUIRED` message naming the add-on (i18n).
   - Configurator: `models`, `masterdata`, `configs`, `timeline`, the assistant's `start`/`extract`
     (intake into a configuration), quoting from a configuration.
@@ -195,7 +196,7 @@ row and its grant's use, which `applyGrant` in `@confire/db/license` writes from
 ### 5.4 Locked pages and demo requests
 
 - An **admin or owner** of a workspace without an add-on sees one locked entry for it in the side
-  navigation (Configurator under Sales, Portal under Portal). Members see nothing.
+  navigation (Configurator and CRM under Sales, Portal under Portal). Members see nothing.
 - It opens `/$slug/addons/configurator` or `/$slug/addons/portal`: what the add-on does in a few lines,
   a screenshot, **Ask for a demo**. After a request: "Demo requested on <date>" instead of the button.
 - `license.requestDemo({ addon })` (admin procedure, staff process; refused while an operator is signed in
@@ -205,7 +206,8 @@ row and its grant's use, which `applyGrant` in `@confire/db/license` writes from
      `[upsell] Configurator: <workspace> (<person>)`, reply-to the requester; body: workspace, slug,
      band, staff count, licenses, requester, a link to the workspace in the admin panel. Template beside
      the feature. Fire-and-forget like other mail: the stamped row is the record.
-  3. Records the lead in the CRM of `SALES_WORKSPACE` through `recordDemoRequest` (`crm/crm.ts`):
+  3. Records the lead in the CRM of Confire's sales workspace (the one license row an operator marked
+     `sales`, while it has the CRM: `salesTenant`) through `recordDemoRequest` (`crm/crm.ts`):
      company by email domain, person, call task due now, inbound signal "Demo request: Configurator".
      It gains a source/evidence argument so the person reads "Demo request (in app)", not the site form,
      and the email permission is basis `customer` (an existing customer), evidence "in-app demo request
@@ -243,13 +245,13 @@ An operator can also clear an open demo request (a lost deal), so the customer c
 ### 5.7 Existing and new workspaces
 
 - The migration gives every existing workspace a row in **demo mode** (`demo_since` = migration time),
-  no stored license, band from its current staff count. `SALES_WORKSPACE` is among them. Selling one of
+  no stored license, band from its current staff count. Confire's own workspace is among them; an operator then marks it as the sales workspace. Selling one of
   them = set its license, then turn demo off.
 - `db:push` (dev) creates the table empty: the same backfill statement is run once against dev, or every
   dev workspace is inactive.
 - `seed:dev` and `seed:demo` grant their users (demo) before they create their workspaces.
 - A new workspace gets its row from its grant at creation; there is no workspace without a grant.
-- The test harness creates workspaces active with both add-ons (not demo) unless a test says otherwise.
+- The test harness creates workspaces active with every add-on (not demo) unless a test says otherwise.
 - `ASSISTANT_MONTHLY_LIMIT_USD` retires; the per-band ceilings replace it (DEPLOY.md updated).
 
 ## 6. Constraints
@@ -292,7 +294,7 @@ An operator can also clear an open demo request (a lost deal), so the customer c
 - Each door outside the procedures (§5.2) refuses without Configurator.
 - Portal process refuses a workspace without Portal; `projects` refuses without Configurator.
 - MCP tool set per role × license; a license change ends the session.
-- `requestDemo`: mail to each `ADMIN_EMAILS` address, CRM rows in `SALES_WORKSPACE`, second click idempotent,
+- `requestDemo`: mail to each `ADMIN_EMAILS` address, CRM rows in the sales workspace, second click idempotent,
   members refused.
 - Switching on: since stamped, demo cleared, `license.on` notification to admins; off touches no data.
 - Migration backfill: existing workspaces fully licensed.

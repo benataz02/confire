@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { t, title } from "../../head.ts";
 import { AddonPage, addonName, type Addon } from "../../features/license/AddonPage.tsx";
 
-const isAddon = (a: string): a is Addon => a === "configurator" || a === "portal";
+const isAddon = (a: string): a is Addon => a === "configurator" || a === "portal" || a === "crm";
 
 // A locked add-on's page: admins and owners of a workspace without it only (licensing spec §5.4). Anyone
 // else, or a workspace that has it (demo included), is sent home: there is nothing to ask for.

@@ -4,7 +4,10 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "./client.ts";
 import { license, licenseGrant } from "./schema/license.ts";
 
-export type Addon = "configurator" | "portal";
+export type Addon = "configurator" | "portal" | "crm";
+/** The add-ons' product names, in every language (Confire's mail, the CRM). */
+export const ADDON_NAME: Record<Addon, string> = { configurator: "Configurator", portal: "Portal", crm: "CRM" };
+export const ADDONS = Object.keys(ADDON_NAME) as Addon[];
 export type Band = "s" | "m" | "l";
 export type LicenseNeed = Addon | "requests" | "active";
 
@@ -16,17 +19,20 @@ export const BANDS: Record<Band, { maxStaff: number; ceilingUsd: number }> = {
 };
 
 export type LicenseRow = typeof license.$inferSelect;
-export type Effective = { active: boolean; demo: boolean; configurator: boolean; portal: boolean; band: Band };
+export type Effective = { active: boolean; demo: boolean; band: Band } & Record<Addon, boolean>;
 
 const asBand = (b: string | undefined): Band => (b === "m" || b === "l" ? b : "s");
 
 /** Demo opens everything; otherwise the columns, an add-on only inside an active license. */
 export function effectiveLicense(row: LicenseRow | null | undefined): Effective {
-  if (!row) return { active: false, demo: false, configurator: false, portal: false, band: "s" };
+  if (!row) return { active: false, demo: false, configurator: false, portal: false, crm: false, band: "s" };
   const band = asBand(row.band);
-  if (row.demoSince) return { active: true, demo: true, configurator: true, portal: true, band };
+  if (row.demoSince) return { active: true, demo: true, configurator: true, portal: true, crm: true, band };
   const active = !!row.activeSince;
-  return { active, demo: false, configurator: active && !!row.configuratorSince, portal: active && !!row.portalSince, band };
+  return {
+    active, demo: false, band,
+    configurator: active && !!row.configuratorSince, portal: active && !!row.portalSince, crm: active && !!row.crmSince,
+  };
 }
 
 export function allows(e: Effective, need: LicenseNeed): boolean {
@@ -54,6 +60,12 @@ export async function licenseOf(tenantId: string): Promise<{ row: LicenseRow | n
   return { row, effective: effectiveLicense(row) };
 }
 
+/** Confire's own workspace (an operator's switch), while it has the CRM: where leads are recorded. */
+export async function salesTenant(): Promise<string | null> {
+  const [row] = await db.select().from(license).where(eq(license.sales, true));
+  return row && effectiveLicense(row).crm ? row.tenantId : null;
+}
+
 
 // A workspace's birth (§5.5): platform/auth.ts' org hooks call these two, so it imports no feature for
 // them. Grant emails are stored lower-cased (license/license.ts, the test harness).
@@ -74,7 +86,7 @@ export async function applyGrant(tenantId: string, email: string): Promise<void>
     const on = (yes: boolean) => (yes && !g.demo ? now : null);
     await tx.insert(license).values({
       tenantId, band: g.band, demoSince: g.demo ? now : null, activeSince: on(true),
-      configuratorSince: on(g.configurator), portalSince: on(g.portal), updatedBy: g.createdBy,
+      configuratorSince: on(g.configurator), portalSince: on(g.portal), crmSince: on(g.crm), updatedBy: g.createdBy,
     });
   });
 }

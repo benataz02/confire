@@ -5,8 +5,10 @@ import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 
-export type Addon = "configurator" | "portal";
-export const addonName = (addon: Addon) => (addon === "portal" ? "NAV_PORTAL" : "NAV_CONFIGURATOR");
+export type Addon = "configurator" | "portal" | "crm";
+export const addonName = (addon: Addon) => ({ configurator: "NAV_CONFIGURATOR", portal: "NAV_PORTAL", crm: "NAV_CRM" })[addon];
+// shortcut: no product shot of the CRM yet (the site sells none); add public/addons/crm.webp and drop this.
+const SHOT: Record<Addon, boolean> = { configurator: true, portal: true, crm: false };
 
 // The page an admin of a workspace without an add-on reaches from its locked entry (licensing spec §5.4):
 // what it does, a screenshot (the site's product shot), and Ask for a demo — once asked, the date instead.
@@ -34,8 +36,8 @@ export function AddonPage({ addon }: { addon: Addon }) {
           <Button design="Emphasized" disabled={ask.isPending} onClick={() => ask.mutate({ addon })}>{t("ADDON_ASK_DEMO")}</Button>
         )}
       </div>
-      <img src={`/addons/${addon}.webp`} alt={name}
-        style={{ maxWidth: "60rem", width: "100%", border: "1px solid var(--sapGroup_TitleBorderColor)", borderRadius: "var(--sapElement_BorderCornerRadius)" }} />
+      {SHOT[addon] ? <img src={`/addons/${addon}.webp`} alt={name}
+        style={{ maxWidth: "60rem", width: "100%", border: "1px solid var(--sapGroup_TitleBorderColor)", borderRadius: "var(--sapElement_BorderCornerRadius)" }} /> : null}
     </FlexBox>
   );
 }

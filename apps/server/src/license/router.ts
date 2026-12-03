@@ -8,7 +8,7 @@ import { requestDemo } from "./license.ts";
 
 // An admin asks Confire for a demo of an add-on the workspace lacks (licensing spec 2026-12-03 §5.5).
 export const licenseRouter = {
-  requestDemo: adminProcedure.input(z.object({ addon: z.enum(["configurator", "portal"]) })).handler(async ({ input, context }) => {
+  requestDemo: adminProcedure.input(z.object({ addon: z.enum(["configurator", "portal", "crm"]) })).handler(async ({ input, context }) => {
     // An operator signed in as a member would put their own demo request in the member's name.
     const [s] = context.sessionId ? await db.select({ by: session.impersonatedBy }).from(session).where(eq(session.id, context.sessionId)) : [];
     if (s?.by) throw new ORPCError("FORBIDDEN", { message: t("DEMO_REQUEST_IMPERSONATING") });

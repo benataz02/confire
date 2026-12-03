@@ -1,12 +1,14 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { activity, company, configModel, configuration, db, deal, dealConfiguration, person, pipeline } from "@confire/db";
+import { activity, company, configModel, configuration, db, deal, dealConfiguration, license, person, pipeline } from "@confire/db";
+import { salesTenant } from "@confire/db/license";
+import { setLicense } from "../license/license.ts";
 import { router } from "../orpc/router.ts";
 import { demoRoutes } from "./demo-request.ts";
 import { seedPipeline } from "./pipelines.ts";
 import { call, makeTenant, makeUser, placed, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
-// The CRM (spec 2026-11-23 §5.3): switched on for SALES_WORKSPACE only, every table fenced on the tenant,
+// The CRM (spec 2026-11-23 §5.3): an add-on (licensing spec 2026-12-03), every table fenced on the tenant,
 // deals moved by deals.ts with a move activity each, configurations linked from the CRM side only.
 
 const NO_QUERY = { select: [], filter: [], orderby: [] };
@@ -18,18 +20,17 @@ const as = (u: { cookie: string }, slug = sales.slug) => ({ context: { headers: 
 beforeAll(async () => {
   sales = await makeTenant();
   await seedPipeline(sales.tenantId); // makeTenant inserts the org directly, past auth.ts' hook
-  process.env.SALES_WORKSPACE = sales.slug;
+  await setLicense(sales.tenantId, { sales: true }, "test"); // where the site form's leads land
   admin = await makeUser("admin", sales.tenantId);
   member = await makeUser("member", sales.tenantId);
 });
-afterAll(() => { delete process.env.SALES_WORKSPACE; });
 
-test("crmProcedure refuses every workspace but SALES_WORKSPACE, and me says where the CRM is", async () => {
-  const other = await makeTenant();
+test("crmProcedure refuses a workspace without the CRM add-on, and me.license says whether it has it", async () => {
+  const other = await makeTenant({ crmSince: null });
   const elsewhere = await makeUser("admin", other.tenantId);
-  await expect(call(router.crm.desk, undefined, as(elsewhere, other.slug))).rejects.toMatchObject({ code: "FORBIDDEN" });
-  expect((await call(router.me, undefined, as(elsewhere, other.slug))).crm).toBe(false);
-  expect((await call(router.me, undefined, as(member))).crm).toBe(true);
+  await expect(call(router.crm.desk, undefined, as(elsewhere, other.slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "crm" } });
+  expect((await call(router.me, undefined, as(elsewhere, other.slug))).license.crm).toBe(false);
+  expect((await call(router.me, undefined, as(member))).license.crm).toBe(true);
   expect(await call(router.crm.desk, undefined, as(member))).toBeArray();
   // Pipelines are its admins'.
   await expect(call(router.crm.pipelines.save, { name: "X", steps: [], isDefault: false }, as(member))).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -177,6 +178,16 @@ test("a demo request lands in the sales workspace as a company, a person with an
   } finally {
     delete process.env.DEMO_INBOX;
   }
+});
+
+test("one sales workspace: switching another on moves the flag, and one without the CRM gets no leads", async () => {
+  const other = await makeTenant();
+  await setLicense(other.tenantId, { sales: true }, "test");
+  expect(await salesTenant()).toBe(other.tenantId);
+  expect((await db.select().from(license).where(eq(license.tenantId, sales.tenantId)))[0]!.sales).toBe(false);
+  await setLicense(other.tenantId, { crm: false }, "test");
+  expect(await salesTenant()).toBeNull();
+  await setLicense(sales.tenantId, { sales: true }, "test"); // back, for the tests after
 });
 
 test("a sapOptional workspace is never sent to pairing", async () => {

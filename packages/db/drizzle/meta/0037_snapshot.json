@@ -1,5 +1,5 @@
 {
-  "id": "dd31736f-d0d9-45e8-803a-ccdead23f365",
+  "id": "52aa3830-ab92-417b-b78d-cd707f189056",
   "prevId": "91354d6f-f1df-4bbb-80e6-0385a1cff053",
   "version": "7",
   "dialect": "postgresql",
@@ -5984,6 +5984,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "crm_since": {
+          "name": "crm_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ai_ceiling_usd": {
           "name": "ai_ceiling_usd",
           "type": "numeric",
@@ -6002,6 +6008,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "crm_demo_at": {
+          "name": "crm_demo_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sales": {
+          "name": "sales",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -6016,7 +6035,24 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "license_one_sales": {
+          "name": "license_one_sales",
+          "columns": [
+            {
+              "expression": "sales",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"license\".\"sales\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "license_tenant_id_organization_id_fk": {
           "name": "license_tenant_id_organization_id_fk",
@@ -6078,6 +6114,13 @@
         },
         "portal": {
           "name": "portal",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "crm": {
+          "name": "crm",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

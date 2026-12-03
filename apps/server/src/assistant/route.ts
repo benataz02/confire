@@ -20,7 +20,7 @@ import { TENANT_HEADER } from "../platform/tenant.ts";
 import { chatHasClientContent, readsClientContent } from "./auto.ts";
 import { modelBlock } from "./extract.ts";
 import { ASSISTANT_MODEL, CHAT_EFFORT, chatAdapter, modelOptions } from "./model.ts";
-import { CONFIGURE_CHAT, contextText, GENERAL, LANGUAGES, pageFor, REPORT, SYSTEM } from "./pages.ts";
+import { CONFIGURE_CHAT, contextText, GENERAL, LANGUAGES, pageFor, REPORT, systemFor } from "./pages.ts";
 import { LOAD_SKILL, skillsFor } from "./skills.ts";
 import {
   appendMessages, dehydrate, hydrate, ownThread, releaseLease, renewLease, replayable, takeLease, type MessageMeta,
@@ -31,7 +31,7 @@ import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
 import { actionLog } from "./actions.ts";
 import { localizeError, t } from "../platform/i18n/index.ts";
-import { assertLicense } from "../platform/license-fence.ts";
+import { licenseError } from "../platform/license-fence.ts";
 
 // POST /api/assistant (assistant spec §4.8): one chat turn, streamed as AG-UI events over SSE. The
 // staff process mounts it; the portal has no assistant. The client sends its page and the user's
@@ -195,7 +195,7 @@ export function assistantRoutes(): Hono {
     const userId = session.user.id;
 
     let tenantId: string;
-    let skills: ReturnType<typeof skillsFor>;
+    let configurator: boolean;
     let thread: Awaited<ReturnType<typeof ownThread>>;
     let text: string;
     let props: z.infer<typeof PropsZ>;
@@ -204,8 +204,9 @@ export function assistantRoutes(): Hono {
     try {
       const membership = await membershipOf(headers.get(TENANT_HEADER), userId);
       tenantId = membership.tenantId;
-      skills = skillsFor(effectiveLicense(membership.licenseRow).configurator);
-      await assertLicense(tenantId, "active");
+      const lic = effectiveLicense(membership.licenseRow);
+      configurator = lic.configurator;
+      if (!lic.active) throw licenseError("active");
       rateLimit(userId);
       await assertAssistant(tenantId);
       const params = await chatParamsFromRequestBody(await c.req.json()).catch(() => {
@@ -215,7 +216,7 @@ export function assistantRoutes(): Hono {
       if (!parsed.success) throw new ORPCError("BAD_REQUEST", { message: t("CHAT_NO_PAGE") });
       props = parsed.data;
       thread = await ownThread(tenantId, userId, params.threadId);
-      if (thread.configId) await assertLicense(tenantId, "configurator");
+      if (thread.configId && !lic.configurator) throw licenseError("configurator");
       // Client-sent tools and history are ignored: the last message's text is all that is taken.
       const last = params.messages.at(-1);
       text = last && last.role === "user" ? textOf(last).trim() : "";
@@ -277,7 +278,8 @@ export function assistantRoutes(): Hono {
 
     const m: Meter = { tenantId, userId, threadId: thread.id, configId: thread.configId, kind: "chat" };
     const tools = chatTools({ headers, tenantId, userId, thread, meter: m, taint, ...(props.model ? { model: props.model as PageModel } : {}) });
-    const systemPrompts = [{ content: SYSTEM, metadata: CACHE }, ...(block ? [{ content: block, metadata: CACHE }] : [])];
+    const skills = skillsFor(configurator);
+    const systemPrompts = [{ content: systemFor(configurator), metadata: CACHE }, ...(block ? [{ content: block, metadata: CACHE }] : [])];
     const prefix = prefixHash(systemPrompts, tools, skills.fingerprint);
 
     // The run's messages are stored as they complete: after each step whose tools have all answered,

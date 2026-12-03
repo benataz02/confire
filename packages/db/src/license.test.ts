@@ -3,16 +3,18 @@ import { allowanceUsd, allows, bandFor, ceilingUsd, effectiveLicense, overBand, 
 
 const now = new Date();
 const row = (p: Partial<LicenseRow> = {}): LicenseRow => ({
-  tenantId: "t", activeSince: null, demoSince: null, band: "s", configuratorSince: null, portalSince: null, aiCeilingUsd: null,
-  configuratorDemoAt: null, portalDemoAt: null, updatedAt: now, updatedBy: null, ...p,
+  tenantId: "t", activeSince: null, demoSince: null, band: "s", configuratorSince: null, portalSince: null, crmSince: null, aiCeilingUsd: null,
+  configuratorDemoAt: null, portalDemoAt: null, crmDemoAt: null, sales: false, updatedAt: now, updatedBy: null, ...p,
 });
 
 test("a missing row is inactive, band s, no add-ons", () =>
-  expect(effectiveLicense(null)).toEqual({ active: false, demo: false, configurator: false, portal: false, band: "s" }));
+  expect(effectiveLicense(null)).toEqual({ active: false, demo: false, configurator: false, portal: false, crm: false, band: "s" }));
 test("an add-on without active opens nothing", () =>
-  expect(effectiveLicense(row({ configuratorSince: now })).configurator).toBe(false));
+  expect(effectiveLicense(row({ configuratorSince: now, crmSince: now }))).toMatchObject({ configurator: false, crm: false }));
+test("the CRM is an add-on like the others", () =>
+  expect(effectiveLicense(row({ activeSince: now, crmSince: now }))).toMatchObject({ configurator: false, portal: false, crm: true }));
 test("demo opens everything whatever the columns", () =>
-  expect(effectiveLicense(row({ demoSince: now }))).toMatchObject({ active: true, demo: true, configurator: true, portal: true }));
+  expect(effectiveLicense(row({ demoSince: now }))).toMatchObject({ active: true, demo: true, configurator: true, portal: true, crm: true }));
 test("requests need both add-ons", () => {
   expect(allows(effectiveLicense(row({ activeSince: now, configuratorSince: now })), "requests")).toBe(false);
   expect(allows(effectiveLicense(row({ activeSince: now, configuratorSince: now, portalSince: now })), "requests")).toBe(true);

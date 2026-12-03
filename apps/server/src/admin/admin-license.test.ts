@@ -16,7 +16,7 @@ test("licenses.set and grants.*: refused to a non-operator and to an impersonati
   for (const cookie of [plain.cookie, as]) {
     expect(await codeOf(call(adminRouter.licenses.set, { id: tenantId, demo: true }, ctx(cookie)))).toBe("FORBIDDEN");
     expect(await codeOf(call(adminRouter.grants.list, undefined, ctx(cookie)))).toBe("FORBIDDEN");
-    expect(await codeOf(call(adminRouter.grants.create, { email: email(), band: "s", demo: true, configurator: false, portal: false }, ctx(cookie)))).toBe("FORBIDDEN");
+    expect(await codeOf(call(adminRouter.grants.create, { email: email(), band: "s", demo: true, configurator: false, portal: false, crm: false }, ctx(cookie)))).toBe("FORBIDDEN");
     expect(await codeOf(call(adminRouter.grants.revoke, { id: crypto.randomUUID() }, ctx(cookie)))).toBe("FORBIDDEN");
   }
 });
@@ -27,7 +27,7 @@ test("licenses.set round-trips into workspaces.get", async () => {
   for (let i = 0; i < 6; i++) await makeUser("member", tenantId);
   await call(adminRouter.licenses.set, { id: tenantId, band: "m", configurator: true, aiCeilingUsd: 40 }, ctx(op.cookie));
   const { license: l } = await call(adminRouter.workspaces.get, { id: tenantId }, ctx(op.cookie));
-  expect(l.effective).toEqual({ active: true, demo: false, configurator: true, portal: true, band: "m" });
+  expect(l.effective).toEqual({ active: true, demo: false, configurator: true, portal: true, crm: true, band: "m" });
   expect(l.row?.configuratorDemoAt).toBeNull();
   expect(l).toMatchObject({ staff: 6, overBand: false, ai: { cost: 0, ceiling: 40 } });
   expect(l.ai.allowance).toBeCloseTo(40 / 3);
@@ -41,9 +41,9 @@ test("licenses.set round-trips into workspaces.get", async () => {
 test("grants: create shows it open in list, revoke removes it", async () => {
   const op = await makeOperator();
   const to = email();
-  const { id } = await call(adminRouter.grants.create, { email: to, band: "m", demo: false, configurator: true, portal: false }, ctx(op.cookie));
+  const { id } = await call(adminRouter.grants.create, { email: to, band: "m", demo: false, configurator: true, portal: false, crm: true }, ctx(op.cookie));
   expect((await call(adminRouter.grants.list, undefined, ctx(op.cookie))).find((g) => g.id === id))
-    .toMatchObject({ email: to, band: "m", demo: false, configurator: true, portal: false, usedAt: null });
+    .toMatchObject({ email: to, band: "m", demo: false, configurator: true, portal: false, crm: true, usedAt: null });
   await call(adminRouter.grants.revoke, { id }, ctx(op.cookie));
   expect((await call(adminRouter.grants.list, undefined, ctx(op.cookie))).some((g) => g.id === id)).toBe(false);
 });

@@ -30,7 +30,7 @@ export type PrintEngine = SapConnection["printEngine"];
 
 /** What `sap_cache` holds, one kind per copy of SAP data (spec 2026-11-09-sap-cache-design.md). */
 export const CACHE_KINDS = [
-  "schema", "entity_list", "beas_schemas", "currency", "open_counts", "print_layout", "masterdata", "price_list", "report",
+  "schema", "entity_list", "beas_schemas", "currency", "open_counts", "print_layout", "masterdata", "price_list", "report", "company_name",
 ] as const;
 export type CacheKind = (typeof CACHE_KINDS)[number];
 

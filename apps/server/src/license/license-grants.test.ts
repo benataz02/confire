@@ -24,12 +24,12 @@ test("without a grant nobody creates a workspace", async () => {
 
 test("a grant creates the workspace it describes, and is used by it", async () => {
   const u = await makeUser();
-  const id = await makeGrant(u.email.replace(/^u/, "U"), { demo: false, configurator: true, band: "m" });
+  const id = await makeGrant(u.email.replace(/^u/, "U"), { demo: false, configurator: true, crm: true, band: "m" });
   const s = slug();
   await create(u.userId, s);
   const org = (await orgOf(s))!;
   const [row] = await db.select().from(license).where(eq(license.tenantId, org.id));
-  expect(effectiveLicense(row)).toEqual({ active: true, demo: false, configurator: true, portal: false, band: "m" });
+  expect(effectiveLicense(row)).toEqual({ active: true, demo: false, configurator: true, portal: false, crm: true, band: "m" });
   const [grant] = await db.select().from(licenseGrant).where(eq(licenseGrant.id, id));
   expect(grant!.usedAt).not.toBeNull();
   expect(grant!.tenantId).toBe(org.id);

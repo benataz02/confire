@@ -67,14 +67,14 @@ export const adminRouter = {
   licenses: {
     set: operatorProcedure.input(IdZ.extend({
       band: BandZ.optional(), active: z.boolean().optional(), demo: z.boolean().optional(),
-      configurator: z.boolean().optional(), portal: z.boolean().optional(),
-      aiCeilingUsd: z.number().positive().max(100_000).nullable().optional(), clearDemoRequest: z.enum(["configurator", "portal"]).optional(),
+      configurator: z.boolean().optional(), portal: z.boolean().optional(), crm: z.boolean().optional(), sales: z.boolean().optional(),
+      aiCeilingUsd: z.number().positive().max(100_000).nullable().optional(), clearDemoRequest: z.enum(["configurator", "portal", "crm"]).optional(),
     })).handler(({ input: { id, ...patch }, context }) => setLicense(id, patch, context.user.id)),
   },
   /** Allow a new workspace (§5.5): a grant per email, open until a workspace uses it. */
   grants: {
     list: operatorProcedure.handler(() => openGrants()),
-    create: operatorProcedure.input(z.object({ email: z.email(), band: BandZ, demo: z.boolean(), configurator: z.boolean(), portal: z.boolean() }))
+    create: operatorProcedure.input(z.object({ email: z.email(), band: BandZ, demo: z.boolean(), configurator: z.boolean(), portal: z.boolean(), crm: z.boolean() }))
       .handler(({ input, context }) => createGrant(input, context.user.id)),
     revoke: operatorProcedure.input(IdZ).handler(async ({ input }) => { await revokeGrant(input.id); return { revoked: true }; }),
   },

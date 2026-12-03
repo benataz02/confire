@@ -20,7 +20,7 @@ import { useI18n } from "../../i18n.ts";
 import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../../features/b1/index.ts";
 import { b1Label } from "../../features/b1/localize.ts";
 import { formatValue } from "../../features/reports/widgets.ts";
-import { licensed, type ShellLicense, type ShellNeed } from "../../features/license/license.ts";
+import { pageAllowed, type ShellLicense } from "../../features/license/license.ts";
 
 // The workspace home, the portal home's layout: the caller's own figures first, then the side nav's
 // groups, each a section of launchpad tiles. A tile's count is a to-do, and the tile opens its list
@@ -53,14 +53,9 @@ const COUNTS: Record<string, (query: ListQuery) => object> = {
   "/masterdata": (query) => orpc.masterdata.rows.queryOptions({ input: { query, top: 1 } }),
   "/portal/invitations": (query) => orpc.portalInvitations.rows.queryOptions({ input: { query, top: 1 } }),
 };
-/** The lists an add-on brings: without it their read is refused, so neither counted nor shown. */
-const NEEDS: Record<string, ShellNeed> = {
-  "/configurations": "configurator", "/configurations/new": "configurator", "/models": "configurator", "/masterdata": "configurator",
-  "/requests": "requests", "/portal/invitations": "portal",
-};
-const allowed = (to: string | undefined, license: ShellLicense | undefined) => !to || !NEEDS[to] || licensed(license, NEEDS[to]);
 const countQuery = (p: PinnedTile, license: ShellLicense | undefined): object | null => {
-  if (!allowed(p.to, license)) return null;
+  // A list the license leaves out is neither counted nor shown.
+  if (!pageAllowed(p.to, license)) return null;
   const entity = /^\/b1\/([^/]+)$/.exec(p.to)?.[1];
   if (entity) return orpc.entities.rows.queryOptions({ input: { entity, query: p.query, count: true } });
   return COUNTS[p.to]?.(p.query) ?? null;
@@ -185,7 +180,7 @@ function Home() {
     return i < 0 ? Number.MAX_SAFE_INTEGER : i;
   };
   const shown = groups
-    .map((g) => ({ ...g, tiles: [...g.tiles].sort((a, b) => rank(a) - rank(b)).filter((tile) => allowed(tile.to, me?.license) && (editing || !hidden.has(idOf(tile)))) }))
+    .map((g) => ({ ...g, tiles: [...g.tiles].sort((a, b) => rank(a) - rank(b)).filter((tile) => pageAllowed(tile.to, me?.license) && (editing || !hidden.has(idOf(tile)))) }))
     .filter((g) => g.tiles.length);
 
   // Within its section: the section's ids go to the end of `order` in their new order.

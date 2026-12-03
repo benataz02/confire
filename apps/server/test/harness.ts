@@ -10,7 +10,7 @@ export { call } from "@orpc/server";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 
-/** Born licensed (active, both add-ons, band L) so feature tests need no setup; pass `values` to
+/** Born licensed (active, every add-on, band L) so feature tests need no setup; pass `values` to
  *  override columns, or `null` for a workspace with no license row. */
 export async function makeTenant(lic: Partial<typeof license.$inferInsert> | null = {}): Promise<{ tenantId: string; slug: string }> {
   const slug = `t${uid()}`;
@@ -18,7 +18,7 @@ export async function makeTenant(lic: Partial<typeof license.$inferInsert> | nul
   await db.insert(organization).values({ id: tenantId, name: slug, slug, createdAt: new Date() });
   if (lic) {
     const now = new Date();
-    await db.insert(license).values({ activeSince: now, configuratorSince: now, portalSince: now, band: "l", ...lic, tenantId });
+    await db.insert(license).values({ activeSince: now, configuratorSince: now, portalSince: now, crmSince: now, band: "l", ...lic, tenantId });
   }
   return { tenantId, slug };
 }

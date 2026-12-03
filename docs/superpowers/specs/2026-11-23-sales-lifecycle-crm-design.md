@@ -198,7 +198,8 @@ panel's workspace page. With it, `sap.lobby` does not send admins to pairing, th
 model builder leave the side navigation, and quoting is unavailable. Confire's own workspace is the
 first. This and a **CRM** entry in the side navigation are the only changes to the app's shell.
 
-**Who gets the CRM** (the founder, 2026-11-29): **Confire's workspace now, every tenant later.** It is
+**Who gets the CRM** (the founder, 2026-11-29; superseded 2026-12-03: the CRM is an add-on of the licensing
+spec, and leads land in the workspace an operator marks as Confire's sales workspace — no env): **Confire's workspace now, every tenant later.** It is
 built as a tenant feature from the start (every table per tenant, nothing Confire-specific in code), and
 switched on for one workspace: the one `SALES_WORKSPACE` names (the env the demo form already uses).
 `crmProcedure` (= `userProcedure` + the tenant is that workspace; `adminProcedure` likewise for
@@ -506,7 +507,7 @@ founder runs a list.
 - Seeded steps stay translated by key; a step an admin names is one text for every language.
 - A deal's moves are activities; deals get their own writer (`deals.ts`), not `lifecycle.ts`.
 - Confire's own selling happens in its own workspace on the app; the admin panel gets no CRM.
-- The CRM is switched on by `SALES_WORKSPACE` for one workspace; a per-workspace switch when tenants get it.
+- ~~The CRM is switched on by `SALES_WORKSPACE` for one workspace~~: done 2026-12-03, the CRM is a license add-on.
 - No mirroring to SAP's Sales Opportunities.
 - Follow-up email via `mailto:`; no sending infrastructure. Runs start by hand; no schedule.
 - Research on `ASSISTANT_INTAKE_MODEL` (the light model, through the project's model seam), the

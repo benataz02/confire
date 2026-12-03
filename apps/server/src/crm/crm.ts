@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import { activity, company, crmSettings, db, deal, dealConfiguration, configuration, configModel, person, pipeline, user } from "@confire/db";
+import { ADDON_NAME, type Addon } from "@confire/db/license";
 import {
   DEFAULT_SETTINGS, fitOf, intentOf, isStalled, nextStepOf, outcomeOf,
   type CallOutcome, type CALL_OUTCOMES, type Channels, type CrmSettingsDoc, type Fact, type Permission, type PermissionChannel,
@@ -393,7 +394,7 @@ export async function linkableConfigurations(tenantId: string, search: string) {
  *  the permission and the task, no second row. */
 export async function recordDemoRequest(tenantId: string, input: {
   name: string; email: string; company: string; domain: string | null; note: string; ref?: string;
-}, now = new Date(), origin?: { addon: "configurator" | "portal" }): Promise<{ companyId: string; personId: string }> {
+}, now = new Date(), origin?: { addon: Addon }): Promise<{ companyId: string; personId: string }> {
   const email = input.email.trim().toLowerCase();
   // A customer asking from inside the app (license.ts requestDemo) is a customer, not a form's consent.
   const permission: Permission = origin
@@ -426,7 +427,7 @@ export async function recordDemoRequest(tenantId: string, input: {
     await tx.insert(activity).values({ tenantId, companyId, personId, kind: "call", note: input.note, dueAt: now });
     // Asking for a demo un-parks a company someone parked, makes a proposed or rejected one active, and
     // is intent (§5.4).
-    const inbound: Signal = { kind: "inbound", at: now.toISOString().slice(0, 10), text: origin ? `Demo request: ${origin.addon === "portal" ? "Portal" : "Configurator"}` : "Demo request" };
+    const inbound: Signal = { kind: "inbound", at: now.toISOString().slice(0, 10), text: origin ? `Demo request: ${ADDON_NAME[origin.addon]}` : "Demo request" };
     await tx.update(company).set({
       recontactAt: null, state: "active", rejectReason: null, updatedAt: now,
       signals: sql`${company.signals} || ${JSON.stringify([inbound])}::jsonb`,

@@ -25,12 +25,12 @@ const { current_database } = (await db.execute(sql`select current_database()`)).
 console.log("database:", current_database);
 if (current_database !== "confire_test") throw new Error(`refusing to seed ${current_database}`);
 
-// The tenant's slug is the CRM's workspace, so the CRM pages render (no outside call happens on load).
 const prev = await Bun.file(SEED).json().catch(() => null) as Seed | null;
 const alive = prev && (await db.select().from(organization).where(eq(organization.id, prev.tenantId))).length > 0;
-if (alive) process.env.SALES_WORKSPACE = prev!.slug;
 
 const harness = await import("../../../apps/server/test/harness.ts");
+// The tenant has the CRM add-on, so the CRM pages render (no outside call happens on load).
+if (alive) await harness.setTestLicense(prev!.tenantId, { crmSince: new Date() });
 const { connectTenant, startMockAgent } = await import("../../../apps/server/test/mock-agent.ts");
 const { model: FIXTURE } = await import("../../../packages/config-engine/test/fixture.ts");
 const { put, fill } = await import("../../../apps/server/src/sap/sap-cache.ts");
@@ -47,7 +47,6 @@ if (alive) {
   console.log(`reusing tenant ${seed.slug}`);
 } else {
   const { tenantId, slug } = await harness.makeTenant();
-  process.env.SALES_WORKSPACE = slug;
   const u = await harness.makeUser("admin", tenantId);
   const [test] = await db.insert(configModel).values({ tenantId, name: "Cable", definition: harness.TEST_MODEL }).returning();
   const [fixture] = await db.insert(configModel).values({ tenantId, name: FIXTURE.name, definition: FIXTURE }).returning();

@@ -36,7 +36,7 @@ const HOUR = 60 * MINUTE;
  *  the entry's own (a masterdata's `syncMinutes`, passed by its caller). */
 const LIFETIME_MS: Record<CacheKind, number | null> = {
   schema: null, entity_list: 24 * HOUR, beas_schemas: 24 * HOUR, currency: null, open_counts: 10 * MINUTE,
-  print_layout: 2 * HOUR, masterdata: null, price_list: 24 * HOUR, report: null,
+  print_layout: 2 * HOUR, masterdata: null, price_list: 24 * HOUR, report: null, company_name: 24 * HOUR,
 };
 
 /** Usable as it is: read once, of a schema parser still current, and within its lifetime. */

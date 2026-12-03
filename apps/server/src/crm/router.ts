@@ -16,8 +16,8 @@ import { notesContext, reviewCompany } from "./crm.ts";
 import { draftFollowUp, fillFromNotes } from "./research.ts";
 import { assertAssistant, rateLimit, type Meter } from "../assistant/usage.ts";
 
-// The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3), staff of the one workspace SALES_WORKSPACE
-// names (crmProcedure); pipelines its admins (crmAdminProcedure). The writers are crm.ts, deals.ts and
+// The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3), staff of a workspace with the CRM add-on
+// (crmProcedure, licensing spec 2026-12-03); pipelines its admins (crmAdminProcedure). The writers are crm.ts, deals.ts and
 // pipelines.ts; the lists are here, compiled by list-sql like every other Postgres list. Not an assistant
 // or MCP tool (tools.ts lists its procedures by name).
 

@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
 import {
-  db, EXTERNAL_ROLES, externalRole, invitation, member, organization, PORTAL_ROLES, portalCompany, portalCompanyDomain,
+  db, EXTERNAL_ROLES, externalRole, invitation, license, member, organization, PORTAL_ROLES, portalCompany, portalCompanyDomain,
   portalRoleOf, user, type PortalRole,
 } from "@confire/db";
-import { licenseOf } from "@confire/db/license";
+import { effectiveLicense } from "@confire/db/license";
 import { mailLang } from "../platform/mail/layout.tsx";
 import { sendMails } from "../platform/mail/mailer.ts";
 import { invitationMail } from "./portal-mail.tsx";
@@ -39,16 +39,16 @@ export const portalSeats = async (userId: string) => {
   const seats = await db
     .select({
       tenantId: organization.id, slug: organization.slug, tenantName: organization.name, logo: organization.logo,
-      cardName: portalCompany.cardName, role: portalRole,
+      cardName: portalCompany.cardName, role: portalRole, licenseRow: license,
     })
     .from(member)
     .innerJoin(portalCompany, seatCompany)
     .innerJoin(organization, eq(organization.id, member.organizationId))
+    .leftJoin(license, eq(license.tenantId, organization.id))
     .where(and(eq(member.userId, userId), isExternal))
     .orderBy(asc(organization.name));
   // A supplier without the Portal license has no portal to switch to (licensing spec §5.2).
-  const licensed = await Promise.all(seats.map(async (s) => (await licenseOf(s.tenantId)).effective.portal));
-  return seats.filter((_, i) => licensed[i]);
+  return seats.filter((s) => effectiveLicense(s.licenseRow).portal).map(({ licenseRow: _, ...s }) => s);
 };
 
 const INVITATION_DAYS = 14;

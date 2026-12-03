@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { activity, db, license, person } from "@confire/db";
+import { activity, company, db, license, person } from "@confire/db";
 import { router } from "../orpc/router.ts";
 import { devOutbox } from "../platform/mail/mailer.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
+import { setLicense } from "./license.ts";
 import { call, impersonate, makeOperator, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 
 // Demo requests for a missing add-on (licensing spec 2026-12-03 §5.5).
@@ -11,13 +12,13 @@ import { call, impersonate, makeOperator, makeTenant, makeUser, tenantHeaders } 
 let sales: { tenantId: string; slug: string };
 beforeAll(async () => {
   sales = await makeTenant();
-  process.env.SALES_WORKSPACE = sales.slug;
+  await setLicense(sales.tenantId, { sales: true }, "test");
   process.env.ADMIN_EMAILS = "op1@confire.test, op2@confire.test";
 });
-afterAll(() => { delete process.env.SALES_WORKSPACE; delete process.env.ADMIN_EMAILS; });
+afterAll(() => { delete process.env.ADMIN_EMAILS; });
 
 async function lacking() {
-  const w = await makeTenant({ configuratorSince: null, portalSince: null });
+  const w = await makeTenant({ configuratorSince: null, portalSince: null, crmSince: null });
   const admin = await makeUser("admin", w.tenantId);
   return { ...w, admin, headers: tenantHeaders(w.slug, admin.cookie) };
 }
@@ -44,6 +45,8 @@ test("a request mails each operator, records the CRM and sets me.license", async
   const [p] = await asked(w.admin.email.toLowerCase());
   expect(p!.channels.email).toMatchObject({ basis: "customer" });
   expect(p!.source.ref).toBe("in-app:configurator");
+  const [c] = await db.select().from(company).where(eq(company.id, p!.companyId));
+  expect(c!.domain).toBe("test.local");
   const tasks = await db.select().from(activity).where(and(eq(activity.personId, p!.id), eq(activity.kind, "call")));
   expect(tasks).toHaveLength(1);
   const me = await call(router.me, undefined, { context: { headers: w.headers } });
@@ -63,6 +66,14 @@ test("a second and two concurrent requests send once", async () => {
   expect(await db.select().from(activity).where(eq(activity.personId, p!.id))).toHaveLength(1);
   const [row] = await db.select().from(license).where(eq(license.tenantId, w.tenantId));
   expect(row!.portalDemoAt!.toISOString()).toBe(a.demoAt);
+});
+
+test("the CRM is asked for like the other add-ons", async () => {
+  const w = await lacking();
+  const r = await call(router.license.requestDemo, { addon: "crm" }, { context: { headers: w.headers } });
+  await notificationsSettled();
+  expect(devOutbox.filter((m) => m.subject === `[upsell] CRM: ${w.slug} (${w.admin.email})`)).toHaveLength(2);
+  expect((await call(router.me, undefined, { context: { headers: w.headers } })).license.crmDemoAt).toBe(r.demoAt);
 });
 
 test("a member is refused", async () => {

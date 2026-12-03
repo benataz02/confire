@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, configModel, configuration } from "@confire/db";
 import { requireAdmin } from "../orpc/base.ts";
-import { CHAT_TOOLS, GENERAL, pageFor, SKILL_TOOLS, SYSTEM } from "./pages.ts";
+import { CHAT_TOOLS, GENERAL, pageFor, SKILL_TOOLS, SYSTEM, systemFor } from "./pages.ts";
 import { SKILL_LIST, SKILLS, skillsFor } from "./skills.ts";
 import { chat, convertSchemaToJsonSchema, toolDefinition, type AnyServerTool } from "@tanstack/ai";
 import { fakeText } from "@tanstack/ai/testing";
@@ -72,6 +72,9 @@ test("without the Configurator the chat offers only the report skill, under anot
   expect(off).toContain(SKILL_LIST.find((s) => s.name === "report")!.description);
   for (const s of SKILL_LIST.filter((s) => s.name !== "report")) expect(off).not.toContain(s.description);
   expect(skillsFor(false).fingerprint).not.toBe(skillsFor(true).fingerprint);
+  // and the prompt routes to no skill it lacks
+  expect(systemFor(false)).not.toMatch(/→ (configure|model)\b/);
+  expect(systemFor(false)).toContain("→ report");
 });
 
 test("ask_user may carry a detail, drawn above its question: a plan to approve", () => {
