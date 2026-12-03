@@ -2,7 +2,7 @@ import { useNavigate, useRouter, useRouterState, Outlet } from "@tanstack/react-
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Avatar, Button, NavigationLayout, ShellBar, ShellBarBranding, SideNavigation, SideNavigationGroup, SideNavigationItem,
-  ToggleButton, UserMenu, UserMenuAccount, UserMenuItem,
+  Tag, ToggleButton, UserMenu, UserMenuAccount, UserMenuItem,
 } from "@ui5/webcomponents-react";
 import type { SideNavigationPropTypes, NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
 import { authClient } from "../auth-client.ts";
@@ -25,6 +25,8 @@ import { useI18n } from "../i18n.ts";
 import { AssistantProvider } from "../features/assistant/AssistantProvider.tsx";
 import { useAssistantShell } from "../features/assistant/shell.ts";
 import { assistantToggle } from "../features/assistant/toggle.ts";
+import { licensed, type ShellNeed } from "../features/license/license.ts";
+import { addonName, type Addon } from "../features/license/AddonPage.tsx";
 
 /** A search hit's description: the parts that are set. */
 const join = (...v: (string | null | undefined)[]) => v.filter(Boolean).join(" · ") || undefined;
@@ -129,6 +131,12 @@ function Shell() {
   // Beas' pages (Reclamations) only when the agent serves Beas.
   const beas = (e: string) => BEAS_PAGES.has(e) && !!me.data?.beas;
   const admin = role === "admin" || role === "owner";
+  // What the license leaves out is hidden (licensing spec §5.2); an admin sees one locked entry per add-on
+  // the workspace lacks, to its page (§5.4). Demo has every add-on, so nothing is locked.
+  const license = me.data?.license;
+  const has = (need: ShellNeed) => licensed(license, need);
+  const locked = (addon: Addon): SearchHit[] => (admin && license && !license[addon]
+    ? [{ text: t(addonName(addon)), icon: "locked", to: `/addons/${addon}` }] : []);
   const groups: { text: string; items: SearchHit[] }[] = [
     // The CRM (CRM spec §5.3), only in the workspace it is switched on for.
     ...(me.data?.crm ? [{
@@ -143,14 +151,14 @@ function Shell() {
       ],
     }] : []),
     { text: t("NAV_SALES"), items: [
-      { text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configurations" },
+      ...(has("configurator") ? [{ text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configurations" }] : locked("configurator")),
       ...b1((e) => B1_DOCUMENTS.has(e)), ...b1(beas),
     ] },
     {
       text: t("NAV_MASTER_DATA"), items: [
         ...b1((e) => !B1_DOCUMENTS.has(e) && !BEAS_PAGES.has(e)),
-        ...(hasArea(role, "models") && !sapOptional ? [{ text: t("NAV_MODELS"), icon: "tree", to: "/models" }] : []),
-        ...(hasArea(role, "masterdata") ? [{ text: t("NAV_MASTERDATA"), icon: "table-view", to: "/masterdata" }] : []),
+        ...(hasArea(role, "models") && !sapOptional && has("configurator") ? [{ text: t("NAV_MODELS"), icon: "tree", to: "/models" }] : []),
+        ...(hasArea(role, "masterdata") && has("configurator") ? [{ text: t("NAV_MASTERDATA"), icon: "table-view", to: "/masterdata" }] : []),
       ],
     },
     // Reports are every member's own; what the assistant costs is for admins (assistant spec §4.7).
@@ -164,29 +172,30 @@ function Shell() {
     // The customer portal (spec §10): Requests for every member, the rest for admins.
     {
       text: t("NAV_PORTAL"), items: [
-        { text: t("NAV_REQUESTS"), icon: "inbox", to: "/requests" },
-        ...(hasArea(role, "invitations") ? [{ text: t("NAV_INVITATIONS"), icon: "paper-plane", to: "/portal/invitations" }] : []),
+        ...(has("requests") ? [{ text: t("NAV_REQUESTS"), icon: "inbox", to: "/requests" }] : []),
+        ...(hasArea(role, "invitations") && has("portal") ? [{ text: t("NAV_INVITATIONS"), icon: "paper-plane", to: "/portal/invitations" }] : []),
+        ...locked("portal"),
       ],
     },
-  ];
+  ].filter((g) => g.items.length);
   const searchPages = [home, ...groups.flatMap((g) => g.items.map((i) => ({ ...i, description: g.text }))), settings];
   // What the search reads besides the pages: the workspace's own lists, models and master data for admins.
   const searchSources = (page: SearchPage): SearchSource[] => [
-    { key: "configs", header: t("NAV_CONFIGS"), options: orpc.configs.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
-      ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configurations/${r.id}` })) }) },
-    { key: "requests", header: t("NAV_REQUESTS"), options: orpc.requests.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
-      ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configurations/${r.id}` })) }) },
+    ...(has("configurator") ? [{ key: "configs", header: t("NAV_CONFIGS"), options: orpc.configs.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+      ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configurations/${r.id}` })) }) }] : []),
+    ...(has("requests") ? [{ key: "requests", header: t("NAV_REQUESTS"), options: orpc.requests.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
+      ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configurations/${r.id}` })) }) }] : []),
     ...(me.data?.crm ? [
       { key: "crm:companies", header: t("CRM_COMPANIES"), options: orpc.crm.companies.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, description: join(r.domain, r.region), icon: "building", to: `/crm/companies/${r.id}` })) }) },
       { key: "crm:deals", header: t("CRM_DEALS"), options: orpc.crm.deals.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, description: r.companyName, icon: "opportunity", to: `/crm/deals/${r.id}` })) }) },
     ] : []),
-    ...(hasArea(role, "models") && !sapOptional ? [
+    ...(hasArea(role, "models") && !sapOptional && has("configurator") ? [
       { key: "models", header: t("NAV_MODELS"), options: orpc.models.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, icon: "tree", to: `/models/${r.id}` })) }) },
     ] : []),
-    ...(hasArea(role, "masterdata") ? [
+    ...(hasArea(role, "masterdata") && has("configurator") ? [
       { key: "masterdata", header: t("NAV_MASTERDATA"), options: orpc.masterdata.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, description: join(r.source), icon: "table-view", to: `/masterdata/${r.id}` })) }) },
     ] : []),
@@ -226,6 +235,7 @@ function Shell() {
               </ShellBarBranding>
             }
             searchField={<ShellSearch pages={searchPages} sources={searchSources} />}
+            content={license?.demo ? <Tag design="Set2" hideStateIcon>{t("SHELL_DEMO")}</Tag> : undefined}
             showSearchField
             profile={<Avatar id="user-menu-opener" initials={initials(user?.name ?? "")}>
               {user?.image ? <img src={user.image} alt={user.name} /> : null}
