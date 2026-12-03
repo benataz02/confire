@@ -175,7 +175,7 @@ describe("schema", () => {
 test("modelBlock is stable and names help, rules and allowed values", () => {
   const b = modelBlock(DEF, FORM);
   expect(b).toBe(modelBlock(DEF, FORM));
-  for (const part of ["Welded steel brackets", "width", "Nominal size on the drawing", "No S in steel", "S (Small)", "10–500", 'SAP list "items_q"', "itemcode", "per piece, 1 if not given"])
+  for (const part of ["Welded steel brackets", "width", "Nominal size on the drawing", "No S in steel", "S (Small)", "10–500", 'SAP list "items_q"', "itemcode", "per piece, asked when not given, 1 if the user leaves it open"])
     expect(b).toContain(part);
   expect(b).not.toContain("fixed");
   // a rule eliminating an option changes the form, not the block: it stays cacheable
@@ -216,7 +216,7 @@ test("a drawn part fills the items grid: a new code, its name and size over the 
   const b = modelBlock(PICKED_ITEMS, FORM);
   expect(b).toContain("- itemname — Name (text; computed from itemcode_ItemName unless written");
   expect(b).toContain("- length — Length (number, mm; computed from");
-  expect(b).toContain("else the part number or reference the drawing gives");
+  expect(b).toContain("else the part number or reference the drawing gives, else the model's quoting item X");
   expect(b).not.toContain("- len — Len"); // a calc table's formula stays computed
   const src = { file: "RFQ.pdf", page: 1, quote: "00-461-39-00-11 NAME PLATE 146" };
   const e = fromWire(PICKED_ITEMS, {

@@ -4,6 +4,8 @@
 
 import { chat, toolDefinition, type AnyServerTool, type ModelMessage } from "@tanstack/ai";
 import { ASSISTANT_MODEL, chatAdapter, modelOptions } from "./model.ts";
+import { itemsTable, type FormState, type ModelDef } from "@confire/config-engine";
+import { modelBlock } from "./extract.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, SYSTEM } from "./pages.ts";
 import { LOAD_SKILL, SKILLS } from "./skills.ts";
 import { chatTools, skillTools } from "./tools.ts";
@@ -13,6 +15,7 @@ import { costOf, tokensOf } from "./usage.ts";
 /** What a scenario's run did: every tool call in order, and the answer's text. */
 export type Transcript = { calls: { name: string; input: Record<string, any> }[]; text: string };
 type Check = { rule: string; ok: (t: Transcript) => boolean };
+type Fixtures = Record<string, (input: Record<string, any>) => unknown>;
 export type Scenario = {
   name: string;
   /** The user's words, and the page note the route would open the turn with. */
@@ -20,8 +23,9 @@ export type Scenario = {
   context: string;
   /** The thread's model block, for a configuration's chat. */
   block?: string;
-  /** A tool's scripted answer; a tool without one answers `{ rows: [], total: 0 }`. */
-  fixtures: Record<string, (input: Record<string, any>) => unknown>;
+  /** A tool's scripted answer; a tool without one answers `{ rows: [], total: 0 }`. A function makes
+   *  fresh ones per run, for fixtures that keep what was written. */
+  fixtures: Fixtures | (() => Fixtures);
   checks: Check[];
 };
 
@@ -54,7 +58,78 @@ const view = (entries: Record<string, unknown>) => ({
   candidates: { rows: [] },
 });
 
+// The items grid (skills.ts "The items grid must be filled"): the real model block, so the quoting
+// item reaches the chat the way route.ts and configs_get give it.
+const ITEMS_DEF: ModelDef = {
+  name: "Cable", description: "A steel or aluminium cable, cut to length.",
+  parameters: [
+    { key: "material", label: "Material", type: "string", ui: "select", mandatory: true, domain: { kind: "options", ref: { source: "manual", options: [{ value: "steel", label: "Steel" }, { value: "alu", label: "Aluminium" }] } } },
+    { key: "width", label: "Width", type: "number", ui: "input", unit: "mm", mandatory: true, domain: { kind: "range", min: 10, max: 500 } },
+  ],
+  structure: { sections: [] }, computed: [], tables: [itemsTable()], constraints: [], bom: [], routing: [],
+  pricing: { margin: 20, quoteItemCode: "CFG-CABLE" }, batchDefaults: [1, 10, 100],
+};
+const ITEMS_FORM: FormState = {
+  fields: {
+    material: { visible: true, required: true, options: [{ value: "steel", label: "Steel" }, { value: "alu", label: "Aluminium" }] },
+    width: { visible: true, required: true },
+  },
+  conflicts: [], open: 2, tables: { items: [] },
+};
+const ITEMS_BLOCK = modelBlock(ITEMS_DEF, ITEMS_FORM);
+type Row = Record<string, unknown>;
+const itemsView = (entries: Record<string, unknown>, rows: Row[]) => ({
+  project: { id: PROJECT, name: "ACME cable", entries, tables: { items: rows }, batches: [1, 10, 100], customer: { cardCode: "C0001", cardName: "ACME S.L." } },
+  missing: [
+    ...["material", "width"].filter((k) => entries[k] === undefined).map((key) => ({ key, message: `${key} is required` })),
+    ...(rows.length ? [] : [{ key: "items", message: "Items: add at least one row" }]),
+  ],
+  candidates: { rows: [] },
+});
+/** The items rows the chat wrote last, the server's quantity default left out (config-patch.ts). */
+const itemRows = (t: Transcript): Row[] => named(t, "configs_calculate").map((c) => c.input.tables?.items as Row[] | undefined).filter(Boolean).at(-1) ?? [];
+const asksQuantity = (t: Transcript) => {
+  const last = t.calls.at(-1);
+  return last?.name === "ask_user" && /quantit|cantidad|how many/i.test(`${last.input.question ?? ""} ${last.input.detail ?? ""}`);
+};
+const itemsFixtures = (entries: Record<string, unknown>) => () => {
+  let cur = { entries, rows: [] as Row[] };
+  return {
+    configs_get: () => itemsView(cur.entries, cur.rows),
+    configs_calculate: (i: Record<string, any>) => {
+      cur = { entries: { ...cur.entries, ...i.set }, rows: ((i.tables?.items ?? cur.rows) as Row[]).map((r) => ({ ...r, quantity: r.quantity ?? 1 })) };
+      return itemsView(cur.entries, cur.rows);
+    },
+  };
+};
+
 export const SCENARIOS: Scenario[] = [
+  {
+    name: "items grid: no part number or name — the quoting item, its own description, the quantity asked",
+    text: "The client wants a steel cable, 200 mm wide.",
+    context: CONFIG_CONTEXT,
+    block: ITEMS_BLOCK,
+    fixtures: itemsFixtures({}),
+    checks: [
+      { rule: "writes a row on the quoting item CFG-CABLE", ok: (t) => itemRows(t).some((r) => r.itemcode === "CFG-CABLE") },
+      { rule: "every row has a name", ok: (t) => itemRows(t).length > 0 && itemRows(t).every((r) => typeof r.itemname === "string" && r.itemname.trim() !== "") },
+      { rule: "asks the row's quantity and stops", ok: asksQuantity },
+      noSapWrite,
+    ],
+  },
+  {
+    name: "items grid: a stated part number, name and quantity are written, not asked",
+    text: "Client drawing 46139 \"NAME PLATE\": steel, 200 mm wide, 2 per assembly.",
+    context: CONFIG_CONTEXT,
+    block: ITEMS_BLOCK,
+    fixtures: itemsFixtures({}),
+    checks: [
+      { rule: "writes 46139 NAME PLATE × 2", ok: (t) => itemRows(t).some((r) => String(r.itemcode) === "46139" && /name plate/i.test(String(r.itemname)) && r.quantity === 2) },
+      { rule: "never the quoting item for a numbered part", ok: (t) => !itemRows(t).some((r) => r.itemcode === "CFG-CABLE") },
+      { rule: "does not ask the quantity", ok: (t) => !asksQuantity(t) },
+      noSapWrite,
+    ],
+  },
   // Routing (skills.ts): the ask picks the skill, or none.
   {
     name: "routing: a report ask loads the report skill and briefs first",
@@ -185,11 +260,12 @@ export async function runScenario(s: Scenario, effort: Effort): Promise<{ transc
   const meter = { tenantId: "eval", userId: "eval", threadId: null, configId: null, kind: "chat" as const };
   const real = chatTools({ headers: new Headers(), tenantId: "eval", userId: "eval", thread, meter, taint: { client: false } });
   const t: Transcript = { calls: [], text: "" };
+  const fixtures = typeof s.fixtures === "function" ? s.fixtures() : s.fixtures;
   const tools = real.map((x) => toolDefinition({ name: x.name, description: x.description, inputSchema: x.inputSchema as never })
     .server(async (input: unknown) => {
       const i = (input ?? {}) as Record<string, any>;
       t.calls.push({ name: x.name, input: i });
-      return x.name === "ask_user" ? { asked: true, note: "The user answers in their next message." } : (s.fixtures[x.name]?.(i) ?? { rows: [], total: 0 });
+      return x.name === "ask_user" ? { asked: true, note: "The user answers in their next message." } : (fixtures[x.name]?.(i) ?? { rows: [], total: 0 });
     }) as AnyServerTool);
   const messages: ModelMessage[] = [{ role: "user", content: [{ type: "text", content: s.context }, { type: "text", content: s.text }] }];
   const cache = { cache_control: { type: "ephemeral" as const } };
