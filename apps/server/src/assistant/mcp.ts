@@ -13,6 +13,7 @@ import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
 import { mcpTools, type CallCtx } from "./tools.ts";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { rateLimit } from "./usage.ts";
+import { loggedTool, type McpWho } from "./actions.ts";
 import { langOf, t, withLang } from "../platform/i18n/index.ts";
 
 // MCP (assistant spec §4.10): the user's own Claude or ChatGPT calls the chat's tools as the user.
@@ -22,8 +23,8 @@ import { langOf, t, withLang } from "../platform/i18n/index.ts";
 // Staff process only, on its own host (`mcpUrl`: `mcp.<DOMAIN>`, dev `mcp.localhost`): there the
 // endpoint is `/` and the protected-resource document is at the root's /.well-known.
 
-/** What one MCP request hands its tool calls (createMCPServer's `ctx.context`). */
-type McpContext = { headers: Headers; mcpUserId: string };
+/** What one MCP request hands its tool calls (createMCPServer's `ctx.context`); `McpWho` for the log. */
+type McpContext = McpWho & { headers: Headers };
 
 const callCtx = (call: unknown): CallCtx => {
   const c = (call as { context: McpContext }).context;
@@ -35,7 +36,7 @@ const callCtx = (call: unknown): CallCtx => {
 const serverOf = (tools: ReturnType<typeof mcpTools>) => createMCPServer({
   name: "confire",
   version: process.env.SENTRY_RELEASE || "dev",
-  tools,
+  tools: tools.map(loggedTool),
   // Spec 2025 clients elicit (confirm a write) only on an open session; one staff process holds them.
   // ponytail: in-memory sessions (30 idle minutes); a shared store if the staff process ever scales out.
   sessions: "memory",
@@ -75,12 +76,13 @@ const serveMcp: Parameters<typeof requireMcpAuth>[1] = async (request, claims) =
   const headers = new Headers({ [TENANT_HEADER]: org.slug });
   const lang = request.headers.get("accept-language");
   if (lang) headers.set("accept-language", lang);
-  const context: McpContext = { headers, mcpUserId: userId };
+  const clientId = String(claims.azp ?? claims.client_id ?? "");
+  const context: McpContext = { headers, mcpUserId: userId, tenantId, clientId };
   return servers[role === "admin" || role === "owner" ? "admin" : "staff"].handle(request, {
     // Spec 2025 sessions belong to (clientId, sub), so another token cannot resume this one's.
     authInfo: {
       token: request.headers.get("authorization")?.replace(/^\S+\s+/, "") ?? "",
-      clientId: String(claims.azp ?? claims.client_id ?? ""),
+      clientId,
       scopes: typeof claims.scope === "string" ? claims.scope.split(" ") : [],
       ...(typeof claims.exp === "number" ? { expiresAt: claims.exp } : {}),
       extra: { sub: userId },

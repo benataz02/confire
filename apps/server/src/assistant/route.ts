@@ -28,6 +28,7 @@ import { fileParts, FileRefZ, unlabeled, type FileRef } from "./files.ts";
 import { ASK_USER, B1_WRITES, chatTools, skillTools, type Taint } from "./tools.ts";
 import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
+import { actionLog } from "./actions.ts";
 import { localizeError, t } from "../platform/i18n/index.ts";
 
 // POST /api/assistant (assistant spec §4.8): one chat turn, streamed as AG-UI events over SSE. The
@@ -354,7 +355,7 @@ export function assistantRoutes(): Hono {
       // Thinking summarized, so the panel can show it (and Sonnet 5.5's notes between tool calls).
       reasoning: { level: CHAT_EFFORT, summary: true },
       promptCache: "short",
-      middleware: [SKILLS, skillTools(tools), meter(m), budget(tenantId), guard, refusals, saver],
+      middleware: [SKILLS, skillTools(tools), meter(m), actionLog(m), budget(tenantId), guard, refusals, saver],
       abortController,
     });
     return toServerSentEventsResponse(stream, { abortController });

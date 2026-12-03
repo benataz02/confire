@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties, type ComponentProps } from "react";
 import {
-  AnalyticalCardHeader, BusyIndicator, Card, CardHeader, FlexBox, IllustratedMessage, MessageStrip, NumericSideIndicator, Text, Title,
+  AnalyticalCardHeader, BusyIndicator, Card, CardHeader, FlexBox, IllustratedMessage, MessageStrip, NumericSideIndicator, Text,
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
 import { BarChart, ColumnChart, DonutChart } from "@ui5/webcomponents-react-charts";
@@ -12,7 +12,7 @@ import { formatLocale } from "./format/format.ts";
 import { sortRows } from "./format/sortRows.ts";
 import type { ListColumn, Row } from "./types.ts";
 
-// AI usage: what the assistant cost a workspace this month, by day, step, skill, tool and person, against
+// AI usage, the assistant's view (AiUsage.tsx draws the page): what the assistant cost a workspace this month, by day, step, skill, tool and person, against
 // the monthly limit. Drawn as a report is — KPI cards, charts in cards, the people in a Grid — over
 // `assistant.usageReport` (assistant/usage.ts, `ai_usage`). Costs are USD: the meter's. Shared by the
 // staff app's /usage page and the admin panel's workspace page; the texts are the staff app's
@@ -21,10 +21,9 @@ import type { ListColumn, Row } from "./types.ts";
 /** What `assistant.usageReport` answers. */
 export type UsageReportData = Awaited<ReturnType<RouterClient<AppRouter>["assistant"]["usageReport"]>>;
 
-const CHART_HEIGHT = "16rem";
-const grid = (min: string): CSSProperties => ({ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${min}, 1fr))`, gap: "1rem" });
-const PAGE: CSSProperties = { padding: "1rem 1.5rem 2rem", fontFamily: "var(--sapFontFamily)" };
-const CHART = { noAnimation: true, chartConfig: { resizeDebounce: 0 }, style: { height: CHART_HEIGHT } };
+export const CHART_HEIGHT = "16rem";
+export const grid = (min: string): CSSProperties => ({ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${min}, 1fr))`, gap: "1rem" });
+export const CHART = { noAnimation: true, chartConfig: { resizeDebounce: 0 }, style: { height: CHART_HEIGHT } };
 const STEP_KEY: Record<string, string> = { reply: "USAGE_STEP_REPLY", tools: "USAGE_STEP_TOOLS", intake: "USAGE_KIND_INTAKE", extract: "USAGE_KIND_EXTRACT", research: "USAGE_KIND_RESEARCH", notes: "USAGE_KIND_NOTES" };
 const SKILL_KEY: Record<string, string> = { configure: "USAGE_SKILL_CONFIGURE", report: "USAGE_SKILL_REPORT" };
 const usd = (v: number) => money(v, "USD");
@@ -34,7 +33,7 @@ const usd = (v: number) => money(v, "USD");
  *  word by word and values broke mid-word ("21,70 U|S$") — and that row takes no inline style. Here
  *  they sit under the value, each on one line, alike in every card. The grid host stretches the card's
  *  shadow root (its height:100% never resolves against a stretched host), so a row's cards share a height. */
-function Kpi({ side, ...header }: ComponentProps<typeof AnalyticalCardHeader> & { side: [string, string][] }) {
+export function Kpi({ side, ...header }: ComponentProps<typeof AnalyticalCardHeader> & { side: [string, string][] }) {
   return (
     <Card style={{ display: "grid" }} accessibleName={header.titleText} header={<AnalyticalCardHeader {...header} />}>
       <FlexBox wrap="Wrap" style={{ gap: "0.5rem 1rem", padding: "0 1rem 1rem", marginTop: "-0.5rem" }}>
@@ -74,7 +73,7 @@ export function UsageReport({ report, error, getText }: {
   const cellTemplates = useMemo(() => ({ cost: (r: Row) => <span>{usd(Number(r.cost))}</span> }), []);
 
   const u = report;
-  if (error) return <div style={PAGE}><MessageStrip design="Negative" hideCloseButton>{error.message}</MessageStrip></div>;
+  if (error) return <MessageStrip design="Negative" hideCloseButton>{error.message}</MessageStrip>;
   if (!u) return <BusyIndicator active style={{ width: "100%", marginTop: "3rem" }} />;
 
   const { totals } = u;
@@ -96,11 +95,8 @@ export function UsageReport({ report, error, getText }: {
   );
 
   return (
-    <FlexBox direction="Column" gap="1rem" style={PAGE}>
-      <FlexBox direction="Column" gap="0.25rem">
-        <Title level="H3">{t("USAGE_TITLE")}</Title>
-        <Text style={{ color: "var(--sapContent_LabelColor)" }}>{t("USAGE_SUBTITLE", u.model)}</Text>
-      </FlexBox>
+    <FlexBox direction="Column" gap="1rem">
+      <Text style={{ color: "var(--sapContent_LabelColor)" }}>{t("USAGE_SUBTITLE", u.model)}</Text>
 
       <div style={grid("16rem")}>
         <Kpi titleText={t("USAGE_COST")} subtitleText={t("USAGE_THIS_MONTH")} value={usd(totals.cost)}

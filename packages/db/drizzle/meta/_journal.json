@@ -253,6 +253,13 @@
       "when": 1796029313267,
       "tag": "0035_crm_prospecting",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796304702018,
+      "tag": "0036_ai_action",
+      "breakpoints": true
     }
   ]
 }

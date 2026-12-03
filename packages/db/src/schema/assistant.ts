@@ -93,3 +93,33 @@ export const aiUsage = pgTable(
   },
   (t) => [index("ai_usage_tenant_at_idx").on(t.tenantId, t.at)],
 );
+
+export type AiActionSource = "chat" | "mcp";
+
+// The AI's action log (the AI usage page): one row per tool call, from the in-app chat or from a user's
+// own AI over MCP — who, what, with which arguments and what came back. No foreign keys, as the meter:
+// a row outlives its thread, its configuration and its user. Kept forever.
+// ponytail: no pruning; add it (on write, there is no job runner) when the table's size matters.
+export const aiAction = pgTable(
+  "ai_action",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull(),
+    userId: text("user_id").notNull(),
+    source: text("source").$type<AiActionSource>().notNull(),
+    /** The MCP client (`oauth_client.client_id`: Claude, ChatGPT…); null in the chat. */
+    clientId: text("client_id"),
+    threadId: uuid("thread_id"),
+    configurationId: uuid("configuration_id"),
+    tool: text("tool").notNull(),
+    args: jsonb("args"),
+    ok: boolean("ok").notNull(),
+    /** The answer as JSON text, cut at RESULT_CAP characters (assistant/actions.ts); null on an error. */
+    result: text("result"),
+    error: text("error"),
+    durationMs: integer("duration_ms").notNull(),
+    /** Milliseconds, so a page's cursor survives the round trip through a JS Date. */
+    at: timestamp("at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_action_tenant_source_at_idx").on(t.tenantId, t.source, t.at)],
+);

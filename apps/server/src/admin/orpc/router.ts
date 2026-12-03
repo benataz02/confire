@@ -3,6 +3,7 @@ import { z } from "zod";
 import { BillingProfileZ } from "@confire/db";
 import { operatorDenial } from "../../platform/auth.ts";
 import { usageReport } from "../../assistant/usage.ts";
+import { actions, ActionsZ, mcpReport } from "../../assistant/actions.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../monitor.ts";
 import { sapOptionalOf, setSapOptional } from "../../sap/sap-optional.ts";
 import {
@@ -56,6 +57,9 @@ export const adminRouter = {
     }),
     /** The workspace's own AI usage report (its /usage page), for any workspace. */
     usage: operatorProcedure.input(IdZ).handler(({ input }) => usageReport(input.id)),
+    /** Its MCP view and its AI action log, as the workspace's admins see them. */
+    mcpUsage: operatorProcedure.input(IdZ).handler(({ input }) => mcpReport(input.id)),
+    actions: operatorProcedure.input(IdZ.merge(ActionsZ)).handler(({ input }) => actions(input.id, input.source, input.before)),
   },
   /** Billing (spec §5.4–§5.5): Confire's issuer settings and each workspace's billing details. */
   billing: {

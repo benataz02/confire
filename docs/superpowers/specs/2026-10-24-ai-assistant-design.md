@@ -611,3 +611,18 @@ as text (`assistant/sheet.ts`).
   off every turn that loads neither.
 - Over MCP, `tools/list` follows the token user's live role: a member's lacks the admin-only model
   and masterdata tools (`mcp.ts`, one server per set). Their procedures still refuse a member.
+
+## 13. MCP usage and the AI's action log (2026-12-03)
+
+- **Action log** (, ): one row per tool call the AI makes — the chat's
+  ( middleware, under the meter's thread and configuration) and over MCP ( wraps each
+  MCP tool in ; the token's user, workspace and client ). It keeps the arguments, ok/error, the
+  error text, the duration and the answer cut at 8,000 characters. A spec 2026 elicitation's first run
+  () is not logged, only the run that answers. Logging never fails the call it
+  records. Kept forever, no backfill: the log starts with migration 0036.
+- **MCP report** (): MCP costs Confire no tokens (the user's own AI runs the model), so it
+  counts calls: by day, month, tool, client app () and user, errors, and SAP writes
+  posted vs not ( = declined or no way to ask).
+- **Page** (): an Assistant | MCP selector, that source's report, then its action
+  log (100 rows a page, a row's details in a dialog). Admins only (, );
+  the admin panel's workspace page shows the same (, ).

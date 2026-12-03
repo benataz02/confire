@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { assistantSettings, configMasterdata, configModel, configModelVersion, configurationEvent, db, member } from "@confire/db";
+import { aiAction, assistantSettings, configMasterdata, configModel, configModelVersion, configurationEvent, db, member } from "@confire/db";
 import { starterModel } from "@confire/config-engine";
 import { createMCPClient } from "@tanstack/ai-mcp";
 import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
@@ -169,6 +169,18 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     } finally {
       await c.close?.();
     }
+  });
+
+  test("each MCP tool call is logged: the token's user, workspace and client, its arguments and answer", async () => {
+    const w = await world();
+    const c = await client(await token(w.u.userId, w.tenantId));
+    try {
+      await c.callTool("configs_models", {});
+    } finally {
+      await c.close?.();
+    }
+    const rows = await db.select().from(aiAction).where(eq(aiAction.tenantId, w.tenantId));
+    expect(rows).toEqual([expect.objectContaining({ source: "mcp", userId: w.u.userId, clientId: "test-client", tool: "configs_models", args: {}, ok: true, threadId: null })]);
   });
 
   test("the OAuth flow end to end: register, authorize, consent, token — the token names the user's workspace", async () => {

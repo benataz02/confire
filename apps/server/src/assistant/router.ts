@@ -13,9 +13,11 @@ import {
 } from "./threads.ts";
 import { userAutoWrite, workspaceAutoWrite } from "./auto.ts";
 import { assistantOn, MONTHLY_LIMIT_USD, monthUsage, offReason, rateLimit, usageReport } from "./usage.ts";
+import { actions, ActionsZ, mcpReport } from "./actions.ts";
 import { t as text } from "../platform/i18n/index.ts";
 import { mcpUrl } from "../platform/tenant.ts";
 import { eq } from "drizzle-orm";
+
 
 /** The External AI (MCP) switch: off unless an admin turned it on. */
 const mcpOn = async (tenantId: string) =>
@@ -181,4 +183,8 @@ export const assistantRouter = {
 
   /** The AI usage page: this month by day, kind and user, and the last six months. */
   usageReport: adminProcedure.handler(({ context }) => usageReport(context.tenantId)),
+  /** The same page's MCP view: tool calls from the users' own AI (no cost to Confire). */
+  mcpReport: adminProcedure.handler(({ context }) => mcpReport(context.tenantId)),
+  /** The AI's action log, newest first, a page at a time. */
+  actions: adminProcedure.input(ActionsZ).handler(({ input, context }) => actions(context.tenantId, input.source, input.before)),
 };

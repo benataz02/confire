@@ -5,7 +5,7 @@ import {
   BusyIndicator, Button, FlexBox, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Switch, Text, Title,
 } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
-import { UsageReport } from "@confire/ui/UsageReport.tsx";
+import { AiUsage, type AiUsageApi } from "@confire/ui/AiUsage.tsx";
 import { ago, toIsoDay } from "@confire/ui/format/format.ts";
 import { sortRows } from "@confire/ui/format/sortRows.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
@@ -19,7 +19,7 @@ import { eur, numberOf, statusOf, tbaiOf } from "../features/billing/billing.ts"
 import { usePdfPreview } from "../features/billing/PdfPreview.tsx";
 
 // One workspace (spec §5.3): its members' live sessions, its users with the account actions, its AI
-// usage — the workspace's own /usage report — its invoices and its billing details (§5.4–§5.5).
+// usage and AI action log — the workspace's own /usage page — its invoices and its billing details (§5.4–§5.5).
 
 export const Route = createFileRoute("/workspaces/$id")({ component: Workspace });
 
@@ -63,7 +63,13 @@ function Workspace() {
   const i18n = useI18n();
   const queryClient = useQueryClient();
   const q = useQuery(orpc.workspaces.get.queryOptions({ input: { id } }));
-  const usage = useQuery(orpc.workspaces.usage.queryOptions({ input: { id } }));
+  // The workspace's own /usage page; plain functions, not the oRPC proxy, as AiUsage's props.
+  const usageApi = useMemo<AiUsageApi>(() => ({
+    assistant: () => client.workspaces.usage({ id }),
+    mcp: () => client.workspaces.mcpUsage({ id }),
+    actions: (source, before) => client.workspaces.actions({ id, source, before }),
+  }), [id]);
+  const getText = useMemo(() => (k: string, ...a: string[]) => i18n.getText(k, ...a), [i18n]);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: orpc.workspaces.key() });
   const sessionGrid = useGrid(SESSION_COLUMNS, "user");
   const userGrid = useGrid(USER_COLUMNS, "name");
@@ -120,7 +126,7 @@ function Workspace() {
           fill={false} noDataText="No members" />
       </ObjectPageSection>
       <ObjectPageSection id="ai" titleText="AI use">
-        <UsageReport report={usage.data} error={usage.error} getText={(k, ...a) => i18n.getText(k, ...a)} />
+        <AiUsage api={usageApi} scope={id} getText={getText} />
       </ObjectPageSection>
       <ObjectPageSection id="invoices" titleText="Invoices">
         <Invoices tenantId={id} />
