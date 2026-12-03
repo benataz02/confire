@@ -6,7 +6,7 @@ import {
   type PortalCardType, type PortalDocFields, type PortalSettings,
 } from "@confire/db";
 import { rowsOf, type B1EntitySchema, type B1Field } from "@confire/b1";
-import { adminProcedure } from "../orpc/base.ts";
+import { portalStaffAdminProcedure } from "../orpc/base.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
 import { sapLanguage } from "../platform/mail/layout.tsx";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../platform/list-sql.ts";
@@ -61,7 +61,7 @@ async function requireCompany(tenantId: string, cardCode: string) {
 export const portalInvitationsRouter = {
   /** Portal → Invitations: every invitation of the tenant, both types (a new-client one has no
    *  CardCode until its form is submitted). */
-  rows: adminProcedure.input(ListPageZ).handler(async ({ input, context }) => {
+  rows: portalStaffAdminProcedure.input(ListPageZ).handler(async ({ input, context }) => {
     const { where, orderBy } = compileQuery(INVITATION_FIELDS, input.query);
     const raw = await db
       .select({
@@ -82,7 +82,7 @@ export const portalInvitationsRouter = {
 
   /** *Invite to portal* on the BP Object Page. The BP is re-read from SAP first: customers and leads
    *  qualify, and its company row is found or created with the name, type and language SAP has now. */
-  inviteExisting: adminProcedure
+  inviteExisting: portalStaffAdminProcedure
     .input(z.object({ cardCode: CardCodeZ, email: z.email(), role: RoleZ }))
     .handler(async ({ input, context }) => {
       const { b1 } = await tenantConnector(context.tenantId);
@@ -106,7 +106,7 @@ export const portalInvitationsRouter = {
    *  the onboarding form, whose submit creates the lead and makes them its owner. Refused for an
    *  address already in a company here — the refusal names its CardCode — or with an open invitation.
    *  `language` is the sender's app language: with no BP yet, it is the new client's. */
-  inviteNew: adminProcedure
+  inviteNew: portalStaffAdminProcedure
     .input(z.object({ email: z.email(), language: z.string().max(16).optional() }))
     .handler(({ input, context }) => sendInvitation({
       tenantId: context.tenantId, cardCode: null, email: input.email, role: "owner",
@@ -114,7 +114,7 @@ export const portalInvitationsRouter = {
       languageCode: sapLanguage(input.language ?? "en"),
     })),
 
-  cancel: adminProcedure
+  cancel: portalStaffAdminProcedure
     .input(z.object({ ids: z.array(z.uuid()).min(1).max(500) }))
     .handler(async ({ input, context }) => ({ canceled: await cancelInvitations(context.tenantId, input.ids) })),
 };
@@ -122,7 +122,7 @@ export const portalInvitationsRouter = {
 export const portalCompaniesRouter = {
   /** The BP Object Page's Portal section: who is on the portal for this CardCode, who is invited,
    *  and which email domains auto-join it. `company: null` = not on the portal yet. */
-  get: adminProcedure.input(z.object({ cardCode: CardCodeZ })).handler(async ({ input, context }) => {
+  get: portalStaffAdminProcedure.input(z.object({ cardCode: CardCodeZ })).handler(async ({ input, context }) => {
     const company = await companyOf(context.tenantId, input.cardCode);
     if (!company) return { company: null, members: [], invitations: [], domains: [] };
     return {
@@ -131,14 +131,14 @@ export const portalCompaniesRouter = {
     };
   }),
 
-  setRole: adminProcedure
+  setRole: portalStaffAdminProcedure
     .input(z.object({ cardCode: CardCodeZ, userId: z.string().min(1), role: RoleZ }))
     .handler(async ({ input, context }) => {
       const c = await requireCompany(context.tenantId, input.cardCode);
       await changeMember({ tenantId: context.tenantId, cardCode: c.cardCode, userId: input.userId, role: input.role });
     }),
 
-  removeMember: adminProcedure
+  removeMember: portalStaffAdminProcedure
     .input(z.object({ cardCode: CardCodeZ, userId: z.string().min(1) }))
     .handler(async ({ input, context }) => {
       const c = await requireCompany(context.tenantId, input.cardCode);
@@ -147,7 +147,7 @@ export const portalCompaniesRouter = {
 
   /** Register an email domain to the company: a verified sign-in on it joins as viewer (spec §4.4).
    *  Internal users only — a company cannot claim a domain itself. */
-  addDomain: adminProcedure
+  addDomain: portalStaffAdminProcedure
     .input(z.object({ cardCode: CardCodeZ, domain: DomainZ }))
     .handler(async ({ input, context }) => {
       if (isFreeMail(input.domain)) {
@@ -162,7 +162,7 @@ export const portalCompaniesRouter = {
       return { domain: input.domain };
     }),
 
-  removeDomain: adminProcedure
+  removeDomain: portalStaffAdminProcedure
     .input(z.object({ cardCode: CardCodeZ, domain: DomainZ }))
     .handler(async ({ input, context }) => {
       const c = await requireCompany(context.tenantId, input.cardCode);
@@ -196,7 +196,7 @@ const ExtraFieldsZ = z.array(z.object({ key: z.string().min(1), required: z.bool
  *  `pickable` / `extraPickable` — the modules' one rule each — so the page cannot offer what save
  *  would refuse. */
 export const portalSettingsRouter = {
-  get: adminProcedure.handler(async ({ context }) => {
+  get: portalStaffAdminProcedure.handler(async ({ context }) => {
     const [settings, schemas, bp] = await Promise.all([
       loadPortalSettings(context.tenantId), docSchemas(context.tenantId), bpSchema(context.tenantId),
     ]);
@@ -229,7 +229,7 @@ export const portalSettingsRouter = {
    *  goes out as a POST through createEntity — the URL is the same `<base>/<name>` either way.
    *  ponytail: unverified (spec §16) — the body and the answer's shape (`value: [{ Series, Name,
    *  Locked }]`); check against a live B1. */
-  leadSeries: adminProcedure.handler(async ({ context }) => {
+  leadSeries: portalStaffAdminProcedure.handler(async ({ context }) => {
     const { b1 } = await tenantConnector(context.tenantId);
     const { data } = await viaB1(() =>
       // Leads number from the customer series: "L" answers "No series were found for object 2"
@@ -242,7 +242,7 @@ export const portalSettingsRouter = {
   }),
 
   /** Branding (P7): Postgres only, so SAP being down never costs this card. */
-  general: adminProcedure.handler(async ({ context }) => {
+  general: portalStaffAdminProcedure.handler(async ({ context }) => {
     const [settings, [org]] = await Promise.all([
       loadPortalSettings(context.tenantId),
       db.select({ name: organization.name, logo: organization.logo }).from(organization)
@@ -256,7 +256,7 @@ export const portalSettingsRouter = {
 
   /** Each part is optional and saved over the stored document, so each card of the tab saves only
    *  its own. `leadSeries: null` is "B1's default lead series". */
-  save: adminProcedure
+  save: portalStaffAdminProcedure
     .input(z.object({
       docFields: z.partialRecord(DocEntityZ, DocFieldsZ).optional(),
       extraFields: ExtraFieldsZ.optional(),

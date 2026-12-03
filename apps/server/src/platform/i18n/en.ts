@@ -323,4 +323,9 @@ export const en = {
   CRM_LOOKUP_PENDING: "A lookup is already under way for this person.",
   CRM_ENRICH_FAILED: "The enrichment provider answered {0}.",
   CRM_NO_NOTE: "This activity has no note to read.",
+  // Licensing (spec 2026-12-03 §5.2).
+  LICENSE_ACTIVE: "This workspace is not active. Contact Confire.",
+  LICENSE_CONFIGURATOR: "This workspace does not have the Configurator. An admin can ask for a demo in Confire.",
+  LICENSE_PORTAL: "This workspace does not have the Portal. An admin can ask for a demo in Confire.",
+  LICENSE_REQUESTS: "Clients' requests need the Configurator and the Portal.",
 };

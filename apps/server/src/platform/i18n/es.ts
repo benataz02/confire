@@ -309,4 +309,8 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   CRM_LOOKUP_PENDING: "Ya hay una búsqueda en curso para esta persona.",
   CRM_ENRICH_FAILED: "El proveedor de enriquecimiento ha respondido {0}.",
   CRM_NO_NOTE: "Esta actividad no tiene nota que leer.",
+  LICENSE_ACTIVE: "Este espacio de trabajo no está activo. Contacte con Confire.",
+  LICENSE_CONFIGURATOR: "Este espacio de trabajo no tiene el Configurador. Un administrador puede pedir una demo en Confire.",
+  LICENSE_PORTAL: "Este espacio de trabajo no tiene el Portal. Un administrador puede pedir una demo en Confire.",
+  LICENSE_REQUESTS: "Las solicitudes de clientes necesitan el Configurador y el Portal.",
 };

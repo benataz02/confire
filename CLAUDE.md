@@ -107,8 +107,9 @@ Staff on `app.<DOMAIN>/<slug>/…`, portal on
 
 - The client sends the slug as `x-tenant`; `tenant.ts` is the only place a slug is read off a
   request. **The membership join (`orpc/base.ts`) is the tenant boundary.** Builders:
-  `sessionProcedure` (signed in) → `userProcedure` (staff, any non-external role) →
-  `adminProcedure` (admin/owner).
+  `sessionProcedure` (signed in) → `pendingProcedure` (staff, any non-external role; the license read in
+  the same join, no check: billing) → `userProcedure` (active license or demo) → `adminProcedure`
+  (admin/owner); add-ons: `configurator*`, `portalStaff*`, `requestsProcedure` (`requireLicense`).
 - One Better Auth instance, one session cookie on `<DOMAIN>` for both hosts. **Never point a
   `*.confire.ai` name at a service this stack doesn't control** (subdomain takeover = stolen
   sessions). Agents live on `confire.app`, where nothing sets cookies.

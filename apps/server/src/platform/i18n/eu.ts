@@ -309,4 +309,8 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   CRM_LOOKUP_PENDING: "Bilaketa bat abian da dagoeneko pertsona honentzat.",
   CRM_ENRICH_FAILED: "Aberastze-hornitzaileak {0} erantzun du.",
   CRM_NO_NOTE: "Jarduera honek ez du irakurtzeko oharrik.",
+  LICENSE_ACTIVE: "Lan-eremu hau ez dago aktibo. Jarri harremanetan Confirerekin.",
+  LICENSE_CONFIGURATOR: "Lan-eremu honek ez du Konfiguratzailea. Administratzaile batek demo bat eska dezake Confiren.",
+  LICENSE_PORTAL: "Lan-eremu honek ez du Ataria. Administratzaile batek demo bat eska dezake Confiren.",
+  LICENSE_REQUESTS: "Bezeroen eskaerek Konfiguratzailea eta Ataria behar dituzte.",
 };

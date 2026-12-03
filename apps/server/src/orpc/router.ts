@@ -22,6 +22,7 @@ import { sapOptionalOf } from "../sap/sap-optional.ts";
 import { tenantBeas, tenantCurrency } from "../sap/b1.ts";
 import { rememberActiveOrganization } from "../platform/auth.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
+import { effectiveLicense } from "@confire/db/license";
 
 export const router = {
   // Who am I in this workspace? One call answers all three questions the app shell asks: signed in
@@ -34,7 +35,8 @@ export const router = {
   // staleTime: Infinity. It is null when SAP has never been reachable; tenantCurrency never throws,
   // so an agent that is down costs a symbol, not the app shell.
   me: sessionProcedure.handler(async ({ context }) => {
-    const membership = await membershipOf(context.headers.get(TENANT_HEADER), context.user.id);
+    // `me` stays open on an inactive workspace: it is how the shell learns to say so (license.active).
+    const { licenseRow, ...membership } = await membershipOf(context.headers.get(TENANT_HEADER), context.user.id);
     await rememberActiveOrganization(context.session, membership.tenantId);
     return {
       ...membership, user: context.user, currency: await tenantCurrency(membership.tenantId),
@@ -48,6 +50,13 @@ export const router = {
       sapOptional: await sapOptionalOf(membership.tenantId),
       // The CRM is on here (crmEnabled): the side navigation shows it.
       crm: crmEnabled(membership.slug),
+      // What this workspace may use (licensing spec §5.2): the shell hides what the server would refuse,
+      // and a locked add-on's page says when an admin asked for its demo.
+      license: {
+        ...effectiveLicense(licenseRow),
+        configuratorDemoAt: licenseRow?.configuratorDemoAt?.toISOString() ?? null,
+        portalDemoAt: licenseRow?.portalDemoAt?.toISOString() ?? null,
+      },
     };
   }),
   views: viewsRouter,

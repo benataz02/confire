@@ -4,7 +4,7 @@ import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, configModel, configuration, configurationEvent, portalCompany, user, journeyOf, movesFor } from "@confire/db";
 import { EntriesZ, historyFields, historyKey, referencedTables, syncTables, type Entries, type Val } from "@confire/config-engine";
-import { userProcedure } from "../orpc/base.ts";
+import { configuratorProcedure } from "../orpc/base.ts";
 import { tenantCompany, tenantConnector } from "../sap/b1.ts";
 import { ensureUdfs } from "../sap/agent-pairing.ts";
 import { queryRowOf } from "./lookups.ts";
@@ -190,7 +190,7 @@ const ProjectIdsZ = z.array(z.uuid()).min(1).max(20).describe("The configuration
 
 export const configsRouter = {
   // Members can list models (id + name only) to start a configuration; editing stays admin-only.
-  models: userProcedure
+  models: configuratorProcedure
     .meta(openapi({ summary: "List the models", description: "Every model a configuration can be started from: id, name, and the author's description of what it configures." }))
     .handler(({ context }) =>
     db
@@ -204,7 +204,7 @@ export const configsRouter = {
    *  ListReport pages a Postgres list exactly the way it pages a B1 entity set. `customerName` is
    *  flattened out of the `customer` jsonb here rather than in the browser: it has to be sortable
    *  and filterable server-side now that the page only ever holds one page. */
-  rows: userProcedure
+  rows: configuratorProcedure
     .meta(openapi({
       summary: "List the configurations",
       description: "One page of the workspace's own configurations (clients' requests are `requests.rows`). Fields: name, modelName, cardCode, customerName, docNum (the last SAP document's DocNum: the latest order, delivery or invoice off its lines, else the current quotation; docEntity and docEntry open it), step (the step's key: draft, quoted, ordered, in_production, delivered, invoiced, reclamation, lost), outcome (open, won, lost), turn (staff, client), inStep (days in the step), first (yes on its first step, the draft), ours (yes when it is staff's move on a custom step), value (the quoted value), picked (yes when its candidates are picked, or there is only one), mine (yes when the caller started it), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total`, `nextSkip` and `beas` (whether the Beas steps are active: the board's columns).",
@@ -239,7 +239,7 @@ export const configsRouter = {
     })) };
   }),
 
-  get: userProcedure
+  get: configuratorProcedure
     .meta(openapi({
       summary: "Read a configuration",
       description: "The configuration as the process page shows it: its fields, the model, the form state of every parameter (value, options, visibility, requiredness, price badge), the option tables the model names (`tables`: the first rows of each, for drawing value helps and table cells), what is still `missing`, the candidates with their prices per batch quantity, the cost breakdown per batch quantity, and the messages (`issues`). A stale calculation is brought up to date first. Fill what `missing` lists with `configs.calculate`.",
@@ -247,7 +247,7 @@ export const configsRouter = {
     .input(z.object({ id: z.uuid().describe("The configuration's id") }))
     .handler(({ input, context }) => fullView(context.tenantId, input.id)),
 
-  create: userProcedure
+  create: configuratorProcedure
     .meta(openapi({
       summary: "Start a configuration",
       description: "Create a configuration of a model (see `configs.models`), named, optionally for a customer. Answers its id; read it with `configs.get`.",
@@ -267,7 +267,7 @@ export const configsRouter = {
   // which is what clears candidates/calculatedAt/quoted*/b1DocEntry. b1DocEntry especially:
   // it is the quote idempotency record, so a copy inheriting it would refuse to post.
   // A client's request duplicates into an internal configuration: the copy is the staff's own.
-  duplicate: userProcedure
+  duplicate: configuratorProcedure
     .meta(openapi({ summary: "Duplicate a configuration", description: "Copy a configuration's inputs into a new draft, quoted ones included, and calculate it. Answers the copy's id." }))
     .input(z.object({ id: z.uuid().describe("The configuration to copy") })).handler(async ({ input, context }) => {
     const [row] = await db
@@ -296,7 +296,7 @@ export const configsRouter = {
 
   // The model switch, and nothing else: it wipes every input, so it stays a separate, deliberate
   // act. Every field the user fills is configs.calculate.
-  update: userProcedure
+  update: configuratorProcedure
     .meta(openapi({
       summary: "Switch a configuration's model",
       description: "Point a configuration at another model. Every parameter value, batch quantity and table row starts over (a key only means something inside its own model); re-sending the current model changes nothing. Refused on a client's request, whose model was the client's pick. Answers what `configs.get` answers.",
@@ -332,7 +332,7 @@ export const configsRouter = {
   /** Move a configuration — or a client's request — to a custom step of its lifecycle (rule 2): accept,
    *  send back, decline, reopen a quoted one (the next quote then updates its SAP quotation in place),
    *  mark it lost or won. `configs.get` answers which moves are allowed. */
-  move: userProcedure
+  move: configuratorProcedure
     .meta(openapi({
       summary: "Move a configuration to another step",
       description: "Move a configuration or a client's request to another custom step of its lifecycle: forward or back, from any custom step or from `quoted` (which reopens it: its next quote updates the open SAP quotation). Steps tied to SAP documents are never moved by hand. `configs.get` lists the allowed `moves`. A note is shown to the client on its request.",
@@ -345,13 +345,13 @@ export const configsRouter = {
 
   /** How far SAP has taken this configuration (advanceSapSteps, for one): the page refetches `get` when
    *  its step moved. */
-  progress: userProcedure.input(z.object({ id: z.uuid() })).handler(({ input, context }) =>
+  progress: configuratorProcedure.input(z.object({ id: z.uuid() })).handler(({ input, context }) =>
     projectProgress(context.tenantId, input.id, staff(context.userId))),
 
   /** The same for the board's cards, in one walk: any configuration staff see, internal or a request.
    *  `due`: id → when an ordered or in-production one is due (dueOf), read off the same walk.
    *  ponytail: 500, the board's cap. */
-  progressMany: userProcedure.input(z.object({ ids: z.array(z.uuid()).min(1).max(500) })).handler(async ({ input, context }) => {
+  progressMany: configuratorProcedure.input(z.object({ ids: z.array(z.uuid()).min(1).max(500) })).handler(async ({ input, context }) => {
     // A read only finds SAP's documents: the viewer is never their actor (nor so left out of their notices).
     const { changed, due } = await advanceSapSteps(context.tenantId, and(inArray(configuration.id, input.ids), staffVisible));
     return { changed: changed > 0, due };
@@ -363,7 +363,7 @@ export const configsRouter = {
   // record). Checked up front so a mixed list selection is all-or-nothing, like models.remove —
   // not assertWritable per id, which would NOT_FOUND a stale row the current delete ignores.
   // A client's request is declined, never deleted by staff: it is the client's record too.
-  remove: userProcedure
+  remove: configuratorProcedure
     .meta(openapi({ summary: "Delete configurations", description: "Delete drafts. Refused for a quoted configuration and for a client's request (decline it instead), all or nothing." }))
     .input(z.object({ ids: z.array(z.uuid()).min(1).describe("The configurations to delete") })).handler(async ({ input, context }) => {
     const rows = await db
@@ -383,7 +383,7 @@ export const configsRouter = {
 
   /** Refill the cache for every query table this configuration's model reads, and its price list.
    *  The toolbar button; unlike the background refresh it reports failure, because a user asked. */
-  sync: userProcedure
+  sync: configuratorProcedure
     .meta(openapi({ summary: "Refresh a configuration's data from SAP", description: "Refill the cache of every SAP query table this configuration's model reads, and its price list, one after another. Answers how many tables and rows; read the configuration again for the new prices." }))
     .input(z.object({ id: z.uuid().describe("The configuration's id") }))
     .handler(async ({ input, context }) => {
@@ -406,7 +406,7 @@ export const configsRouter = {
     }),
 
   // Value help paging for a query-backed parameter (see queryTablePage).
-  queryPage: userProcedure
+  queryPage: configuratorProcedure
     .meta(openapi({
       summary: "Search a field's options",
       description: "One page of a query table a model names, for a field whose options come from SAP: search it (`search` over `searchCols`), page it (`cursor` is the next row offset, `nextSkip` in the answer), or look one key up exactly (`match`).",
@@ -418,7 +418,7 @@ export const configsRouter = {
 
   // Similarity help: rank cached historic rows against the live (unsaved) entries. `values` are
   // the row's mapped param values, coerced to each param's type — what the Copy button applies.
-  similar: userProcedure
+  similar: configuratorProcedure
     .meta(openapi({
       summary: "Find similar past documents",
       description: "Rank the model's history rows against the given parameter values, best first. An items-grid column is keyed `<table>.<column>`; `items` holds one entry per grid row, in order, and a past row matches the parameters together with whichever grid row it fits best — its index is the result's `item`. Each result's `values` uses the same keys: a parameter's can be written back with `configs.calculate`'s `set`, a column's into grid row `item`.",
@@ -433,7 +433,7 @@ export const configsRouter = {
 
   // One edit is one call: write what changed and answer the view it produced. The page sends a
   // commit at once (a field's change, a pick, a row), one call in flight; there is no timer.
-  calculate: userProcedure
+  calculate: configuratorProcedure
     .meta(openapi({
       summary: "Fill in a configuration",
       description: "Write what changed — the name, the customer, parameter values (`set`), cleared parameters (`unset`), the batch quantities, whole tables — and answer the configuration as `configs.get` does, without the model. A field not named is left alone, so two clients editing different fields never overwrite each other. Refused with one message naming every problem: a key that is not a parameter, a read-only parameter, a value of the wrong type, a table or column the model does not declare, or a configuration that is quoted or not in review. Candidates are calculated once `missing` is empty; a calculation that cannot complete keeps the inputs and says why in `calculation`. Call with only the id to read the current state.",
@@ -504,7 +504,7 @@ export const configsRouter = {
 
   // Store the user's candidate/batch/override picks; totals are recomputed HERE against the live
   // model and lookups — client-sent numbers are never persisted. The FOR UPDATE below is the fence.
-  select: userProcedure
+  select: configuratorProcedure
     .meta(openapi({
       summary: "Pick what to quote",
       description: "Store which candidates to quote at which batch quantities — each pick is one quotation line (or one per items-grid row). Indices refer to `candidates.rows` of the current calculation. Answers what `configs.calculate` answers.",
@@ -550,7 +550,7 @@ export const configsRouter = {
   // What will be posted to B1, recomputed from the persisted project. The commandId comes back
   // with it and is echoed by createQuote, so the client can never widen the selection between
   // preview and post.
-  quoteDraft: userProcedure
+  quoteDraft: configuratorProcedure
     .meta(openapi({
       summary: "Preview the quotation",
       description: "The SAP Sales Quotation the configurations' current picks would post — header and lines, recomputed on the server — with its totals and the `commandId` that `configs.createQuote` must echo. Several configurations of one customer may be merged into one quotation; each line names its configuration (U_CF_Config).",
@@ -562,7 +562,7 @@ export const configsRouter = {
       return quoteDraft(context.tenantId, input.configIds);
     }),
 
-  createQuote: userProcedure
+  createQuote: configuratorProcedure
     .meta(openapi({
       summary: "Post the quotation to SAP",
       description: "Create the SAP Sales Quotation for the configurations' current picks — several configurations of one customer may be merged into one quotation, each line naming its configuration (U_CF_Config) — or update the open one of a reopened configuration (its own lines only). Idempotent: a retry with the same `commandId` finds the document already posted. Refused (CONFLICT, `data.reason` STATE_CHANGED) when the picks moved since `configs.quoteDraft`.",

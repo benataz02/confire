@@ -2,7 +2,7 @@ import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { canRead, db, configModel, configuration, portalCompany, user } from "@confire/db";
-import { userProcedure } from "../orpc/base.ts";
+import { configuratorProcedure, requestsProcedure } from "../orpc/base.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../platform/list-sql.ts";
 import { staffOf } from "../notifications/notifications.ts";
 import { addComment, assign, beasOf, staffVisible } from "../lifecycle/lifecycle.ts";
@@ -30,7 +30,7 @@ const fieldsFor = (userId: string, steps: ReturnType<typeof stepFields>): SqlFie
 });
 
 export const requestsRouter = {
-  rows: userProcedure
+  rows: requestsProcedure
     .meta(openapi({
       summary: "List the clients' requests",
       description: "One page of the portal requests: clients' configurations from their first submit on. Fields: name, cardName and cardCode (the client company), modelName, step (the step's key: draft, submitted, in_review, quoted, accepted, ordered, in_production, delivered, invoiced, reclamation, declined), outcome (open, won, lost), turn (staff, client), inStep (days in the step), first (yes on its first step, the draft), ours (yes when it is staff's move on a custom step), assignee, mine (yes when the caller holds it), held (yes when someone holds it), value (the quoted value), updatedAt. Filter with `query.filter` (eq, in, contains…), search with `query.search`; newest first. Answers `rows`, `total`, `nextSkip` and `beas` (whether the Beas steps are active: the board's columns).",
@@ -59,18 +59,18 @@ export const requestsRouter = {
   }),
 
   /** Reassign (notifications spec §6): any staff member may hand a request to any other. */
-  assign: userProcedure
+  assign: requestsProcedure
     .input(z.object({ configId: z.uuid(), userId: z.string().min(1) }))
     .handler(({ input, context }) =>
       assign(context.tenantId, input.configId, { userId: context.userId, side: "internal" }, input.userId)),
 
   /** Who a request can be assigned to: the workspace's staff, for the Reassign picker. */
-  assignable: userProcedure.handler(({ context }) => staffOf(context.tenantId)),
+  assignable: requestsProcedure.handler(({ context }) => staffOf(context.tenantId)),
 };
 
 /** The project timeline, staff side (spec §8): every event, internal notes included. */
 export const timelineRouter = {
-  list: userProcedure
+  list: configuratorProcedure
     .meta(openapi({
       summary: "A configuration's history",
       description: "Every event on a configuration or request, oldest first: created, moved (to which step, from which, by staff, the client or a SAP document), revised, comments, files, reassignments, sent documents, with who did it and when. Internal notes included (staff only).",
@@ -80,7 +80,7 @@ export const timelineRouter = {
 
   /** Live SAP: the quotations and what they became. Separate from `list` so a down agent costs
    *  these rows only. */
-  documents: userProcedure.input(z.object({ configId: z.uuid() })).handler(async ({ input, context }) => {
+  documents: configuratorProcedure.input(z.object({ configId: z.uuid() })).handler(async ({ input, context }) => {
     const a = await context.sapAccess();
     const docs = await projectDocuments(context.tenantId, input.configId, { userId: context.userId, side: "internal" });
     // A live SAP read like entities.*: only the sets the user may read (the portal's fence is CardCode).
@@ -88,7 +88,7 @@ export const timelineRouter = {
     return { quotations: docs.quotations.map((q) => ({ ...q, chain: q.chain.filter((d) => canRead(a, d.entity)) })) };
   }),
 
-  comment: userProcedure
+  comment: configuratorProcedure
     .input(z.object({ configId: z.uuid(), note: z.string().trim().min(1).max(4000), internalOnly: z.boolean().default(false) }))
     .handler(async ({ input, context }) => ({
       id: await addComment(context.tenantId, input.configId, { userId: context.userId, side: "internal" }, input.note, input.internalOnly),

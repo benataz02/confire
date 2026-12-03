@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { db, configModel, configModelVersion, configuration, user } from "@confire/db";
 import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type Issue, type KnownTable, type ModelDef, type ModelPatch } from "@confire/config-engine";
-import { adminProcedure } from "../orpc/base.ts";
+import { configuratorAdminProcedure } from "../orpc/base.ts";
 import { knownTables, resolveLookups } from "../configurator/lookups.ts";
 import { masterdataRows } from "../configurator/config-project.ts";
 import { ensureFresh, rowCache } from "../masterdata/masterdata-sync.ts";
@@ -54,7 +54,7 @@ const MODEL_FIELDS: SqlFields = {
 
 export const modelsRouter = {
   /** One page of the models list for a saved view. */
-  rows: adminProcedure.input(ListPageZ).handler(async ({ input, context }) => {
+  rows: configuratorAdminProcedure.input(ListPageZ).handler(async ({ input, context }) => {
     const { where, orderBy } = compileQuery(MODEL_FIELDS, input.query);
     const raw = await db
       .select({ id: configModel.id, name: configModel.name, updatedAt: configModel.updatedAt, _total: TOTAL })
@@ -68,7 +68,7 @@ export const modelsRouter = {
     return listPage(raw, input.top, input.skip);
   }),
 
-  get: adminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+  get: configuratorAdminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
     const [row] = await db
       .select()
       .from(configModel)
@@ -81,7 +81,7 @@ export const modelsRouter = {
   /** The save gate on a draft, and on a patch laid over it: what the assistant's model tools check
    *  an edit with before the builder applies it (spec 2026-11-13-model-assistant-design.md §4). `added`
    *  is the patch's own problems — matched by message, since an insertion shifts paths. Writes nothing. */
-  check: adminProcedure
+  check: configuratorAdminProcedure
     .input(z.object({ definition: z.record(z.string(), z.unknown()), patch: DraftPatchZ.optional() }))
     .handler(async ({ input, context }) => {
       const known = knownTables(await masterdataRows(context.tenantId));
@@ -94,7 +94,7 @@ export const modelsRouter = {
 
   /** A model's first save: there is nothing stored to diff against yet. RETURNING the whole row so
    *  the builder seeds models.get for the page it moves to instead of fetching it back. */
-  create: adminProcedure
+  create: configuratorAdminProcedure
     .input(z.object({ definition: ModelDefZ, ...PortalZ }))
     .handler(async ({ input, context }) => {
       assertValid(input.definition, knownTables(await masterdataRows(context.tenantId)), context.tenantSlug);
@@ -123,7 +123,7 @@ export const modelsRouter = {
    *  along when they changed, but only a definition change moves `updatedAt`: it is what makes a
    *  stored calculation stale, and publishing cannot change one. Unpublishing hides the model from
    *  the catalog; projects already created from it keep working. */
-  save: adminProcedure
+  save: configuratorAdminProcedure
     // restoredFrom: the version the builder loaded before this save (a restore is an ordinary save,
     // spec 2026-11-13). Only a label on the version, but an audit label, so it must name one.
     .input(z.object({ id: z.uuid(), patch: ModelPatchZ, ...PortalZ, restoredFrom: z.number().int().positive().optional() }))
@@ -176,7 +176,7 @@ export const modelsRouter = {
 
   /** The model's versions, newest first, without their snapshots (the list's lines).
    *  ponytail: no paging; add it when a model passes a few hundred versions. */
-  versions: adminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+  versions: configuratorAdminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
     const [model] = await db.select({ id: configModel.id }).from(configModel)
       .where(and(eq(configModel.id, input.id), eq(configModel.tenantId, context.tenantId)));
     if (!model) throw new ORPCError("NOT_FOUND");
@@ -192,7 +192,7 @@ export const modelsRouter = {
   }),
 
   /** One version's snapshot: what the diff compares and a restore loads. */
-  version: adminProcedure
+  version: configuratorAdminProcedure
     .input(z.object({ id: z.uuid(), version: z.number().int().positive() }))
     .handler(async ({ input, context }) => {
       const [row] = await db
@@ -214,7 +214,7 @@ export const modelsRouter = {
   // definition either already passed on save, or now fails only because masterdata was deleted
   // since — an unhelpful error on an unedited copy. Nothing cached is copied: the definition
   // keeps its table names, and the cache belongs to the masterdata rows those names point at.
-  duplicate: adminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+  duplicate: configuratorAdminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
     return db.transaction(async (tx) => {
       // Locked so the source's version number, named on the copy's first version, cannot move.
       const [row] = await tx
@@ -251,7 +251,7 @@ export const modelsRouter = {
   // One delete path for the object page (one id) and the list report (many). All-or-nothing: if
   // any model in the batch is in use the whole batch is refused, so there is no half-deleted
   // selection to explain — and the message names which ones, which a per-id loop could not.
-  remove: adminProcedure.input(z.object({ ids: z.array(z.uuid()).min(1) })).handler(async ({ input, context }) => {
+  remove: configuratorAdminProcedure.input(z.object({ ids: z.array(z.uuid()).min(1) })).handler(async ({ input, context }) => {
     const inUse = await db
       .selectDistinct({ name: configModel.name })
       .from(configuration)
@@ -273,7 +273,7 @@ export const modelsRouter = {
   // No try/catch any more: the resolve reads the cache, so the only errors left are the model's
   // own (an unknown table, a missing column) and those are the builder's to show as issues rather
   // than a gateway failure.
-  previewLookups: adminProcedure
+  previewLookups: configuratorAdminProcedure
     .input(z.object({ definition: ModelDefZ }))
     .handler(async ({ input, context }) => {
       const rows = await masterdataRows(context.tenantId);

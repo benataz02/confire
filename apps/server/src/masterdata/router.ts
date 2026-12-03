@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { canRead, db, configMasterdata, configModel } from "@confire/db";
 import { ODataQueryZ, QuerySourceZ, ValZ, renameTable, syncTables } from "@confire/config-engine";
 import { isYesNo, type B1Field } from "@confire/b1";
-import { adminProcedure } from "../orpc/base.ts";
+import { configuratorAdminProcedure } from "../orpc/base.ts";
 import { fetchQueryTable, queryRowOf, withMatch, withSearch } from "../configurator/lookups.ts";
 import { syncNow } from "./masterdata-sync.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../platform/list-sql.ts";
@@ -126,7 +126,7 @@ export const masterdataRouter = {
   /** One page of the masterdata list for a saved view. Deliberately not `list` with paging bolted
    *  on: `list` returns whole rows including the `rows` jsonb, which MasterdataEditor and
    *  useDraftModel need and a list page must never drag down the wire. */
-  rows: adminProcedure.input(ListPageZ).handler(async ({ input, context }) => {
+  rows: configuratorAdminProcedure.input(ListPageZ).handler(async ({ input, context }) => {
     const { where, orderBy } = compileQuery(masterdataFields(context.tenantId), input.query);
     const c = cacheOf(context.tenantId);
     const raw = await db
@@ -146,13 +146,13 @@ export const masterdataRouter = {
     return listPage(raw, input.top, input.skip);
   }),
 
-  list: adminProcedure.handler(({ context }) =>
+  list: configuratorAdminProcedure.handler(({ context }) =>
     db.select(withCache(context.tenantId)).from(configMasterdata).where(eq(configMasterdata.tenantId, context.tenantId)).orderBy(configMasterdata.name),
   ),
 
   /** The one writer of a masterdata: the editor's Save, the chat's card and MCP's masterdata_propose
    *  all store through here (spec 2026-12-02-model-guide-design.md §5). Answers the stored query too. */
-  save: adminProcedure.input(SaveZ).handler(async ({ input, context }) => {
+  save: configuratorAdminProcedure.input(SaveZ).handler(async ({ input, context }) => {
     // A query masterdata is a standing read of its set (sync reads it for everyone after), so the
     // admin saving it must be allowed to read that set. `sync` stays exempt: it re-runs a saved one.
     if (input.kind === "query") await assertSap(context, "read", input.query.query.entitySet);
@@ -216,7 +216,7 @@ export const masterdataRouter = {
 
   // Copy under the first free name. Server-side because the list page holds only the display
   // projection (no columns/rows/query), so a client-side copy would have to refetch the row first.
-  duplicate: adminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+  duplicate: configuratorAdminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
     const [row] = await db
       .select()
       .from(configMasterdata)
@@ -244,7 +244,7 @@ export const masterdataRouter = {
   // One delete path for the object page (one id) and the list report (many). All-or-nothing: one
   // referenced table refuses the whole batch, so nothing is half-deleted and the message can name
   // every offender at once — a per-id loop would stop at the first and leave the rest guessing.
-  remove: adminProcedure.input(z.object({ ids: z.array(z.uuid()).min(1) })).handler(async ({ input, context }) => {
+  remove: configuratorAdminProcedure.input(z.object({ ids: z.array(z.uuid()).min(1) })).handler(async ({ input, context }) => {
     const rows = await db
       .select({ name: configMasterdata.name })
       .from(configMasterdata)
@@ -279,7 +279,7 @@ export const masterdataRouter = {
 
   /** Refill a query masterdata's cache now, reporting failure. The frequency-driven refresh is
    *  `ensureFresh` on the read path; this is the button for "I changed something in SAP". */
-  sync: adminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+  sync: configuratorAdminProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
     const md = queryRowOf(await masterdataRows(context.tenantId), (await one(context.tenantId, input.id)).name);
     if (!md) throw new ORPCError("BAD_REQUEST", { message: t("MASTERDATA_SYNC_QUERY_ONLY") });
     return syncNow(context.tenantId, md);
@@ -288,7 +288,7 @@ export const masterdataRouter = {
   // The editor's suggestions: a source's entity sets, and one set's scalar fields (a collection
   // cannot be selected — B1 rejects `$select=ItemPrices`). Both come off the metadata caches, so
   // only a cold one costs an agent call.
-  entities: adminProcedure.input(z.object({ target: TargetZ })).handler(async ({ input, context }) => {
+  entities: configuratorAdminProcedure.input(z.object({ target: TargetZ })).handler(async ({ input, context }) => {
     const c = await tenantConnector(context.tenantId);
     const list = await viaB1(() =>
       input.target === "beas" ? beasSchemas(context.tenantId, c.beas) : entityList(context.tenantId, c.b1));
@@ -297,7 +297,7 @@ export const masterdataRouter = {
     return list.filter((e) => canRead(access, e.name)).map((e) => ({ name: e.name, label: e.label }));
   }),
 
-  fields: adminProcedure
+  fields: configuratorAdminProcedure
     .input(z.object({ target: TargetZ, entitySet: ODataQueryZ.shape.entitySet }))
     .handler(async ({ input, context }) => {
       await assertSap(context, "read", input.entitySet);
@@ -313,7 +313,7 @@ export const masterdataRouter = {
   // hand-typed) and the builder's value help both live here. Admin-only, because unlike
   // configs.queryPage it takes the query itself instead of naming a saved masterdata row — the
   // editor is editing a draft that is not stored yet.
-  queryPage: adminProcedure
+  queryPage: configuratorAdminProcedure
     .input(z.object({
       target: z.enum(["b1", "beas"]),
       query: ODataQueryZ,
