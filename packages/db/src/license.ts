@@ -1,8 +1,8 @@
 // The license rule: what a workspace may use. Pure and shared (the server enforces, the app hides), plus the
 // one read — docs/superpowers/specs/2026-12-03-licensing-design.md. A missing row fails closed.
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "./client.ts";
-import { license } from "./schema/license.ts";
+import { license, licenseGrant } from "./schema/license.ts";
 
 export type Addon = "configurator" | "portal";
 export type Band = "s" | "m" | "l";
@@ -52,4 +52,29 @@ export const allowanceUsd = (ceiling: number): number => ceiling / 3;
 export async function licenseOf(tenantId: string): Promise<{ row: LicenseRow | null; effective: Effective }> {
   const [row = null] = await db.select().from(license).where(eq(license.tenantId, tenantId));
   return { row, effective: effectiveLicense(row) };
+}
+
+
+// A workspace's birth (§5.5): platform/auth.ts' org hooks call these two, so it imports no feature for
+// them. Grant emails are stored lower-cased (license/license.ts, the test harness).
+const openGrant = (email: string) => and(eq(licenseGrant.email, email.toLowerCase()), isNull(licenseGrant.usedAt));
+
+export async function hasOpenGrant(email: string): Promise<boolean> {
+  const [g] = await db.select({ id: licenseGrant.id }).from(licenseGrant).where(openGrant(email)).limit(1);
+  return !!g;
+}
+
+/** The grant is used by this workspace, which is born with what it says: demo, or an active license
+ *  with its add-ons. No open grant (a revoke racing the creation) leaves no row: not active. */
+export async function applyGrant(tenantId: string, email: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [g] = await tx.update(licenseGrant).set({ usedAt: sql`now()`, tenantId }).where(openGrant(email)).returning();
+    if (!g) return;
+    const now = new Date();
+    const on = (yes: boolean) => (yes && !g.demo ? now : null);
+    await tx.insert(license).values({
+      tenantId, band: g.band, demoSince: g.demo ? now : null, activeSince: on(true),
+      configuratorSince: on(g.configurator), portalSince: on(g.portal), updatedBy: g.createdBy,
+    });
+  });
 }

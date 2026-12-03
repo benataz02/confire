@@ -15,7 +15,7 @@
 import { and, eq } from "drizzle-orm";
 import { call } from "@orpc/server";
 import {
-  assistantReport, assistantSettings, assistantThread, configModel, configuration, db, organization, pool,
+  assistantReport, assistantSettings, assistantThread, configModel, configuration, db, licenseGrant, organization, pool,
   portalCompany, sapConnection, user as userTable,
 } from "@confire/db";
 import { itemsTable, type ModelDef } from "@confire/config-engine";
@@ -109,7 +109,11 @@ async function main(): Promise<void> {
   const asStaff = ctx(staff.cookie), asClient = ctx(portal.cookie);
 
   let [org] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, SLUG));
-  if (!org) await auth.api.createOrganization({ body: { name: "Norvia Conveyors", slug: SLUG, userId: staff.userId } });
+  if (!org) {
+    // No workspace without a grant (licensing spec §5.5): the seed grants its user a demo first.
+    await db.insert(licenseGrant).values({ email: STAFF.email.toLowerCase(), demo: true, createdBy: "seed-demo" }).onConflictDoNothing();
+    await auth.api.createOrganization({ body: { name: "Norvia Conveyors", slug: SLUG, userId: staff.userId } });
+  }
   say("org", SLUG, !org);
   [org] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, SLUG));
   const tenantId = org!.id;

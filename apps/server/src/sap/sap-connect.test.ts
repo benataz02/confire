@@ -9,7 +9,7 @@ import { upsertSapConnection } from "./seed-agent.ts";
 import { router } from "../orpc/router.ts";
 import { portalRouter } from "../portal/orpc/router.ts";
 import { appTenantUrl, portalTenantUrl } from "../platform/tenant.ts";
-import { call, makePortalSeat, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeGrant, makePortalSeat, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 import { startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 const code = (p: Promise<unknown>) => p.then(() => "OK", (e) => (e as { code?: string }).code ?? "ERR");
@@ -203,7 +203,7 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.lobby", () => {
     const owner = await makeUser("owner", tenantId);
     const ctx = apex(owner.cookie);
     expect(await call(router.sap.lobby, undefined, ctx)).toEqual({
-      workspace: { slug, name: slug, url: appTenantUrl(slug), active: false, needsAgent: true, needsBilling: true }, portals: [],
+      workspace: { slug, name: slug, url: appTenantUrl(slug), active: false, needsAgent: true, needsBilling: true }, portals: [], canCreate: false,
     });
     await pair((await call(router.sap.onboardingPairingCode, undefined, ctx)).code);
     expect((await call(router.sap.lobby, undefined, ctx)).workspace?.needsAgent).toBe(false);
@@ -214,6 +214,7 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.lobby", () => {
     const u = await makeUser();
     const before = process.env.SALES_WORKSPACE;
     process.env.SALES_WORKSPACE = slug;
+    await makeGrant(u.email);
     try {
       await auth.api.createOrganization({ body: { name: slug, slug, userId: u.userId } });
     } finally {
@@ -233,7 +234,7 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.lobby", () => {
     // No agent yet, but they couldn't pair one — so the workspace, not the agent step.
     expect((await call(router.sap.lobby, undefined, apex(member.cookie))).workspace).toMatchObject({ slug, needsAgent: false });
     expect(await call(router.sap.lobby, undefined, apex(customer.cookie))).toMatchObject({ workspace: null, portals: [{ slug }] });
-    expect(await call(router.sap.lobby, undefined, apex(stranger.cookie))).toEqual({ workspace: null, portals: [] });
+    expect(await call(router.sap.lobby, undefined, apex(stranger.cookie))).toEqual({ workspace: null, portals: [], canCreate: false });
   });
 
   // The sign-in dispatcher's shapes (spec 2026-10-19-path-tenancy-design.md).
@@ -286,6 +287,7 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.lobby", () => {
   test("createOrganization does not insert sap_connection", async () => {
     const u = await makeUser();
     const slug = `s${crypto.randomUUID().slice(0, 8)}`;
+    await makeGrant(u.email);
     await auth.api.createOrganization({ body: { name: slug, slug, userId: u.userId } });
     const [org] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, slug)).limit(1);
     const [row] = await db.select().from(sapConnection).where(eq(sapConnection.tenantId, org!.id)).limit(1);

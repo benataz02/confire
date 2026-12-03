@@ -39,6 +39,8 @@ export const NOTIFICATION_TYPES = [
   { id: "project.invoice", audience: "client", group: "portal" },
   // To the poster only: the document mail did not go out.
   { id: "document.mail_failed", audience: "staff", group: "documents" },
+  // To admins and owners: an operator switched the workspace (back) on, or one of its add-ons (license.ts).
+  { id: "license.on", audience: "staff", group: "workspace" },
 ] as const satisfies readonly { id: string; audience: Audience; group: string }[];
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]["id"];
 

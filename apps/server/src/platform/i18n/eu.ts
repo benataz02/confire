@@ -313,4 +313,6 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   LICENSE_CONFIGURATOR: "Lan-eremu honek ez du Konfiguratzailerik. Administratzaile batek demo bat eska dezake Confiren.",
   LICENSE_PORTAL: "Lan-eremu honek ez du Atariarik. Administratzaile batek demo bat eska dezake Confiren.",
   LICENSE_REQUESTS: "Bezeroen eskaerek Konfiguratzailea eta Ataria behar dituzte.",
+  NO_GRANT: "Confire gonbidapen bidez dabil: eskatu demo bat confire.ai-n.",
+  GRANT_OPEN: "{0} helbideak badu gonbidapen ireki bat",
 };

@@ -8,7 +8,7 @@
  * them. Idempotent: re-running skips whatever already exists.
  */
 import { eq } from "drizzle-orm";
-import { db, pool, organization, user as userTable } from "@confire/db";
+import { db, pool, licenseGrant, organization, user as userTable } from "@confire/db";
 import { auth } from "../apps/server/src/platform/auth.ts";
 import { appTenantUrl, authUrl } from "../apps/server/src/platform/tenant.ts";
 
@@ -38,6 +38,8 @@ async function main(): Promise<void> {
   if (existingOrg) {
     console.log(`org   ${slug} (already existed)`);
   } else {
+    // No workspace without a grant (licensing spec §5.5): the seed grants its user a demo first.
+    await db.insert(licenseGrant).values({ email: email.toLowerCase(), demo: true, createdBy: "seed-dev" }).onConflictDoNothing();
     await auth.api.createOrganization({
       body: { name: slug, slug, userId },
     });

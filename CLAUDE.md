@@ -142,6 +142,7 @@ Write these only through their module; both processes import them.
 | SAP access tables | `sap-access.ts` |
 | SAP creates/updates/copies | `entity-write.ts` |
 | billing tables | `billing/invoices.ts` |
+| `license`, `license_grant` | `license/license.ts` (a workspace's birth row and its grant's use: `applyGrant`, `@confire/db/license`) |
 | model versions | `model-versions.ts` |
 | Service Layer URLs | `packages/b1/src/query.ts` |
 

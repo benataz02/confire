@@ -45,13 +45,14 @@ const DOC: Record<string, string> = {
 /** The bell's text: the type's title over the row's snapshotted params, in the reader's language.
  *  Placeholders: {0} who acted, {1} the project, {2} the company, {3} the document number, {4} the
  *  document's name (`params.entity`, in the shells' words), {5} the step a move went to (the supplier's
- *  label, else its words in the shells' bundle). */
+ *  label, else its words in the shells' bundle), {6} a license switched on (`<prefix>_<LICENSE>`). */
 function titleOf(n: NotificationItem, getText: GetText, uiText: GetText) {
   const p = n.params;
   const s = (v: string | number | null | undefined) => (v == null ? "" : String(v));
   const doc = typeof p.entity === "string" && DOC[p.entity] ? uiText(DOC[p.entity]!) : s(p.entity);
   const step = typeof p.step === "string" ? stepLabel({ key: p.step, label: typeof p.stepLabel === "string" ? p.stepLabel : null }, uiText) : "";
-  return getText(`${textKey(n.type)}_TITLE`, s(p.actorName), s(p.projectName), s(p.companyName), s(p.docNum), doc, step).replace(/\s+/g, " ").trim();
+  const license = typeof p.license === "string" ? getText(`${textKey(n.type)}_${p.license.toUpperCase()}`) : "";
+  return getText(`${textKey(n.type)}_TITLE`, s(p.actorName), s(p.projectName), s(p.companyName), s(p.docNum), doc, step, license).replace(/\s+/g, " ").trim();
 }
 
 /** The bell's popover: newest first, an item opens its page (and is read), its close button deletes

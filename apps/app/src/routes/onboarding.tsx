@@ -8,7 +8,8 @@ import { authClient, sessionQuery } from "../auth-client.ts";
 import { AuthLayout } from "../features/auth/AuthLayout.tsx";
 import { DOWNLOAD, useExpired } from "../features/b1/PairingCode.tsx";
 import { lobbyQuery, orpc } from "../orpc.ts";
-import { authUrl, currentSlug, guardRedirect, hardRedirect, isReserved, tenantUrl } from "@confire/ui/host.ts";
+import { authUrl, currentSlug, guardRedirect, hardRedirect, isReserved, siteUrl, tenantUrl } from "@confire/ui/host.ts";
+import { useLanguage } from "@confire/ui/i18n.ts";
 import { useI18n } from "../i18n.ts";
 
 export const Route = createFileRoute("/onboarding")({
@@ -18,11 +19,12 @@ export const Route = createFileRoute("/onboarding")({
     if (currentSlug()) return guardRedirect(authUrl("/onboarding"), preload);
     const data = await context.queryClient.ensureQueryData(sessionQuery);
     if (!data?.session) throw redirect({ to: "/login" });
-    const { workspace } = await context.queryClient.fetchQuery(lobbyQuery);
-    if (!workspace) return { agentSetupSlug: null as string | null, resume: "company" as const };
+    const { workspace, canCreate } = await context.queryClient.fetchQuery(lobbyQuery);
+    // Creating a workspace needs an operator's grant (licensing spec §5.2): without one, the invitation card.
+    if (!workspace) return { agentSetupSlug: null as string | null, resume: "company" as const, canCreate };
     // A half-finished setup resumes where it stopped: billing details, then the SAP agent.
-    if (workspace.needsBilling) return { agentSetupSlug: workspace.slug, resume: "billing" as const };
-    if (workspace.needsAgent) return { agentSetupSlug: workspace.slug, resume: "agent" as const };
+    if (workspace.needsBilling) return { agentSetupSlug: workspace.slug, resume: "billing" as const, canCreate };
+    if (workspace.needsAgent) return { agentSetupSlug: workspace.slug, resume: "agent" as const, canCreate };
     return guardRedirect(workspace.url, preload);
   },
   component: Onboarding,
@@ -36,7 +38,7 @@ const SLUG_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 function Onboarding() {
   const i18n = useI18n();
-  const { agentSetupSlug, resume } = Route.useRouteContext();
+  const { agentSetupSlug, resume, canCreate: granted } = Route.useRouteContext();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<"company" | "billing" | "agent">(resume);
@@ -90,6 +92,7 @@ function Onboarding() {
 
   if (step === "billing") return <BillingStep company={company} signOut={signOut} onDone={() => setStep("agent")} />;
   if (step === "agent") return <AgentStep slug={slug} signOut={signOut} />;
+  if (!granted) return <InviteOnly signOut={signOut} />;
 
   const slugChip = slug && !slugValid ? <AuthChip tone="negative" icon="error">{i18n.getText("SHELL_AUTH_SLUG_INVALID")}</AuthChip>
     : slugValid && avail.isFetching ? <AuthChip tone="neutral">{i18n.getText("SHELL_AUTH_SLUG_CHECKING")}</AuthChip>
@@ -117,6 +120,19 @@ function Onboarding() {
           {create.isPending ? i18n.getText("SHELL_AUTH_SETTING_UP") : i18n.getText("SHELL_AUTH_CREATE_COMPANY")}
         </button>
       </AuthCard>
+      <NotNow signOut={signOut} />
+    </AuthLayout>
+  );
+}
+
+/** No grant, no workspace: Confire is by invitation, the way in is the site's demo form. */
+function InviteOnly({ signOut }: { signOut: () => Promise<void> }) {
+  const i18n = useI18n();
+  const { language } = useLanguage();
+  return (
+    <AuthLayout>
+      <AuthHead title={i18n.getText("ONBOARDING_INVITE_ONLY_TITLE")} lead={i18n.getText("ONBOARDING_INVITE_ONLY_BODY")} />
+      <a className="btn btn--primary" href={`${siteUrl("/", language)}#demo`}>{i18n.getText("ONBOARDING_INVITE_ONLY_DEMO")}</a>
       <NotNow signOut={signOut} />
     </AuthLayout>
   );

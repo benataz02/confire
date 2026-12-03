@@ -5,7 +5,7 @@ import { auth } from "../platform/auth.ts";
 import { devOutbox } from "../platform/mail/mailer.ts";
 import { router } from "../orpc/router.ts";
 import { authUrl, portalTenantUrl } from "../platform/tenant.ts";
-import { call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, insertSeat, makeGrant, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // The internal app's side of the portal (spec §5.1, §10, §11): an admin invites a business partner's
@@ -172,7 +172,9 @@ describe("a customer is a member of the supplier's organization (spec 2026-10-19
     const customer = await makePortalUser();
     await makePortalSeat((await makeTenant()).tenantId, customer.userId, "buyer");
     const slug = `w${uid()}`;
+    await makeGrant(customer.email);
     await auth.api.createOrganization({ body: { name: slug, slug, userId: customer.userId } });
+    await makeGrant(customer.email); // so the one-workspace limit, not the grant, is what refuses
     const second = `w${uid()}`;
     await expect(auth.api.createOrganization({ body: { name: second, slug: second, userId: customer.userId } }))
       .rejects.toMatchObject({ status: "FORBIDDEN" });

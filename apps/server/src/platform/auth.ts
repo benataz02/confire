@@ -14,6 +14,7 @@ import { and, eq, inArray, isNull, lt, not, notInArray, or, sql } from "drizzle-
 import { db } from "@confire/db/client";
 import * as schema from "@confire/db/schema";
 import { EXTERNAL_ROLES } from "@confire/db/schema";
+import { applyGrant, hasOpenGrant } from "@confire/db/license";
 import { adminUrl, authUrl, cookieDomain, mcpUrl, portalUrl, tenantSlug } from "./tenant.ts";
 import { authMail } from "./auth-mail.tsx";
 import { t } from "./i18n/index.ts";
@@ -138,11 +139,17 @@ const orgPlugin = organization({
   disableOrganizationDeletion: true,
   // Update too: the endpoint is off, but auth.api.updateOrganization is not, and a slug is a URL.
   organizationHooks: {
-    beforeCreateOrganization: async ({ organization }) => assertSlug(organization.slug),
+    // No workspace without an operator's grant (licensing spec §5.2): this hook is the one place a
+    // workspace is born, the create endpoint and auth.api.createOrganization alike.
+    beforeCreateOrganization: async ({ organization, user }) => {
+      assertSlug(organization.slug);
+      if (!(await hasOpenGrant(user.email))) throw new APIError("FORBIDDEN", { message: t("NO_GRANT") });
+    },
     beforeUpdateOrganization: async ({ organization }) => assertSlug(organization.slug),
     // The lists' shared views (ui-views.ts' SEEDED_VIEWS), the creator their author; the CRM's default
     // deal pipeline (read only where the CRM is on, CRM spec §5.3).
     afterCreateOrganization: async ({ organization, user }) => {
+      await applyGrant(organization.id, user.email);
       await seedViews(organization.id, user.id);
       await seedPipeline(organization.id);
       // Confire's own workspace (SALES_WORKSPACE) runs without SAP from birth, so onboarding skips the

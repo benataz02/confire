@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { eq } from "drizzle-orm";
+import { hasOpenGrant } from "@confire/db/license";
 import { db, oauthClient, sapConnection } from "@confire/db";
 import { auth } from "../platform/auth.ts";
 import { adminProcedure, sessionProcedure } from "../orpc/base.ts";
@@ -48,6 +49,8 @@ export const sapRouter = {
         }
         : null,
       portals: seats.map(({ tenantId, ...s }) => ({ ...s, url: portalTenantUrl(s.slug), active: tenantId === active })),
+      // Onboarding's company step needs an operator's grant (licensing spec §5.2).
+      canCreate: !row && (await hasOpenGrant(context.user.email)),
     };
   }),
 
