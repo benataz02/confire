@@ -2,13 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, FlexBox, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Switch, Text, Title,
+  BusyIndicator, Button, FlexBox, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Option, Select,
+  StepInput, Switch, Text, Title,
 } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { AiUsage, type AiUsageApi } from "@confire/ui/AiUsage.tsx";
 import { ago, toIsoDay } from "@confire/ui/format/format.ts";
 import { sortRows } from "@confire/ui/format/sortRows.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
+import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { money } from "@confire/ui/format/money.ts";
 import { origins } from "@confire/ui/host.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { client, orpc } from "../orpc.ts";
@@ -115,6 +118,9 @@ function Workspace() {
       <ObjectPageSection id="workspace" titleText="Workspace">
         <SapOptional id={id} on={d.sapOptional} onDone={refresh} />
       </ObjectPageSection>
+      <ObjectPageSection id="license" titleText="License">
+        <License id={id} license={d.license} onDone={refresh} />
+      </ObjectPageSection>
       <ObjectPageSection id="sessions" titleText="Sessions">
         <Grid columns={SESSION_COLUMNS} state={sessionGrid.state} onStateChange={sessionGrid.onStateChange}
           rows={sessionRows} keyOf={(r) => String(r.id)} cellTemplates={sessionCells} loadAll={async () => sessionRows}
@@ -155,6 +161,82 @@ function SapOptional({ id, on, onDone }: { id: string; on: boolean; onDone: () =
       <Text style={{ color: "var(--sapContent_LabelColor)" }}>
         Admins are not sent to pair an agent, and the B1 pages, the model builder and quoting leave the workspace.
       </Text>
+    </FlexBox>
+  );
+}
+
+type LicenseView = Awaited<ReturnType<typeof client.workspaces.get>>["license"];
+type LicensePatch = Omit<Parameters<typeof client.licenses.set>[0], "id">;
+const day = (d: Date | string | null | undefined) => (d ? toIsoDay(new Date(d)) : "");
+const MUTED = { color: "var(--sapContent_LabelColor)" };
+const ADDONS = [["configurator", "Configurator"], ["portal", "Portal"]] as const;
+
+/** What demo off leaves (licensing spec §5.3): the stored license, or nothing at all. */
+function demoOffText({ row }: LicenseView): string {
+  if (!row?.activeSince) return "Demo off: this workspace has no license and becomes inactive: SAP, the assistant and MCP stop.";
+  const addons = ADDONS.filter(([k]) => row[`${k}Since`]).map(([, label]) => label);
+  return `Demo off: it falls back to its license, band ${row.band.toUpperCase()}, ${addons.length ? addons.join(" and ") : "no add-ons"}.`;
+}
+
+/** The License section (licensing spec §5.6), each control built like SapOptional: a switch, its label, a muted line. */
+function License({ id, license: l, onDone }: { id: string; license: LicenseView; onDone: () => void }) {
+  const set = useMutation({
+    mutationFn: (patch: LicensePatch) => client.licenses.set({ id, ...patch }),
+    onSuccess: () => { toast("License saved"); onDone(); },
+  });
+  const row = l.row;
+  const busy = set.isPending;
+  const toggle = (key: "demo" | "active" | "configurator" | "portal", label: string, since: Date | string | null | undefined, note: string) => (
+    <FlexBox direction="Column" gap="0.25rem">
+      <FlexBox alignItems="Center" gap="0.5rem">
+        <Switch id={`license-${key}`} checked={!!since} disabled={busy} onChange={async (e) => {
+          const sw = e.target, on = sw.checked;
+          // Cancelled: put the switch back by hand (the checked prop did not change, so React won't).
+          if (key === "demo" && !on && !(await confirm({ title: "Turn demo off?", message: demoOffText(l), actionText: "Turn off" }))) return void (sw.checked = true);
+          set.mutate({ [key]: on });
+        }} />
+        <Label for={`license-${key}`}>{since ? `${label} since ${day(since)}` : label}</Label>
+      </FlexBox>
+      <Text style={MUTED}>{note}</Text>
+    </FlexBox>
+  );
+  const requests = ADDONS.filter(([k]) => row?.[`${k}DemoAt`]);
+  return (
+    <FlexBox direction="Column" gap="1rem" style={{ maxWidth: 720 }}>
+      {set.error ? <MessageStrip design="Negative" hideCloseButton>{set.error.message}</MessageStrip> : null}
+      {toggle("demo", "Demo", row?.demoSince, "Opens everything while on; band, staff and the AI ceiling still apply. Off falls back to the license below.")}
+      {toggle("active", "Active", row?.activeSince, "Off stops access (e.g. unpaid); no data is touched. On again tells its admins.")}
+      <FlexBox direction="Column" gap="0.25rem">
+        <FlexBox alignItems="Center" gap="0.5rem">
+          <Label for="license-band" showColon>Band</Label>
+          <Select id="license-band" disabled={busy} value={l.effective.band}
+            onChange={(e) => set.mutate({ band: e.detail.selectedOption.getAttribute("value") as "s" | "m" | "l" })}>
+            <Option value="s">S</Option><Option value="m">M</Option><Option value="l">L</Option>
+          </Select>
+          {l.overBand
+            ? <ObjectStatus state="Critical" showDefaultIcon>{`${l.staff} staff: over band ${l.effective.band.toUpperCase()}`}</ObjectStatus>
+            : <Text>{`${l.staff} staff`}</Text>}
+        </FlexBox>
+        <Text style={MUTED}>Staff users the band allows, and its AI ceiling.</Text>
+      </FlexBox>
+      {ADDONS.map(([k, label]) => <div key={k}>{toggle(k, label, row?.[`${k}Since`], `Needs Active (or Demo). On tells its admins "${label} is now on".`)}</div>)}
+      <FlexBox direction="Column" gap="0.25rem">
+        <FlexBox alignItems="Center" gap="0.5rem" wrap="Wrap">
+          <Text>{`AI this month: ${money(l.ai.cost, "USD")} · allowance ${money(l.ai.allowance, "USD")} · ceiling`}</Text>
+          {/* Whole dollars: valuePrecision would flag them invalid. */}
+          <StepInput accessibleName="AI ceiling (USD)" min={1} max={100_000} step={5} value={l.ai.ceiling} disabled={busy}
+            onChange={(e) => { const v = Number(e.target.value); if (v > 0 && v !== l.ai.ceiling) set.mutate({ aiCeilingUsd: v }); }} />
+          {row?.aiCeilingUsd != null ? <Button design="Transparent" disabled={busy} onClick={() => set.mutate({ aiCeilingUsd: null })}>Use the band's</Button> : null}
+        </FlexBox>
+        <Text style={MUTED}>{row?.aiCeilingUsd != null ? "An override of the band's ceiling." : "The band's ceiling."} Past the allowance is a signal; the ceiling stops the AI.</Text>
+      </FlexBox>
+      {requests.map(([k, label]) => (
+        <FlexBox key={k} alignItems="Center" gap="0.5rem">
+          <ObjectStatus state="Information">{`${label} demo requested on ${day(row?.[`${k}DemoAt`])}`}</ObjectStatus>
+          <Button design="Transparent" disabled={busy} onClick={() => set.mutate({ clearDemoRequest: k })}>Clear</Button>
+        </FlexBox>
+      ))}
+      {row ? <Text style={MUTED}>{`Last changed by ${l.updatedBy?.name ?? "the system"} on ${day(row.updatedAt)}`}</Text> : <Text style={MUTED}>No license row: not active.</Text>}
     </FlexBox>
   );
 }

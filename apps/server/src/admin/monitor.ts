@@ -1,6 +1,7 @@
 import { and, count, countDistinct, desc, eq, gt, gte, inArray, sql } from "drizzle-orm";
 import { aiUsage, db, EXTERNAL_ROLES, license, member, organization, session, user } from "@confire/db";
-import { allowanceUsd, ceilingUsd, effectiveLicense, overBand, type Band } from "@confire/db/license";
+import { allowanceUsd, ceilingUsd, effectiveLicense, licenseOf, overBand, type Band, type Effective, type LicenseRow } from "@confire/db/license";
+import { monthUsage } from "../assistant/usage.ts";
 import { tbaiEnv, unpaidByTenant } from "../billing/invoices.ts";
 
 // The admin panel's view of the platform (spec 2026-11-16-admin-panel-design.md §5.3): every workspace
@@ -68,6 +69,12 @@ export type WorkspaceDetail = {
     id: string; userId: string; userAgent: string | null; ipAddress: string | null; createdAt: Date;
     lastSeenAt: Date | null; online: boolean; impersonated: boolean; activeHere: boolean;
   }[];
+  /** The License section (licensing spec §5.6): the stored row, what it opens, staff against the band,
+   *  this month's AI spend against allowance and ceiling (USD), and who changed it last. */
+  license: {
+    row: LicenseRow | null; effective: Effective; staff: number; overBand: boolean;
+    ai: { cost: number; allowance: number; ceiling: number }; updatedBy: { name: string } | null;
+  };
 };
 
 /** One workspace: its members and their unexpired sessions, latest seen first. A user's sessions show
@@ -85,9 +92,16 @@ export async function workspaceDetail(id: string): Promise<WorkspaceDetail | nul
     lastSeenAt: session.lastSeenAt, impersonatedBy: session.impersonatedBy, activeOrganizationId: session.activeOrganizationId,
   }).from(session).where(and(inArray(session.userId, ids), gt(session.expiresAt, new Date())))
     .orderBy(sql`${session.lastSeenAt} desc nulls last`, desc(session.createdAt));
+  const [{ row, effective }, { cost }] = await Promise.all([licenseOf(id), monthUsage(id)]);
+  const [by] = row?.updatedBy ? await db.select({ name: user.name }).from(user).where(eq(user.id, row.updatedBy)) : [];
+  const staff = people.filter((p) => !EXTERNAL.has(p.role)).length, ceiling = ceilingUsd(row);
   const now = Date.now();
   return {
     workspace,
+    license: {
+      row, effective, staff, overBand: overBand(effective.band, staff),
+      ai: { cost, allowance: allowanceUsd(ceiling), ceiling }, updatedBy: by ?? null,
+    },
     members: people.map((p) => ({ ...p, external: EXTERNAL.has(p.role), banned: !!p.banned })),
     sessions: rows.map(({ impersonatedBy, activeOrganizationId, ...s }) => ({
       ...s,

@@ -6,6 +6,7 @@ import { usageReport } from "../../assistant/usage.ts";
 import { actions, ActionsZ, mcpReport } from "../../assistant/actions.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../monitor.ts";
 import { sapOptionalOf, setSapOptional } from "../../sap/sap-optional.ts";
+import { createGrant, openGrants, revokeGrant, setLicense } from "../../license/license.ts";
 import {
   annulInvoice, createCorrective, createDraft, deleteDraft, getInvoice, issueInvoice, issuerStatus, listInvoices, mailInvoice, markPaid,
   profileOf, reissueInvoice, resendInvoice, saveIssuer, saveProfile, updateDraft, uploadCertificate,
@@ -17,6 +18,7 @@ import { adminBase, operatorProcedure, readSession } from "./base.ts";
 
 const IdZ = z.object({ id: z.string() });
 const TenantZ = z.object({ tenantId: z.string() });
+const BandZ = z.enum(["s", "m", "l"]);
 const text = (max: number) => z.string().max(max);
 const IssuerZ = z.object({
   legalName: text(120), nif: text(20), street: text(200), postalCode: text(10), city: text(80), province: text(80),
@@ -60,6 +62,21 @@ export const adminRouter = {
     /** Its MCP view and its AI action log, as the workspace's admins see them. */
     mcpUsage: operatorProcedure.input(IdZ).handler(({ input }) => mcpReport(input.id)),
     actions: operatorProcedure.input(IdZ.merge(ActionsZ)).handler(({ input }) => actions(input.id, input.source, input.before)),
+  },
+  /** A workspace's license (licensing spec 2026-12-03 §5.6); `workspaces.get` reads it back. */
+  licenses: {
+    set: operatorProcedure.input(IdZ.extend({
+      band: BandZ.optional(), active: z.boolean().optional(), demo: z.boolean().optional(),
+      configurator: z.boolean().optional(), portal: z.boolean().optional(),
+      aiCeilingUsd: z.number().positive().max(100_000).nullable().optional(), clearDemoRequest: z.enum(["configurator", "portal"]).optional(),
+    })).handler(({ input: { id, ...patch }, context }) => setLicense(id, patch, context.user.id)),
+  },
+  /** Allow a new workspace (§5.5): a grant per email, open until a workspace uses it. */
+  grants: {
+    list: operatorProcedure.handler(() => openGrants()),
+    create: operatorProcedure.input(z.object({ email: z.email(), band: BandZ, demo: z.boolean(), configurator: z.boolean(), portal: z.boolean() }))
+      .handler(({ input, context }) => createGrant(input, context.user.id)),
+    revoke: operatorProcedure.input(IdZ).handler(async ({ input }) => { await revokeGrant(input.id); return { revoked: true }; }),
   },
   /** Billing (spec §5.4–§5.5): Confire's issuer settings and each workspace's billing details. */
   billing: {
