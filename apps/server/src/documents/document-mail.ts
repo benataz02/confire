@@ -16,6 +16,10 @@ import { letterHtml, letterSubject, letterTitle } from "./letter.tsx";
 import { mailLang, type MailLang } from "../platform/mail/layout.tsx";
 import { background, notifyMailFailed } from "../notifications/notify.ts";
 import { membershipOf } from "../orpc/base.ts";
+import { assertLicense } from "../platform/license-fence.ts";
+
+// A plain route outside the procedures: an inactive workspace connects no mailbox (licensing spec §5.2).
+const isActive = (tenantId: string) => assertLicense(tenantId, "active").then(() => true, () => false);
 import { tenantBrand } from "../portal/settings.ts";
 import { printDocument } from "./print.ts";
 import { addDocumentSent, quotedEvent } from "../lifecycle/lifecycle.ts";
@@ -132,7 +136,7 @@ export function documentMailRoutes(): Hono {
     // Signed out: the page's own guard sends them to sign-in.
     if (!session) return c.redirect(settingsUrl(slug));
     const m = await membershipOf(slug, session.user.id).catch(() => null);
-    if (!m || !isAdmin(m.role)) return c.redirect(settingsUrl(slug, "forbidden"));
+    if (!m || !isAdmin(m.role) || !(await isActive(m.tenantId))) return c.redirect(settingsUrl(slug, "forbidden"));
     if (!clientId() || !clientSecret()) return c.redirect(settingsUrl(slug, "unavailable"));
     const state = randomBytes(32).toString("base64url");
     const verifier = randomBytes(32).toString("base64url");
@@ -169,7 +173,7 @@ export function documentMailRoutes(): Hono {
     // The same person, still an admin there: the state alone is not a session.
     const session = await auth.api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
     const m = session?.user.id === s.userId ? await membershipOf(s.slug, s.userId).catch(() => null) : null;
-    if (!m || m.tenantId !== s.tenantId || !isAdmin(m.role)) return back("forbidden");
+    if (!m || m.tenantId !== s.tenantId || !isAdmin(m.role) || !(await isActive(m.tenantId))) return back("forbidden");
     try {
       const a = await tokenRequest({ grant_type: "authorization_code", code: q.code, redirect_uri: REDIRECT, code_verifier: s.verifier });
       if (!a.refresh_token) throw new Error("Microsoft answered no refresh token");

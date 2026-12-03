@@ -7,6 +7,7 @@ import { entitiesRouter } from "../entities/router.ts";
 import { INTAKE_MODEL, modelOptions, textAdapter } from "./model.ts";
 import { meter, type Meter } from "./usage.ts";
 import { unlabeled } from "./files.ts";
+import { assertLicense } from "../platform/license-fence.ts";
 
 // The first, cheap call (assistant spec §4.1 step 2): which model, which customer, what name. It
 // sees the drop and the workspace's models by name and description; the customer is then looked up
@@ -57,6 +58,7 @@ export async function readRequest(
   ctx: { headers: Headers; tenantId: string },
   a: { parts: ContentPart[]; text: string; meter: Meter },
 ): Promise<Proposal> {
+  await assertLicense(ctx.tenantId, "configurator");
   const models = await db
     .select({ id: configModel.id, name: configModel.name, description: sql<string | null>`${configModel.definition}->>'description'` })
     .from(configModel).where(eq(configModel.tenantId, ctx.tenantId)).orderBy(configModel.name);

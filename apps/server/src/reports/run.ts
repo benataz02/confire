@@ -12,6 +12,7 @@ import { resolveDate, resolveFilter } from "./dates.ts";
 import { barConds, planReads, rootField, scoped, sourceLabel, SOURCE, type Bar, type Read } from "./plan.ts";
 import type { BarFilter, DatasetStat, ReportResult } from "./types.ts";
 import { checkReport } from "./validate.ts";
+import { assertLicense } from "../platform/license-fence.ts";
 
 // Running a report (reports spec §3.3): validate the whole definition, ask SAP for the totals
 // (`$apply`, every page followed), fall back to reading rows where SAP refuses, attach the lookups,
@@ -310,7 +311,10 @@ export async function runReport(ctx: { tenantId: string; access: SapAccess }, de
       names ??= new Set((await entityList(ctx.tenantId, conn!.b1)).map((e) => e.name));
       return names.has(entity) ? entitySchema(ctx.tenantId, conn!.b1, entity) : null;
     },
-    confire: (entity, filter, select, cap, orderby) => readConfire(ctx.tenantId, entity, filter, select, cap, orderby),
+    confire: async (entity, filter, select, cap, orderby) => {
+      await assertLicense(ctx.tenantId, "configurator");
+      return readConfire(ctx.tenantId, entity, filter, select, cap, orderby);
+    },
   };
   return runWith(src, def, (e) => canRead(ctx.access, e), today, values);
 }

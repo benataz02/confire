@@ -30,6 +30,7 @@ import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
 import { actionLog } from "./actions.ts";
 import { localizeError, t } from "../platform/i18n/index.ts";
+import { assertLicense } from "../platform/license-fence.ts";
 
 // POST /api/assistant (assistant spec §4.8): one chat turn, streamed as AG-UI events over SSE. The
 // staff process mounts it; the portal has no assistant. The client sends its page and the user's
@@ -200,6 +201,7 @@ export function assistantRoutes(): Hono {
     let lease: string;
     try {
       tenantId = (await membershipOf(headers.get(TENANT_HEADER), userId)).tenantId;
+      await assertLicense(tenantId, "active");
       rateLimit(userId);
       await assertAssistant(tenantId);
       const params = await chatParamsFromRequestBody(await c.req.json()).catch(() => {
@@ -209,6 +211,7 @@ export function assistantRoutes(): Hono {
       if (!parsed.success) throw new ORPCError("BAD_REQUEST", { message: t("CHAT_NO_PAGE") });
       props = parsed.data;
       thread = await ownThread(tenantId, userId, params.threadId);
+      if (thread.configId) await assertLicense(tenantId, "configurator");
       // Client-sent tools and history are ignored: the last message's text is all that is taken.
       const last = params.messages.at(-1);
       text = last && last.role === "user" ? textOf(last).trim() : "";

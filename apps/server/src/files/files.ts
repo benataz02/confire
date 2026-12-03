@@ -11,6 +11,7 @@ import { addFile, configurationFileFor, type Actor, type Side } from "../lifecyc
 import { errorStatus } from "../platform/serve.ts";
 import { tenantInvoicePdf } from "../billing/invoices.ts";
 import { localizeError, t } from "../platform/i18n/index.ts";
+import { assertLicense } from "../platform/license-fence.ts";
 
 // Files (spec D14): plain Hono routes, not oRPC — the RPC body cap is 2 MB. Both processes mount
 // them, each with its own side: the same session and the same tenant → membership (staff) or seat
@@ -142,6 +143,7 @@ export function fileRoutes(side: Side): Hono {
     const configId = c.req.param("configId")!;
     if (!UUID.test(configId)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
+    await assertLicense(who.tenantId, "configurator");
     if (!who.canUpload) throw new ORPCError("FORBIDDEN", { message: t("FILE_BUYERS_OWNERS") });
     const data = await readCapped(c.req.raw, FILE_MAX);
     if (!data) throw new ORPCError("PAYLOAD_TOO_LARGE", { message: t("FILE_TOO_LARGE") });
@@ -166,6 +168,7 @@ export function fileRoutes(side: Side): Hono {
     const id = c.req.param("id")!;
     if (!UUID.test(id)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
+    await assertLicense(who.tenantId, "configurator");
     return fileResponse(await configurationFileFor(who.tenantId, id, who.actor), "attachment", "private, max-age=3600");
   }));
 

@@ -17,6 +17,7 @@ import { actions, ActionsZ, mcpReport } from "./actions.ts";
 import { t as text } from "../platform/i18n/index.ts";
 import { mcpUrl } from "../platform/tenant.ts";
 import { eq } from "drizzle-orm";
+import { assertLicense } from "../platform/license-fence.ts";
 
 
 /** The External AI (MCP) switch: off unless an admin turned it on. */
@@ -55,6 +56,7 @@ export async function startFromThread(
   ctx: { tenantId: string; userId: string }, t: Thread,
   input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null },
 ): Promise<{ id: string }> {
+  await assertLicense(ctx.tenantId, "configurator");
   // Read again: a chat run's thread is as it was when the run began, and a report_set earlier in the
   // same run may have made it a report's.
   const now = await ownThread(ctx.tenantId, ctx.userId, t.id);

@@ -13,6 +13,7 @@ import { fileParts, unlabeled, type FileRef } from "./files.ts";
 import { modelOptions, textAdapter } from "./model.ts";
 import { assertAssistant, meter, type Meter } from "./usage.ts";
 import { t as text } from "../platform/i18n/index.ts";
+import { assertLicense } from "../platform/license-fence.ts";
 
 // Extraction (assistant spec §4.4): one structured call reads the client's files against the chosen
 // model, and the server turns the answer into one `configs.calculate` patch plus questions. This half
@@ -376,6 +377,7 @@ type Ctx = { headers: Headers; tenantId: string; userId: string; threadId: strin
  */
 export async function extractInto(ctx: Ctx, configId: string, input: { refs: FileRef[]; text: string }): Promise<ExtractResult> {
   const fence = { configId, ...(ctx.threadId ? { threadId: ctx.threadId } : {}) };
+  await assertLicense(ctx.tenantId, "configurator");
   await assertAssistant(ctx.tenantId);
   await assertWritable(ctx.tenantId, configId, { userId: ctx.userId, side: "internal" });
   const where = and(eq(configuration.id, configId), eq(configuration.tenantId, ctx.tenantId), staffVisible)!;

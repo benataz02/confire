@@ -13,6 +13,14 @@ import { portalSeats } from "../portal/members.ts";
 import { profileOf } from "../billing/invoices.ts";
 import { appTenantUrl, portalTenantUrl } from "../platform/tenant.ts";
 import { t } from "../platform/i18n/index.ts";
+import { assertLicense } from "../platform/license-fence.ts";
+
+// These two skip the membership join, so the license is read here (licensing spec §5.2).
+async function activeOwnedTenant(userId: string): Promise<string> {
+  const tenantId = await ownedTenant(userId);
+  await assertLicense(tenantId, "active");
+  return tenantId;
+}
 
 /** What onboarding still asks an admin (admin-panel spec §5.4): billing details, then the agent. Only a
  *  workspace still onboarding (no agent yet) is asked for billing here; an older one gets a notice. */
@@ -81,6 +89,6 @@ export const sapRouter = {
       await db.update(sapConnection).set({ printEngine: input.engine }).where(eq(sapConnection.tenantId, context.tenantId));
       return { engine: input.engine };
     }),
-  onboardingPairingCode: sessionProcedure.handler(async ({ context }) => issuePairingCode(await ownedTenant(context.user.id))),
-  onboardingAgentStatus: sessionProcedure.handler(async ({ context }) => agentStatus(await ownedTenant(context.user.id))),
+  onboardingPairingCode: sessionProcedure.handler(async ({ context }) => issuePairingCode(await activeOwnedTenant(context.user.id))),
+  onboardingAgentStatus: sessionProcedure.handler(async ({ context }) => agentStatus(await activeOwnedTenant(context.user.id))),
 };
