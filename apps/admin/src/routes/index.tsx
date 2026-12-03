@@ -34,7 +34,6 @@ function Workspaces() {
   const [state, setState] = useState<GridState>({
     columns: COLUMNS.map((c) => c.key), sortBy: [{ field: "name", direction: "asc" }], groupBy: [], columnWidths: {},
   });
-  const limit = q.data?.limit ?? 0;
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
     const hits = (q.data?.rows ?? []).filter((r) => !s || r.name.toLowerCase().includes(s) || r.slug.includes(s));
@@ -42,9 +41,9 @@ function Workspaces() {
   }, [q.data, search, state.sortBy]);
   const cellTemplates = useMemo(() => ({
     online: (r: Row) => <span>{Number(r.online) || "—"}</span>,
-    aiCost: (r: Row) => <span>{money(Number(r.aiCost), "USD")} / {money(limit, "USD")}</span>,
+    aiCost: (r: Row) => <span>{money(Number(r.aiCost), "USD")} / {money(Number(r.ceiling), "USD")}</span>,
     unpaid: (r: Row) => <span>{Number(r.unpaid) ? `${eur(Number(r.unpaid))}${Number(r.overdue) ? ` · ${r.overdue} overdue` : ""}` : "—"}</span>,
-  }), [limit]);
+  }), []);
 
   return (
     <FlexBox direction="Column" gap="1rem" style={{ padding: "1rem 1.5rem 2rem", height: "100%", boxSizing: "border-box" }}>

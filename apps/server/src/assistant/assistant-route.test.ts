@@ -7,7 +7,7 @@ import { useTestAdapter } from "./model.ts";
 import { assistantRoutes, CHAT_OPTIONS, completeUpTo, REFUSAL_EVENT } from "./route.ts";
 import { CHAT_TOOLS, SKILL_TOOLS } from "./pages.ts";
 import { newThread, releaseLease, renewLease, takeLease, threadFor } from "./threads.ts";
-import { MONTHLY_LIMIT_USD } from "./usage.ts";
+import { limitOf } from "./usage.ts";
 import { router } from "../orpc/router.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, asRequest } from "../../test/harness.ts";
@@ -63,7 +63,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const w = await world();
     await db.insert(aiUsage).values({
       tenantId: w.tenantId, userId: "u", model: "claude-sonnet-5-5", kind: "chat",
-      inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cost: String(MONTHLY_LIMIT_USD),
+      inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cost: String(await limitOf(w.tenantId)),
     });
     const r2 = await w.post();
     expect([r2.status, ((await r2.json()) as { code: string }).code]).toEqual([429, "ASSISTANT_LIMIT"]);
@@ -254,7 +254,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
       async () => {
         await db.insert(aiUsage).values({
           tenantId: w.tenantId, userId: "u", model: "claude-sonnet-5-5", kind: "chat",
-          inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cost: String(MONTHLY_LIMIT_USD),
+          inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cost: String(await limitOf(w.tenantId)),
         });
         return { toolCalls: [{ name: "configs_models", input: {} }] };
       },

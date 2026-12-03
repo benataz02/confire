@@ -7,7 +7,7 @@ import { fileParts, type FileRef } from "./files.ts";
 import { readRequest } from "./intake.ts";
 import { appendMessages, dehydrate } from "./threads.ts";
 import { useTestAdapter } from "./model.ts";
-import { MONTHLY_LIMIT_USD } from "./usage.ts";
+import { limitOf } from "./usage.ts";
 import { router } from "../orpc/router.ts";
 import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
@@ -121,13 +121,13 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     await call(router.assistant.saveSettings, { assistant: true }, w.adminCtx);
     await db.insert(aiUsage).values({
       tenantId: w.tenantId, userId: "u", configurationId: crypto.randomUUID(), model: "claude-sonnet-5-5", kind: "chat",
-      inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cost: String(MONTHLY_LIMIT_USD),
+      inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cost: String(await limitOf(w.tenantId)),
     });
     expect(await call(router.assistant.status, undefined, w.adminCtx)).toEqual({ enabled: true, reason: null, limitReached: true, isAdminHint: true, autoWrite: { allowed: false, on: false } });
     // switched on, but the server has no API key: say that, not "turn it on in Settings"
     useTestAdapter(null);
     expect(await call(router.assistant.status, undefined, w.adminCtx)).toMatchObject({ enabled: false, reason: "no_key" });
-    expect(await call(router.assistant.usage, undefined, w.adminCtx)).toMatchObject({ cost: MONTHLY_LIMIT_USD, limit: MONTHLY_LIMIT_USD, assisted: 1 });
+    expect(await call(router.assistant.usage, undefined, w.adminCtx)).toMatchObject({ cost: await limitOf(w.tenantId), limit: await limitOf(w.tenantId), assisted: 1 });
   });
 
   test("configs.models carries each model's description", async () => {

@@ -7,9 +7,9 @@ import { db, aiUsage, assistantSettings } from "@confire/db";
 import { useTestAdapter } from "./model.ts";
 import { SKILLS } from "./skills.ts";
 import {
-  assertAssistant, costOf, meter, MONTHLY_LIMIT_USD, rateLimit, tokensOf, usageReport,
+  assertAssistant, costOf, limitOf, meter, rateLimit, tokensOf, usageReport,
 } from "./usage.ts";
-import { makeTenant } from "../../test/harness.ts";
+import { makeTenant, setTestLicense } from "../../test/harness.ts";
 
 // The assistant's provider seam and its meter (spec §4.7, §4.8): prices, the switch, the monthly
 // limit and the per-user rate limit. No test calls a model: the fake adapter answers.
@@ -51,14 +51,19 @@ describe.skipIf(!process.env.DATABASE_URL)("budget", () => {
   });
 
   test("refuses at the limit; last month's spend does not count", async () => {
-    const { tenantId } = await makeTenant();
+    const { tenantId } = await makeTenant({ band: "s" });
     useTestAdapter(fakeText());
     await db.insert(assistantSettings).values({ tenantId, assistant: true });
     const row = { tenantId, userId: "u", model: "claude-sonnet-5-5", kind: "chat" as const, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
     const lastMonth = new Date(); lastMonth.setUTCDate(1); lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
-    await db.insert(aiUsage).values({ ...row, cost: String(MONTHLY_LIMIT_USD), at: lastMonth });
+    await db.insert(aiUsage).values({ ...row, cost: "25", at: lastMonth });
     expect(await codeOf(assertAssistant(tenantId))).toBe("OK");
-    await db.insert(aiUsage).values({ ...row, cost: String(MONTHLY_LIMIT_USD) });
+    await db.insert(aiUsage).values({ ...row, cost: "25" });
+    expect(await codeOf(assertAssistant(tenantId))).toBe("ASSISTANT_LIMIT");
+    expect(await limitOf(tenantId)).toBe(25);
+    await setTestLicense(tenantId, { band: "m" }); // the same spend is under band M's ceiling
+    expect(await codeOf(assertAssistant(tenantId))).toBe("OK");
+    await setTestLicense(tenantId, { aiCeilingUsd: "10" }); // an override wins over the band
     expect(await codeOf(assertAssistant(tenantId))).toBe("ASSISTANT_LIMIT");
   });
 
@@ -125,9 +130,9 @@ describe.skipIf(!process.env.DATABASE_URL)("budget", () => {
 
 test("compose's empty variables mean the defaults, not an empty model and a zero budget", () => {
   // docker-compose passes an unset `${X:-}` as "" — read at module load, so in a fresh process.
-  const r = Bun.spawnSync(["bun", "-e", `const u = await import("${import.meta.dir}/usage.ts"); const m = await import("${import.meta.dir}/model.ts"); console.log(JSON.stringify([m.ASSISTANT_MODEL, u.MONTHLY_LIMIT_USD]))`], {
-    env: { ...process.env, ASSISTANT_MODEL: "", ASSISTANT_MONTHLY_LIMIT_USD: "" },
+  const r = Bun.spawnSync(["bun", "-e", `const u = await import("${import.meta.dir}/usage.ts"); const m = await import("${import.meta.dir}/model.ts"); console.log(JSON.stringify([m.ASSISTANT_MODEL]))`], {
+    env: { ...process.env, ASSISTANT_MODEL: "" },
   });
   expect(r.stderr.toString()).toBe("");
-  expect(JSON.parse(r.stdout.toString())).toEqual(["claude-sonnet-5-5", 25]);
+  expect(JSON.parse(r.stdout.toString())).toEqual(["claude-sonnet-5-5"]);
 });

@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import type { ChatMiddleware, TokenUsage } from "@tanstack/ai";
 import { and, eq, gte, sql, type AnyColumn } from "drizzle-orm";
 import { db, aiUsage, assistantSettings, user, type AiUsageKind } from "@confire/db";
+import { ceilingUsd, licenseOf } from "@confire/db/license";
 import { ASSISTANT_MODEL, available, INTAKE_MODEL } from "./model.ts";
 import { LOAD_SKILL } from "./skills.ts";
 import { t as text } from "../platform/i18n/index.ts";
@@ -95,8 +96,10 @@ export function meter(m: Meter): ChatMiddleware {
   };
 }
 
-// ponytail: one env default; per-workspace override when a customer needs a different limit.
-export const MONTHLY_LIMIT_USD = Number(process.env.ASSISTANT_MONTHLY_LIMIT_USD || 25); // "" from compose = unset
+/** The workspace's AI hard stop in USD a month: its override, else its band's (a missing license row is band S). */
+export async function limitOf(tenantId: string): Promise<number> {
+  return ceilingUsd((await licenseOf(tenantId)).row);
+}
 
 const THIS_MONTH = sql`date_trunc('month', now())`;
 
@@ -162,7 +165,7 @@ export async function usageReport(tenantId: string) {
     series(tenantId, "day"),
     series(tenantId, "month"),
   ]);
-  return { limit: MONTHLY_LIMIT_USD, model: ASSISTANT_MODEL, totals: totals!, steps, skills, tools, users, days, months };
+  return { limit: await limitOf(tenantId), model: ASSISTANT_MODEL, totals: totals!, steps, skills, tools, users, days, months };
 }
 
 export const assistantOn = async (tenantId: string): Promise<boolean> => {
@@ -178,7 +181,7 @@ export async function offReason(tenantId: string): Promise<"switch" | "no_key" |
   return available() ? null : "no_key";
 }
 
-const overLimit = async (tenantId: string): Promise<boolean> => (await monthUsage(tenantId)).cost >= MONTHLY_LIMIT_USD;
+const overLimit = async (tenantId: string): Promise<boolean> => (await monthUsage(tenantId)).cost >= (await limitOf(tenantId));
 
 /** Before any model call: the workspace's switch, a provider to call, and money left this month. */
 export async function assertAssistant(tenantId: string): Promise<void> {

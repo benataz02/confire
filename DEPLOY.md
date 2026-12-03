@@ -85,7 +85,7 @@ GOOGLE_CLIENT_SECRET=...
 MICROSOFT_CLIENT_ID=...
 MICROSOFT_CLIENT_SECRET=...
 
-ADMIN_EMAILS=                    # admin.confire.ai's operators (§7); read at every start
+ADMIN_EMAILS=                    # admin.confire.ai's operators (§7), also notified of demo requests; read at every start
 TICKETBAI_ENV=                   # unset = Gipuzkoa's pre-production (§7)
 
 # SAP agents (§6). Unset CF_API_TOKEN refuses every pairing
@@ -97,7 +97,7 @@ CF_ACCESS_CLIENT_ID=....access
 CF_ACCESS_CLIENT_SECRET=...
 
 # The assistant. Unset = off everywhere. Optional: ASSISTANT_MODEL, ASSISTANT_INTAKE_MODEL,
-# ASSISTANT_EFFORT, ASSISTANT_MONTHLY_LIMIT_USD (25 per workspace per month)
+# ASSISTANT_EFFORT (the monthly AI limit is the workspace's band ceiling, or its override)
 ANTHROPIC_API_KEY=sk-ant-...
 # CRM prospecting (also needs the assistant): TheirStack's key for SAP B1 users found from job posts.
 # Optional — a workspace can store its own in Settings → CRM, with its FullEnrich key
@@ -335,7 +335,7 @@ tunnel), *Remove this connection*; for the box, *Update* (offered when the exe i
 
 **Assistant spend:** one `ai_usage` row per model call. Across workspaces:
 `select tenant_id, sum(cost) from ai_usage where at >= date_trunc('month', now()) group by 1`. A
-workspace at `ASSISTANT_MONTHLY_LIMIT_USD` is refused until the month turns. Assistant writes to SAP are
+workspace at its AI ceiling (its band's, or the operator's override; `@confire/db/license`) is refused until the month turns. Assistant writes to SAP are
 proposals a person posts, unless a workspace admin allows auto mode (Settings → Assistant) and the user
 switches it on; a chat holding client content and a copy to an invoice still ask.
 

@@ -12,7 +12,7 @@ import {
   threadFor, withThread, type Thread, withoutContext,
 } from "./threads.ts";
 import { userAutoWrite, workspaceAutoWrite } from "./auto.ts";
-import { assistantOn, MONTHLY_LIMIT_USD, monthUsage, offReason, rateLimit, usageReport } from "./usage.ts";
+import { assistantOn, limitOf, monthUsage, offReason, rateLimit, usageReport } from "./usage.ts";
 import { actions, ActionsZ, mcpReport } from "./actions.ts";
 import { t as text } from "../platform/i18n/index.ts";
 import { mcpUrl } from "../platform/tenant.ts";
@@ -79,7 +79,7 @@ export const assistantRouter = {
       enabled: reason === null,
       /** why not: "switch" (an admin turns it on in Settings) or "no_key" (the server has no API key) */
       reason,
-      limitReached: (await monthUsage(context.tenantId)).cost >= MONTHLY_LIMIT_USD,
+      limitReached: (await monthUsage(context.tenantId)).cost >= (await limitOf(context.tenantId)),
       isAdminHint: isAdmin(context.role),
       /** auto mode (b1-tools spec §5.3): whether the workspace allows it (the chat box draws the
        *  toggle only then), and this user's own switch */
@@ -180,7 +180,7 @@ export const assistantRouter = {
 
   /** This month's spend against the limit, and the configurations it went to. */
   usage: adminProcedure.handler(async ({ context }) => ({
-    ...(await monthUsage(context.tenantId)), limit: MONTHLY_LIMIT_USD, model: ASSISTANT_MODEL,
+    ...(await monthUsage(context.tenantId)), limit: await limitOf(context.tenantId), model: ASSISTANT_MODEL,
   })),
 
   /** The AI usage page: this month by day, kind and user, and the last six months. */

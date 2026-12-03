@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { aiUsage, db, session } from "@confire/db";
 import { auth } from "../platform/auth.ts";
-import { MONTHLY_LIMIT_USD } from "../assistant/usage.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "./monitor.ts";
 import { adminRouter } from "./orpc/router.ts";
 import { call, impersonate, makeOperator, makePortalSeat, makePortalUser, makeTenant, makeUser } from "../../test/harness.ts";
@@ -29,10 +28,18 @@ test("listWorkspaces: staff, clients, online now and this month's AI spend; zero
     { ...aiRow, tenantId, userId: staff.userId, cost: "1.25" },
     { ...aiRow, tenantId, userId: staff.userId, cost: "9", at: lastMonth },
   ]);
-  const { limit, rows } = await listWorkspaces();
-  expect(limit).toBe(MONTHLY_LIMIT_USD);
+  const { rows } = await listWorkspaces();
   expect(rows.find((r) => r.id === tenantId)).toMatchObject({ staff: 2, clients: 1, online: 1, aiCost: 1.25 });
   expect(rows.find((r) => r.id === empty.tenantId)).toMatchObject({ staff: 0, clients: 0, online: 0, aiCost: 0 });
+});
+
+test("listWorkspaces: the license's ceiling, allowance, band and overBand per workspace", async () => {
+  const m = await makeTenant({ band: "m" });
+  const s = await makeTenant({ band: "s" });
+  for (let i = 0; i < 6; i++) await makeUser("member", s.tenantId);
+  const { rows } = await listWorkspaces();
+  expect(rows.find((r) => r.id === m.tenantId)).toMatchObject({ band: "m", ceiling: 75, allowance: 25, overBand: false, active: true, demo: false, configurator: true, portal: true });
+  expect(rows.find((r) => r.id === s.tenantId)).toMatchObject({ band: "s", ceiling: 25, staff: 6, overBand: true });
 });
 
 test("workspaceDetail: members as staff or client, their live sessions, no tokens", async () => {

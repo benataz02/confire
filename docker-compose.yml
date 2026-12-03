@@ -97,7 +97,6 @@ services:
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
       ASSISTANT_INTAKE_MODEL: ${ASSISTANT_INTAKE_MODEL:-}
       ASSISTANT_EFFORT: ${ASSISTANT_EFFORT:-}
-      ASSISTANT_MONTHLY_LIMIT_USD: ${ASSISTANT_MONTHLY_LIMIT_USD:-}
       # The CRM's prospecting runs (CRM spec 2026-11-23 §5.4): the server's own TheirStack key, used where
       # the sales workspace has stored none in Settings → CRM. Unset = only a workspace's own key.
       THEIRSTACK_API_KEY: ${THEIRSTACK_API_KEY:-}
