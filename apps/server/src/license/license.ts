@@ -1,13 +1,16 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, license, licenseGrant, member, organization } from "@confire/db";
-import type { Addon, Band, LicenseRow } from "@confire/db/license";
+import { effectiveLicense, type Addon, type Band, type LicenseRow } from "@confire/db/license";
+import * as Sentry from "@sentry/bun";
+import { recordDemoRequest } from "../crm/crm.ts";
 import { deliver, staffOf } from "../notifications/notifications.ts";
 import { background } from "../notifications/notify.ts";
+import { adminEmails } from "../platform/auth.ts";
 import { sendMail } from "../platform/mail/mailer.ts";
-import { appTenantUrl, authUrl } from "../platform/tenant.ts";
+import { adminUrl, appTenantUrl, authUrl } from "../platform/tenant.ts";
 import { t } from "../platform/i18n/index.ts";
-import { grantMail, licenseOnMail } from "./license-mail.tsx";
+import { grantMail, licenseOnMail, upsellRequestMail } from "./license-mail.tsx";
 
 // The one writer of `license` and `license_grant` (licensing spec 2026-12-03 §5.1, §5.5), but for a
 // workspace's birth row and its grant's use (`applyGrant`, @confire/db/license). Operators only call it.
@@ -82,3 +85,56 @@ export async function revokeGrant(id: string): Promise<void> {
 }
 
 export const openGrants = () => db.select().from(licenseGrant).where(isNull(licenseGrant.usedAt)).orderBy(desc(licenseGrant.createdAt));
+
+type Requester = { userId: string; name: string; email: string };
+const ADDON_NAME_OF: Record<Addon, string> = { configurator: "Configurator", portal: "Portal" };
+
+/** An admin asks for a demo of a missing add-on. The first request stamps `<addon>_demo_at` (one
+ *  conditional UPDATE: concurrent callers queue on the row lock and exactly one wins); only that one
+ *  mails the operators and writes the CRM. Later calls answer the same date and send nothing. */
+export async function requestDemo(tenantId: string, addon: Addon, by: Requester): Promise<{ demoAt: Date; first: boolean }> {
+  const col = addon === "configurator" ? license.configuratorDemoAt : license.portalDemoAt;
+  const [won] = await db.update(license).set({ [addon === "configurator" ? "configuratorDemoAt" : "portalDemoAt"]: sql`now()` })
+    .where(and(eq(license.tenantId, tenantId), isNull(col))).returning();
+  if (!won) {
+    const [row] = await db.select().from(license).where(eq(license.tenantId, tenantId));
+    const demoAt = addon === "configurator" ? row?.configuratorDemoAt : row?.portalDemoAt;
+    if (!demoAt) throw new ORPCError("NOT_FOUND");
+    return { demoAt, first: false };
+  }
+  const demoAt = (addon === "configurator" ? won.configuratorDemoAt : won.portalDemoAt)!;
+  background(async () => {
+    const [org] = await db.select({ slug: organization.slug, name: organization.name }).from(organization).where(eq(organization.id, tenantId));
+    if (!org) return;
+    const e = effectiveLicense(won);
+    const licenses = (["active", "demo", "configurator", "portal"] as const).filter((k) => e[k]).join(", ") || "none";
+    const staff = (await staffOf(tenantId)).length;
+    await Promise.all(adminEmails().map(async (to) => {
+      const r = await sendMail(upsellRequestMail({
+        to, addon, workspace: org.name, slug: org.slug, band: won.band, staff, licenses, requester: by, url: `${adminUrl}/workspaces/${tenantId}`,
+      }));
+      if (r.error) console.error(`[mail] upsell ${tenantId} ${addon} -> ${to} failed: ${r.error}`);
+    }));
+    await recordUpsell(org.name, addon, by, demoAt);
+  });
+  return { demoAt, first: true };
+}
+
+/** The request in the sales workspace's CRM, when one is named and exists; like the site form's
+ *  recordLead it never throws and never decides the answer. ponytail: no domain, so a new company per
+ *  workspace (a person already known by this address keeps theirs); matching by domain needs isFreeMail from portal/. */
+async function recordUpsell(workspace: string, addon: Addon, by: Requester, now: Date): Promise<void> {
+  const slug = process.env.SALES_WORKSPACE || "";
+  if (!slug) return;
+  try {
+    const [sales] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, slug)).limit(1);
+    if (!sales) return;
+    await recordDemoRequest(sales.id, {
+      name: by.name, email: by.email, company: workspace, domain: null,
+      note: `${ADDON_NAME_OF[addon]} demo requested in the app by ${by.name} (${workspace}).`,
+    }, now, { addon });
+  } catch (e) {
+    console.error("[license] demo request not recorded in the CRM", e);
+    Sentry.captureException(e);
+  }
+}

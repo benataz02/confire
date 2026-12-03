@@ -393,9 +393,12 @@ export async function linkableConfigurations(tenantId: string, search: string) {
  *  the permission and the task, no second row. */
 export async function recordDemoRequest(tenantId: string, input: {
   name: string; email: string; company: string; domain: string | null; note: string; ref?: string;
-}, now = new Date()): Promise<{ companyId: string; personId: string }> {
+}, now = new Date(), origin?: { addon: "configurator" | "portal" }): Promise<{ companyId: string; personId: string }> {
   const email = input.email.trim().toLowerCase();
-  const permission: Permission = { state: "allowed", basis: "consent", evidence: `demo form ${now.toISOString()}`, at: now.toISOString(), by: "demo_form" };
+  // A customer asking from inside the app (license.ts requestDemo) is a customer, not a form's consent.
+  const permission: Permission = origin
+    ? { state: "allowed", basis: "customer", evidence: `in-app demo request ${now.toISOString()}`, at: now.toISOString(), by: "demo_form" }
+    : { state: "allowed", basis: "consent", evidence: `demo form ${now.toISOString()}`, at: now.toISOString(), by: "demo_form" };
   return db.transaction(async (tx) => {
     const [known] = await tx.select({ id: person.id, companyId: person.companyId }).from(person)
       .where(and(eq(person.tenantId, tenantId), eq(person.email, email))).limit(1);
@@ -415,15 +418,15 @@ export async function recordDemoRequest(tenantId: string, input: {
       await tx.update(person).set({ channels: sql`${person.channels} || ${JSON.stringify({ email: permission })}::jsonb` }).where(eq(person.id, personId));
     } else {
       const [p] = await tx.insert(person).values({
-        tenantId, companyId, name: input.name, email, howWeKnow: "Demo request (confire.ai)",
-        source: { kind: "demo_form", ...(input.ref ? { ref: input.ref } : {}), at: now.toISOString() }, channels: { email: permission },
+        tenantId, companyId, name: input.name, email, howWeKnow: origin ? "Demo request (in app)" : "Demo request (confire.ai)",
+        source: { kind: "demo_form", ...(origin ? { ref: `in-app:${origin.addon}` } : input.ref ? { ref: input.ref } : {}), at: now.toISOString() }, channels: { email: permission },
       }).returning({ id: person.id });
       personId = p!.id;
     }
     await tx.insert(activity).values({ tenantId, companyId, personId, kind: "call", note: input.note, dueAt: now });
     // Asking for a demo un-parks a company someone parked, makes a proposed or rejected one active, and
     // is intent (§5.4).
-    const inbound: Signal = { kind: "inbound", at: now.toISOString().slice(0, 10), text: "Demo request" };
+    const inbound: Signal = { kind: "inbound", at: now.toISOString().slice(0, 10), text: origin ? `Demo request: ${origin.addon === "portal" ? "Portal" : "Configurator"}` : "Demo request" };
     await tx.update(company).set({
       recontactAt: null, state: "active", rejectReason: null, updatedAt: now,
       signals: sql`${company.signals} || ${JSON.stringify([inbound])}::jsonb`,

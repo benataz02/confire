@@ -12,6 +12,7 @@ import { homeRouter } from "../home/router.ts";
 import { reportsRouter } from "../reports/router.ts";
 import { assistantRouter } from "../assistant/router.ts";
 import { documentMailRouter } from "../documents/router.ts";
+import { licenseRouter } from "../license/router.ts";
 import { billingRouter } from "../billing/router.ts";
 import { accessRouter } from "../access/router.ts";
 import { invitationsRouter } from "../access/invitations-router.ts";
@@ -61,6 +62,7 @@ export const router = {
   }),
   views: viewsRouter,
   billing: billingRouter,
+  license: licenseRouter,
   access: accessRouter,
   invitations: invitationsRouter,
   models: modelsRouter,

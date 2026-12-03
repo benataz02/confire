@@ -43,3 +43,28 @@ function LicenseOnMail({ license, workspace, url }: LicenseOnProps) {
 export const licenseOnMail = (p: LicenseOnProps & { to: string }): Mail => ({
   to: p.to, subject: onSubject(p.license), fromName: CONFIRE.name, body: <LicenseOnMail {...p} />,
 });
+
+// An admin asked for a demo of an add-on (spec §5.5): to Confire's operators, who answer with Reply.
+type UpsellProps = {
+  addon: Addon; workspace: string; slug: string; band: string; staff: number; licenses: string; requester: { name: string; email: string }; url: string;
+};
+export const upsellSubject = (p: Pick<UpsellProps, "addon" | "workspace" | "requester">) => `[upsell] ${ADDON_NAME[p.addon]}: ${p.workspace} (${p.requester.name})`;
+
+function UpsellRequestMail(p: UpsellProps) {
+  const rows: [string, string][] = [
+    ["Workspace", p.workspace], ["Slug", p.slug], ["Band", p.band.toUpperCase()], ["Staff", String(p.staff)], ["Licenses", p.licenses],
+    ["Requested by", `${p.requester.name} <${p.requester.email}>`],
+  ];
+  return (
+    <Layout brand={CONFIRE} preview={upsellSubject(p)} replyable>
+      <H1>{ADDON_NAME[p.addon]} demo requested</H1>
+      {rows.map(([k, v]) => <P key={k}><b>{k}:</b> {v}</P>)}
+      <Action brand={CONFIRE} href={p.url}>Open in the admin panel</Action>
+      <Fine>Or open this link: {p.url}</Fine>
+    </Layout>
+  );
+}
+
+export const upsellRequestMail = (p: UpsellProps & { to: string }): Mail => ({
+  to: p.to, subject: upsellSubject(p), fromName: CONFIRE.name, replyTo: p.requester.email, body: <UpsellRequestMail {...p} />,
+});
