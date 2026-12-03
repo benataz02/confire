@@ -15,6 +15,7 @@ import { DEDUP_UDF } from "../../configurator/config-quote.ts";
 import { TENANT_HEADER } from "../../platform/tenant.ts";
 import { hasWorkAccount } from "../../platform/auth.ts";
 import { t } from "../../platform/i18n/index.ts";
+import { assertLicense } from "../../platform/license-fence.ts";
 
 // The two ways into a company (spec §4.4, §5.2): an invitation, accepted on its link, and auto-join
 // by a registered email domain. Both run on the supplier's portal page — sign-in lives on the sign-in
@@ -95,6 +96,7 @@ export const onboardingRouter = {
    *  null = no open invitation here; the page falls back to plain sign-in. */
   invitee: portalBase.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
     const tenant = await tenantOf(context.headers.get(TENANT_HEADER));
+    await assertLicense(tenant.id, "portal");
     // sendInvitation lowercases the address and Better Auth stores user emails lowercased.
     const [row] = await db.select({ email: invitation.email, userId: user.id })
       .from(invitation)

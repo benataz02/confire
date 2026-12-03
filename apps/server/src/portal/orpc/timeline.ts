@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { portalMemberProcedure } from "./base.ts";
+import { portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
 import { addComment, type Actor } from "../../lifecycle/lifecycle.ts";
 import { projectDocuments, timelineEvents } from "../../configurator/config-timeline.ts";
 import {
@@ -15,14 +15,17 @@ const actorOf = (c: { user: { id: string }; cardCode: string }): Actor =>
   ({ userId: c.user.id, side: "external", cardCode: c.cardCode });
 const ProjectZ = z.object({ configId: z.uuid() });
 
+// The timeline is the project's: the supplier's Configurator license gates it (the saved views stay open).
+const timelineProcedure = portalMemberProcedure.use(requirePortalConfigurator);
+
 export const timelineRouter = {
-  list: portalMemberProcedure.input(ProjectZ).handler(({ input, context }) =>
+  list: timelineProcedure.input(ProjectZ).handler(({ input, context }) =>
     timelineEvents(context.tenantId, input.configId, actorOf(context))),
 
-  documents: portalMemberProcedure.input(ProjectZ).handler(({ input, context }) =>
+  documents: timelineProcedure.input(ProjectZ).handler(({ input, context }) =>
     projectDocuments(context.tenantId, input.configId, actorOf(context))),
 
-  comment: portalMemberProcedure
+  comment: timelineProcedure
     .input(z.object({ configId: z.uuid(), note: z.string().trim().min(1).max(4000) }))
     .handler(async ({ input, context }) => ({
       id: await addComment(context.tenantId, input.configId, actorOf(context), input.note, false),

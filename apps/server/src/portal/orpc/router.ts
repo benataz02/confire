@@ -1,3 +1,4 @@
+import { licenseOf } from "@confire/db/license";
 import { isInternalMember, portalAuthedProcedure, seatOf, tenantOf } from "./base.ts";
 import { hasWorkspace, portalSeats } from "../members.ts";
 import { brandOf, onboardingRouter } from "./onboarding.ts";
@@ -21,8 +22,10 @@ export const portalRouter = {
     const tenant = await tenantOf(context.headers.get(TENANT_HEADER));
     const { id, name, email, image, emailVerified } = context.user;
     const internal = await isInternalMember(tenant.id, id);
+    // A supplier without the Portal license has no portal: the shell shows its "not available" page.
+    const available = (await licenseOf(tenant.id)).effective.portal;
     const company = internal ? null : ((await seatOf(tenant.id, id)) ?? null);
-    if (company) await rememberActiveOrganization(context.session, tenant.id);
+    if (company && available) await rememberActiveOrganization(context.session, tenant.id);
     return {
       user: { id, name, email, image: image ?? null, emailVerified },
       // Branded (D20): the display name, logo and accent the supplier picked, over its own.
@@ -31,9 +34,10 @@ export const portalRouter = {
       // Where the supplier's own staff belong: the same tenant's workspace.
       internalAppUrl: internal ? appTenantUrl(tenant.slug) : null,
       company,
+      available,
       // What every money figure is in (the internal `me` carries it too). Never throws: a down agent
       // costs the symbol, not the shell.
-      currency: company ? await tenantCurrency(tenant.id) : null,
+      currency: company && available ? await tenantCurrency(tenant.id) : null,
       // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
       impersonating: !!context.session.impersonatedBy,
     };

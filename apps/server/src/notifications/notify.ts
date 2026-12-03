@@ -3,6 +3,7 @@ import {
   db, configModel, configuration, configurationEvent, EXTERNAL_ROLES, lifecycleOf, member, portalCompany, stepInfo, user,
   type Lifecycle, type MovedPayload, type NotificationParams, type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
+import { licenseOf } from "@confire/db/license";
 import { tenantCurrency } from "../sap/b1.ts";
 import { modelLabels } from "@confire/config-engine";
 import { CONFIRE, MAIL_LOCALE, mailLang, type MailLang } from "../platform/mail/layout.tsx";
@@ -155,7 +156,9 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     // The new assignee only: "assigned to you" means nothing to anyone else.
     : type === "request.assigned" ? await staffOf(tenantId, eq(member.userId, (e.payload as { assigneeId: string }).assigneeId))
     : await assigneeOrStaff(tenantId, p.assigneeId);
-  const to = eligible.filter((x) => x.userId !== e.actorUserId);
+  // A supplier without the Portal license tells no client anything (staff still hear of it).
+  const portalOn = type.startsWith("project.") ? (await licenseOf(tenantId)).effective.portal : true;
+  const to = portalOn ? eligible.filter((x) => x.userId !== e.actorUserId) : [];
   if (!to.length) return;
 
   const { slug, brand } = await tenantBrand(tenantId);

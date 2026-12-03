@@ -3,7 +3,9 @@ import { eq } from "drizzle-orm";
 import { db, organization } from "@confire/db";
 import { auth } from "../../platform/auth.ts";
 import { TENANT_HEADER, tenantSlug } from "../../platform/tenant.ts";
+import { allows, licenseOf, type Effective } from "@confire/db/license";
 import { isInternalMember, seatOf } from "../members.ts";
+import { licenseError } from "../../platform/license-fence.ts";
 import { t } from "../../platform/i18n/index.ts";
 
 export { isInternalMember, seatOf };
@@ -55,13 +57,23 @@ export async function tenantOf(slugValue: string | null | undefined) {
 }
 
 /** Signed in, the request's supplier resolved, maybe no company there yet. Refuses the supplier's own
- *  staff: an internal member uses the staff app, never the portal. */
+ *  staff (an internal member uses the staff app, never the portal) and a supplier without the Portal
+ *  license (licensing spec §5.2). */
 export const portalSessionProcedure = portalAuthedProcedure.use(async ({ context, next }) => {
   const tenant = await tenantOf(context.headers.get(TENANT_HEADER));
   if (await isInternalMember(tenant.id, context.user.id)) {
     throw new ORPCError("FORBIDDEN", { message: t("PORTAL_STAFF_REFUSED") });
   }
-  return next({ context: { tenantId: tenant.id, tenant } });
+  const { effective } = await licenseOf(tenant.id);
+  if (!allows(effective, "portal")) throw licenseError("portal");
+  return next({ context: { tenantId: tenant.id, tenant, license: effective } });
+});
+
+/** The Configurator add-on, for the portal's project and model doors (the portal's own projects are
+ *  configurations): over the license portalSessionProcedure read. */
+export const requirePortalConfigurator = os.$context<PortalContext & { license: Effective }>().middleware(({ context, next }) => {
+  if (!allows(context.license, "configurator")) throw licenseError("configurator");
+  return next({});
 });
 
 /** Has a seat at a company of this supplier. */

@@ -16,6 +16,7 @@ export const Route = createFileRoute("/$slug_/onboarding")({
   beforeLoad: async ({ context, params, preload }) => {
     const me = await portalMe(context.queryClient, params.slug, preload);
     if (me.company) throw redirect({ to: "/$slug", params });
+    if (!me.available) throw redirect({ to: "/$slug/unavailable", params });
     // A join is a write: a hover's preload (which follows $slug's redirect here) must never make it.
     if (preload) throw notFound();
     // A failed join is the same as no match: the page below still says how to get in.

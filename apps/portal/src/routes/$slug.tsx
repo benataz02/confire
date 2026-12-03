@@ -9,6 +9,8 @@ import { PortalShell } from "../shell/PortalShell.tsx";
 export const Route = createFileRoute("/$slug")({
   beforeLoad: async ({ context, params, preload }) => {
     const me = await portalMe(context.queryClient, params.slug, preload);
+    // The supplier lacks the Portal license: nothing here works, whatever the seat.
+    if (!me.available) throw redirect({ to: "/$slug/unavailable", params });
     // No seat here: auto-join, or the invite-only page.
     if (!me.company) throw redirect({ to: "/$slug/onboarding", params });
   },

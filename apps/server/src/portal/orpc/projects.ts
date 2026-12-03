@@ -6,7 +6,11 @@ import {
   type ConfigState, type Configuration, type Lifecycle, type PortalPrice,
 } from "@confire/db";
 import { formState, referencedTables } from "@confire/config-engine";
-import { portalBuyerProcedure, portalMemberProcedure } from "./base.ts";
+import { portalBuyerProcedure as buyerProcedure, portalMemberProcedure as memberProcedure, requirePortalConfigurator } from "./base.ts";
+
+// Every project and model door needs the supplier's Configurator license (licensing spec §5.2).
+const portalMemberProcedure = memberProcedure.use(requirePortalConfigurator);
+const portalBuyerProcedure = buyerProcedure.use(requirePortalConfigurator);
 import { quotationIn, tenantConnector, viaB1 } from "../../sap/b1.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../../platform/list-sql.ts";
 import { keepsCandidates, liveProject, loadModel, QueryPageZ, queryTablePage } from "../../configurator/config-project.ts";

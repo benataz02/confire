@@ -4,6 +4,7 @@ import {
   db, EXTERNAL_ROLES, externalRole, invitation, member, organization, PORTAL_ROLES, portalCompany, portalCompanyDomain,
   portalRoleOf, user, type PortalRole,
 } from "@confire/db";
+import { licenseOf } from "@confire/db/license";
 import { mailLang } from "../platform/mail/layout.tsx";
 import { sendMails } from "../platform/mail/mailer.ts";
 import { invitationMail } from "./portal-mail.tsx";
@@ -32,10 +33,10 @@ const seatCompany = and(eq(portalCompany.tenantId, member.organizationId), eq(po
 const portalRole = portalRoleOf(member.role);
 const isExternal = inArray(member.role, EXTERNAL_ROLES);
 
-/** Every supplier this user has a seat at, by supplier name: the sign-in dispatcher's portal rows
+/** Every supplier with the Portal this user has a seat at, by supplier name: the sign-in dispatcher's portal rows
  *  (internal `sap.lobby`) and the portal shell's "Switch supplier" (portal `lobby`). */
-export const portalSeats = (userId: string) =>
-  db
+export const portalSeats = async (userId: string) => {
+  const seats = await db
     .select({
       tenantId: organization.id, slug: organization.slug, tenantName: organization.name, logo: organization.logo,
       cardName: portalCompany.cardName, role: portalRole,
@@ -45,6 +46,10 @@ export const portalSeats = (userId: string) =>
     .innerJoin(organization, eq(organization.id, member.organizationId))
     .where(and(eq(member.userId, userId), isExternal))
     .orderBy(asc(organization.name));
+  // A supplier without the Portal license has no portal to switch to (licensing spec §5.2).
+  const licensed = await Promise.all(seats.map(async (s) => (await licenseOf(s.tenantId)).effective.portal));
+  return seats.filter((_, i) => licensed[i]);
+};
 
 const INVITATION_DAYS = 14;
 
