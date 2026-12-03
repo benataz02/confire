@@ -48,7 +48,7 @@ export const licenseOnMail = (p: LicenseOnProps & { to: string }): Mail => ({
 type UpsellProps = {
   addon: Addon; workspace: string; slug: string; band: string; staff: number; licenses: string; requester: { name: string; email: string }; url: string;
 };
-export const upsellSubject = (p: Pick<UpsellProps, "addon" | "workspace" | "requester">) => `[upsell] ${ADDON_NAME[p.addon]}: ${p.workspace} (${p.requester.name})`;
+const upsellSubject = (p: Pick<UpsellProps, "addon" | "workspace" | "requester">) => `[upsell] ${ADDON_NAME[p.addon]}: ${p.workspace} (${p.requester.name})`;
 
 function UpsellRequestMail(p: UpsellProps) {
   const rows: [string, string][] = [

@@ -23,6 +23,15 @@ async function lacking() {
 }
 const asked = (email: string) => db.select().from(person).where(and(eq(person.tenantId, sales.tenantId), eq(person.email, email)));
 
+test("an add-on the license already allows (demo included) is a CONFLICT", async () => {
+  const on = await makeTenant();
+  const a = await makeUser("admin", on.tenantId);
+  await expect(call(router.license.requestDemo, { addon: "portal" }, { context: { headers: tenantHeaders(on.slug, a.cookie) } })).rejects.toMatchObject({ code: "CONFLICT" });
+  const demo = await makeTenant({ configuratorSince: null, demoSince: new Date() });
+  const d = await makeUser("admin", demo.tenantId);
+  await expect(call(router.license.requestDemo, { addon: "configurator" }, { context: { headers: tenantHeaders(demo.slug, d.cookie) } })).rejects.toMatchObject({ code: "CONFLICT" });
+});
+
 test("a request mails each operator, records the CRM and sets me.license", async () => {
   const w = await lacking();
   const r = await call(router.license.requestDemo, { addon: "configurator" }, { context: { headers: w.headers } });

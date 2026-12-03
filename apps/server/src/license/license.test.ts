@@ -55,6 +55,19 @@ test("demo off on a never-licensed demo workspace leaves it not active; demo on 
   expect(await bells(tenantId, owner.userId)).toHaveLength(0);
 });
 
+test("an add-on switched on under demo, or while inactive, was already on or is still off: nobody is told", async () => {
+  const { tenantId } = await makeTenant({ activeSince: null, configuratorSince: null, portalSince: null, demoSince: new Date() });
+  const owner = await makeUser("owner", tenantId);
+  await setLicense(tenantId, { active: true, configurator: true }, "op");
+  await notificationsSettled();
+  expect(await bells(tenantId, owner.userId)).toHaveLength(0);
+  const q = await makeTenant({ activeSince: null, configuratorSince: null });
+  const qo = await makeUser("owner", q.tenantId);
+  await setLicense(q.tenantId, { configurator: true }, "op");
+  await notificationsSettled();
+  expect(await bells(q.tenantId, qo.userId)).toHaveLength(0);
+});
+
 test("active again tells the admins", async () => {
   const { tenantId } = await makeTenant({ activeSince: null });
   const owner = await makeUser("owner", tenantId);

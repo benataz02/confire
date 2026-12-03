@@ -92,7 +92,7 @@ services:
       TICKETBAI_ENV: ${TICKETBAI_ENV:-}
       # The assistant (apps/server/src/assistant): Claude, staff process only. No key = off everywhere,
       # whatever a workspace's switch says. Unset = claude-sonnet-5-5 (chat, reading), claude-haiku-5-5
-      # (intake), effort high and $25 a month.
+      # (intake) and effort high; the monthly AI ceiling follows the license band.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
       ASSISTANT_INTAKE_MODEL: ${ASSISTANT_INTAKE_MODEL:-}

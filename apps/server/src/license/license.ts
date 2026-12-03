@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, license, licenseGrant, member, organization } from "@confire/db";
-import { effectiveLicense, type Addon, type Band, type LicenseRow } from "@confire/db/license";
+import { allows, effectiveLicense, type Addon, type Band, type LicenseRow } from "@confire/db/license";
 import * as Sentry from "@sentry/bun";
 import { recordDemoRequest } from "../crm/crm.ts";
 import { deliver, staffOf } from "../notifications/notifications.ts";
@@ -42,7 +42,9 @@ export async function setLicense(tenantId: string, patch: LicensePatch, by: stri
     };
     const [row] = await tx.insert(license).values({ tenantId, ...next })
       .onConflictDoUpdate({ target: license.tenantId, set: next }).returning();
-    const turnedOn = (["active", "configurator", "portal"] as const).filter((k) => patch[k] && !old?.[`${k}Since`]);
+    // Effective, not stamped: an add-on switched on under a demo (or while inactive) was already on.
+    const [was, now2] = [effectiveLicense(old), effectiveLicense(row)];
+    const turnedOn = (["active", "configurator", "portal"] as const).filter((k) => patch[k] && !was[k] && now2[k] && !now2.demo);
     return { row: row!, turnedOn };
   });
   for (const l of turnedOn) notifyLicenseOn(tenantId, l, now);
@@ -93,6 +95,8 @@ const ADDON_NAME_OF: Record<Addon, string> = { configurator: "Configurator", por
  *  conditional UPDATE: concurrent callers queue on the row lock and exactly one wins); only that one
  *  mails the operators and writes the CRM. Later calls answer the same date and send nothing. */
 export async function requestDemo(tenantId: string, addon: Addon, by: Requester): Promise<{ demoAt: Date; first: boolean }> {
+  const [cur] = await db.select().from(license).where(eq(license.tenantId, tenantId));
+  if (allows(effectiveLicense(cur), addon)) throw new ORPCError("CONFLICT");
   const col = addon === "configurator" ? license.configuratorDemoAt : license.portalDemoAt;
   const [won] = await db.update(license).set({ [addon === "configurator" ? "configuratorDemoAt" : "portalDemoAt"]: sql`now()` })
     .where(and(eq(license.tenantId, tenantId), isNull(col))).returning();

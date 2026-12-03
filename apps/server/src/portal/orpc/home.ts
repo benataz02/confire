@@ -4,7 +4,8 @@ import { z } from "zod";
 import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db, configuration, configurationEvent, journeyOf, lifecycleOf, rankOf } from "@confire/db";
 import { escapeLiteral, rowsOf, storedQueryRows, type B1Transport } from "@confire/b1";
-import { portalMemberProcedure } from "./base.ts";
+import { portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
+import { allows } from "@confire/db/license";
 import { tenantConnector, viaB1 } from "../../sap/b1.ts";
 import { ALWAYS, type DocEntity } from "../doc-fields.ts";
 import { DOCS, refused } from "../../home/open-counts.ts";
@@ -79,6 +80,8 @@ export const homeRouter = {
   /** The company's open inquiries — not finished, plus the caller's pins, finished or not — each with
    *  its journey, in the page's order, and the banner's figures over the open ones. */
   overview: portalMemberProcedure.handler(async ({ context }) => {
+    // Projects are the Configurator's: without it the page has documents only.
+    if (!allows(context.license, "configurator")) return { figures: figuresOf([]), inquiries: [] as HomeInquiry[] };
     const pins = await pinsOf(context.tenantId, context.user.id);
     const beas = await beasOf(db, context.tenantId);
     const open = notInArray(nextSql(), FINISHED);
@@ -111,7 +114,7 @@ export const homeRouter = {
   }),
 
   /** Pin or unpin one of the company's projects for the caller alone. */
-  pin: portalMemberProcedure.input(z.object({ id: z.uuid(), pinned: z.boolean() })).handler(async ({ input, context }) => {
+  pin: portalMemberProcedure.use(requirePortalConfigurator).input(z.object({ id: z.uuid(), pinned: z.boolean() })).handler(async ({ input, context }) => {
     const [own] = await db.select({ id: configuration.id }).from(configuration)
       .where(and(eq(configuration.id, input.id), mine(context))).limit(1);
     if (!own) throw new ORPCError("NOT_FOUND");
@@ -139,6 +142,6 @@ export const homeRouter = {
 
   /** How far SAP has taken the company's quoted projects (advanceSapSteps). The page refetches the
    *  overview when something changed. */
-  progress: portalMemberProcedure.handler(async ({ context }) =>
+  progress: portalMemberProcedure.use(requirePortalConfigurator).handler(async ({ context }) =>
     ({ changed: (await advanceSapSteps(context.tenantId, eq(configuration.portalCardCode, context.cardCode))).changed })),
 };

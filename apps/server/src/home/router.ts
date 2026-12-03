@@ -20,7 +20,7 @@ export const homeRouter = {
       summary: "The caller's month at a glance",
       description: "The caller's own figures: their drafts (their configurations on their first step), the requests they hold whose move is staff's, what they quoted this month (count and value), plus the workspace's drafts and the client requests nobody holds yet. Postgres only, so it answers with SAP offline.",
     }))
-    .handler(async ({ context: { tenantId, userId } }) => {
+    .handler(async ({ context: { tenantId, userId, license } }) => {
     // The pure rules, per (lifecycle, step), as the lists filter them (`first`, `ours`): the tiles link there.
     const { first: { col: first }, ours: { col: staffMove } } = stepFields();
     const internal = sql`${configuration.portalCardCode} is null`;
@@ -45,7 +45,14 @@ export const homeRouter = {
         .where(eq(configMasterdata.tenantId, tenantId)),
       db.select({ n: count() }).from(invitation).where(and(portalInvitationOf(tenantId), openInvitation())),
     ]);
-    return { ...p!, models: models!.n, syncErrors: md!.syncErrors, openInvitations: inv!.n };
+    // The figures of an add-on the workspace lacks read zero (the shape stays); a client's request needs both.
+    const cfg = license.configurator, requests = cfg && license.portal;
+    return {
+      ...p!, models: models!.n, syncErrors: md!.syncErrors, openInvitations: inv!.n,
+      ...(cfg ? {} : { myDrafts: 0, myQuoted: 0, myQuotedValue: 0, drafts: 0, models: 0 }),
+      ...(requests ? {} : { myInReview: 0, newRequests: 0 }),
+      ...(license.portal ? {} : { openInvitations: 0 }),
+    };
   }),
 
   /** The SAP document tiles' open counts, by entity set: the one home read that goes to SAP, kept apart

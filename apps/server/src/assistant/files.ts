@@ -8,6 +8,7 @@ import { cleanName, FILE_MAX, handle, imageType, readCapped, UUID, whoFor } from
 import { addFile, type Actor } from "../lifecycle/lifecycle.ts";
 import { cachedSheetText, isSheet } from "./sheet.ts";
 import { t as text } from "../platform/i18n/index.ts";
+import { assertLicense } from "../platform/license-fence.ts";
 
 // The files the assistant reads (assistant spec §4.2, §4.9): a configuration's own (`configuration_file`)
 // and, before a configuration exists, a thread's drop (`assistant_file`). PDF, PNG and JPEG, which
@@ -113,6 +114,7 @@ export function assistantFileRoutes(): Hono {
     const threadId = c.req.param("threadId")!;
     if (!UUID.test(threadId)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor("internal", c);
+    await assertLicense(who.tenantId, "active");
     const [t] = await db.select({ id: assistantThread.id }).from(assistantThread).where(and(
       eq(assistantThread.id, threadId), eq(assistantThread.tenantId, who.tenantId), eq(assistantThread.userId, who.actor.userId!),
     )).limit(1);

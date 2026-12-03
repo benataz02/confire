@@ -8,6 +8,7 @@ import { notificationsSettled } from "../notifications/notify.ts";
 import {
   call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_MODEL,
 } from "../../test/harness.ts";
+import { fileRoutes } from "../files/files.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // What the Portal and Configurator licenses do to the customer portal (licensing spec 2026-12-03 §5.2).
@@ -46,6 +47,19 @@ describe("portal license", () => {
     expect(await refusal(call(portalRouter.models.list, undefined, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.timeline.list, { configId: ID }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.docs.metadata, { entity: "Quotations" }, s.on))).not.toContain("FORBIDDEN:");
+  });
+
+  test("without Portal, the portal's file routes answer 403; without Configurator the home shows no projects", async () => {
+    const s = await setup({ portalSince: null });
+    const files = fileRoutes("external");
+    const up = await files.request(`/files/${s.slug}/${ID}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: s.buyer.cookie, "content-type": "application/pdf" } });
+    expect(up.status).toBe(403);
+    expect((await files.request(`/files/${s.slug}/${ID}`, { headers: { cookie: s.buyer.cookie } })).status).toBe(403);
+
+    const c = await setup({ configuratorSince: null });
+    expect(await call(portalRouter.home.overview, undefined, c.on)).toMatchObject({ inquiries: [] });
+    expect(await refusal(call(portalRouter.home.pin, { id: ID, pinned: true }, c.on))).toBe("FORBIDDEN:configurator");
+    expect(await refusal(call(portalRouter.home.progress, undefined, c.on))).toBe("FORBIDDEN:configurator");
   });
 
   test("portalSeats keeps the suppliers with the Portal", async () => {

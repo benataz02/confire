@@ -77,7 +77,7 @@ export async function membershipOf(slugValue: string | null | undefined, userId:
  * join is the tenant boundary: a forged `x-tenant` can only ever select an org the user is already
  * staff of. No license check: only what an inactive workspace keeps (billing) builds on it directly.
  */
-export const pendingProcedure = base.use(requireUser).use(async ({ context, next }) => {
+const pendingProcedure = base.use(requireUser).use(async ({ context, next }) => {
   const row = await membershipOf(context.headers.get(TENANT_HEADER), context.user.id);
   // The slug rides along for what is scoped by it rather than by id: a tenant visual's `tenants`.
   // The SAP access is read at most once per call, and only by a procedure that asks (the closure holds the promise).
@@ -115,7 +115,7 @@ export const userProcedure = pendingProcedure.use(({ context, next }) => {
 export const adminProcedure = userProcedure.use(requireAdmin);
 
 /** An add-on check over the license the membership join read (licensing spec §5.2). */
-export const requireLicense = (need: Addon | "requests") =>
+const requireLicense = (need: Addon | "requests") =>
   base.$context<InitialContext & { license: Effective }>().middleware(({ context, next }) => {
     if (!allows(context.license, need)) throw licenseError(need);
     return next({});
@@ -125,8 +125,7 @@ export const requireLicense = (need: Addon | "requests") =>
 export const configuratorProcedure = userProcedure.use(requireLicense("configurator"));
 export const configuratorAdminProcedure = configuratorProcedure.use(requireAdmin);
 /** Portal: invitations, companies, portal settings. */
-export const portalStaffProcedure = userProcedure.use(requireLicense("portal"));
-export const portalStaffAdminProcedure = portalStaffProcedure.use(requireAdmin);
+export const portalStaffAdminProcedure = userProcedure.use(requireLicense("portal")).use(requireAdmin);
 /** Clients' requests: both add-ons. */
 export const requestsProcedure = userProcedure.use(requireLicense("requests"));
 

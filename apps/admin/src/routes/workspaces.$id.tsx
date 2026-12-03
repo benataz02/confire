@@ -180,6 +180,10 @@ function demoOffText({ row }: LicenseView): string {
 
 /** The License section (licensing spec §5.6), each control built like SapOptional: a switch, its label, a muted line. */
 function License({ id, license: l, onDone }: { id: string; license: LicenseView; onDone: () => void }) {
+  const [ceiling, setCeiling] = useState(l.ai.ceiling);
+  useEffect(() => setCeiling(l.ai.ceiling), [l.ai.ceiling]);
+  // Saved on blur or Enter, not per step click.
+  const saveCeiling = () => { if (ceiling > 0 && ceiling !== l.ai.ceiling) set.mutate({ aiCeilingUsd: ceiling }); };
   const set = useMutation({
     mutationFn: (patch: LicensePatch) => client.licenses.set({ id, ...patch }),
     onSuccess: () => { toast("License saved"); onDone(); },
@@ -224,8 +228,9 @@ function License({ id, license: l, onDone }: { id: string; license: LicenseView;
         <FlexBox alignItems="Center" gap="0.5rem" wrap="Wrap">
           <Text>{`AI this month: ${money(l.ai.cost, "USD")} · allowance ${money(l.ai.allowance, "USD")} · ceiling`}</Text>
           {/* Whole dollars: valuePrecision would flag them invalid. */}
-          <StepInput accessibleName="AI ceiling (USD)" min={1} max={100_000} step={5} value={l.ai.ceiling} disabled={busy}
-            onChange={(e) => { const v = Number(e.target.value); if (v > 0 && v !== l.ai.ceiling) set.mutate({ aiCeilingUsd: v }); }} />
+          <StepInput accessibleName="AI ceiling (USD)" min={1} max={100_000} step={5} value={ceiling} disabled={busy}
+            onChange={(e) => setCeiling(Number(e.target.value))} onBlur={saveCeiling}
+            onKeyDown={(e) => { if (e.key === "Enter") saveCeiling(); }} />
           {row?.aiCeilingUsd != null ? <Button design="Transparent" disabled={busy} onClick={() => set.mutate({ aiCeilingUsd: null })}>Use the band's</Button> : null}
         </FlexBox>
         <Text style={MUTED}>{row?.aiCeilingUsd != null ? "An override of the band's ceiling." : "The band's ceiling."} Past the allowance is a signal; the ceiling stops the AI.</Text>
