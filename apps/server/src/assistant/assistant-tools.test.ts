@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db, configModel, configuration } from "@confire/db";
 import { requireAdmin } from "../orpc/base.ts";
 import { CHAT_TOOLS, GENERAL, pageFor, SKILL_TOOLS, SYSTEM } from "./pages.ts";
-import { SKILL_LIST, SKILLS } from "./skills.ts";
+import { SKILL_LIST, SKILLS, skillsFor } from "./skills.ts";
 import { chat, convertSchemaToJsonSchema, toolDefinition, type AnyServerTool } from "@tanstack/ai";
 import { fakeText } from "@tanstack/ai/testing";
 import { CARD_FIELDS, chatTools, leanSchema, LIST_CAP, mcpTools, missingSources, procedureOf, skillTools, withoutVisuals, type ToolCtx } from "./tools.ts";
@@ -57,6 +57,21 @@ test("every builder route is the model page, and its note says what is open", ()
 test("the model skill is in the catalog, and the prompt routes to it", () => {
   expect(SKILL_LIST.map((s) => s.name)).toContain("model");
   expect(SYSTEM).toContain("→ model");
+});
+
+test("without the Configurator the chat offers only the report skill, under another fingerprint", async () => {
+  const catalog = async (configurator: boolean) => {
+    const fake = fakeText();
+    let desc = "";
+    fake.setResponses([({ request }) => { desc = (request.tools ?? []).find((x: { name: string }) => x.name === "load_skill")?.description ?? ""; return { text: "ok" }; }]);
+    await chat({ adapter: fake, threadId: "t", messages: [{ role: "user", content: "hi" }], tools: [], middleware: [skillsFor(configurator).middleware], stream: false });
+    return desc;
+  };
+  const [on, off] = [await catalog(true), await catalog(false)];
+  for (const s of SKILL_LIST) expect(on).toContain(s.description);
+  expect(off).toContain(SKILL_LIST.find((s) => s.name === "report")!.description);
+  for (const s of SKILL_LIST.filter((s) => s.name !== "report")) expect(off).not.toContain(s.description);
+  expect(skillsFor(false).fingerprint).not.toBe(skillsFor(true).fingerprint);
 });
 
 test("ask_user may carry a detail, drawn above its question: a plan to approve", () => {

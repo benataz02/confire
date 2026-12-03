@@ -13,6 +13,7 @@ import { configuration } from "@confire/db";
 import { auth } from "../platform/auth.ts";
 import { configView } from "../configurator/config-view.ts";
 import { membershipOf } from "../orpc/base.ts";
+import { effectiveLicense } from "@confire/db/license";
 import { staffVisible } from "../lifecycle/lifecycle.ts";
 import { errorStatus } from "../platform/serve.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
@@ -20,7 +21,7 @@ import { chatHasClientContent, readsClientContent } from "./auto.ts";
 import { modelBlock } from "./extract.ts";
 import { ASSISTANT_MODEL, CHAT_EFFORT, chatAdapter, modelOptions } from "./model.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, LANGUAGES, pageFor, REPORT, SYSTEM } from "./pages.ts";
-import { LOAD_SKILL, SKILLS, SKILLS_FINGERPRINT } from "./skills.ts";
+import { LOAD_SKILL, skillsFor } from "./skills.ts";
 import {
   appendMessages, dehydrate, hydrate, ownThread, releaseLease, renewLease, replayable, takeLease, type MessageMeta,
 } from "./threads.ts";
@@ -150,9 +151,9 @@ const schemaOf = (s: AnyServerTool["inputSchema"]): unknown => {
  *  any of them changes the hash, and the thinking of earlier runs is then not sent back (threads.ts
  *  `replayable`). Bump THINKING_EPOCH to drop every stored block once. */
 const THINKING_EPOCH = 1;
-function prefixHash(system: { content: string }[], tools: AnyServerTool[]): string {
+function prefixHash(system: { content: string }[], tools: AnyServerTool[], skills: string): string {
   return createHash("sha256").update(JSON.stringify({
-    epoch: THINKING_EPOCH, adapter: ADAPTER_VERSION, model: ASSISTANT_MODEL, effort: CHAT_EFFORT, skills: SKILLS_FINGERPRINT,
+    epoch: THINKING_EPOCH, adapter: ADAPTER_VERSION, model: ASSISTANT_MODEL, effort: CHAT_EFFORT, skills,
     options: { ...modelOptions(), ...CHAT_OPTIONS },
     system: system.map((p) => p.content),
     tools: tools.map((x) => [x.name, x.description, schemaOf(x.inputSchema)]),
@@ -194,13 +195,16 @@ export function assistantRoutes(): Hono {
     const userId = session.user.id;
 
     let tenantId: string;
+    let skills: ReturnType<typeof skillsFor>;
     let thread: Awaited<ReturnType<typeof ownThread>>;
     let text: string;
     let props: z.infer<typeof PropsZ>;
     let ids: { threadId: string; runId: string };
     let lease: string;
     try {
-      tenantId = (await membershipOf(headers.get(TENANT_HEADER), userId)).tenantId;
+      const membership = await membershipOf(headers.get(TENANT_HEADER), userId);
+      tenantId = membership.tenantId;
+      skills = skillsFor(effectiveLicense(membership.licenseRow).configurator);
       await assertLicense(tenantId, "active");
       rateLimit(userId);
       await assertAssistant(tenantId);
@@ -274,7 +278,7 @@ export function assistantRoutes(): Hono {
     const m: Meter = { tenantId, userId, threadId: thread.id, configId: thread.configId, kind: "chat" };
     const tools = chatTools({ headers, tenantId, userId, thread, meter: m, taint, ...(props.model ? { model: props.model as PageModel } : {}) });
     const systemPrompts = [{ content: SYSTEM, metadata: CACHE }, ...(block ? [{ content: block, metadata: CACHE }] : [])];
-    const prefix = prefixHash(systemPrompts, tools);
+    const prefix = prefixHash(systemPrompts, tools, skills.fingerprint);
 
     // The run's messages are stored as they complete: after each step whose tools have all answered,
     // and once more when it ends, however it ends — so an error or a disconnect never loses what a
@@ -358,7 +362,7 @@ export function assistantRoutes(): Hono {
       // Thinking summarized, so the panel can show it (and Sonnet 5.5's notes between tool calls).
       reasoning: { level: CHAT_EFFORT, summary: true },
       promptCache: "short",
-      middleware: [SKILLS, skillTools(tools), meter(m), actionLog(m), budget(tenantId), guard, refusals, saver],
+      middleware: [skills.middleware, skillTools(tools), meter(m), actionLog(m), budget(tenantId), guard, refusals, saver],
       abortController,
     });
     return toServerSentEventsResponse(stream, { abortController });

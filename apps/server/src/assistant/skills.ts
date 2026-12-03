@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { inlineSkill, withSkills } from "@tanstack/ai-skills";
+import type { ChatMiddleware } from "@tanstack/ai";
 
 // The chat's skills (TanStack AI's Portable Agent Skills): one assistant, which answers general work
 // itself and loads a skill for the jobs that have a workflow of their own — quoting a
@@ -92,15 +93,26 @@ export const SKILL_LIST = [
 
 const TEMPLATE = "Load a skill before work it covers, then follow it; one already loaded in this chat is in the history, so reuse it.\n\n{skills}";
 
-/** The chat's middleware: the `load_skill` tool, its catalog in the tool's description. */
-export const SKILLS = withSkills(SKILL_LIST.map((s) => inlineSkill({ ...s })), {
-  catalogPlacement: "tool-description",
-  instructionTemplate: TEMPLATE,
-});
+/** The skills that need the Configurator (licensing spec): not offered to a workspace without it. */
+const CONFIGURATOR_SKILLS = new Set(["configure", "model"]);
 
-/** What `prefixHash` adds for the middleware's tool, which is not in the run's `tools`: a skill's
- *  edit changes the prefix the model is sent, so earlier thinking is no longer replayed. */
-export const SKILLS_FINGERPRINT = createHash("sha256").update(JSON.stringify({ TEMPLATE, SKILL_LIST })).digest("hex");
+function build(configurator: boolean) {
+  const list = SKILL_LIST.filter((s) => configurator || !CONFIGURATOR_SKILLS.has(s.name));
+  return {
+    /** The chat's middleware: the `load_skill` tool, its catalog in the tool's description. */
+    middleware: withSkills(list.map((s) => inlineSkill({ ...s })), { catalogPlacement: "tool-description", instructionTemplate: TEMPLATE }),
+    /** What `prefixHash` adds for the middleware's tool, which is not in the run's `tools`: a skill's
+     *  edit (or the license's set) changes the prefix the model is sent, so earlier thinking is no longer replayed. */
+    fingerprint: createHash("sha256").update(JSON.stringify({ TEMPLATE, SKILL_LIST: list })).digest("hex"),
+  };
+}
+const BUILT = { true: build(true), false: build(false) };
+
+/** The chat's skills for the workspace's license: fixed per license, so a thread's prefix holds. */
+export const skillsFor = (configurator: boolean): { middleware: ChatMiddleware; fingerprint: string } => BUILT[`${configurator}`];
+
+/** Every skill (evals and tests). */
+export const SKILLS = BUILT.true.middleware;
 
 /** The tool's name, kept clear by context editing (route.ts' CHAT_OPTIONS). */
 export const LOAD_SKILL = "load_skill";

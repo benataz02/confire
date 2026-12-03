@@ -10,8 +10,8 @@ import { assistantSettings, db, organization } from "@confire/db";
 import { auth, TENANT_CLAIM } from "../platform/auth.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
-import { mcpTools, type CallCtx } from "./tools.ts";
-import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
+import { effectiveLicense, type Effective } from "@confire/db/license";
+import { mcpToolNames, mcpTools, type CallCtx } from "./tools.ts";
 import { rateLimit } from "./usage.ts";
 import { loggedTool, type McpWho } from "./actions.ts";
 import { langOf, t, withLang } from "../platform/i18n/index.ts";
@@ -33,24 +33,30 @@ const callCtx = (call: unknown): CallCtx => {
   return { headers: c.headers, mcpUserId: c.mcpUserId };
 };
 
-const serverOf = (tools: ReturnType<typeof mcpTools>) => createMCPServer({
+/** Told to the client when the Configurator's tools are not there, so its AI says why. */
+const NO_CONFIGURATOR = "This workspace does not have the Configurator: configuring products and quoting from a configuration are not available. An admin can ask for a demo in Confire.";
+
+const serverOf = (role: "admin" | "staff", lic: Effective) => createMCPServer({
   name: "confire",
   version: process.env.SENTRY_RELEASE || "dev",
-  tools: tools.map(loggedTool),
+  tools: mcpTools(callCtx).filter((x) => (mcpToolNames(role, lic) as string[]).includes(x.name)).map(loggedTool),
+  ...(lic.configurator ? {} : { instructions: NO_CONFIGURATOR }),
   // Spec 2025 clients elicit (confirm a write) only on an open session; one staff process holds them.
   // ponytail: in-memory sessions (30 idle minutes); a shared store if the staff process ever scales out.
   sessions: "memory",
   onerror: (e) => Sentry.captureException(e),
 });
 
-/** What only an admin may call: the model and masterdata tools, whose procedures are admin-only
- *  (assistant-tools.test.ts checks each). Hidden from a member's list, and each procedure still refuses. */
-const ADMIN_ONLY = new Set<string>([...MODEL_TOOLS, ...MASTERDATA_TOOLS]);
-
-/** One server per tool set, picked per request by the token user's live role. A spec 2025 session
- *  lives in its server: after a role change the client is told the session is gone, and its new
- *  session lists the new set. */
-const servers = { admin: serverOf(mcpTools(callCtx)), staff: serverOf(mcpTools(callCtx).filter((x) => !ADMIN_ONLY.has(x.name))) };
+/** One server per tool set (role × license), picked per request by the token user's live role and the
+ *  workspace's live license. A spec 2025 session lives in its server: after a role or license change the
+ *  client is told the session is gone, and its new session lists the new set. */
+const servers = new Map<string, ReturnType<typeof serverOf>>();
+function serverFor(role: "admin" | "staff", lic: Effective) {
+  const key = `${role}:${lic.configurator}:${lic.portal}`;
+  let s = servers.get(key);
+  if (!s) servers.set(key, (s = serverOf(role, lic)));
+  return s;
+}
 
 /** A refusal before the handshake, as a JSON-RPC error the client can show. */
 const refuse = (status: number, code: string, message: string) =>
@@ -65,12 +71,16 @@ const serveMcp: Parameters<typeof requireMcpAuth>[1] = async (request, claims) =
     .where(eq(organization.id, tenantId)).limit(1);
   if (!org?.slug) return refuse(403, "FORBIDDEN", t("NOT_A_MEMBER"));
   let role: string;
+  let lic: Effective;
   try {
-    ({ role } = await membershipOf(org.slug, userId));
+    const m = await membershipOf(org.slug, userId);
+    role = m.role;
+    lic = effectiveLicense(m.licenseRow);
   } catch (e) {
     if (e instanceof ORPCError) return refuse(403, e.code, e.message);
     throw e;
   }
+  if (!lic.active) return refuse(403, "NOT_ACTIVE", t("LICENSE_ACTIVE"));
   if (!org.mcp) return refuse(403, "MCP_OFF", t("MCP_OFF"));
   // The workspace is the token's, never the request's: these headers are all a tool call sees.
   const headers = new Headers({ [TENANT_HEADER]: org.slug });
@@ -78,7 +88,7 @@ const serveMcp: Parameters<typeof requireMcpAuth>[1] = async (request, claims) =
   if (lang) headers.set("accept-language", lang);
   const clientId = String(claims.azp ?? claims.client_id ?? "");
   const context: McpContext = { headers, mcpUserId: userId, tenantId, clientId };
-  return servers[role === "admin" || role === "owner" ? "admin" : "staff"].handle(request, {
+  return serverFor(role === "admin" || role === "owner" ? "admin" : "staff", lic).handle(request, {
     // Spec 2025 sessions belong to (clientId, sub), so another token cannot resume this one's.
     authInfo: {
       token: request.headers.get("authorization")?.replace(/^\S+\s+/, "") ?? "",

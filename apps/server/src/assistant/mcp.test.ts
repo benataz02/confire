@@ -7,7 +7,8 @@ import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
 import type { AnyServerTool } from "@tanstack/ai";
 import { auth, TENANT_CLAIM } from "../platform/auth.ts";
 import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
-import { manyMessage, MCP_TOOL_NAMES, mcpTools, proposalMessage } from "./tools.ts";
+import { CONFIGURATOR_TOOLS, manyMessage, MCP_TOOL_NAMES, mcpToolNames, mcpTools, proposalMessage } from "./tools.ts";
+import type { Effective } from "@confire/db/license";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { makeTenant, makeUser, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
 import { router } from "../orpc/router.ts";
@@ -42,6 +43,22 @@ test("a bulk confirmation lists every record, before → after, and those left a
   })).toBe("Change 2 Items: U_B — post to SAP?\n• A1 · U_B: — → 12\n• A2 · U_B: 3 → 4\n(1 already had these values)");
 });
 
+test("the MCP tool set follows the license: base only is SAP and home; requests_rows needs both add-ons", () => {
+  const lic = (o: Partial<Effective>): Effective => ({ active: true, demo: false, configurator: true, portal: true, band: "l", ...o });
+  const full = lic({});
+  const baseOnly = lic({ configurator: false, portal: false });
+  const configuratorOnly = lic({ portal: false });
+  const ADMIN_ONLY = new Set<string>([...MODEL_TOOLS, ...MASTERDATA_TOOLS]);
+  expect(mcpToolNames("admin", full)).toEqual([...MCP_TOOL_NAMES]);
+  expect(mcpToolNames("staff", full)).toEqual(MCP_TOOL_NAMES.filter((n) => !ADMIN_ONLY.has(n)));
+  expect(mcpToolNames("admin", baseOnly)).toEqual(["home_overview", "entities_rows", "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy"]);
+  expect(mcpToolNames("staff", baseOnly)).toEqual(mcpToolNames("admin", baseOnly));
+  expect(mcpToolNames("admin", baseOnly)).toEqual(MCP_TOOL_NAMES.filter((n) => !CONFIGURATOR_TOOLS.has(n) && n !== "requests_rows"));
+  expect(mcpToolNames("admin", configuratorOnly)).not.toContain("requests_rows");
+  expect(mcpToolNames("admin", configuratorOnly)).toContain("configs_models");
+  expect(mcpToolNames("admin", lic({ configurator: false }))).not.toContain("requests_rows");
+});
+
 const EDMX = `<?xml version="1.0" encoding="utf-8"?>
 <edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
 <edmx:DataServices><Schema Namespace="SAPB1" xmlns="http://docs.oasis-open.org/odata/ns/edm">
@@ -74,8 +91,8 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
   });
   afterAll(() => { srv?.stop(true); agent?.stop(); });
 
-  async function world(o: { mcp?: boolean } = {}) {
-    const { tenantId, slug } = await makeTenant();
+  async function world(o: { mcp?: boolean; lic?: Parameters<typeof makeTenant>[0] } = {}) {
+    const { tenantId, slug } = await makeTenant(o.lic);
     const u = await makeUser("member", tenantId);
     await db.insert(assistantSettings).values({ tenantId, mcp: o.mcp ?? true });
     await connectTenant(tenantId, agent);
@@ -151,6 +168,33 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     const tok = await token(w.u.userId, w.tenantId);
     await db.delete(member).where(eq(member.userId, w.u.userId)); // removed after the token was issued
     expect((await post(tok, LIST)).status).toBe(403);
+  });
+
+  test("an inactive workspace's token: 403 NOT_ACTIVE before the handshake", async () => {
+    for (const lic of [null, { activeSince: null, configuratorSince: null, portalSince: null }]) {
+      const w = await world({ lic });
+      const res = await post(await token(w.u.userId, w.tenantId), LIST);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: { message: "This workspace is not active. Contact Confire.", data: { code: "NOT_ACTIVE" } } });
+    }
+  });
+
+  test("a base-only workspace: SAP and home tools, and the instructions say why configuring is not there", async () => {
+    const w = await world({ lic: { configuratorSince: null, portalSince: null } });
+    const bearer = await token(w.u.userId, w.tenantId);
+    const init = await post(bearer, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+    expect(init.status).toBe(200);
+    expect(await init.text()).toContain("This workspace does not have the Configurator: configuring products and quoting from a configuration are not available. An admin can ask for a demo in Confire.");
+    const c = await client(bearer);
+    try {
+      expect((await c.tools()).map((t) => t.name)).toEqual(["home_overview", "entities_rows", "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy"]);
+    } finally {
+      await c.close?.();
+    }
+    // A licensed workspace's server says nothing of it.
+    const full = await world();
+    const ok = await post(await token(full.u.userId, full.tenantId), { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+    expect(await ok.text()).not.toContain("does not have the Configurator");
   });
 
   test("tools reach the token's workspace only, whatever x-tenant the request sends", async () => {

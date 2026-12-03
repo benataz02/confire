@@ -27,7 +27,8 @@ import { CHAT_TOOLS, SKILL_TOOLS } from "./pages.ts";
 import { LOAD_SKILL } from "./skills.ts";
 import type { Meter } from "./usage.ts";
 import type { ModelDef } from "@confire/config-engine";
-import { masterdataTools, mcpModelTools, modelTools, type PageModel } from "./model-tools.ts";
+import { MASTERDATA_TOOLS, masterdataTools, MODEL_TOOLS, mcpModelTools, modelTools, type PageModel } from "./model-tools.ts";
+import { allows, type Effective } from "@confire/db/license";
 import { modelGuideTool } from "./model-guide.ts";
 import { masterdataRouter } from "../masterdata/router.ts";
 import { modelsRouter } from "../models/router.ts";
@@ -443,7 +444,23 @@ export const MCP_TOOL_NAMES = [
   "model_guide", "model_get", "model_edit", "model_versions", "model_restore",
   "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
 ] as const;
-type McpToolName = (typeof MCP_TOOL_NAMES)[number];
+export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
+
+/** What only an admin may call: the model and masterdata tools, whose procedures are admin-only
+ *  (assistant-tools.test.ts checks each). Hidden from a member's list, and each procedure still refuses.
+ *  Read at call time: model-tools.ts imports this module back. */
+const adminOnly = (n: string) => ([...MODEL_TOOLS, ...MASTERDATA_TOOLS] as string[]).includes(n);
+
+/** What needs the Configurator (licensing spec): hidden without it, and each procedure still refuses. */
+export const CONFIGURATOR_TOOLS: ReadonlySet<McpToolName> = new Set(MCP_TOOL_NAMES.filter((n) =>
+  /^(configs|model|masterdata)_/.test(n) || n === "timeline_list" || n === "post_quotation"));
+
+/** The MCP surface of a role on a license; `requests_rows` needs both add-ons. */
+export function mcpToolNames(role: "admin" | "staff", lic: Effective): McpToolName[] {
+  return MCP_TOOL_NAMES.filter((n) => (role === "admin" || !adminOnly(n))
+    && (lic.configurator || !CONFIGURATOR_TOOLS.has(n))
+    && (n !== "requests_rows" || allows(lic, "requests")));
+}
 
 /** MCP tool annotations: a client may run a read-only tool without asking, and warns before a
  *  destructive one (one that can overwrite or close what is there; else it only adds). Typed over the
