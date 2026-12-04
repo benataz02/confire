@@ -11,6 +11,7 @@ import { useUiI18n } from "../i18n.ts";
 import {
   cleanValues, isEmptyFilter, isMultiField, isRangeField, pickInitial, viewLabel, type View, type ViewsApi,
 } from "../views/views.ts";
+import { datePattern } from "../format/format.ts";
 import type { FilterField, FilterValue, Row, ViewState } from "../types.ts";
 
 // beas-header (LIST-REPORT-OBJECT-PAGE.md §3.3), split in two because DynamicPage takes the title
@@ -300,7 +301,7 @@ function FilterControl({ field, value, setValue }: {
     // The picker's :host is min-width 15rem, the FilterBar's cells 13.125rem (flex-grown): whenever a
     // row has little width to spare it ran under the next filter. FilterBar's docs say to drop it.
     return (
-      <DateRangePicker style={{ minWidth: "auto" }} valueFormat="yyyy-MM-dd" delimiter="~" accessibleName={field.label}
+      <DateRangePicker style={{ minWidth: "auto" }} valueFormat="yyyy-MM-dd" displayFormat={datePattern()} delimiter="~" accessibleName={field.label}
         value={r.from || r.to ? `${r.from} ~ ${r.to || r.from}` : ""}
         onChange={(e) => {
           const [from = "", to = ""] = (e.detail.value ?? "").split("~").map((s) => s.trim());

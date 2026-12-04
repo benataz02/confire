@@ -5,7 +5,7 @@ import {
   SegmentedButton, SegmentedButtonItem, Select, StepInput, TextArea, Timeline, TimelineItem,
 } from "@ui5/webcomponents-react";
 import { dealStepLabel, pipelineName, type DealStep } from "@confire/db/crm";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { datePattern, formatLocale, timePattern } from "@confire/ui/format/format.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
@@ -132,7 +132,7 @@ export function ActivityComposer({ companyId, dealId, people }: {
           </Select>
         ) : null}
         {dated ? (
-          <DateTimePicker valueFormat={PICKER_FORMAT} displayFormat="medium" value={toPicker(due)} accessibleName={t("CRM_DUE_AT")}
+          <DateTimePicker valueFormat={PICKER_FORMAT} displayFormat={`${datePattern()} ${timePattern()}`} value={toPicker(due)} accessibleName={t("CRM_DUE_AT")}
             placeholder={t("CRM_DUE_AT")} onChange={(e) => setDue(fromPicker(e.detail.value))} />
         ) : null}
         <span style={{ flex: 1 }} />

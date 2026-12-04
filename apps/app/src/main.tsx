@@ -1,3 +1,4 @@
+import "@confire/ui/regional-boot.ts"; // first: UI5 reads its configuration once, at the first config access (i18n.ts does at import)
 import "@confire/ui/global.css";
 import "@ui5/webcomponents-react/dist/Assets.js";
 import "@ui5/webcomponents-ai/dist/Assets.js"; // the AI components' own theme parameters and texts

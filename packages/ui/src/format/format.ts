@@ -2,15 +2,29 @@ import getLocale from "@ui5/webcomponents-base/dist/locale/getLocale.js";
 import { decodeBool } from "@confire/b1";
 import type { FieldType, Option } from "../types.ts";
 
-/** The locale every number and date is drawn in: the UI language — UI5's, so the user menu's choice
- *  or `?sap-ui-language`, else the browser's — the same one UI5's own date pickers use. The browser's
- *  region stays when its language agrees, so English on an en-GB browser still reads 24/10/2026.
- *  Never the browser locale alone (`undefined`): that drew "1,234.50" beside Spanish texts and
- *  ignored a language switch. Display only — B1 and the API always get ISO dates and plain numbers. */
+// Read once: a change of either reloads the page (the Settings dialog, usePreferencesSync). The
+// language stays live: the sign-in pages switch it without a reload.
+const stored = (k: string) => (typeof localStorage === "undefined" ? null : localStorage.getItem(k)) ?? undefined;
+const REGION = stored("region");
+const HOUR_CYCLE = stored("hourCycle");
+
+/** The BCP 47 tag dates and numbers are drawn in: the UI language with the user's region (Settings),
+ *  else the browser's region when its language agrees (English on an en-GB browser reads 24/10/2026),
+ *  else the bare language; the user's 12h/24h choice rides as a `-u-hc-` extension. */
+export function localeTag(ui: string, browser: string | undefined, region?: string, hourCycle?: string): string {
+  const lang = ui.split("-")[0]!;
+  const base = region ? `${lang}-${region}` : browser && browser.split("-")[0] === lang ? browser : ui;
+  return hourCycle ? `${base}-u-hc-${hourCycle}` : base;
+}
+
+/** The locale every number and date is drawn in: the UI language — UI5's, so the user's choice or
+ *  `?sap-ui-language`, else the browser's — with the region and time format from Settings
+ *  (localeTag). Never the browser locale alone (`undefined`): that drew "1,234.50" beside Spanish
+ *  texts and ignored a language switch. Display only — B1 and the API always get ISO dates and
+ *  plain numbers. */
 export function formatLocale(): string {
-  const ui = getLocale().toString();
   const browser = typeof navigator === "undefined" ? undefined : navigator.languages?.[0] ?? navigator.language;
-  return browser && browser.split("-")[0] === ui.split("-")[0] ? browser : ui;
+  return localeTag(getLocale().toString(), browser, REGION, HOUR_CYCLE);
 }
 
 const formats = new Map<string, Intl.NumberFormat>();
@@ -23,6 +37,44 @@ export function numberFormat(locale: string, opts: Intl.NumberFormatOptions): In
   if (!f) formats.set(key, (f = new Intl.NumberFormat(locale, opts)));
   return f;
 }
+
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+/** numberFormat's twin for dates: one Intl.DateTimeFormat per locale and options. */
+export function dateFormat(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(opts)}`;
+  let f = dateFormats.get(key);
+  if (!f) dateFormats.set(key, (f = new Intl.DateTimeFormat(locale, opts)));
+  return f;
+}
+
+// 3 Feb 2026, 09:05: single digits everywhere, so a padded field shows as padded.
+const SAMPLE = new Date(2026, 1, 3, 9, 5);
+
+/** A UI5 pattern ("dd/MM/yyyy", "h:mm a") for what `f` draws, so UI5's pickers show what the text
+ *  beside them does. Literal text with letters is quoted; any space (Intl uses U+202F) is a space. */
+function ui5Pattern(f: Intl.DateTimeFormat): string {
+  const h12 = /^h1[12]$/.test(f.resolvedOptions().hourCycle ?? "");
+  return f.formatToParts(SAMPLE).map(({ type, value }) => {
+    const two = value.length > 1;
+    switch (type) {
+      case "day": return two ? "dd" : "d";
+      case "month": return two ? "MM" : "M";
+      case "year": return value.length === 2 ? "yy" : "yyyy";
+      case "hour": return (h12 ? "h" : "H").repeat(two ? 2 : 1);
+      case "minute": return "mm";
+      case "dayPeriod": return "a";
+      default: {
+        const lit = value.replace(/\s/g, " ");
+        return /\p{L}/u.test(lit) ? `'${lit.replace(/'/g, "''")}'` : lit;
+      }
+    }
+  }).join("");
+}
+
+/** The UI5 `displayFormat` of a date picker in this locale. */
+export const datePattern = (locale = formatLocale()): string => ui5Pattern(dateFormat(locale, {}));
+/** The UI5 pattern of a time (hours and minutes) in this locale. */
+export const timePattern = (locale = formatLocale()): string => ui5Pattern(dateFormat(locale, { timeStyle: "short" }));
 
 // Beas `Uc`, the column type table: how a value of each type reads in a cell, a facet, a display
 // field and the .xlsx export.

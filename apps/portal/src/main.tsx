@@ -1,3 +1,4 @@
+import "@confire/ui/regional-boot.ts"; // first: UI5 reads its configuration once, at the first config access (i18n.ts does at import)
 import "@confire/ui/global.css";
 import "@ui5/webcomponents-react/dist/Assets.js";
 import "@ui5/webcomponents-icons/dist/AllIcons.js"; // ponytail: the whole icon set, as in apps/app — per-icon imports if bundle size bites

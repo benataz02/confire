@@ -8,6 +8,7 @@ import {
 import NoTasks from "@ui5/webcomponents-fiori/dist/illustrations/NoTasks.js"; // used by name, so it goes with the lazy component
 import { CALL_OUTCOMES, channelRule, type Fact } from "@confire/db/crm";
 import { usePhone } from "@confire/ui/format/phone.ts";
+import { datePattern, timePattern } from "@confire/ui/format/format.ts";
 import { t as headT, title } from "../../../head.ts";
 import { orpc } from "../../../orpc.ts";
 import { DatedCheck, dateOnly, dateTime, fromPicker, PICKER_FORMAT, stepWords, toPicker, tomorrowNine, useCrmInvalidate, useT } from "../../../features/crm/shared.tsx";
@@ -237,7 +238,7 @@ function Brief({ companyId, suggestedPerson, onLogged, onBack }: {
               {people.filter((p) => !p.objectedAt).map((p) => <Option key={p.id} data-id={p.id} selected={personId === p.id}>{p.name}</Option>)}
             </Select>
           ) : null}
-          <DateTimePicker valueFormat={PICKER_FORMAT} displayFormat="medium" value={toPicker(at)} accessibleName={t("CRM_DESK_WHEN")}
+          <DateTimePicker valueFormat={PICKER_FORMAT} displayFormat={`${datePattern()} ${timePattern()}`} value={toPicker(at)} accessibleName={t("CRM_DESK_WHEN")}
             onChange={(e) => setAt(fromPicker(e.detail.value) ?? tomorrowNine())} />
           <Text className="confire-crm-muted">{t("CRM_DESK_WHEN_HINT")}</Text>
         </div>

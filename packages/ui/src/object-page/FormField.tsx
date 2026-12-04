@@ -3,7 +3,7 @@ import { decodeBool } from "@confire/b1";
 import { CflField } from "../cfl/CflField.tsx";
 import { statusState } from "../format/documentStatus.ts";
 import { EntityLink, useCanOpen } from "../shell/EntityLink.tsx";
-import { formatValue } from "../format/format.ts";
+import { datePattern, formatValue } from "../format/format.ts";
 import { showLink } from "../shell/navigation.ts";
 import { evalDyn, isEmptyValue } from "../views/validation.ts";
 import type { Control, FormField as Field, Row } from "../types.ts";
@@ -106,7 +106,7 @@ export function FormField({
   // which is also the literal its $filter and PATCH accept.
   if (field.type === "date")
     return (
-      <DatePicker style={width} disabled={disabled} accessibleName={label} valueFormat="yyyy-MM-dd"
+      <DatePicker style={width} disabled={disabled} accessibleName={label} valueFormat="yyyy-MM-dd" displayFormat={datePattern()}
         valueState={state} valueStateMessage={message}
         value={value === null || value === undefined ? "" : String(value).slice(0, 10)}
         onChange={(e) => onChange(e.detail.value || null)} />

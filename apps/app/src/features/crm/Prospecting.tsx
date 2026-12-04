@@ -7,6 +7,7 @@ import {
 import type { Fact, Fit, FitReason, Intent } from "@confire/db/crm";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { client, orpc } from "../../orpc.ts";
+import { datePattern, timePattern } from "@confire/ui/format/format.ts";
 import { dateOnly, fromPicker, PICKER_FORMAT, toPicker, useCrmInvalidate, useT, type ActivityRow, type T } from "./shared.tsx";
 import "./crm.css";
 
@@ -237,7 +238,7 @@ function FillFromNotesDialog({ activityId, ctx, onClose }: { activityId: string;
                   {r.key === "next" && p?.next ? (
                     <span className="confire-crm-inline">
                       {p.next.note}
-                      <DateTimePicker valueFormat={PICKER_FORMAT} displayFormat="medium" accessibleName={t("CRM_DUE_AT")}
+                      <DateTimePicker valueFormat={PICKER_FORMAT} displayFormat={`${datePattern()} ${timePattern()}`} accessibleName={t("CRM_DUE_AT")}
                         value={toPicker(due ?? fromPicker(p.next.dueAt))} onChange={(e) => setDue(fromPicker(e.detail.value))} />
                     </span>
                   ) : r.after}
