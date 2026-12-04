@@ -32,17 +32,20 @@ const ROLE_KEY: Record<string, string> = {
 // the place the session last worked in (staff app or portal), else to their one place, else it renders
 // "Where to?" — which `?choose` asks for outright ("Switch supplier"). No place at all is workspace
 // setup. ?error=<code> (social sign-in, a dead verification link) reads through authErrorMessage.
+// ?add (the user menu's "Add another account") shows the form even when signed in: the multi-session
+// plugin keeps the current account beside the new one.
 export const Route = createFileRoute("/login")({
-  validateSearch: (s: Record<string, unknown>): { redirect?: string; error?: string; choose?: boolean; email?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { redirect?: string; error?: string; choose?: boolean; email?: string; add?: boolean } => ({
     redirect: typeof s.redirect === "string" ? s.redirect : undefined,
     email: typeof s.email === "string" ? s.email : undefined,
     error: typeof s.error === "string" ? s.error : undefined,
     choose: s.choose !== undefined ? true : undefined,
+    add: s.add !== undefined ? true : undefined,
   }),
   beforeLoad: async ({ context, search, location, preload }) => {
     if (currentSlug()) return guardRedirect(authUrl(`/login${location.searchStr}`), preload);
     const data = await context.queryClient.ensureQueryData(sessionQuery);
-    if (!data?.session) return { places: null, email: "" };
+    if (!data?.session || search.add) return { places: null, email: "" };
     const to = safeRedirect(search.redirect);
     if (to) return guardRedirect(to, preload);
     const { workspace, portals } = await context.queryClient.fetchQuery(lobbyQuery);
@@ -72,7 +75,7 @@ function Login() {
 function SignIn() {
   const i18n = useI18n();
   const router = useRouter();
-  const { redirect: redirectTo, error: oauthError, email: invited } = Route.useSearch();
+  const { redirect: redirectTo, error: oauthError, email: invited, add } = Route.useSearch();
   const [email, setEmail] = useState(invited ?? "");
   const [password, setPassword] = useState("");
 
@@ -96,7 +99,9 @@ function SignIn() {
       // staleTime:0 is load-bearing: a cached `null` counts as a cache hit, so ensureQueryData
       // would never refetch after sign-in. Then re-run beforeLoad: signed in, it dispatches.
       await queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 });
-      await router.invalidate();
+      // Added beside another account: drop ?add, or beforeLoad would show the form again.
+      if (add) await router.navigate({ to: "/login", search: (s) => ({ ...s, add: undefined }) });
+      else await router.invalidate();
     },
   });
 

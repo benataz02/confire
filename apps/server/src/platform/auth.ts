@@ -7,6 +7,7 @@ import {
   adminAc as platformAdminAc, defaultStatements as platformStatements, userAc as platformUserAc,
 } from "better-auth/plugins/admin/access";
 import { jwt } from "better-auth/plugins/jwt";
+import { multiSession } from "better-auth/plugins/multi-session";
 import { mcp } from "@better-auth/mcp";
 import { createAccessControl } from "better-auth/plugins/access";
 import { adminAc, defaultStatements, memberAc, ownerAc } from "better-auth/plugins/organization/access";
@@ -303,7 +304,10 @@ export const auth = betterAuth({
       mapProfileToUser: (profile) => ({ emailVerified: microsoftEmailVerified(profile as unknown as Record<string, unknown>) }),
     },
   },
-  plugins: [orgPlugin, adminPlugin, jwt(), mcpPlugin],
+  // multiSession: up to 5 accounts signed in in one browser (a `_multi-` cookie each, on the same domain as
+  // the session cookie); the shells' user menus switch between them. The active one is still the one
+  // session_token cookie, so it is the same account on both hosts. signOut ends all of them.
+  plugins: [orgPlugin, adminPlugin, jwt(), mcpPlugin, multiSession()],
   disabledPaths: Object.values(orgPlugin.endpoints)
     .map((e) => e.path)
     .filter((p): p is string => !!p && !BROWSER_ORG_PATHS.has(p)),

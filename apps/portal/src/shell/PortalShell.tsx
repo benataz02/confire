@@ -17,6 +17,7 @@ import { lobbyQuery, meQuery, notifications, orpc, type Me } from "../orpc.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
 import { initials } from "@confire/ui/format/format.ts";
 import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
+import { useAccounts } from "@confire/ui/shell/accounts.ts";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
 import { DOC_PAGES } from "../features/documents/documents.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/shell/ShellSearch.tsx";
@@ -109,10 +110,10 @@ export function PortalShell() {
       d.rows.map((r) => ({ text: r.name, description: r.modelName, icon: "product", to: `/projects/${r.id}` })) }) },
   ];
 
+  const accounts = useAccounts(authClient.multiSession, me.user.id, me.impersonating);
   const signOut = async () => {
-    await authClient.signOut();
+    await accounts.signOut(() => authClient.signOut());
     queryClient.clear();
-    void hardRedirect(authUrl("/login"));
   };
 
   return (
@@ -161,15 +162,25 @@ export function PortalShell() {
             opener="portal-user-menu"
             onClose={() => setMenuOpen(false)}
             onSignOutClick={() => void signOut()}
-            accounts={
+            showOtherAccounts={accounts.enabled}
+            showEditAccounts={accounts.enabled}
+            onEditAccountsClick={accounts.add}
+            onChangeAccount={accounts.change}
+            accounts={<>
               <UserMenuAccount
+                selected
                 avatarInitials={initials(me.user.name)}
                 avatarSrc={me.user.image ?? undefined}
                 titleText={me.user.name}
                 subtitleText={me.user.email}
                 description={`${me.company.cardName} · ${i18n.getText(ROLE_KEY[me.company.role])}`}
               />
-            }
+              {accounts.others.map((a) => (
+                <UserMenuAccount key={a.session.token} data-token={a.session.token}
+                  avatarInitials={initials(a.user.name)} avatarSrc={a.user.image ?? undefined}
+                  titleText={a.user.name} subtitleText={a.user.email} />
+              ))}
+            </>}
           >
             <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
               onClick={() => { setMenuOpen(false); setSettingsItem("appearance"); }} />

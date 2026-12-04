@@ -11,6 +11,7 @@ import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../roleAreas.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
 import { ImpersonationStrip } from "@confire/ui/shell/ImpersonationStrip.tsx";
+import { useAccounts } from "@confire/ui/shell/accounts.ts";
 import { initials } from "@confire/ui/format/format.ts";
 import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
@@ -203,10 +204,10 @@ function Shell() {
   const assistantAria = useMemo(() => ({ expanded: assistant.open }), [assistant.open]);
   const navItem = (i: SearchHit) => <SideNavigationItem key={i.to} text={i.text} icon={i.icon} data-to={i.to} selected={at(i.to)} />;
 
+  const accounts = useAccounts(authClient.multiSession, user?.id, !!me.data?.impersonating);
   const signOut = async () => {
-    await authClient.signOut();
-    queryClient.clear(); // drop session + role caches, not just the session
-    void hardRedirect(authUrl("/login")); // a page load: nothing of this workspace stays in memory
+    await accounts.signOut(() => authClient.signOut());
+    queryClient.clear(); // drop session + role caches, not just the session (the redirect is a page load)
   };
 
   return (
@@ -256,16 +257,24 @@ function Shell() {
             opener="user-menu-opener"
             onClose={() => setUserMenuOpen(false)}
             onSignOutClick={signOut}
-            accounts={
+            showOtherAccounts={accounts.enabled}
+            showEditAccounts={accounts.enabled}
+            onEditAccountsClick={accounts.add}
+            onChangeAccount={accounts.change}
+            accounts={<>
               <UserMenuAccount
+                selected
                 avatarInitials={initials(user?.name ?? "")}
                 avatarSrc={user?.image ?? undefined}
                 titleText={user?.name}
                 description={user?.email}
               />
-            }
-            showEditAccounts
-            showEditButton
+              {accounts.others.map((a) => (
+                <UserMenuAccount key={a.session.token} data-token={a.session.token}
+                  avatarInitials={initials(a.user.name)} avatarSrc={a.user.image ?? undefined}
+                  titleText={a.user.name} description={a.user.email} />
+              ))}
+            </>}
           >
             <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
               onClick={() => { setUserMenuOpen(false); setSettingsItem("appearance"); }} />
