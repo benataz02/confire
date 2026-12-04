@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { datePattern, formatDate, formatDateTime, formatNumber, localeTag, parseIsoDate, timePattern } from "./format.ts";
+import { dateIn, datePattern, dateTimeIn, formatDate, formatDateTime, formatNumber, localeTag, parseIsoDate, timePattern } from "./format.ts";
 import { firstDayOfWeek } from "../regional-boot.ts";
 
 test("the region decides the tag; without one the browser's region stays when its language agrees", () => {
@@ -12,7 +12,7 @@ test("the region decides the tag; without one the browser's region stays when it
 
 test("the UI5 pickers get the region's own date and time pattern", () => {
   expect(["en-US", "en-ES", "de-DE", "eu-ES", "es-ES"].map((l) => datePattern(l)))
-    .toEqual(["M/d/yyyy", "dd/MM/yyyy", "d.M.yyyy", "yyyy/M/d", "d/M/yyyy"]);
+    .toEqual(["M/d/yyyy", "dd/MM/yyyy", "d.M.yyyy", "yyyy/MM/dd", "d/M/yyyy"]);
   expect(["en-US", "en-ES", "es-ES", "es-ES-u-hc-h12"].map((l) => timePattern(l)))
     .toEqual(["h:mm a", "HH:mm", "H:mm", "h:mm a"]);
 });
@@ -47,4 +47,19 @@ test("the presets show what their names say", () => {
   expect(formatDate(eve, "dayMonthYear")).toContain("2026");
   expect(formatDateTime(new Date(2026, 11, 31, 15, 5))).toContain("31");
   expect(formatDateTime(new Date(2026, 11, 31, 15, 5))).toContain("05");
+});
+
+test("Euskara: every date numeric, year first and zero-padded (Euskaltzaindia, rule 37), times as in Spanish", () => {
+  const feb = new Date(2026, 1, 3, 15, 5, 9);
+  expect(dateIn("eu-ES", feb)).toBe("2026/02/03");
+  expect(dateIn("eu-ES", feb, "dayMonth")).toBe("02/03");
+  expect(dateIn("eu-ES", feb, "dayMonthYear")).toBe("2026/02/03");
+  expect(dateIn("eu-ES", feb, "long")).toBe("2026/02/03, asteartea");
+  expect(dateTimeIn("eu-ES", feb)).toBe("2026/02/03, 15:05");
+  expect(dateTimeIn("eu-ES", feb, "medium")).toBe("2026/02/03, 15:05");
+  expect(dateTimeIn("eu-ES", feb, "dayMonth")).toBe("02/03, 15:05");
+  expect(dateTimeIn("eu-ES", feb, "seconds")).toBe("2026/02/03, 15:05:09");
+  // Every other language keeps the browser's own forms.
+  expect(dateIn("es-ES", feb)).toBe("3/2/2026");
+  expect(dateTimeIn("es-ES", feb)).toBe("3/2/26, 15:05");
 });

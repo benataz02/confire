@@ -156,6 +156,13 @@ Density is **not** in it: UI5 calls it "optimize for touch input", a property of
   `formatNumber`) and `BillingSettings`' `eur` (`money(cents / 100, "EUR")`). Keeps its
   unknown-currency fallback.
 - `v` accepts `Date | string | number`, as the call sites have.
+- **Euskara** (decided 2026-12-04, after the Academy's rules): numbers as Spanish, which Intl's `eu`
+  already draws, with the percent sign first (`% 31,4`, Euskaltzaindia EBO rule 203). Every date in
+  figures, year first, zero-padded (`2026/02/03`, rule 37), whatever the region: the month-name
+  presets become `02/03`, `2026/02/03`, `2026/02/03, asteartea` (Intl's Basque month forms hedge
+  the suffix, "abe. 31(a)"). Date-times are date + time joined as in Spanish (`2026/02/03, 15:05`),
+  never Intl's bracketed `26/12/31 (15:05)`. The pickers' pattern is `yyyy/MM/dd`. Only the
+  charts' month bucket keeps a name (`abe.`).
 - `formatValue` (the Uc type table) and `ago()` use the same.
 
 Every `toLocaleDateString`, `toLocaleTimeString`, `toLocaleString(` and inline `new Intl.

@@ -13,6 +13,7 @@ test("today and yesterday by the calendar day, then the date", () => {
   expect(stampText(boundary, new Date(2026, 10, 1, 8, 0), "es", t)).toBe(`ASSISTANT_YESTERDAY ${short(boundary)}`);
   const old = new Date(2026, 10, 4, 9, 5);
   expect(stampText(old, now, "es", t)).toBe(new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(old));
+  expect(stampText(old, now, "eu-ES", t)).toBe("2026/11/04, 09:05"); // Euskara: figures, year first (format.ts)
 });
 test("the server's stamp first, a live turn's own time next, else none", () => {
   expect(timeOf({ metadata: { at: "2026-11-06T13:34:00.000Z" }, createdAt: new Date(0) })?.toISOString()).toBe("2026-11-06T13:34:00.000Z");

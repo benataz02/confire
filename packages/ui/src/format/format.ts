@@ -84,22 +84,54 @@ function toDate(v: DateLike): Date | null {
   const d = v instanceof Date ? v : new Date(v);
   return Number.isNaN(d.getTime()) ? null : d;
 }
-const draw = (v: DateLike, opts: Intl.DateTimeFormatOptions) => {
-  const d = toDate(v);
-  return d ? dateFormat(formatLocale(), opts).format(d) : "";
+// Euskara writes every date in figures, year first and zero-padded (Euskaltzaindia, rule 37: 1983/03/07).
+// The browser's Basque month-name forms hedge the suffix ("abe. 31(a)") and bracket the time
+// ("26/12/31 (15:05)"), so a date-time is the date and the time joined as in Spanish ("2026/12/31, 15:05").
+// Numbers need nothing: Intl's eu already reads as Spanish, with the Academy's "% 31,4" (rule 203).
+const EU_DAY = { year: "numeric", month: "2-digit", day: "2-digit" } as const;
+const EU_DATE_PRESETS: Record<DatePreset, Intl.DateTimeFormatOptions> = {
+  short: EU_DAY,
+  dayMonth: { month: "2-digit", day: "2-digit" },
+  dayMonthYear: EU_DAY,
+  long: { ...EU_DAY, weekday: "long" },
+  month: DATE_PRESETS.month, // "abe.": a chart's month bucket, no suffix to hedge
 };
+const EU_DATE_TIME_PRESETS: Record<DateTimePreset, [Intl.DateTimeFormatOptions, Intl.DateTimeFormatOptions]> = {
+  short: [EU_DAY, { timeStyle: "short" }],
+  medium: [EU_DAY, { timeStyle: "short" }],
+  dayMonth: [EU_DATE_PRESETS.dayMonth, { timeStyle: "short" }],
+  seconds: [EU_DAY, { timeStyle: "medium" }],
+};
+const isEu = (locale: string) => locale.split("-")[0] === "eu";
+
+/** A day in `locale` ("" for none); formatDate is this in the user's locale. */
+export function dateIn(locale: string, v: DateLike, preset: DatePreset = "short"): string {
+  const d = toDate(v);
+  return d ? dateFormat(locale, (isEu(locale) ? EU_DATE_PRESETS : DATE_PRESETS)[preset]).format(d) : "";
+}
+/** A moment, day and time, in `locale` ("" for none); formatDateTime is this in the user's locale. */
+export function dateTimeIn(locale: string, v: DateLike, preset: DateTimePreset = "short"): string {
+  const d = toDate(v);
+  if (!d) return "";
+  if (!isEu(locale)) return dateFormat(locale, DATE_TIME_PRESETS[preset]).format(d);
+  const [day, time] = EU_DATE_TIME_PRESETS[preset];
+  return `${dateFormat(locale, day).format(d)}, ${dateFormat(locale, time).format(d)}`;
+}
 
 /** A day in the user's locale ("" for none). */
-export const formatDate = (v: DateLike, preset: DatePreset = "short"): string => draw(v, DATE_PRESETS[preset]);
+export const formatDate = (v: DateLike, preset: DatePreset = "short"): string => dateIn(formatLocale(), v, preset);
 /** A moment, day and time, in the user's locale ("" for none). */
-export const formatDateTime = (v: DateLike, preset: DateTimePreset = "short"): string => draw(v, DATE_TIME_PRESETS[preset]);
+export const formatDateTime = (v: DateLike, preset: DateTimePreset = "short"): string => dateTimeIn(formatLocale(), v, preset);
 /** Hours and minutes in the user's locale and time format ("" for none). */
-export const formatTime = (v: DateLike): string => draw(v, { timeStyle: "short" });
+export const formatTime = (v: DateLike): string => {
+  const d = toDate(v);
+  return d ? dateFormat(formatLocale(), { timeStyle: "short" }).format(d) : "";
+};
 
 /** "31/12/2026 · 1.234,56 · 15:05": how a tag draws, for the Settings dialog's example line. */
 export const sampleLine = (tag: string): string => {
   const d = new Date(2026, 11, 31, 15, 5);
-  return [dateFormat(tag, {}).format(d), numberFormat(tag, { minimumFractionDigits: 2 }).format(1234.56),
+  return [dateIn(tag, d), numberFormat(tag, { minimumFractionDigits: 2 }).format(1234.56),
     dateFormat(tag, { timeStyle: "short" }).format(d)].join(" · ");
 };
 
@@ -128,7 +160,7 @@ function ui5Pattern(f: Intl.DateTimeFormat): string {
 }
 
 /** The UI5 `displayFormat` of a date picker in this locale. */
-export const datePattern = (locale = formatLocale()): string => ui5Pattern(dateFormat(locale, {}));
+export const datePattern = (locale = formatLocale()): string => ui5Pattern(dateFormat(locale, isEu(locale) ? EU_DAY : {}));
 /** The UI5 pattern of a time (hours and minutes) in this locale. */
 export const timePattern = (locale = formatLocale()): string => ui5Pattern(dateFormat(locale, { timeStyle: "short" }));
 
