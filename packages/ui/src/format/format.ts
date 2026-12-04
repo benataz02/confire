@@ -47,8 +47,17 @@ export function dateFormat(locale: string, opts: Intl.DateTimeFormatOptions): In
   return f;
 }
 
-/** A quantity or count in the user's locale; `opts` for compact or percent. */
-export const formatNumber = (n: number, opts: Intl.NumberFormatOptions = {}): string => numberFormat(formatLocale(), opts).format(n);
+const NUMBER_PRESETS = {
+  plain: {},
+  // KPIs and chart axes: "2.8M", one decimal.
+  compact: { notation: "compact", maximumFractionDigits: 1 },
+  // A share (0.314) as "31.4%".
+  percent: { style: "percent", maximumFractionDigits: 1 },
+} as const satisfies Record<string, Intl.NumberFormatOptions>;
+export type NumberPreset = keyof typeof NUMBER_PRESETS;
+
+/** A quantity, count or share in the user's locale. */
+export const formatNumber = (n: number, preset: NumberPreset = "plain"): string => numberFormat(formatLocale(), NUMBER_PRESETS[preset]).format(n);
 
 const DATE_PRESETS = {
   short: {},

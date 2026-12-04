@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { datePattern, formatDate, formatDateTime, localeTag, parseIsoDate, timePattern } from "./format.ts";
+import { datePattern, formatDate, formatDateTime, formatNumber, localeTag, parseIsoDate, timePattern } from "./format.ts";
 import { firstDayOfWeek } from "../regional-boot.ts";
 
 test("the region decides the tag; without one the browser's region stays when its language agrees", () => {
@@ -21,6 +21,12 @@ test("the calendar starts where the region's week does", () => {
   expect(firstDayOfWeek("en-US")).toBe(0);
   expect(firstDayOfWeek("es-ES")).toBe(1);
   expect(firstDayOfWeek("en-ES")).toBe(1);
+});
+
+test("numbers come in three named styles", () => {
+  expect(formatNumber(1234.5)).toMatch(/1.?234.5/);
+  expect(formatNumber(1_234_567, "compact")).toMatch(/1[.,]2\s?M/);
+  expect(formatNumber(0.314, "percent")).toMatch(/31[.,]4\s?%/);
 });
 
 test("a missing or garbage date draws nothing, never 'Invalid Date'", () => {

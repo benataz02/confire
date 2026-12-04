@@ -304,7 +304,7 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))", gap: "0.5rem" }} aria-label={t("ASSISTANT_CARD_MONTH")}>
       {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/configurations", search: { first: "yes", mine: "yes" } })}
       {tile(t("HOME_MY_IN_REVIEW"), o.myInReview ?? 0, { to: "/requests", search: { ours: "yes", mine: "yes" } })}
-      {tile(t("HOME_MY_QUOTED"), formatNumber(o.myQuotedValue ?? 0, { notation: "compact", maximumFractionDigits: 1 }), null, "None", currency)}
+      {tile(t("HOME_MY_QUOTED"), formatNumber(o.myQuotedValue ?? 0, "compact"), null, "None", currency)}
       {tile(t("ASSISTANT_CARD_NEW_REQUESTS"), o.newRequests ?? 0, { to: "/requests", search: { ours: "yes", held: "no" } }, (o.newRequests ?? 0) > 0 ? "Critical" : "None")}
     </div>
   );

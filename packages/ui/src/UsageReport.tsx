@@ -8,7 +8,7 @@ import type { RouterClient } from "@orpc/server";
 import type { AppRouter } from "@confire/server/router";
 import { Grid, type GridState } from "./list-report/Grid.tsx";
 import { money } from "./format/money.ts";
-import { dateFormat, formatLocale, numberFormat } from "./format/format.ts";
+import { formatDate, formatNumber } from "./format/format.ts";
 import { sortRows } from "./format/sortRows.ts";
 import type { ListColumn, Row } from "./types.ts";
 
@@ -49,11 +49,6 @@ export function UsageReport({ report, error, getText }: {
   getText: (key: string, ...args: string[]) => string;
 }) {
   const t = getText;
-  const locale = formatLocale();
-  const num = numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
-  const pct = numberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
-  const monthName = dateFormat(locale, { month: "short", timeZone: "UTC" });
-
   const columns = useMemo<ListColumn[]>(() => [
     { key: "name", label: getText("USAGE_COL_USER") },
     { key: "calls", label: getText("USAGE_CALLS"), type: "number", width: 110 },
@@ -102,13 +97,13 @@ export function UsageReport({ report, error, getText }: {
         <Kpi titleText={t("USAGE_COST")} subtitleText={t("USAGE_THIS_MONTH")} value={usd(totals.cost)}
           state={share >= 1 ? "Error" : share >= 0.8 ? "Critical" : "Good"}
           side={[[t("USAGE_LIMIT"), usd(u.limit)], [t("USAGE_LAST_MONTH"), usd(u.months.at(-2)?.cost ?? 0)]]} />
-        <Kpi titleText={t("USAGE_CALLS")} subtitleText={t("USAGE_THIS_MONTH")} value={num.format(totals.calls)}
-          side={[[t("USAGE_CHATS"), num.format(totals.chats)], [t("USAGE_USERS"), num.format(u.users.length)]]} />
+        <Kpi titleText={t("USAGE_CALLS")} subtitleText={t("USAGE_THIS_MONTH")} value={formatNumber(totals.calls, "compact")}
+          side={[[t("USAGE_CHATS"), formatNumber(totals.chats, "compact")], [t("USAGE_USERS"), formatNumber(u.users.length, "compact")]]} />
         <Kpi titleText={t("USAGE_PER_CHAT")} subtitleText={t("USAGE_THIS_MONTH")} value={totals.chats ? usd(totals.cost / totals.chats) : "—"}
-          side={[[t("USAGE_CALLS_PER_CHAT"), totals.chats ? num.format(totals.calls / totals.chats) : "—"]]} />
+          side={[[t("USAGE_CALLS_PER_CHAT"), totals.chats ? formatNumber(totals.calls / totals.chats, "compact") : "—"]]} />
         {/* Cached prompt tokens cost a tenth of fresh ones: the share read from the cache is the lever. */}
-        <Kpi titleText={t("USAGE_CACHE_HIT")} subtitleText={t("USAGE_CACHE_HIT_SUB")} value={prompt ? pct.format(totals.cacheRead / prompt) : "—"}
-          side={[[t("USAGE_COL_INPUT"), num.format(prompt)], [t("USAGE_COL_OUTPUT"), num.format(totals.output)]]} />
+        <Kpi titleText={t("USAGE_CACHE_HIT")} subtitleText={t("USAGE_CACHE_HIT_SUB")} value={prompt ? formatNumber(totals.cacheRead / prompt, "percent") : "—"}
+          side={[[t("USAGE_COL_INPUT"), formatNumber(prompt, "compact")], [t("USAGE_COL_OUTPUT"), formatNumber(totals.output, "compact")]]} />
       </div>
 
       <Card accessibleName={t("USAGE_DAILY")} header={<CardHeader titleText={t("USAGE_DAILY")} subtitleText={t("USAGE_THIS_MONTH")} />}>
@@ -129,7 +124,7 @@ export function UsageReport({ report, error, getText }: {
               // insideBottom — and the chart's 20px top margin holds it when the limit is the top tick).
               chartConfig={{ ...CHART.chartConfig, referenceLine: { value: u.limit, color: "var(--sapCriticalColor)", ifOverflow: "extendDomain",
                 label: { value: t("USAGE_LIMIT"), position: "insideBottomRight", fill: "var(--sapCriticalTextColor)", fontSize: 12 } } }}
-              dimensions={[{ accessor: "at", formatter: (m: string) => monthName.format(new Date(`${m}-01T00:00:00Z`)) }]}
+              dimensions={[{ accessor: "at", formatter: (m: string) => formatDate(`${m}-01T00:00:00Z`, "month") }]}
               measures={[{ accessor: "cost", label: t("USAGE_COST"), formatter: usd, hideDataLabel: true }]} />
           </div>
         </Card>

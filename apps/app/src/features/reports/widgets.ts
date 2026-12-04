@@ -68,9 +68,9 @@ export const filterRows = <T extends Record<string, unknown>>(rows: T[], dimensi
  *  null (no data) as a dash. A currency Intl does not know (B1 codes are free text) goes after it. */
 export function formatValue(v: number | null | undefined, f: Format, currency: string | null): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  if (f === "percent") return formatNumber(v, { style: "percent", maximumFractionDigits: 1 });
+  if (f === "percent") return formatNumber(v, "percent");
   if (f === "money" && currency) return money(v, currency, { compact: true });
-  return formatNumber(v, { notation: "compact", maximumFractionDigits: 1 });
+  return formatNumber(v, "compact");
 }
 
 /** The page's messages (reports spec §3.3: never a silent part of the data): a failed run, each

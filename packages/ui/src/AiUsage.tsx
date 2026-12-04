@@ -9,7 +9,7 @@ import { BarChart, ColumnChart, DonutChart } from "@ui5/webcomponents-react-char
 import type { RouterClient } from "@orpc/server";
 import type { AppRouter } from "@confire/server/router";
 import { Grid, type GridState } from "./list-report/Grid.tsx";
-import { dateFormat, formatLocale, numberFormat } from "./format/format.ts";
+import { formatDate, formatDateTime, formatNumber } from "./format/format.ts";
 import { sortRows } from "./format/sortRows.ts";
 import { CHART, CHART_HEIGHT, grid, Kpi, UsageReport, type UsageReportData } from "./UsageReport.tsx";
 import type { ListColumn, Row } from "./types.ts";
@@ -74,9 +74,6 @@ function CallsChart({ dataset, at, getText }: { dataset: { at: string; calls: nu
 
 function McpReport({ report: u, error, getText }: { report: McpReportData | undefined; error: Error | null; getText: GetText }) {
   const t = getText;
-  const locale = formatLocale();
-  const num = numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
-  const monthName = dateFormat(locale, { month: "short", timeZone: "UTC" });
   const columns = useMemo<ListColumn[]>(() => [
     { key: "name", label: getText("USAGE_COL_USER") },
     { key: "calls", label: getText("USAGE_MCP_CALLS"), type: "number", width: 120 },
@@ -99,20 +96,20 @@ function McpReport({ report: u, error, getText }: { report: McpReportData | unde
     <FlexBox direction="Column" gap="1rem">
       <Text style={LABEL}>{t("USAGE_MCP_SUBTITLE")}</Text>
       <div style={grid("16rem")}>
-        <Kpi titleText={t("USAGE_MCP_CALLS")} subtitleText={t("USAGE_THIS_MONTH")} value={num.format(totals.calls)}
-          side={[[t("USAGE_MCP_ERRORS"), num.format(totals.errors)], [t("USAGE_LAST_MONTH"), num.format(u.months.at(-2)?.calls ?? 0)]]} />
-        <Kpi titleText={t("USAGE_USERS")} subtitleText={t("USAGE_THIS_MONTH")} value={num.format(totals.users)}
-          side={[[t("USAGE_MCP_CLIENTS"), num.format(totals.clients)]]} />
+        <Kpi titleText={t("USAGE_MCP_CALLS")} subtitleText={t("USAGE_THIS_MONTH")} value={formatNumber(totals.calls, "compact")}
+          side={[[t("USAGE_MCP_ERRORS"), formatNumber(totals.errors, "compact")], [t("USAGE_LAST_MONTH"), formatNumber(u.months.at(-2)?.calls ?? 0, "compact")]]} />
+        <Kpi titleText={t("USAGE_USERS")} subtitleText={t("USAGE_THIS_MONTH")} value={formatNumber(totals.users, "compact")}
+          side={[[t("USAGE_MCP_CLIENTS"), formatNumber(totals.clients, "compact")]]} />
         {/* A write over MCP posts only once the user accepts it in their AI's confirmation. */}
-        <Kpi titleText={t("USAGE_MCP_POSTED")} subtitleText={t("USAGE_MCP_POSTED_SUB")} value={num.format(totals.posted)}
-          side={[[t("USAGE_MCP_NOT_POSTED"), num.format(totals.notPosted)]]} />
+        <Kpi titleText={t("USAGE_MCP_POSTED")} subtitleText={t("USAGE_MCP_POSTED_SUB")} value={formatNumber(totals.posted, "compact")}
+          side={[[t("USAGE_MCP_NOT_POSTED"), formatNumber(totals.notPosted, "compact")]]} />
       </div>
       {card(t("USAGE_MCP_DAILY"), t("USAGE_THIS_MONTH"), totals.calls
         ? <CallsChart dataset={u.days} at={(d) => String(Number(d.slice(8)))} getText={getText} />
         : empty)}
       <div style={grid("22rem")}>
         {card(t("USAGE_MCP_MONTHLY"), t("USAGE_MCP_MONTHLY_SUB"),
-          <CallsChart dataset={u.months} at={(m) => monthName.format(new Date(`${m}-01T00:00:00Z`))} getText={getText} />)}
+          <CallsChart dataset={u.months} at={(m) => formatDate(`${m}-01T00:00:00Z`, "month")} getText={getText} />)}
         {card(t("USAGE_MCP_BY_CLIENT"), t("USAGE_THIS_MONTH"), u.clients.length
           ? <DonutChart {...CHART} dataset={u.clients.map((c) => ({ ...c, client: c.client ?? t("USAGE_MCP_CLIENT_UNKNOWN") }))}
             dimension={{ accessor: "client" }} measure={{ accessor: "calls", hideDataLabel: true }} />
@@ -146,7 +143,6 @@ const PRE: CSSProperties = {
 
 function ActionLog({ api, scope, source, getText }: { api: AiUsageApi; scope: string; source: AiSource; getText: GetText }) {
   const t = getText;
-  const when = dateFormat(formatLocale(), { dateStyle: "short", timeStyle: "medium" });
   const q = useInfiniteQuery({
     queryKey: ["ai-actions", scope, source],
     queryFn: ({ pageParam }) => api.actions(source, pageParam),
@@ -173,9 +169,9 @@ function ActionLog({ api, scope, source, getText }: { api: AiUsageApi; scope: st
     tool: r.tool, status: r.ok ? t("USAGE_LOG_OK") : t("USAGE_LOG_FAILED"), ok: r.ok, durationMs: r.durationMs, error: r.error ?? "",
   })) as Row[], state.sortBy), [byId, state.sortBy, t]);
   const cellTemplates = useMemo(() => ({
-    at: (r: Row) => <span>{when.format(new Date(String(r.at)))}</span>,
+    at: (r: Row) => <span>{formatDateTime(String(r.at), "seconds")}</span>,
     status: (r: Row) => <ObjectStatus state={r.ok ? "Positive" : "Negative"} showDefaultIcon>{String(r.status)}</ObjectStatus>,
-  }), [when]);
+  }), []);
 
   if (q.error) return <MessageStrip design="Negative" hideCloseButton>{q.error.message}</MessageStrip>;
   return (
@@ -188,15 +184,15 @@ function ActionLog({ api, scope, source, getText }: { api: AiUsageApi; scope: st
         exportName={t("USAGE_LOG_TITLE")} fill={false} noDataText={t("USAGE_LOG_EMPTY")} />
       <Dialog open={!!open} onClose={() => setOpen(null)} headerText={open?.tool} style={{ width: "min(48rem, 95vw)" }}
         footer={<Bar endContent={<Button design="Emphasized" onClick={() => setOpen(null)}>{t("USAGE_LOG_CLOSE")}</Button>} />}>
-        {open && <ActionDetail a={open} when={when} getText={getText} />}
+        {open && <ActionDetail a={open} getText={getText} />}
       </Dialog>
     </>
   );
 }
 
-function ActionDetail({ a, when, getText: t }: { a: Action; when: Intl.DateTimeFormat; getText: GetText }) {
+function ActionDetail({ a, getText: t }: { a: Action; getText: GetText }) {
   const facts: [string, string][] = [
-    [t("USAGE_LOG_AT"), when.format(new Date(a.at))],
+    [t("USAGE_LOG_AT"), formatDateTime(a.at, "seconds")],
     [t("USAGE_COL_USER"), a.userName ? `${a.userName} (${a.userId})` : a.userId],
     [t("USAGE_LOG_SOURCE"), a.source === "mcp" ? t("USAGE_SOURCE_MCP") : t("USAGE_SOURCE_CHAT")],
     ...(a.source === "mcp" ? [[t("USAGE_LOG_CLIENT"), a.client ? `${a.client} (${a.clientId})` : a.clientId ?? "—"] as [string, string]] : []),
