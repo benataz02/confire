@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bar, BusyIndicator, Card, Icon, MessageStrip, ObjectStatus, Title } from "@ui5/webcomponents-react";
 import { lifecycleOf, movesFor, stepColor, stepState, type Step } from "@confire/db/lifecycle";
 import { retryError } from "@confire/ui/feedback/confirm.ts";
-import { formatLocale, parseIsoDate } from "@confire/ui/format/format.ts";
+import { formatDate, parseIsoDate } from "@confire/ui/format/format.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
@@ -38,7 +38,7 @@ function dueStatus(iso: string | undefined) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.round((d.getTime() - today.getTime()) / 86_400_000);
-  const label = d.toLocaleDateString(formatLocale(), { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  const label = formatDate(d, d.getFullYear() === today.getFullYear() ? "dayMonth" : "dayMonthYear");
   return { label, state: days < 0 ? "Negative" as const : days <= DUE_SOON_DAYS ? "Critical" as const : "None" as const };
 }
 

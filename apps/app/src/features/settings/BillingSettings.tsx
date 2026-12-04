@@ -6,7 +6,8 @@ import {
   TableHeaderCell, TableHeaderRow, TableRow, Text, type InputPropTypes,
 } from "@ui5/webcomponents-react";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDate } from "@confire/ui/format/format.ts";
+import { money } from "@confire/ui/format/money.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
@@ -42,8 +43,6 @@ export function BillingSettings() {
     onSuccess: () => { toast(i18n.getText("BILLING_SAVED")); void qc.invalidateQueries({ queryKey: orpc.billing.profile.key() }); },
   }));
   const fields = (save.error as { data?: { fields?: Partial<Profile> } } | null)?.data?.fields;
-  const day = (d: Date | string) => new Date(d).toLocaleDateString(formatLocale());
-  const eur = (cents: number) => new Intl.NumberFormat(formatLocale(), { style: "currency", currency: "EUR" }).format(cents / 100);
 
   return (
     <>
@@ -87,12 +86,12 @@ export function BillingSettings() {
             return (
               <TableRow key={inv.id} rowKey={inv.id}>
                 <TableCell><Text style={{ fontFamily: "var(--sapFontBoldFamily)" }}>{inv.series}-{inv.number}</Text></TableCell>
-                <TableCell><Text>{day(inv.issuedAt!)}</Text></TableCell>
-                <TableCell><Text>{day(inv.dueDate)}</Text></TableCell>
+                <TableCell><Text>{formatDate(inv.issuedAt!)}</Text></TableCell>
+                <TableCell><Text>{formatDate(inv.dueDate)}</Text></TableCell>
                 <TableCell>
                   <ObjectStatus state={STATUS_STATE[status as keyof typeof STATUS_STATE] ?? "None"}>{i18n.getText(`BILLING_STATUS_${status}`)}</ObjectStatus>
                 </TableCell>
-                <TableCell horizontalAlign="End"><Text>{eur(inv.totalCents)}</Text></TableCell>
+                <TableCell horizontalAlign="End"><Text>{money(inv.totalCents / 100, "EUR")}</Text></TableCell>
                 <TableCell><Link href={`/files/${slug}/invoices/${inv.id}.pdf`} icon="download">{i18n.getText("BILLING_DOWNLOAD")}</Link></TableCell>
               </TableRow>
             );

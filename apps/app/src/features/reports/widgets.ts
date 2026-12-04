@@ -5,6 +5,8 @@ import type { Constraints, EntityConstraints } from "@confire/ui/views/metadata.
 import type { CflDialogConfig, FilterField, FilterValue } from "@confire/ui/types.ts";
 import type { client } from "../../orpc.ts";
 import { sortRows } from "@confire/ui/format/sortRows.ts";
+import { formatNumber } from "@confire/ui/format/format.ts";
+import { money } from "@confire/ui/format/money.ts";
 
 // Moved to @confire/ui (the AI usage report sorts its people with it); re-exported for this file's callers.
 export { sortRows };
@@ -64,18 +66,11 @@ export const filterRows = <T extends Record<string, unknown>>(rows: T[], dimensi
 
 /** A figure as a KPI or an axis shows it: compact, money with its currency, a share as a percent;
  *  null (no data) as a dash. A currency Intl does not know (B1 codes are free text) goes after it. */
-export function formatValue(v: number | null | undefined, f: Format, currency: string | null, locale: string): string {
+export function formatValue(v: number | null | undefined, f: Format, currency: string | null): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  if (f === "percent") return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(v);
-  const compact = { notation: "compact", maximumFractionDigits: 1 } as const;
-  if (f === "money" && currency) {
-    try {
-      return new Intl.NumberFormat(locale, { ...compact, style: "currency", currency }).format(v);
-    } catch {
-      return `${new Intl.NumberFormat(locale, compact).format(v)} ${currency}`;
-    }
-  }
-  return new Intl.NumberFormat(locale, compact).format(v);
+  if (f === "percent") return formatNumber(v, { style: "percent", maximumFractionDigits: 1 });
+  if (f === "money" && currency) return money(v, currency, { compact: true });
+  return formatNumber(v, { notation: "compact", maximumFractionDigits: 1 });
 }
 
 /** The page's messages (reports spec §3.3: never a silent part of the data): a failed run, each

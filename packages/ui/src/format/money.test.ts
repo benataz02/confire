@@ -26,6 +26,13 @@ test("always two decimals, whatever the currency's own digit count is", () => {
   expect(money(1234.5)).toMatch(/50$/);
 });
 
+test("compact money keeps its currency, and an unknown code goes after the figure", () => {
+  const eur = money(1_234_567, "EUR", { compact: true });
+  expect(eur).toMatch(/1[.,]2\s?M/);
+  expect(eur).toContain("€");
+  expect(money(1_234_567, "NOTACODE", { compact: true })).toEndWith(" NOTACODE");
+});
+
 test("one formatter per locale and options, and never one locale's or currency's for another", () => {
   const eur = { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
   expect(numberFormat("es-ES", eur)).toBe(numberFormat("es-ES", { ...eur }));

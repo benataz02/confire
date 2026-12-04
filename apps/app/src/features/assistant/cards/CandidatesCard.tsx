@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, FlexBox, Panel } from "@ui5/webcomponents-react";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatNumber } from "@confire/ui/format/format.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { useI18n } from "../../../i18n.ts";
 import { client, orpc, useCurrency } from "../../../orpc.ts";
@@ -34,7 +34,6 @@ export function CandidatesCard({ configId, view }: { configId: string; view: Con
     const answer = await client.configs.select({ configId, selection: mergeSelection(view.selection.picks, new Set(best.map((b) => b.key)), on) });
     qc.setQueryData(orpc.configs.get.queryKey({ input: { id: configId } }), (prev: ConfigView | undefined) => (prev ? { ...prev, ...answer } : prev));
   };
-  const qtyFmt = new Intl.NumberFormat(formatLocale());
 
   return (
     <FlexBox direction="Column" gap="0.5rem">
@@ -42,7 +41,7 @@ export function CandidatesCard({ configId, view }: { configId: string; view: Con
         columns={[{ key: "qty", label: t("ASSISTANT_QTY"), end: true }, { key: "unit", label: t("ASSISTANT_CARD_UNIT_PRICE"), end: true }, { key: "total", label: t("ASSISTANT_TOTAL"), end: true }]}
         rows={best.map((b) => ({
           id: b.key,
-          cells: { qty: qtyFmt.format(b.q), unit: money(b.unitPrice, currency), total: money(b.total, currency) },
+          cells: { qty: formatNumber(b.q), unit: money(b.unitPrice, currency), total: money(b.total, currency) },
         }))}
         selected={best.filter((b) => picks.has(b.key)).map((b) => b.key)} onSelect={(keys) => void pick(keys)}
         footer={

@@ -13,7 +13,7 @@ import { StepTag } from "@confire/ui/timeline/StepTag.tsx";
 import { stepInfo } from "@confire/db/lifecycle";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
-import { formatLocale, parseIsoDate } from "@confire/ui/format/format.ts";
+import { formatDate, formatNumber, parseIsoDate } from "@confire/ui/format/format.ts";
 import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { PageMessages, useRefusals, type PageMessage } from "@confire/ui/feedback/PageMessages.tsx";
@@ -281,7 +281,7 @@ function Prices({ prices, quotation, quotationError, quotationLoading, currency,
     if (quotationError) return <MessageStrip design="Critical" hideCloseButton>{i18n.getText("PORTAL_QUOTE_UNAVAILABLE", quotationError.message)}</MessageStrip>;
     if (!quotation) return null;
     const cur = quotation.currency || currency;
-    const when = parseIsoDate(quotation.docDate)?.toLocaleDateString(formatLocale()) ?? "";
+    const when = formatDate(parseIsoDate(quotation.docDate));
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: "60rem" }}>
         {prices.declined ? (
@@ -290,7 +290,7 @@ function Prices({ prices, quotation, quotationError, quotationLoading, currency,
         <Text>
           {/* Joined here: a .properties value loses its leading space (PORTAL_QUOTE_VALID's " · "). */}
           {[i18n.getText("PORTAL_QUOTE_OF", String(quotation.docNum), when),
-            quotation.validUntil && i18n.getText("PORTAL_QUOTE_VALID", parseIsoDate(quotation.validUntil)?.toLocaleDateString(formatLocale()) ?? "")].filter(Boolean).join(" ")}
+            quotation.validUntil && i18n.getText("PORTAL_QUOTE_VALID", formatDate(parseIsoDate(quotation.validUntil)))].filter(Boolean).join(" ")}
         </Text>
         <Table headerRow={
           <TableHeaderRow>
@@ -303,7 +303,7 @@ function Prices({ prices, quotation, quotationError, quotationLoading, currency,
           {quotation.lines.map((l, i) => (
             <TableRow key={i}>
               <TableCell><Text>{l.description}</Text></TableCell>
-              <TableCell horizontalAlign="End"><Text>{l.quantity.toLocaleString(formatLocale())}</Text></TableCell>
+              <TableCell horizontalAlign="End"><Text>{formatNumber(l.quantity)}</Text></TableCell>
               <TableCell horizontalAlign="End"><Text>{money(l.unitPrice, cur)}</Text></TableCell>
               <TableCell horizontalAlign="End"><Text>{money(l.lineTotal, cur)}</Text></TableCell>
             </TableRow>
@@ -320,7 +320,7 @@ function Prices({ prices, quotation, quotationError, quotationLoading, currency,
   if (prices.kind === "request") return null;
   const label = prices.kind === "live"
     ? i18n.getText("PORTAL_PRICE_LIVE")
-    : i18n.getText("PORTAL_PRICE_FROZEN", new Date(prices.at).toLocaleDateString(formatLocale()));
+    : i18n.getText("PORTAL_PRICE_FROZEN", formatDate(prices.at));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: "40rem" }}>
       <MessageStrip design="Information" hideCloseButton>{label}</MessageStrip>
@@ -334,7 +334,7 @@ function Prices({ prices, quotation, quotationError, quotationLoading, currency,
         }>
           {prices.rows.map((r) => (
             <TableRow key={r.batchQty}>
-              <TableCell horizontalAlign="End"><Text>{r.batchQty.toLocaleString(formatLocale())}</Text></TableCell>
+              <TableCell horizontalAlign="End"><Text>{formatNumber(r.batchQty)}</Text></TableCell>
               <TableCell horizontalAlign="End"><Text>{priced(money(r.unitPrice, currency), r.from)}</Text></TableCell>
               <TableCell horizontalAlign="End"><Text>{priced(money(r.total, currency), r.from)}</Text></TableCell>
             </TableRow>

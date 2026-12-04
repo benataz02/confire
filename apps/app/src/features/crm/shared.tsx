@@ -5,7 +5,7 @@ import {
   SegmentedButton, SegmentedButtonItem, Select, StepInput, TextArea, Timeline, TimelineItem,
 } from "@ui5/webcomponents-react";
 import { dealStepLabel, pipelineName, type DealStep } from "@confire/db/crm";
-import { datePattern, formatLocale, timePattern } from "@confire/ui/format/format.ts";
+import { datePattern, formatDate, formatDateTime, timePattern } from "@confire/ui/format/format.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
@@ -26,10 +26,8 @@ export function useCrmInvalidate() {
   return () => void qc.invalidateQueries({ queryKey: orpc.crm.key() });
 }
 
-export const dateTime = (v: Date | string | null | undefined) =>
-  v ? new Date(v).toLocaleString(formatLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-export const dateOnly = (v: Date | string | null | undefined) =>
-  v ? new Date(v).toLocaleDateString(formatLocale(), { day: "numeric", month: "short", year: "numeric" }) : "";
+export const dateTime = (v: Date | string | null | undefined) => formatDateTime(v, "dayMonth");
+export const dateOnly = (v: Date | string | null | undefined) => formatDate(v, "dayMonthYear");
 
 /** A DateTimePicker's value (`yyyy-MM-dd'T'HH:mm`, local) and back. */
 export const PICKER_FORMAT = "yyyy-MM-dd'T'HH:mm";

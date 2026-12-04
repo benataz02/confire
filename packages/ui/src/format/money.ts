@@ -15,13 +15,17 @@ import { formatLocale, numberFormat } from "./format.ts";
  * figure would render with 0 decimals under JPY and 3 under KWD. Pinning both is what makes a
  * column of money line up.
  */
-export function money(n: number, currency?: string): string {
-  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+export function money(n: number, currency?: string, opts: { compact?: boolean } = {}): string {
+  // Compact ("€2.8M", a report's KPI or axis) drops the two-decimal pin: one decimal of millions.
+  const digits = opts.compact
+    ? ({ notation: "compact", maximumFractionDigits: 1 } as const)
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   try {
     return numberFormat(formatLocale(), currency ? { style: "currency", currency, ...digits } : digits).format(n);
   } catch {
     // The code is whatever B1 has in OADM, not something this app validated. Intl throws on
     // anything that is not a well-formed ISO 4217 code — never let that take the page down.
-    return `${n.toFixed(2)}${currency ? ` ${currency}` : ""}`;
+    const figure = opts.compact ? numberFormat(formatLocale(), digits).format(n) : n.toFixed(2);
+    return `${figure}${currency ? ` ${currency}` : ""}`;
   }
 }

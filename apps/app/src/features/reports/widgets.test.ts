@@ -39,12 +39,12 @@ test("filterRows keeps the clicked category", () => {
 });
 
 test("formatValue: null is a dash, money compact with its currency, percent", () => {
-  expect(formatValue(null, "money", "EUR", "en")).toBe("—");
-  expect(formatValue(2840000, "money", "EUR", "en")).toBe("€2.8M");
-  expect(formatValue(0.31, "percent", null, "en")).toBe("31%");
-  expect(formatValue(612, "number", null, "en")).toBe("612");
+  expect(formatValue(null, "money", "EUR")).toBe("—");
+  expect(formatValue(2840000, "money", "EUR")).toBe("€2.8M");
+  expect(formatValue(0.31, "percent", null)).toBe("31%");
+  expect(formatValue(612, "number", null)).toBe("612");
   // A currency Intl does not know is written after the number.
-  expect(formatValue(5, "money", "XX$", "en")).toBe("5 XX$");
+  expect(formatValue(5, "money", "XX$")).toBe("5 XX$");
 });
 
 test("messages: a partial dataset, a fallback, a failed run, and a table cut at its cap — never silent", () => {

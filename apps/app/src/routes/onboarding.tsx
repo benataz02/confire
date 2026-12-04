@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon, MessageStrip } from "@ui5/webcomponents-react";
 import { AuthCard, AuthChip, AuthField, AuthHead, AuthSteps } from "@confire/ui/auth/AuthLayout.tsx";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatTime } from "@confire/ui/format/format.ts";
 import { authClient, sessionQuery } from "../auth-client.ts";
 import { AuthLayout } from "../features/auth/AuthLayout.tsx";
 import { DOWNLOAD, useExpired } from "../features/b1/PairingCode.tsx";
@@ -241,7 +241,7 @@ function AgentStep({ slug, signOut }: { slug: string; signOut: () => Promise<voi
               </div>
               {code.data ? (
                 <p className="note">{expired ? i18n.getText("ADMIN_PAIR_EXPIRED")
-                  : i18n.getText("ADMIN_PAIR_VALID", code.data.expiresAt.toLocaleTimeString(formatLocale(), { hour: "2-digit", minute: "2-digit" }))}</p>
+                  : i18n.getText("ADMIN_PAIR_VALID", formatTime(code.data.expiresAt))}</p>
               ) : null}
             </div>
           </li>

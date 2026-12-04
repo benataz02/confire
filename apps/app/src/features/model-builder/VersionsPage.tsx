@@ -7,7 +7,7 @@ import {
   SegmentedButton, SegmentedButtonItem, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, Tag, Text, Title,
 } from "@ui5/webcomponents-react";
 import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDateTime } from "@confire/ui/format/format.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
@@ -24,7 +24,7 @@ import { diffLabels, RESTORE_REFUSAL, restoreBlock } from "./versionDiff.ts";
 export type VersionsSearch = { v?: number; vs?: "current" };
 type Line = Awaited<ReturnType<typeof orpc.models.versions.call>>[number];
 
-const when = (d: Date) => d.toLocaleString(formatLocale(), { dateStyle: "short", timeStyle: "short" });
+const when = (d: Date) => formatDateTime(d);
 
 /** One line's summary: what kind of write it was, or which tabs a save changed. */
 function summary(l: Line, t: Translate, labels: Labels): string {

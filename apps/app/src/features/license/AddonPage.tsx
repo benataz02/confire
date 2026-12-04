@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, FlexBox, MessageStrip, Text, Title } from "@ui5/webcomponents-react";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDate } from "@confire/ui/format/format.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
@@ -31,7 +31,7 @@ export function AddonPage({ addon }: { addon: Addon }) {
       {[1, 2, 3].map((n) => <Text key={n}>{t(`ADDON_${key}_${n}`)}</Text>)}
       <div>
         {demoAt ? (
-          <MessageStrip design="Positive" hideCloseButton>{t("ADDON_DEMO_REQUESTED", new Date(demoAt).toLocaleDateString(formatLocale()))}</MessageStrip>
+          <MessageStrip design="Positive" hideCloseButton>{t("ADDON_DEMO_REQUESTED", formatDate(demoAt))}</MessageStrip>
         ) : (
           <Button design="Emphasized" disabled={ask.isPending} onClick={() => ask.mutate({ addon })}>{t("ADDON_ASK_DEMO")}</Button>
         )}

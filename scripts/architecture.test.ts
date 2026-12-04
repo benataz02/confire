@@ -109,3 +109,13 @@ test("server folders import each other only where they already did (a ratchet)",
   const pairs = [...way].map((w) => w.split(" > ")).filter(([a, b]) => a! < b! && way.has(`${b} > ${a}`)).map(([a, b]) => `${a} <-> ${b}`);
   expect(pairs.sort()).toEqual(TWO_WAY);
 });
+
+test("formatting lives in packages/ui/src/format/", async () => {
+  // User settings spec §5: one module draws every date, time and number, in the user's locale.
+  const FORMATS = /\.toLocale(Date|Time)?String\(|new Intl\.(NumberFormat|DateTimeFormat|RelativeTimeFormat)\b/;
+  const scoped = files.filter((f) => /^(apps\/(app|portal)|packages\/ui)\/src\//.test(f)
+    && !f.startsWith("packages/ui/src/format/") && !/\.test\.tsx?$/.test(f));
+  const offenders: string[] = [];
+  for (const f of scoped) if (FORMATS.test(await Bun.file(posix.join(ROOT, f)).text())) offenders.push(f);
+  expect(offenders).toEqual([]);
+});

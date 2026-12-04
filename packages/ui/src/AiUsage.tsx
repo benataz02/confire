@@ -9,7 +9,7 @@ import { BarChart, ColumnChart, DonutChart } from "@ui5/webcomponents-react-char
 import type { RouterClient } from "@orpc/server";
 import type { AppRouter } from "@confire/server/router";
 import { Grid, type GridState } from "./list-report/Grid.tsx";
-import { formatLocale } from "./format/format.ts";
+import { dateFormat, formatLocale, numberFormat } from "./format/format.ts";
 import { sortRows } from "./format/sortRows.ts";
 import { CHART, CHART_HEIGHT, grid, Kpi, UsageReport, type UsageReportData } from "./UsageReport.tsx";
 import type { ListColumn, Row } from "./types.ts";
@@ -75,8 +75,8 @@ function CallsChart({ dataset, at, getText }: { dataset: { at: string; calls: nu
 function McpReport({ report: u, error, getText }: { report: McpReportData | undefined; error: Error | null; getText: GetText }) {
   const t = getText;
   const locale = formatLocale();
-  const num = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
-  const monthName = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+  const num = numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+  const monthName = dateFormat(locale, { month: "short", timeZone: "UTC" });
   const columns = useMemo<ListColumn[]>(() => [
     { key: "name", label: getText("USAGE_COL_USER") },
     { key: "calls", label: getText("USAGE_MCP_CALLS"), type: "number", width: 120 },
@@ -146,7 +146,7 @@ const PRE: CSSProperties = {
 
 function ActionLog({ api, scope, source, getText }: { api: AiUsageApi; scope: string; source: AiSource; getText: GetText }) {
   const t = getText;
-  const when = new Intl.DateTimeFormat(formatLocale(), { dateStyle: "short", timeStyle: "medium" });
+  const when = dateFormat(formatLocale(), { dateStyle: "short", timeStyle: "medium" });
   const q = useInfiniteQuery({
     queryKey: ["ai-actions", scope, source],
     queryFn: ({ pageParam }) => api.actions(source, pageParam),

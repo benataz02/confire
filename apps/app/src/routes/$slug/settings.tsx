@@ -8,7 +8,7 @@ import {
 } from "@ui5/webcomponents-react";
 import { useViewportRange } from "@ui5/webcomponents-react-base/hooks";
 import { NotificationSettings } from "@confire/ui/notifications/Notifications.tsx";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDateTime } from "@confire/ui/format/format.ts";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, notifications, orpc, useIsAdmin } from "../../orpc.ts";
@@ -172,7 +172,7 @@ function AgentBlocks() {
                   </FormItem>
                 ) : null}
                 <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_LAST_OK")}</Label>}>
-                  <Text>{s.lastOkAt ? s.lastOkAt.toLocaleString(formatLocale()) : none}</Text>
+                  <Text>{s.lastOkAt ? formatDateTime(s.lastOkAt, "seconds") : none}</Text>
                 </FormItem>
                 </FormGroup>
               </Form>

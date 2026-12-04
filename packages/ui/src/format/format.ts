@@ -47,6 +47,53 @@ export function dateFormat(locale: string, opts: Intl.DateTimeFormatOptions): In
   return f;
 }
 
+/** A quantity or count in the user's locale; `opts` for compact or percent. */
+export const formatNumber = (n: number, opts: Intl.NumberFormatOptions = {}): string => numberFormat(formatLocale(), opts).format(n);
+
+const DATE_PRESETS = {
+  short: {},
+  dayMonth: { day: "numeric", month: "short" },
+  dayMonthYear: { day: "numeric", month: "short", year: "numeric" },
+  long: { weekday: "long", day: "numeric", month: "long" },
+  // The usage charts' month buckets are UTC midnights: read in UTC, or west of Greenwich shows the month before.
+  month: { month: "short", timeZone: "UTC" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+const DATE_TIME_PRESETS = {
+  short: { dateStyle: "short", timeStyle: "short" },
+  medium: { dateStyle: "medium", timeStyle: "short" },
+  dayMonth: { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+  seconds: { dateStyle: "short", timeStyle: "medium" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+export type DatePreset = keyof typeof DATE_PRESETS;
+export type DateTimePreset = keyof typeof DATE_TIME_PRESETS;
+
+type DateLike = Date | string | number | null | undefined;
+/** A timestamp as a Date; null for nothing or garbage. A B1 day-only value goes through
+ *  parseIsoDate first: `new Date` reads its "T00:00:00Z" as UTC, the day before west of Greenwich. */
+function toDate(v: DateLike): Date | null {
+  if (v === null || v === undefined || v === "") return null;
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+const draw = (v: DateLike, opts: Intl.DateTimeFormatOptions) => {
+  const d = toDate(v);
+  return d ? dateFormat(formatLocale(), opts).format(d) : "";
+};
+
+/** A day in the user's locale ("" for none). */
+export const formatDate = (v: DateLike, preset: DatePreset = "short"): string => draw(v, DATE_PRESETS[preset]);
+/** A moment, day and time, in the user's locale ("" for none). */
+export const formatDateTime = (v: DateLike, preset: DateTimePreset = "short"): string => draw(v, DATE_TIME_PRESETS[preset]);
+/** Hours and minutes in the user's locale and time format ("" for none). */
+export const formatTime = (v: DateLike): string => draw(v, { timeStyle: "short" });
+
+/** "31/12/2026 · 1.234,56 · 15:05": how a tag draws, for the Settings dialog's example line. */
+export const sampleLine = (tag: string): string => {
+  const d = new Date(2026, 11, 31, 15, 5);
+  return [dateFormat(tag, {}).format(d), numberFormat(tag, { minimumFractionDigits: 2 }).format(1234.56),
+    dateFormat(tag, { timeStyle: "short" }).format(d)].join(" · ");
+};
+
 // 3 Feb 2026, 09:05: single digits everywhere, so a padded field shows as padded.
 const SAMPLE = new Date(2026, 1, 3, 9, 5);
 
@@ -116,7 +163,7 @@ export function formatValue(v: unknown, type?: FieldType, options?: Option[], in
       return decodeBool(v) ? "✓" : "–";
     case "date": {
       const d = parseIsoDate(v);
-      return d ? d.toLocaleDateString(formatLocale()) : String(v);
+      return d ? formatDate(d) : String(v);
     }
     case "number":
       return typeof v === "number" && !integer ? numberFormat(formatLocale(), { maximumFractionDigits: 6 }).format(v) : String(v);
@@ -136,10 +183,13 @@ export const firstName = (user?: { name?: string | null; email?: string | null }
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 31_536_000], ["month", 2_592_000], ["week", 604_800], ["day", 86_400], ["hour", 3_600], ["minute", 60],
 ];
+const relFormats = new Map<string, Intl.RelativeTimeFormat>();
 /** "5 minutes ago", in the page's UI5 language. */
 export function ago(d: Date): string {
   const s = (new Date(d).getTime() - Date.now()) / 1000;
-  const f = new Intl.RelativeTimeFormat(formatLocale(), { numeric: "auto" });
+  const locale = formatLocale();
+  let f = relFormats.get(locale);
+  if (!f) relFormats.set(locale, (f = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })));
   const unit = UNITS.find(([, n]) => Math.abs(s) >= n);
   return unit ? f.format(Math.round(s / unit[1]), unit[0]) : f.format(0, "minute");
 }

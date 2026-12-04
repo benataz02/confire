@@ -10,7 +10,7 @@ import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
 import { Tile } from "@confire/ui/home/Tile.tsx";
 import { RouterLink } from "@confire/ui/shell/RouterLink.tsx";
 import { money } from "@confire/ui/format/money.ts";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDate } from "@confire/ui/format/format.ts";
 import { useGreeting } from "@confire/ui/home/greeting.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 import { DOC_PAGES } from "../../features/documents/documents.ts";
@@ -30,8 +30,7 @@ const NEXT_STATE: Partial<Record<Next, "Critical" | "Negative" | "Positive" | "N
 const keyOf = (next: Next) => next.toUpperCase();
 
 /** A date-only string is a calendar day, not UTC midnight (which shows the day before west of Greenwich). */
-const day = (at: string) => new Date(at.length === 10 ? `${at}T00:00` : at)
-  .toLocaleDateString(formatLocale(), { day: "numeric", month: "short" });
+const day = (at: string) => formatDate(new Date(at.length === 10 ? `${at}T00:00` : at), "dayMonth");
 
 function Home() {
   const i18n = useI18n();

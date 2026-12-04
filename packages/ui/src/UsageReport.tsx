@@ -8,7 +8,7 @@ import type { RouterClient } from "@orpc/server";
 import type { AppRouter } from "@confire/server/router";
 import { Grid, type GridState } from "./list-report/Grid.tsx";
 import { money } from "./format/money.ts";
-import { formatLocale } from "./format/format.ts";
+import { dateFormat, formatLocale, numberFormat } from "./format/format.ts";
 import { sortRows } from "./format/sortRows.ts";
 import type { ListColumn, Row } from "./types.ts";
 
@@ -50,9 +50,9 @@ export function UsageReport({ report, error, getText }: {
 }) {
   const t = getText;
   const locale = formatLocale();
-  const num = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
-  const pct = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
-  const monthName = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+  const num = numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+  const pct = numberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
+  const monthName = dateFormat(locale, { month: "short", timeZone: "UTC" });
 
   const columns = useMemo<ListColumn[]>(() => [
     { key: "name", label: getText("USAGE_COL_USER") },

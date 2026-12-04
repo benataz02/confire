@@ -15,7 +15,6 @@ import type { ListQuery } from "@confire/ui/types.ts";
 import { meQuery, orpc, useCurrency, useIsAdmin } from "../../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../../roleAreas.ts";
-import { formatLocale } from "@confire/ui/format/format.ts";
 import { useI18n } from "../../i18n.ts";
 import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../../features/b1/index.ts";
 import { b1Label } from "../../features/b1/localize.ts";
@@ -128,7 +127,7 @@ function Home() {
         {
           id: "myQuoted", title: t("HOME_MY_QUOTED"), icon: "sales-document", wide: true,
           subtitle: o && t(o.myQuoted === 1 ? "HOME_QUOTATIONS_ONE" : "HOME_QUOTATIONS_MANY", String(o.myQuoted)),
-          value: o && formatValue(o.myQuotedValue, "money", currency ?? null, formatLocale()),
+          value: o && formatValue(o.myQuotedValue, "money", currency ?? null),
         },
       ],
     },
@@ -147,7 +146,7 @@ function Home() {
         // wide tile, as My quoted value does. The report's subtitle stays on its page.
         ...(reports ?? []).map((r): TileProps => ({
           title: r.title || t("REPORT_UNTITLED"), icon: "business-objects-experience", wide: r.format === "money",
-          value: r.value === null ? undefined : formatValue(r.value, r.format, r.currency, formatLocale()),
+          value: r.value === null ? undefined : formatValue(r.value, r.format, r.currency),
           to: `/reports/${r.id}`,
         })),
       ],

@@ -4,7 +4,7 @@ import {
   BusyIndicator, Button, FlexBox, Form, FormGroup, FormItem, Input, Label, Link, MessageStrip, ObjectStatus, Switch, Table,
   TableCell, TableHeaderCell, TableHeaderRow, TableRow, Text,
 } from "@ui5/webcomponents-react";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDateTime } from "@confire/ui/format/format.ts";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
@@ -86,7 +86,7 @@ export function EmailSettings({ result, onResultClose }: { result?: string; onRe
                         <Text>{s.connectedBy ?? "—"}</Text>
                       </FormItem>
                       <FormItem labelContent={<Label showColon>{i18n.getText("EMAIL_CONNECTED_AT")}</Label>}>
-                        <Text>{s.connectedAt ? s.connectedAt.toLocaleString(formatLocale()) : "—"}</Text>
+                        <Text>{s.connectedAt ? formatDateTime(s.connectedAt, "seconds") : "—"}</Text>
                       </FormItem>
                     </FormGroup>
                   </Form>

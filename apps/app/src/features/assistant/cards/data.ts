@@ -1,7 +1,7 @@
 import type { ListQuery, ValueState } from "@confire/ui/types.ts";
 import { stepLabel, type StepView } from "@confire/ui/timeline/stepView.ts";
 import { DOCUMENT_STATUS, documentStatusText, statusState } from "@confire/ui/format/documentStatus.ts";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDate } from "@confire/ui/format/format.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { entityPath } from "@confire/ui/shell/navigation.ts";
 
@@ -45,10 +45,7 @@ export function requestItems(out: Page<RequestRow>, t: T): ListCardData {
   };
 }
 
-const date = (v: unknown) => {
-  const d = typeof v === "string" || v instanceof Date ? new Date(v) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(formatLocale()) : "";
-};
+const date = (v: unknown) => formatDate(typeof v === "string" || v instanceof Date ? v : null);
 
 /** SAP rows. A link only where `canOpen` says the reader may open the page. */
 export function documentItems(entity: string, out: Page<Record<string, unknown>>, canOpen: (route: string) => boolean, t: T): ListCardData {

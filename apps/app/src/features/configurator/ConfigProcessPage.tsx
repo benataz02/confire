@@ -18,7 +18,7 @@ import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { chaptersOf, mergeEntries, stepDates } from "@confire/ui/timeline/chapters.ts";
 import { JourneyBar } from "@confire/ui/journey/JourneyBar.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatDate } from "@confire/ui/format/format.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { configuratorSections } from "@confire/ui/configurator/ConfiguratorForm.tsx";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
@@ -219,7 +219,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   // A done step's date: the move into it (stepDates), "29 Oct".
   const keys = view.journey.labels.map((s) => s.key);
   const dates = stepDates(chaptersOf(mergeEntries(timeline.data?.events, undefined), keys), keys.length)
-    .map((d) => (d === undefined ? undefined : new Date(d).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" })));
+    .map((d) => (d === undefined ? undefined : formatDate(d, "dayMonth")));
   // The items grid and the rail price one batch quantity at a time — every quantity is in the view.
   const itemsDef = itemsTableOf(model.definition);
   const itemQty = batches.find((b) => b === viewQty) ?? batches[0];

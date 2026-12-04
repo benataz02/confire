@@ -7,7 +7,7 @@ import "@ui5/webcomponents-fiori/dist/illustrations/NoActivities.js";
 import { addCustomCSS } from "@ui5/webcomponents-base/dist/Theming.js";
 import { useUiI18n } from "../i18n.ts";
 import { money } from "../format/money.ts";
-import { formatLocale, parseIsoDate } from "../format/format.ts";
+import { formatDate, formatDateTime, parseIsoDate } from "../format/format.ts";
 import { PrintActions } from "../feedback/PrintActions.tsx";
 import { FILE_MAX_MB, fileSize, fileUrl } from "../files.ts";
 import { Composer, type ComposerLook } from "./Composer.tsx";
@@ -71,7 +71,7 @@ type DocumentSent = { entity: string; docEntry: number; docNum: number | null; f
 /** Why it was not emailed, in words: the two codes, else Microsoft's (or the print's) own message. */
 const NOT_EMAILED: Record<string, string> = { NO_EMAIL: "UI_EVT_DOC_NO_EMAIL", NOT_CONNECTED: "UI_EVT_DOC_NOT_CONNECTED" };
 
-const when = (d: Date) => d.toLocaleString(formatLocale(), { dateStyle: "medium", timeStyle: "short" });
+const when = (d: Date) => formatDateTime(d, "medium");
 
 // The reader's own items (`data-mine`) read like a chat's: text on the right and the bubble's point
 // with it, the icons staying down one line. TimelineItem has no side and no ::part, so this goes into
@@ -147,7 +147,7 @@ export function ProjectTimeline({
     const name = step ? stepLabel(step, t) : "";
     const days = c.entries.map((x) => (x.kind === "doc" ? parseIsoDate(x.d.docDate)?.getTime() ?? 0 : x.at)).filter(Boolean);
     if (!days.length) return name;
-    const day = (t: number) => new Date(t).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" });
+    const day = (t: number) => formatDate(t, "dayMonth");
     const [from, to] = [day(Math.min(...days)), day(Math.max(...days))];
     return i18n.getText("UI_CHAPTER_TITLE", name, from === to ? from : `${from} – ${to}`);
   };
@@ -213,7 +213,7 @@ export function ProjectTimeline({
       <TimelineItem key={x.kind === "doc" ? `${x.d.entity}:${x.d.docEntry}` : x.e.id} icon={(entity && ENTITY[entity]?.icon) || look.icon}
         state={sent?.to.length ? "Positive" : x.kind === "doc" ? "None" : look.state ?? "None"} titleText={title}
         name={named ? e?.actorName ?? undefined : undefined} data-mine={mine || undefined}
-        subtitleText={e && !step ? when(new Date(e.at)) : parseIsoDate(doc?.docDate ?? step!.docDate)?.toLocaleDateString(formatLocale())}
+        subtitleText={e && !step ? when(new Date(e.at)) : formatDate(parseIsoDate(doc?.docDate ?? step!.docDate))}
         style={tipVars(title, e?.visibility === "internal" ? i18n.getText("UI_INTERNAL_TAG") : undefined)}>
         {/* The body sits on its side as a block; a note's lines still read from the left. */}
         <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", textAlign: "start", alignItems: mine ? "flex-end" : "flex-start" }}>

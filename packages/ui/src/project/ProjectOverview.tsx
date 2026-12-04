@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { DynamicPage, DynamicPageHeader, DynamicPageTitle, Label, Title, Toolbar, type DynamicPageDomRef, type DynamicPageHeaderDomRef } from "@ui5/webcomponents-react";
 import type { Step } from "@confire/db/lifecycle";
-import { formatLocale } from "../format/format.ts";
+import { formatDate } from "../format/format.ts";
 import { JourneyBar } from "../journey/JourneyBar.tsx";
 import type { JourneyNext, Side } from "../journey/ring.ts";
 import { StepTag } from "../timeline/StepTag.tsx";
@@ -56,7 +56,7 @@ export function ProjectOverview({ side, title, subtitle, breadcrumbs, step, acti
   // A done step's date: its chapter's milestone (stepDates), drawn as "29 Oct".
   const keys = journey.labels.map((s) => s.key);
   const dates = useMemo(() => stepDates(chaptersOf(mergeEntries(feed.events, feed.documents), keys), keys.length)
-    .map((t) => (t === undefined ? undefined : new Date(t).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" }))),
+    .map((t) => (t === undefined ? undefined : formatDate(t, "dayMonth"))),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keys is journey.labels' keys
   [feed.events, feed.documents, keys.join()]);
 

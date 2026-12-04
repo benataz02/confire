@@ -7,7 +7,7 @@ import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { TimelineEvent } from "@confire/ui/timeline/ProjectTimeline.tsx";
 import { confirm, promptNote } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
-import { formatLocale, parseIsoDate } from "@confire/ui/format/format.ts";
+import { formatDate, parseIsoDate } from "@confire/ui/format/format.ts";
 import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { money } from "@confire/ui/format/money.ts";
@@ -129,7 +129,7 @@ function ProjectPage({ id }: { id: string }) {
             <Text style={{ fontFamily: "var(--sapFontBoldFamily)" }}>
               {/* Joined here: a .properties value loses its leading space (PORTAL_QUOTE_VALID's " · "). */}
               {[t("PORTAL_TOTAL_AMOUNT", money(qd.docTotal, cur)),
-                qd.validUntil && t("PORTAL_QUOTE_VALID", parseIsoDate(qd.validUntil)?.toLocaleDateString(formatLocale()) ?? "")].filter(Boolean).join(" ")}
+                qd.validUntil && t("PORTAL_QUOTE_VALID", formatDate(parseIsoDate(qd.validUntil)))].filter(Boolean).join(" ")}
             </Text>
           ) : quotation.fetchStatus === "fetching" ? <BusyIndicator active delay={0} size="S" /> : null}
           <span style={{ flex: 1 }} />

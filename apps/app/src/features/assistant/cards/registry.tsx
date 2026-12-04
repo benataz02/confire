@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AnalyticalCardHeader, Button, Card, Link, ObjectStatus, Text } from "@ui5/webcomponents-react";
 import { useCanOpen } from "@confire/ui/shell/EntityLink.tsx";
-import { formatLocale, formatValue } from "@confire/ui/format/format.ts";
+import { formatNumber, formatValue } from "@confire/ui/format/format.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { ProjectTimeline, type TimelineEvent } from "@confire/ui/timeline/ProjectTimeline.tsx";
@@ -296,7 +296,6 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
   const t = useText();
   const open = useLinks();
   const currency = useCurrency();
-  const compact = new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 });
   const tile = (title: string, value: number | string, link: CardLink | null, state: "None" | "Critical" = "None", scale?: string) => (
     <Card key={title} header={<AnalyticalCardHeader titleText={title} value={String(value)} scale={scale} state={state}
       onClick={link ? () => open(link) : undefined} />} />
@@ -305,7 +304,7 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))", gap: "0.5rem" }} aria-label={t("ASSISTANT_CARD_MONTH")}>
       {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/configurations", search: { first: "yes", mine: "yes" } })}
       {tile(t("HOME_MY_IN_REVIEW"), o.myInReview ?? 0, { to: "/requests", search: { ours: "yes", mine: "yes" } })}
-      {tile(t("HOME_MY_QUOTED"), compact.format(o.myQuotedValue ?? 0), null, "None", currency)}
+      {tile(t("HOME_MY_QUOTED"), formatNumber(o.myQuotedValue ?? 0, { notation: "compact", maximumFractionDigits: 1 }), null, "None", currency)}
       {tile(t("ASSISTANT_CARD_NEW_REQUESTS"), o.newRequests ?? 0, { to: "/requests", search: { ours: "yes", held: "no" } }, (o.newRequests ?? 0) > 0 ? "Critical" : "None")}
     </div>
   );

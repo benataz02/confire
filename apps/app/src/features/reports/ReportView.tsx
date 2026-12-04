@@ -13,7 +13,7 @@ import { FilterHeader } from "@confire/ui/list-report/FilterHeader.tsx";
 import { sameState } from "@confire/ui/views/views.ts";
 import { PageMessages } from "@confire/ui/feedback/PageMessages.tsx";
 import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
-import { formatLocale } from "@confire/ui/format/format.ts";
+import { formatNumber, formatTime } from "@confire/ui/format/format.ts";
 import { resolveColumns, useFieldConstraintsOf, type Constraints, type EntityConstraints } from "@confire/ui/views/metadata.ts";
 import type { FilterField, FilterValue, ListColumn, Row } from "@confire/ui/types.ts";
 import { b1Feature } from "../b1/index.ts";
@@ -49,9 +49,8 @@ export function ReportView({ report, result, busy, failed, actions, onChip, onRe
 }) {
   const i18n = useI18n();
   const t = (k: string, ...a: string[]) => i18n.getText(k, ...a);
-  const locale = formatLocale();
   const currency = result?.currency ?? null;
-  const fmt = (v: number | null, f: Format) => formatValue(v, f, currency, locale);
+  const fmt = (v: number | null, f: Format) => formatValue(v, f, currency);
   const [filter, setFilter] = useState<Filter | null>(null);
   const def = report.definition;
 
@@ -68,7 +67,7 @@ export function ReportView({ report, result, busy, failed, actions, onChip, onRe
   const messages = useMemo(() => reportMessages(result, failed, title, t), [result, failed, title]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!def) return null;
-  const read = result ? new Date(result.readAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) : "";
+  const read = result ? formatTime(result.readAt) : "";
   const rows = result ? Object.values(result.datasets).reduce((s, d) => s + d.rows, 0) : 0;
   const kpis = result?.widgets.filter((w): w is KpiResult => w.kind === "kpi") ?? [];
   const charts = result?.widgets.filter((w): w is ChartResult => w.kind === "chart") ?? [];
@@ -80,7 +79,7 @@ export function ReportView({ report, result, busy, failed, actions, onChip, onRe
         <FlexBox direction="Column" gap="0.25rem" style={{ minWidth: 0 }}>
           <Title level="H3" wrappingType="Normal">{title}</Title>
           {def.subtitle ? <Text>{def.subtitle}</Text> : null}
-          {result ? <Text style={muted}>{t("REPORT_LIVE", read, new Intl.NumberFormat(locale).format(rows))}</Text> : null}
+          {result ? <Text style={muted}>{t("REPORT_LIVE", read, formatNumber(rows))}</Text> : null}
         </FlexBox>
         {/* A Toolbar, so a narrow pane (the chat docked) overflows the actions instead of wrapping
             them; it measures only its own item types, hence the ToolbarItems. */}

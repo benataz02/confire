@@ -1,3 +1,5 @@
+import { dateFormat } from "@confire/ui/format/format.ts";
+
 // The time above each turn (Joule spec §5.9): when the server stored it (`metadata.at`, threads.ts
 // `stamped`), else a live message's own time; messages stored before stamps show none.
 
@@ -14,8 +16,8 @@ const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).
 export function stampText(at: Date, now: Date, locale: string, t: (key: string, ...a: string[]) => string): string {
   const today = dayOf(now);
   const yesterday = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-  const time = () => new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(at);
+  const time = () => dateFormat(locale, { timeStyle: "short" }).format(at);
   if (dayOf(at) === today) return t("ASSISTANT_TODAY", time());
   if (dayOf(at) === yesterday) return t("ASSISTANT_YESTERDAY", time());
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
+  return dateFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
 }
