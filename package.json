@@ -8,6 +8,9 @@
   ],
   "catalog": {
     "@better-auth/mcp": "1.7.15",
+    "@formatjs/intl-datetimeformat": "8.2.2",
+    "@formatjs/intl-numberformat": "10.2.0",
+    "@formatjs/intl-relativetimeformat": "13.0.5",
     "@better-auth/oauth-provider": "1.7.15",
     "@orpc/client": "2.0.0-beta.45",
     "@orpc/openapi": "2.0.0-beta.45",

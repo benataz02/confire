@@ -13,6 +13,8 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
 import { applyStoredTheme } from "@confire/ui/appearance.ts";
 import { createQueryClient } from "@confire/ui/client.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { polyfillBasque } from "@confire/ui/format/intl-basque.ts";
 import { routeTree } from "./routeTree.gen.ts";
 import { client, meQuery, orpc } from "./orpc.ts";
 
@@ -55,7 +57,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-await applyStoredTheme();
+await Promise.all([applyStoredTheme(), polyfillBasque(formatLocale())]); // after i18n.ts: the language is restored
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

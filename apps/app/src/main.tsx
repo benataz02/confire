@@ -15,6 +15,8 @@ import { RouteError, RouteNotFound } from "@confire/ui/shell/Boundaries.tsx";
 import { UiSourceProvider, type UiSource } from "@confire/ui/source.tsx";
 import { applyStoredTheme } from "@confire/ui/appearance.ts";
 import { textsLoaded } from "@confire/ui/i18n.ts";
+import { formatLocale } from "@confire/ui/format/format.ts";
+import { polyfillBasque } from "@confire/ui/format/intl-basque.ts";
 import { client, meQuery, orpc, useCurrency } from "./orpc.ts";
 import { afterSapWrite } from "./freshness.ts";
 
@@ -64,7 +66,7 @@ declare module "@tanstack/react-router" {
 // Awaited here, not in i18n.ts: a top-level await there let UI5 components in the shared chunks ask for
 // their texts and CLDR before this chunk had registered the Assets.js loaders (English fallback, en.json
 // from UI5's CDN). The first render still has its texts and theme.
-await Promise.all([textsLoaded(), applyStoredTheme()]);
+await Promise.all([textsLoaded(), applyStoredTheme(), polyfillBasque(formatLocale())]);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

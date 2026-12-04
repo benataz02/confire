@@ -207,6 +207,9 @@
         "@confire/config-engine": "workspace:*",
         "@confire/db": "workspace:*",
         "@confire/server": "workspace:*",
+        "@formatjs/intl-datetimeformat": "catalog:",
+        "@formatjs/intl-numberformat": "catalog:",
+        "@formatjs/intl-relativetimeformat": "catalog:",
         "@orpc/client": "catalog:",
         "@orpc/server": "catalog:",
         "@orpc/tanstack-query": "catalog:",
@@ -238,6 +241,9 @@
   "catalog": {
     "@better-auth/mcp": "1.7.15",
     "@better-auth/oauth-provider": "1.7.15",
+    "@formatjs/intl-datetimeformat": "8.2.2",
+    "@formatjs/intl-numberformat": "10.2.0",
+    "@formatjs/intl-relativetimeformat": "13.0.5",
     "@orpc/client": "2.0.0-beta.45",
     "@orpc/openapi": "2.0.0-beta.45",
     "@orpc/server": "2.0.0-beta.45",
@@ -472,6 +478,18 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.25.12", "", { "os": "win32", "cpu": "ia32" }, "sha512-HkqnmmBoCbCwxUKKNPBixiWDGCpQGVsrQfJoVGYLPT41XWF8lHuE5N6WhVia2n4o5QK5M4tYr21827fNhi4byQ=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.12", "", { "os": "win32", "cpu": "x64" }, "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA=="],
+
+    "@formatjs/bigdecimal": ["@formatjs/bigdecimal@0.2.12", "", {}, "sha512-KSFLj/KBZfanDW3BpMytGLrZFB8gGvxbtJkB2NBkw3SW0nR8Yno2Ea2s62vCFaJ4GHfGMWDoXfBxzpfKwOfgAg=="],
+
+    "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.8", "", {}, "sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA=="],
+
+    "@formatjs/intl-datetimeformat": ["@formatjs/intl-datetimeformat@8.2.2", "", { "dependencies": { "@formatjs/intl-localematcher": "0.10.3" } }, "sha512-J1NBeAs3GJRfZRXyLDxK43OMBk+5UDUa7bgwoUNLvr1lUfXACfl+K6DvdQ/mpPaPHimfPOBzGGIX6oDfRlVZNQ=="],
+
+    "@formatjs/intl-localematcher": ["@formatjs/intl-localematcher@0.10.3", "", { "dependencies": { "@formatjs/fast-memoize": "3.1.8" } }, "sha512-qHGNMjYbewa1uteT7VFPot2+q9glcBMVRQhmQNXgNYia35Arzln7vJ4Zyj6ktm6POzRc3SW/CTAhhSnMQSFvJg=="],
+
+    "@formatjs/intl-numberformat": ["@formatjs/intl-numberformat@10.2.0", "", { "dependencies": { "@formatjs/bigdecimal": "0.2.12", "@formatjs/intl-localematcher": "0.10.3" } }, "sha512-e75KSzUMx/qgBAdKbj/SHLK0qnWxRW91Ar2gagSuM7Yvi02FLjNKHwG1zRUSuvkE/jmvj5XjdyDVDAozjqdE7A=="],
+
+    "@formatjs/intl-relativetimeformat": ["@formatjs/intl-relativetimeformat@13.0.5", "", { "dependencies": { "@formatjs/intl-localematcher": "0.10.3" } }, "sha512-mqtN0lrWIUkSZu4bluWqCWZ7v5umpWN2JFMv2M3PkqTNqz7h57m3o9lHcAd1yK6gjF+Zs2+RQWaxKQqJ8EN1Mg=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

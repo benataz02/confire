@@ -159,6 +159,9 @@ Density is **not** in it: UI5 calls it "optimize for touch input", a property of
 - **Euskara** (decided 2026-12-04): Intl's `eu` forms throughout (numbers as Spanish, the percent
   sign first, `% 31,4`, Euskaltzaindia EBO rule 203), except the short date, zero-padded year first:
   `2026/02/03` (rule 37; Intl writes `2026/2/3`). The pickers' pattern is `yyyy/MM/dd`.
+  Chromium has no Basque in Intl (it falls back to the browser's language), so a Basque page loads
+  FormatJS's NumberFormat, DateTimeFormat and RelativeTimeFormat polyfills with eu/es/en data before
+  the first render, only where the browser lacks them (`format/intl-basque.ts`).
 - `formatValue` (the Uc type table) and `ago()` use the same.
 
 Every `toLocaleDateString`, `toLocaleTimeString`, `toLocaleString(` and inline `new Intl.
