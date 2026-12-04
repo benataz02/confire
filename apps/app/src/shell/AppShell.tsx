@@ -21,6 +21,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { UserSettings, type UserSettingsItemKey } from "@confire/ui/shell/UserSettings.tsx";
 import { parsePreferences, usePreferencesSync } from "@confire/ui/shell/preferences.ts";
+import { useUiI18n } from "@confire/ui/i18n.ts";
 import { useI18n } from "../i18n.ts";
 import { AssistantProvider } from "../features/assistant/AssistantProvider.tsx";
 import { useAssistantShell } from "../features/assistant/shell.ts";
@@ -66,6 +67,7 @@ function Shell() {
     setNavMode(next);
   };
   const i18n = useI18n();
+  const ui = useUiI18n(); // @confire/ui's own texts (UI_*), a bundle of their own
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
   const assistant = useAssistantShell();
   // Off here (the workspace's switch, or no API key on the server): the toggle is disabled and says why.
@@ -265,7 +267,7 @@ function Shell() {
             showEditAccounts
             showEditButton
           >
-            <UserMenuItem text={i18n.getText("UI_SETTINGS_TITLE")} icon="action-settings"
+            <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
               onClick={() => { setUserMenuOpen(false); setSettingsItem("appearance"); }} />
             {lobby.data?.portals.length ? (
               <UserMenuItem text={t("USER_MENU_SWITCH_PLACE")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />

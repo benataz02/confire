@@ -119,3 +119,12 @@ test("formatting lives in packages/ui/src/format/", async () => {
   for (const f of scoped) if (FORMATS.test(await Bun.file(posix.join(ROOT, f)).text())) offenders.push(f);
   expect(offenders).toEqual([]);
 });
+
+test("an app's own bundle never looks up a @confire/ui text", async () => {
+  // UI_ keys live in the @confire/ui bundle (useUiI18n); read through the app's useI18n they render as the bare key.
+  const UI_KEY_VIA_APP = /\b(i18n\.getText|t)\("UI_/;
+  const scoped = files.filter((f) => /^apps\/(app|portal)\/src\//.test(f) && !/\.test\.tsx?$/.test(f));
+  const offenders: string[] = [];
+  for (const f of scoped) if (UI_KEY_VIA_APP.test(await Bun.file(posix.join(ROOT, f)).text())) offenders.push(f);
+  expect(offenders).toEqual([]);
+});

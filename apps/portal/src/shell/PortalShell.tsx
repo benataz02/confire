@@ -9,6 +9,7 @@ import type { NavigationLayoutDomRef, NavigationLayoutPropTypes, SideNavigationP
 import { ImpersonationStrip } from "@confire/ui/shell/ImpersonationStrip.tsx";
 import { UserSettings, type UserSettingsItemKey } from "@confire/ui/shell/UserSettings.tsx";
 import { parsePreferences, usePreferencesSync } from "@confire/ui/shell/preferences.ts";
+import { useUiI18n } from "@confire/ui/i18n.ts";
 import { useI18n } from "../i18n.ts";
 import { ROLE_KEY } from "../features/documents/labels.ts";
 import { authClient } from "../auth-client.ts";
@@ -65,6 +66,7 @@ export function PortalShell() {
   // The user menu's Settings dialog, mounted while open on this item.
   const [settingsItem, setSettingsItem] = useState<UserSettingsItemKey | null>(null);
   const i18n = useI18n();
+  const ui = useUiI18n(); // @confire/ui's own texts (UI_*), a bundle of their own
   // On the document, inline: it outranks the theme's :root parameters, in every theme.
   useEffect(() => {
     if (!me.tenant.accent) return;
@@ -122,7 +124,7 @@ export function PortalShell() {
           <ShellBar
             startButton={
               <>
-                <Button icon="nav-back" tooltip={i18n.getText("UI_GO_BACK")} disabled={!canGoBack} onClick={() => router.history.back()} />
+                <Button icon="nav-back" tooltip={ui.getText("UI_GO_BACK")} disabled={!canGoBack} onClick={() => router.history.back()} />
                 <Button icon="menu2" tooltip={i18n.getText("PORTAL_MENU")} onClick={toggleNav} />
               </>
             }
@@ -169,7 +171,7 @@ export function PortalShell() {
               />
             }
           >
-            <UserMenuItem text={i18n.getText("UI_SETTINGS_TITLE")} icon="action-settings"
+            <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
               onClick={() => { setMenuOpen(false); setSettingsItem("appearance"); }} />
             {(lobby.data?.places ?? 0) > 1 ? (
               <UserMenuItem text={i18n.getText(lobby.data?.workspace ? "USER_MENU_SWITCH_PLACE" : "USER_MENU_SWITCH_SUPPLIER")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
