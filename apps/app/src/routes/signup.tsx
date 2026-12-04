@@ -35,6 +35,7 @@ function Signup() {
   const i18n = useI18n();
   const { redirect: redirectTo, email: invited } = Route.useSearch();
   const [name, setName] = useState("");
+  const [surname, setSurname] = useState("");
   const [email, setEmail] = useState(invited ?? "");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -42,19 +43,21 @@ function Signup() {
   const signUp = useMutation({
     // Unconditional for the same reason as login: a session belonging to someone else must
     // never pass for "signed up".
-    mutationFn: async (vars: { name: string; email: string; password: string }) => {
+    mutationFn: async (vars: { givenName: string; familyName: string; email: string; password: string }) => {
       // No session comes back: the address has to be confirmed first (auth.ts). The link's
       // callbackURL is login, carrying `redirect` on: confirming signs the user in, and login then
       // dispatches (to `redirect`, or the user's place); a dead link lands there as ?error=<code>.
       const callbackURL = authUrl(`/login${redirectTo ? `?${new URLSearchParams({ redirect: redirectTo })}` : ""}`);
-      const res = await authClient.signUp.email({ ...vars, callbackURL });
+      // The full name beside its parts, as Settings writes them (auth.ts).
+      const res = await authClient.signUp.email({ ...vars, name: `${vars.givenName} ${vars.familyName}`.trim(), callbackURL });
       if (res.error) throw new Error(res.error.message ?? i18n.getText("SHELL_AUTH_SIGN_UP_FAILED"));
       return res.data;
     },
   });
 
   const mismatch = repeat.length > 0 && repeat !== password;
-  const submit = () => name && email && password && repeat && !mismatch && signUp.mutate({ name, email, password });
+  const submit = () => name.trim() && email && password && repeat && !mismatch
+    && signUp.mutate({ givenName: name.trim(), familyName: surname.trim(), email, password });
 
   if (signUp.isSuccess) {
     return (
@@ -77,7 +80,10 @@ function Signup() {
         {signUp.error ? <MessageStrip design="Negative" hideCloseButton>{signUp.error.message}</MessageStrip> : null}
         <SocialButtons redirect={redirectTo} />
         <div className="or">{i18n.getText("SHELL_AUTH_OR")}</div>
-        <AuthField label={i18n.getText("SHELL_AUTH_NAME")} name="name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="pair">
+          <AuthField label={i18n.getText("SHELL_AUTH_NAME")} name="given-name" autoComplete="given-name" required value={name} onChange={(e) => setName(e.target.value)} />
+          <AuthField label={i18n.getText("SHELL_AUTH_SURNAME")} name="family-name" autoComplete="family-name" value={surname} onChange={(e) => setSurname(e.target.value)} />
+        </div>
         <AuthField
           label={i18n.getText("SHELL_AUTH_WORK_EMAIL")} type="email" name="email" autoComplete="username" required
           readOnly={invited !== undefined} value={email} onChange={(e) => setEmail(e.target.value)}

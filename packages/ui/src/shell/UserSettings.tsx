@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from "react";
 import {
-  Label, Option, Select, Switch, Text, UserSettingsAppearanceView, UserSettingsAppearanceViewGroup,
-  UserSettingsAppearanceViewItem, UserSettingsDialog, UserSettingsItem, UserSettingsView,
+  Input, Label, Option, Select, Switch, Text, UserMenuAccount, UserSettingsAccountView, UserSettingsAppearanceView,
+  UserSettingsAppearanceViewGroup, UserSettingsAppearanceViewItem, UserSettingsDialog, UserSettingsItem, UserSettingsView,
 } from "@ui5/webcomponents-react";
 import getLocale from "@ui5/webcomponents-base/dist/locale/getLocale.js";
 import { HOUR_CYCLES, LANGUAGE_IDS, REGION_IDS, type Preferences } from "@confire/db/preferences";
 import { applyDensity, previewTheme, storedDensity, storedTheme, THEMES, type Density } from "../appearance.ts";
 import { LANGUAGES, useUiI18n } from "../i18n.ts";
-import { localeTag, sampleLine } from "../format/format.ts";
+import { initials, localeTag, sampleLine } from "../format/format.ts";
 import { toast } from "../feedback/toast.ts";
 import { NotificationSettings } from "../notifications/Notifications.tsx";
 import type { NotificationsApi } from "../notifications/api.ts";
@@ -15,10 +15,11 @@ import { markSaved, readCached, startingPreferences, writeCached } from "./prefe
 
 // The user's own settings, one dialog in both apps' user menu (user settings spec §7). Theme and
 // density preview live and go back on Cancel; Save stores the whole set on the user, then the cache,
-// and reloads when the locale changed (formats are read once per page load).
+// and reloads when the locale changed (formats are read once per page load). A new email address is Better Auth's change-email flow: it changes only
+// once the current inbox approved and the new one confirmed.
 
 type GetText = (key: string, ...args: string[]) => string;
-export type UserSettingsItemKey = "appearance" | "region" | "notifications" | "sales";
+export type UserSettingsItemKey = "account" | "appearance" | "region" | "notifications" | "sales";
 
 const HORIZON = ["sap_horizon_auto", "sap_horizon", "sap_horizon_dark", "sap_horizon_hc_auto", "sap_horizon_hcb", "sap_horizon_hcw"];
 const QUARTZ = THEMES.map((t) => t.id).filter((id) => id.startsWith("sap_fiori_3"));
@@ -27,12 +28,19 @@ const LOCALE_KEYS = ["language", "region", "hourCycle"] as const;
 const isLanguage = (l: string): l is Preferences["language"] & string => (LANGUAGE_IDS as readonly string[]).includes(l);
 const browserTag = () => (typeof navigator === "undefined" ? undefined : navigator.languages?.[0] ?? navigator.language);
 
+/** The name's parts and the full name every page shows, as Better Auth stores them (auth.ts). */
+export type AccountNames = { name: string; givenName: string; familyName: string };
+
 export function UserSettings(props: {
   item: UserSettingsItemKey;
   onClose(): void;
+  user: { name: string; givenName?: string | null; familyName?: string | null; email: string; image?: string | null };
   /** the server's value; null = none saved yet, this browser's cache stands */
   preferences: Preferences | null;
-  save(p: Preferences): Promise<void>;
+  /** stores both on the user, and refreshes what the shell shows of the name */
+  save(p: Preferences, names: AccountNames): Promise<void>;
+  /** starts the email change: Better Auth mails the current address to approve it */
+  changeEmail(newEmail: string): Promise<void>;
   notifications: Pick<NotificationsApi, "settings" | "setPreference">;
   /** the app's texts, for the notification types */
   getText: GetText;
@@ -50,6 +58,10 @@ export function UserSettings(props: {
   });
   const [density, setDensity] = useState<Density>(storedDensity);
   const set = (p: Partial<Preferences>) => setPending((old) => ({ ...old, ...p }));
+  // A user from before the split (or a password sign-up) has only the full name: it starts as the given name.
+  const [givenName, setGivenName] = useState(props.user.givenName ?? props.user.name);
+  const [familyName, setFamilyName] = useState(props.user.familyName ?? "");
+  const [email, setEmail] = useState(props.user.email);
 
   const close = () => {
     previewTheme(storedTheme());
@@ -57,9 +69,19 @@ export function UserSettings(props: {
     props.onClose();
   };
   const onSave = async () => {
+    if (!givenName.trim()) {
+      toast(t("UI_SETTINGS_NAME_REQUIRED"));
+      return;
+    }
     const before = readCached();
+    const names = { givenName: givenName.trim(), familyName: familyName.trim(), name: `${givenName.trim()} ${familyName.trim()}`.trim() };
+    const newEmail = email.trim().toLowerCase();
     try {
-      await props.save(pending);
+      await props.save(pending, names);
+      if (newEmail !== props.user.email.toLowerCase()) {
+        await props.changeEmail(newEmail);
+        toast(t("UI_SETTINGS_EMAIL_SENT", props.user.email));
+      }
     } catch (e) {
       toast(t("UI_SETTINGS_SAVE_FAILED", e instanceof Error ? e.message : String(e)));
       return;
@@ -80,6 +102,25 @@ export function UserSettings(props: {
 
   return (
     <UserSettingsDialog open saveMode headerText={t("UI_SETTINGS_TITLE")} onSave={() => void onSave()} onCancel={close} onClose={close}>
+      <UserSettingsItem icon="person-placeholder" text={t("UI_SETTINGS_ACCOUNT")} headerText={t("UI_SETTINGS_ACCOUNT")}
+        selected={props.item === "account"}>
+        <UserSettingsAccountView account={
+          <UserMenuAccount titleText={props.user.name} subtitleText={props.user.email}
+            avatarInitials={initials(props.user.name)} avatarSrc={props.user.image ?? undefined} />
+        }>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", padding: "1rem", maxWidth: "24rem" }}>
+            <Label for="us-given" required>{t("UI_SETTINGS_GIVEN_NAME")}</Label>
+            <Input id="us-given" value={givenName} required valueState={givenName.trim() ? "None" : "Negative"}
+              onInput={(e) => setGivenName(e.target.value)} />
+            <Label for="us-family" style={{ marginTop: "0.75rem" }}>{t("UI_SETTINGS_FAMILY_NAME")}</Label>
+            <Input id="us-family" value={familyName} onInput={(e) => setFamilyName(e.target.value)} />
+            <Label for="us-email" style={{ marginTop: "0.75rem" }}>{t("UI_SETTINGS_EMAIL")}</Label>
+            <Input id="us-email" type="Email" value={email} onInput={(e) => setEmail(e.target.value)} />
+            <Text style={{ marginTop: "0.25rem" }}>{t("UI_SETTINGS_EMAIL_HINT")}</Text>
+          </div>
+        </UserSettingsAccountView>
+      </UserSettingsItem>
+
       <UserSettingsItem icon="palette" text={t("UI_SETTINGS_APPEARANCE")} headerText={t("UI_SETTINGS_APPEARANCE")}
         selected={props.item === "appearance"}>
         <UserSettingsAppearanceView text={t("UI_SETTINGS_THEMES")}

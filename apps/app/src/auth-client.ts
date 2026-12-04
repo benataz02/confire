@@ -8,7 +8,10 @@ import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 export const authClient = createAuthClient({
   plugins: [
     organizationClient(), oauthProviderClient(), multiSessionClient(),
-    inferAdditionalFields({ user: { preferences: { type: "json", required: false } } }),
+    inferAdditionalFields({ user: {
+      preferences: { type: "json", required: false },
+      givenName: { type: "string", required: false }, familyName: { type: "string", required: false },
+    } }),
   ],
 });
 

@@ -297,11 +297,16 @@ export const auth = betterAuth({
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID ?? "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+      mapProfileToUser: (profile) => ({ givenName: profile.given_name, familyName: profile.family_name }),
     },
     microsoft: {
       clientId: process.env.MICROSOFT_CLIENT_ID ?? "",
       clientSecret: process.env.MICROSOFT_CLIENT_SECRET ?? "",
-      mapProfileToUser: (profile) => ({ emailVerified: microsoftEmailVerified(profile as unknown as Record<string, unknown>) }),
+      // given_name/family_name come only when the app registration emits them as optional claims.
+      mapProfileToUser: (profile) => ({
+        emailVerified: microsoftEmailVerified(profile as unknown as Record<string, unknown>),
+        givenName: profile.given_name, familyName: profile.family_name,
+      }),
     },
   },
   // multiSession: up to 5 accounts signed in in one browser (a `_multi-` cookie each, on the same domain as
@@ -315,7 +320,14 @@ export const auth = betterAuth({
   // and login's getSession would bounce the 401 interceptor back to the tenant. oRPC also
   // passes disableCookieCache so a future re-enable cannot paper over the tenant boundary.
   user: {
+    // Settings' email field: the current inbox approves, then the new address confirms (Better Auth
+    // mails that one through sendVerificationEmail); the address changes on that second click.
+    changeEmail: { enabled: true, sendChangeEmailConfirmation: mail.sendChangeEmailConfirmation },
     additionalFields: {
+      // The name's parts, as the OIDC claims given_name/family_name: `name` stays the full name every
+      // page shows. Filled by a Google/Microsoft sign-up and by Settings, which writes all three.
+      givenName: { type: "string", required: false, input: true },
+      familyName: { type: "string", required: false, input: true },
       // The person's own settings (theme, language, region, time format), written by the Settings
       // dialog of both apps; PreferencesZ keeps arbitrary JSON off the row (user settings spec §2).
       preferences: { type: "json", required: false, input: true, validator: { input: PreferencesZ } },

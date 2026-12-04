@@ -32,6 +32,43 @@ function ResetPassword({ brand, name, url }: AuthMailProps) {
   );
 }
 
+/** The new address's link of an email change (Better Auth sends it through sendVerificationEmail). */
+function VerifyNewEmail({ brand, name, url }: AuthMailProps) {
+  return (
+    <Layout brand={brand} preview={`Confirm your new email address for ${brand.name}`}>
+      <H1>Confirm your new email address</H1>
+      <P>Hi {name},</P>
+      <P>Confirm this address to make it the one you sign in to {brand.name} with.</P>
+      <Action brand={brand} href={url}>Confirm email address</Action>
+      <Fine>Or open this link: {url}</Fine>
+      <Fine>If you didn't ask for this, ignore this email: nothing changes.</Fine>
+    </Layout>
+  );
+}
+
+/** To the current address, before anything goes to the new one. */
+function ApproveEmailChange({ brand, name, url, newEmail }: AuthMailProps & { newEmail: string }) {
+  return (
+    <Layout brand={brand} preview={`Approve your new email address for ${brand.name}`}>
+      <H1>Approve your new email address</H1>
+      <P>Hi {name},</P>
+      <P>Someone asked to change your {brand.name} account's email address to {newEmail}. Approve it, and we'll send a link to that address to confirm it.</P>
+      <Action brand={brand} href={url}>Approve the change</Action>
+      <Fine>Or open this link: {url}</Fine>
+      <Fine>If it wasn't you, ignore this email: your address stays as it is.</Fine>
+    </Layout>
+  );
+}
+
+/** An email change's verification token names the new address (`updateTo`); a sign-up's does not. */
+const isEmailChange = (token: string): boolean => {
+  try {
+    return !!JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")).updateTo;
+  } catch {
+    return false;
+  }
+};
+
 type User = { name: string; email: string };
 
 /**
@@ -44,9 +81,17 @@ export function authMail() {
   const send = (subject: string, Template: typeof VerifyEmail) => async ({ user, url }: { user: User; url: string }) => {
     sendMailInBackground({ to: user.email, subject, fromName: CONFIRE.name, body: <Template brand={CONFIRE} name={user.name} url={url} /> });
   };
+  const verify = send("Verify your email address", VerifyEmail);
+  const verifyNew = send("Confirm your new email address", VerifyNewEmail);
   return {
-    sendVerificationEmail: send("Verify your email address", VerifyEmail),
+    sendVerificationEmail: async (d: { user: User; url: string; token: string }) => (isEmailChange(d.token) ? verifyNew : verify)(d),
     sendResetPassword: send("Reset your password", ResetPassword),
+    sendChangeEmailConfirmation: async ({ user, newEmail, url }: { user: User; newEmail: string; url: string }) => {
+      sendMailInBackground({
+        to: user.email, subject: "Approve your new email address", fromName: CONFIRE.name,
+        body: <ApproveEmailChange brand={CONFIRE} name={user.name} url={url} newEmail={newEmail} />,
+      });
+    },
   };
 }
 

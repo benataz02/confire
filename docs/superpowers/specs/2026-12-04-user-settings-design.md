@@ -23,7 +23,11 @@ formatting code, now copied inline in ~40 places, ends up in one module.
 
 - Independent date / number patterns (SAP-style "dd.MM.yyyy" + "1 234,56" pickers): option B below.
 - A time-zone setting: times stay in the browser's zone.
-- An account view, "reset personalization", search in the dialog.
+- "Reset personalization", search in the dialog. (An **Account** item came later, same day: name and
+  surname as `user.givenName` / `familyName` beside the full `name`, as the OIDC `given_name` /
+  `family_name` claims, which a Google/Microsoft sign-up fills; email through Better Auth's
+  `changeEmail`, approved from the current inbox, then confirmed from the new one. Sign-up asks for
+  name and surname too; the user menu's Settings opens on Account.)
 - Server-side formatting: mail (the client company's SAP language), the billing PDF, TicketBAI.
 - The admin panel (operators; en-GB / Europe/Madrid on purpose for legal invoices).
 - Moving other per-user switches (the assistant's auto mode stays in the chat; nav collapse stays

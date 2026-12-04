@@ -183,7 +183,7 @@ export function PortalShell() {
             </>}
           >
             <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
-              onClick={() => { setMenuOpen(false); setSettingsItem("appearance"); }} />
+              onClick={() => { setMenuOpen(false); setSettingsItem("account"); }} />
             {(lobby.data?.places ?? 0) > 1 ? (
               <UserMenuItem text={i18n.getText(lobby.data?.workspace ? "USER_MENU_SWITCH_PLACE" : "USER_MENU_SWITCH_SUPPLIER")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
@@ -193,7 +193,13 @@ export function PortalShell() {
             onNavigate={go} onSettings={() => setSettingsItem("notifications")} />
           {settingsItem && (
             <UserSettings item={settingsItem} onClose={() => setSettingsItem(null)} preferences={parsePreferences(me.user.preferences)}
-              save={(p) => authClient.updateUser({ preferences: p }).then(({ error }) => { if (error) throw new Error(error.message); })}
+              user={me.user}
+              save={(p, names) => authClient.updateUser({ preferences: p, ...names }).then(({ error }) => {
+                if (error) throw new Error(error.message);
+                void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
+              })}
+              changeEmail={(newEmail) => authClient.changeEmail({ newEmail, callbackURL: location.href })
+                .then(({ error }) => { if (error) throw new Error(error.message); })}
               notifications={notifications} getText={i18n.getText.bind(i18n)} notificationsIntro={i18n.getText("NOTIF_PAGE_INTRO")} />
           )}
         </>

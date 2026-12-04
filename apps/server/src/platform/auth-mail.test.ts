@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { auth } from "./auth.ts";
 import { devOutbox, formatFrom } from "./mail/mailer.ts";
+import { eq } from "drizzle-orm";
+import { db } from "@confire/db/client";
+import { user } from "@confire/db/schema";
+import { makeUser } from "../../test/harness.ts";
 
 // The internal instance requires a verified email (spec D13). No RESEND_API_KEY in tests, so every
 // mail lands in the console mailer's outbox — which is what these read the links out of.
@@ -57,5 +61,44 @@ describe("formatFrom", () => {
   test("quotes the display name so commas, ampersands and quotes stay one name", () => {
     expect(formatFrom('Müller & "Söhne", GmbH', "notify@mail.example.com"))
       .toBe('"Müller & \\"Söhne\\", GmbH" <notify@mail.example.com>');
+  });
+});
+
+describe("email change", () => {
+  /** The link a mail carries, its &amp; unescaped. */
+  const mailWith = async (to: string, subject: string) => {
+    for (let i = 0; i < 100; i++) {
+      const found = devOutbox.find((m) => m.to === to && m.subject === subject);
+      if (found) return found;
+      await Bun.sleep(20);
+    }
+    throw new Error(`no "${subject}" to ${to}`);
+  };
+  const linkIn = (html: string) => html.match(/https?:\/\/[^"]*verify-email\?token=[^"]+/)![0].replaceAll("&amp;", "&");
+
+  test("the current inbox approves, then the new address confirms, then the email changes", async () => {
+    const { userId, email, cookie } = await makeUser();
+    const newEmail = `n${uid()}@test.local`;
+    await auth.api.changeEmail({ body: { newEmail, callbackURL: "/" }, headers: new Headers({ cookie }) });
+
+    const approve = await mailWith(email, "Approve your new email address");
+    expect(approve.text).toContain(newEmail);
+    expect(devOutbox.some((m) => m.to === newEmail)).toBe(false);
+
+    await auth.handler(new Request(linkIn(approve.html), { headers: { cookie } }));
+    const confirm = await mailWith(newEmail, "Confirm your new email address");
+    const [before] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId));
+    expect(before!.email).toBe(email);
+
+    await auth.handler(new Request(linkIn(confirm.html), { headers: { cookie } }));
+    const [after] = await db.select({ email: user.email, emailVerified: user.emailVerified }).from(user).where(eq(user.id, userId));
+    expect(after).toEqual({ email: newEmail, emailVerified: true });
+  });
+
+  test("Settings writes the name's parts with the full name", async () => {
+    const { userId, cookie } = await makeUser();
+    await auth.api.updateUser({ body: { givenName: "María", familyName: "García López", name: "María García López" }, headers: new Headers({ cookie }) });
+    const [row] = await db.select({ name: user.name, givenName: user.givenName, familyName: user.familyName }).from(user).where(eq(user.id, userId));
+    expect(row).toEqual({ name: "María García López", givenName: "María", familyName: "García López" });
   });
 });

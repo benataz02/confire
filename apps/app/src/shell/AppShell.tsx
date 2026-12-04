@@ -277,14 +277,20 @@ function Shell() {
             </>}
           >
             <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
-              onClick={() => { setUserMenuOpen(false); setSettingsItem("appearance"); }} />
+              onClick={() => { setUserMenuOpen(false); setSettingsItem("account"); }} />
             {lobby.data?.portals.length ? (
               <UserMenuItem text={t("USER_MENU_SWITCH_PLACE")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
           </UserMenu>}
-          {settingsItem && (
-            <UserSettings item={settingsItem} onClose={() => setSettingsItem(null)} preferences={parsePreferences(user?.preferences)}
-              save={(p) => authClient.updateUser({ preferences: p }).then(({ error }) => { if (error) throw new Error(error.message); })}
+          {settingsItem && user && (
+            <UserSettings item={settingsItem} onClose={() => setSettingsItem(null)} preferences={parsePreferences(user.preferences)}
+              user={user}
+              save={(p, names) => authClient.updateUser({ preferences: p, ...names }).then(({ error }) => {
+                if (error) throw new Error(error.message);
+                void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
+              })}
+              changeEmail={(newEmail) => authClient.changeEmail({ newEmail, callbackURL: location.href })
+                .then(({ error }) => { if (error) throw new Error(error.message); })}
               notifications={notifications} getText={t} notificationsIntro={t("NOTIF_PAGE_INTRO")}>
               {/* The user's own B1 sales employee: saved on pick, like the notification switches, not by Save. */}
               <UserSettingsItem icon="customer" text={t("USER_MENU_SALES_PERSON")} headerText={t("USER_MENU_SALES_PERSON")}
