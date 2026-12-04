@@ -23,7 +23,7 @@ export type Density = "cozy" | "compact";
 
 /** The theme the user picked in a user menu, else Horizon Auto: Morning or Evening by the OS, as
  *  confire.ai. Nothing is stored until someone picks, so the OS keeps deciding for whoever never did. */
-const storedTheme = () => localStorage.getItem("theme") ?? "sap_horizon_auto";
+export const storedTheme = () => localStorage.getItem("theme") ?? "sap_horizon_auto";
 
 /** The 72 faces Horizon draws on every page: body, bold, headers, Semibold, buttons
  *  (SemiboldDuplex) and the object header title (Black). UI5's @font-face has no font-display, so a
@@ -37,6 +37,7 @@ const FACES = ['1rem "72"', 'bold 1rem "72"', '1rem "72-Bold"', '1rem "72-Semibo
  *  set (a chunk UI5 loads on the first icon) and the 72 faces are in too, so the shell's first frame
  *  has its icons and its text. At most 3 s: a CDN that never answers still gets an app. */
 export async function applyStoredTheme() {
+  applyDensity(storedDensity());
   await boot();
   await applyTheme(storedTheme());
   await Promise.race([
@@ -47,6 +48,19 @@ export async function applyStoredTheme() {
 
 const bodyDensity = (): Density =>
   document.body.classList.contains("ui5-content-density-compact") ? "compact" : "cozy";
+
+/** Density is per device ("optimize for touch"), so it stays in this browser only, never on the user. */
+export const storedDensity = (): Density => (localStorage.getItem("density") as Density | null) ?? bodyDensity();
+
+/** The body's density classes, nothing stored: the Settings dialog previews with it. */
+export function applyDensity(d: Density): void {
+  document.body.classList.toggle("ui5-content-density-compact", d === "compact");
+  document.body.classList.toggle("ui5-content-density-cozy", d !== "compact");
+}
+
+/** A theme drawn, nothing stored: the Settings dialog previews with it; Cancel draws the stored one. */
+export const previewTheme = (id: string): void => void applyTheme(id);
+
 
 export function useAppearance() {
   const [density, setDensity] = useState<Density>(() => (localStorage.getItem("density") as Density) ?? bodyDensity());
