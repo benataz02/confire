@@ -104,6 +104,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   QUOTE_INCOMPLETE: "Complete la configuración antes de ofertar: {0}",
   QUOTE_NEEDS_SELECTION: "Seleccione al menos un candidato antes de ofertar",
   QUOTE_NO_CANDIDATE: "No hay ningún candidato en la posición {0}",
+  QUOTE_NO_ITEMS: "{0}: ninguna fila tiene una cantidad mayor que 0 para un lote de {1}, así que la oferta no tendría líneas",
   SELECTION_MISMATCH: "La selección no coincide con los candidatos y lotes calculados",
   SELECTION_DUPLICATE: "Par candidato/lote duplicado",
   QUOTE_NEEDS_CALCULATION: "Calcule la configuración antes de ofertar",

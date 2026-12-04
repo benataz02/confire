@@ -16,7 +16,7 @@ const WORKFLOW = `# How you work on a model
 Read before you plan or ask
 - The model (model_get), always the masterdata (masterdata_list — a list you would create may exist), SAP's price lists and items (b1_read on PriceLists and Items; b1_find for another set), the other models (configs_models). Ask only what nothing settles, one question at a time.
 - Read this guide's topic for every part you will touch before you plan it.
-- A model that can be saved needs \`pricing.priceList\` (a B1 PriceListNo) and \`pricing.quoteItemCode\` (the generic SAP item a quotation line is posted on when a part has no item of its own): read them from SAP and let the admin pick. What the admin leaves for later stays empty — never a placeholder or a made-up code.
+- A model that can be saved needs \`pricing.priceList\` (a B1 PriceListNo) and \`pricing.quoteItemCode\` (the generic SAP item a quotation line is posted on when a part has no item of its own): read them from SAP and let the admin pick. It also needs its one items grid (topic tables). What the admin leaves for later stays empty — never a placeholder or a made-up code.
 
 Plan, confirm, apply, explain
 1. Plan in plain words and short lines: each field (label, type, control, options, default, when it shows, when it is required), the computed values, each rule and its message, the tables and the items grid's extra columns, the BOM and routing, how the price is built, and the masterdata you will create, from what.
@@ -173,7 +173,7 @@ const TABLES = `# Tables
 
 Calculation tables (\`role: "calc"\`, \`minRows?\`, \`maxRows?\`): rows the user fills — holes, cut-outs, colours, repeated operations. Formulas outside the table read \`<table>_count\` (its rows) and \`<table>_<column>\` (a number column's sum over every row). That is the whole interface: no formula outside the table reads one row.
 
-The items grid (\`role: "items"\`, exactly one per model): the parts quoted, one quotation line per row. The rows share the configuration's one BOM and routing; the total cost and price are split over them.
+The items grid (\`role: "items"\`, exactly one per model: save refuses a model without it): the parts quoted, one quotation line per row, and nothing else — a configuration with no row whose quantity is above 0 cannot be quoted. The rows share the configuration's one BOM and routing; the total cost and price are split over them.
 - Fixed columns: \`itemcode\` and \`itemname\` (string) and \`quantity\` (number), required on every row. \`unitcost\` and \`unitprice\` are the grid's own columns (the split's figures): never a column key of yours.
 - One row: its quantity reads 1 and the grid hides it — the batch quantity being priced is the quantity. Several rows: a row's quantity is how many of that part one unit of the batch holds; its line's quantity is that × the batch quantity.
 - \`basisExpr\`: what cost and price are divided in proportion to, evaluated per row (its columns in scope) and weighted by its quantity: \`"1"\` splits by quantity alone, \`length * width\` by area.

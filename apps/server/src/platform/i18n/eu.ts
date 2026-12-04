@@ -104,6 +104,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   QUOTE_INCOMPLETE: "Osatu konfigurazioa eskaintza egin aurretik: {0}",
   QUOTE_NEEDS_SELECTION: "Hautatu gutxienez hautagai bat eskaintza egin aurretik",
   QUOTE_NO_CANDIDATE: "Ez dago hautagairik {0} posizioan",
+  QUOTE_NO_ITEMS: "{0}: {1} unitateko lotean ez dago 0 baino kantitate handiagoko errenkadarik, eta eskaintzak ez luke lerrorik izango",
   SELECTION_MISMATCH: "Hautapena ez dator bat kalkulatutako hautagai eta loteekin",
   SELECTION_DUPLICATE: "Hautagai/lote bikote bikoiztua",
   QUOTE_NEEDS_CALCULATION: "Kalkulatu konfigurazioa eskaintza egin aurretik",

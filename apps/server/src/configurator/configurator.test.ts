@@ -6,7 +6,7 @@ import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine"
 import { cachedLookups, calculateProject, liveEngine, liveProject, loadModel, recalculate } from "./config-project.ts";
 import { applySelection, buildQuoteLines, CONFIG_UDF, configDocumentCommandId, createQuote, effectiveSelection } from "./config-quote.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_ITEMS, TEST_MODEL, placed } from "../../test/harness.ts";
 import type { RowCache } from "./lookups.ts";
 
 const tenantId = `test-cfg-${crypto.randomUUID()}`;
@@ -411,21 +411,19 @@ describe("config tables (integration)", () => {
     expect(lines.map((l) => [l.ItemCode, l.U_CF_ItemCode])).toEqual([["PART-A", undefined], ["SHEET-CFG", "PART-B"]]);
   });
 
-  // An empty grid is missing (the calculation waits for a row), so the case left is rows that ship
-  // nothing: the split has nobody to divide over, and the pair is one line again.
-  test("an item matrix that ships nothing is the pre-feature single line", async () => {
+  // An empty grid is missing (the calculation waits for a row), and a sole row ships the batch, so
+  // the case left is several rows that ship nothing: no generic line stands in for them.
+  test("an item matrix that ships nothing can't be quoted, and the refusal says why", async () => {
     const configId = await seed("unmerged", tableModel, { thickness: 3 }, [3]);
-    await db.update(configuration).set({ tables: { holes: rows.holes, parts: [{ code: "PART-A", quantity: 0, area: 1 }] } })
-      .where(eq(configuration.id, configId));
+    const parts = [{ code: "PART-A", quantity: 0, area: 1 }, { code: "PART-B", quantity: 0, area: 1 }];
+    await db.update(configuration).set({ tables: { holes: rows.holes, parts } }).where(eq(configuration.id, configId));
     await calculateProject(tenantId, configId, noFetch);
     const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
-    const { lines } = buildQuoteLines(
+    expect(project!.candidates).toHaveLength(1);
+    expect(() => buildQuoteLines(
       { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       tableModel, SHEET_LOOKUPS,
-    );
-    expect(lines).toHaveLength(1);
-    expect(lines[0]!.ItemCode).toBe("SHEET-CFG");
-    expect(lines[0]!.Quantity).toBe(3);
+    )).toThrow("Parts: no row has a quantity above 0 for a batch of 3");
   });
 
   test("every line names its configuration, so one quotation can carry several", async () => {
@@ -537,7 +535,7 @@ describe.skipIf(!process.env.DATABASE_URL)("configs.duplicate (integration)", ()
     const [src] = await db.insert(configuration).values(placed({
       tenantId: tid, modelId: m!.id, name: "Bridge cable", createdBy: admin.userId,
       customer: { cardCode: "C0001", cardName: "Acme" },
-      entries, batches: [100],
+      entries, batches: [100], tables: TEST_ITEMS,
       // Every field the copy must not inherit, set.
       step: "quoted", b1DocEntry: 4711, quotedAt: new Date(),
       quotedValue: "1234.5600", quotedCost: "600.0000", calculatedAt: new Date(),

@@ -116,8 +116,8 @@ export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tena
   });
   if (tableDefs.filter((t) => t.role === "items").length > 1)
     issues.push({ path: "tables", message: "at most one items table per model" });
-  // Not optional: without it a quote falls back to one generic line per candidate, which no
-  // Crystal layout and no downstream production step is built to read.
+  // Not optional: its rows are the quotation's lines, and nothing else is (buildQuoteLines has no
+  // generic one-line fallback, which no Crystal layout or production step was built to read).
   if (!tableDefs.some((t) => t.role === "items"))
     issues.push({ path: "tables", message: "a model needs an items table — it is what becomes the quotation lines" });
 

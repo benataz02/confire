@@ -95,9 +95,9 @@ export const QUOTE_HEADER = new Set(ENTITY_PROFILES.Quotations!.editable);
  * and the model's live lookups. The server recomputes every price; the browser's figures are never
  * trusted.
  *
- * One selected (candidate, batch) pair is normally one line. With an items table it is n lines —
- * merge production yields several different items from one run, so the cost is joint and can only
- * be *split*, never computed per item. Each pair is priced by the engine's pairMoney, the same unit
+ * One selected (candidate, batch) pair is one line per items row that ships — merge production
+ * yields several different items from one run, so the cost is joint and can only be *split*, never
+ * computed per item. A pair with no such row is refused, not posted as one generic line. Each pair is priced by the engine's pairMoney, the same unit
  * the process page's Cost elements pane is drawn from, so the two cannot disagree.
  *
  * Several pairs are one offer at several quantities (or designs), not a sum: the first pair's lines
@@ -139,10 +139,10 @@ export function buildQuoteLines(
         .map(([k, v]) => `${k}: ${v}`)
         .join(", ") || "Configuration";
 
-    if (!pm.lines.length) {
-      lines.push({ ItemCode: model.pricing.quoteItemCode, ItemDescription: desc, Quantity: s.batchQty, UnitPrice: pm.outputs.unitPrice, [CONFIG_UDF]: project.id, ...alt });
-      continue;
-    }
+    // No generic one-line fallback: the items rows are the quotation's lines (check.ts makes the table
+    // mandatory), so a pair where no row ships anything has nothing to post.
+    if (!pm.lines.length)
+      throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_NO_ITEMS", items?.title || items?.key || "", s.batchQty) });
     for (const l of pm.lines) {
       // A row's code that is a SAP item is the line's item. Any other code is a part with no item
       // yet: the configurator's generic item is the B1 item and the code rides along in its mapped

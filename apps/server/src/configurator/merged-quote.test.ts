@@ -7,7 +7,7 @@ import { router } from "../orpc/router.ts";
 import { CONFIG_UDF } from "./config-quote.ts";
 import { quotedEvent } from "../lifecycle/lifecycle.ts";
 import { storePreset } from "../access/sap-access.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, asRequest } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_ITEMS, TEST_MODEL, asRequest } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Configurations → quotation (docs/superpowers/specs/2026-11-16-configs-to-quotation-design.md): several
@@ -27,7 +27,7 @@ async function setup() {
   /** An internal configuration, calculated (TEST_MODEL: one candidate at batches 100 and 500). */
   const config = async (name: string, cardCode = "C1", material = "steel") => {
     const { id } = await call(router.configs.create, { modelId: model!.id, name, customer: { cardCode, cardName: `Customer ${cardCode}` } }, staff);
-    await call(router.configs.calculate, { id, set: { material } }, staff);
+    await call(router.configs.calculate, { id, set: { material }, tables: TEST_ITEMS }, staff);
     return id;
   };
   const quote = async (configIds: string[]) => {
@@ -209,6 +209,8 @@ describe("several configurations, one quotation", () => {
   test("an order of A's lines, mailed to the client: the order and its PDF are A's, never B's", async () => {
     const s = await setup();
     (agent.store.BusinessPartners ??= []).push({ CardCode: "C1", EmailAddress: "ap@kunde.example", LanguageCode: 23, ContactEmployees: [] });
+    // the items row is a SAP item, so the order copy has no part to make first
+    (agent.store.Items ??= []).push({ ItemCode: "CABLE", ItemName: "Cable", "@odata.etag": 'W/"c"' });
     await db.insert(documentMail).values({
       tenantId: s.tenantId, account: "sales@supplier.example", refreshToken: encryptSecret("refresh"), connectedBy: s.admin.userId, connectedAt: new Date(),
     });

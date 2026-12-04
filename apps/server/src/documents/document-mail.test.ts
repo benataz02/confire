@@ -7,7 +7,7 @@ import { encryptSecret } from "../platform/crypto.ts";
 import { documentOutbox, recipientsOf } from "./document-mail.ts";
 import { devOutbox } from "../platform/mail/mailer.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { call, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Document mail (spec docs/superpowers/specs/2026-11-06-document-mail-design.md): whom a posted
@@ -59,6 +59,8 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   const company = await makePortalSeat(t.tenantId, buyer.userId, "buyer");
   // The customer as SAP has it: no contact on the documents the mock posts, so its general address.
   (agent.store.BusinessPartners ??= []).push({ CardCode: company.cardCode, EmailAddress: email, LanguageCode: 23, ContactEmployees: [] });
+  // TEST_ITEMS' row is a SAP item, so copying its quotation has no part to make first.
+  (agent.store.Items ??= []).push({ ItemCode: "CABLE", ItemName: "Cable", "@odata.etag": 'W/"c"' });
   const [model] = await db.insert(configModel)
     .values({ tenantId: t.tenantId, name: TEST_MODEL.name, definition: TEST_MODEL, portal: true, portalPricing: "request" })
     .returning();
@@ -70,7 +72,7 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   /** A client's request, quoted by staff: its project id and quotation. */
   const quoted = async (notify?: boolean) => {
     const { id } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" }, client);
-    await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, client);
+    await call(portalRouter.projects.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, client);
     await call(portalRouter.projects.move, { id, to: "submitted" }, client);
     await call(router.configs.move, { id, to: "in_review" }, staff);
     const { candidates } = await call(router.configs.calculate, { id }, staff);
@@ -178,7 +180,7 @@ describe("document mail", () => {
     const { id } = await call(router.configs.create, {
       modelId: s.model.id, name: "Kabel 2", customer: { cardCode: s.company.cardCode, cardName: "Kunde" },
     }, s.staff);
-    const { candidates } = await call(router.configs.calculate, { id, set: { material: "steel" } }, s.staff);
+    const { candidates } = await call(router.configs.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, s.staff);
     await call(router.configs.select, {
       configId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })),
     }, s.staff);

@@ -5,7 +5,7 @@ import { router } from "../orpc/router.ts";
 import { portalRouter } from "./orpc/router.ts";
 import { revisionDiff } from "../lifecycle/lifecycle.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL,
+  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_ITEMS, TEST_MODEL,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
@@ -31,7 +31,11 @@ async function setup(pricing: "indicative" | "request" = "indicative") {
     .returning();
   const staff = { context: { headers: tenantHeaders(t.slug, admin.cookie) } };
   const portal = { context: { headers: tenantHeaders(t.slug, client.cookie) } };
-  const create = () => call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" }, portal);
+  const create = async () => {
+    const p = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" }, portal);
+    await call(portalRouter.projects.calculate, { id: p.id, tables: TEST_ITEMS }, portal);
+    return p;
+  };
   return { ...t, admin, client, company, model: model!, staff, portal, create };
 }
 
@@ -198,7 +202,7 @@ describe("portal projects", () => {
       const { candidates } = await call(router.configs.calculate, { id }, s.staff);
       await call(router.configs.select, { configId: id, selection: candidates.rows[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })) }, s.staff);
     };
-    await call(router.configs.calculate, { id, set: { material: "steel" } }, s.staff);
+    await call(router.configs.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, s.staff);
     await pick();
     const first = await quote(s, id);
     // two batch quantities: one offer, the second line an alternative B1 keeps out of DocTotal

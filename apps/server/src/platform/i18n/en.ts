@@ -110,6 +110,7 @@ export const en = {
   QUOTE_INCOMPLETE: "Complete the configuration before quoting: {0}",
   QUOTE_NEEDS_SELECTION: "Select at least one candidate before quoting",
   QUOTE_NO_CANDIDATE: "No candidate at index {0}",
+  QUOTE_NO_ITEMS: "{0}: no row has a quantity above 0 for a batch of {1}, so the quotation would have no lines",
   SELECTION_MISMATCH: "Selection does not match the calculated candidate/batch options",
   SELECTION_DUPLICATE: "Duplicate candidate/batch pair",
   QUOTE_NEEDS_CALCULATION: "Calculate the configuration before quoting",

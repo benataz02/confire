@@ -6,7 +6,7 @@ import { portalSeats } from "./members.ts";
 import { devOutbox } from "../platform/mail/mailer.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_MODEL,
+  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_ITEMS, TEST_MODEL,
 } from "../../test/harness.ts";
 import { fileRoutes } from "../files/files.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
@@ -77,7 +77,7 @@ describe("portal license", () => {
     const [model] = await db.insert(configModel)
       .values({ tenantId: s.tenantId, name: TEST_MODEL.name, definition: TEST_MODEL, portal: true, portalPricing: "request" }).returning();
     const { id } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" }, s.on);
-    await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.on);
+    await call(portalRouter.projects.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, s.on);
     await call(portalRouter.projects.move, { id, to: "submitted" }, s.on);
     await setTestLicense(s.tenantId, { portalSince: null });
     await notificationsSettled();

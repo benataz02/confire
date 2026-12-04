@@ -10,7 +10,7 @@ import { NOTIFICATION_TYPES } from "../notifications/notifications.ts";
 import { fileRoutes, imageType, cleanName } from "../files/files.ts";
 import { contrastOnWhite } from "./settings.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "../../test/harness.ts";
+  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders, TEST_ITEMS, TEST_MODEL, placed } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Who hears about a project event and how (notifications spec 2026-10-22 §4, §12: bell and mail, each
@@ -62,7 +62,7 @@ async function setup() {
   /** A project the buyer created and calculated, still a draft. */
   const draft = async () => {
     const { id } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" }, on(buyer.cookie));
-    await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, on(buyer.cookie));
+    await call(portalRouter.projects.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, on(buyer.cookie));
     return id;
   };
   /** A user's bell at this tenant, newest first, through their own app's router, once every
@@ -430,7 +430,7 @@ describe("files", () => {
 
     const m = await mark();
     const { id } = await call(portalRouter.projects.create, { modelId: (await db.select().from(configModel).where(eq(configModel.tenantId, s.tenantId)))[0]!.id, name: "P" }, s.on(s.buyer.cookie));
-    await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, s.on(s.buyer.cookie));
+    await call(portalRouter.projects.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, s.on(s.buyer.cookie));
     await call(portalRouter.projects.move, { id, to: "submitted" }, s.on(s.buyer.cookie));
     await call(router.configs.move, { id, to: "in_review" }, s.as(s.admin.cookie));
     const mail = (await mailSince(m))(s.buyer.email)[0]!;

@@ -5,7 +5,7 @@ import { fill, put } from "./sap-cache.ts";
 import { adoptCompany, tenantConnector, viaB1 } from "./b1.ts";
 import { router } from "../orpc/router.ts";
 import { portalRouter } from "../portal/orpc/router.ts";
-import { call, makePortalSeat, makePortalUser, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makePortalSeat, makePortalUser, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // A company switch made on the SAP server (spec 2026-10-21 §6.2): the agent refuses a call built for
@@ -75,7 +75,7 @@ describe("following a company switch", () => {
     const project = async () => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
 
     const { id } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel" }, portal);
-    await call(portalRouter.projects.calculate, { id, set: { material: "steel" } }, portal);
+    await call(portalRouter.projects.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, portal);
     await call(portalRouter.projects.move, { id, to: "submitted" }, portal);
     await call(router.configs.move, { id, to: "in_review" }, staff);
     const { candidates: calc } = await call(router.configs.calculate, { id }, staff);
@@ -101,14 +101,14 @@ describe("following a company switch", () => {
     await decline();
 
     // A switch while a re-quote is on its way: refused before SAP, then a new quotation in the new one.
-    // (Each adoption cleared the currency; with it unknown, drafting would read SAP and learn first.)
+    // The draft is made at home: one made after the switch is refused itself, its items-row read
+    // being the first to learn of it.
     await seedCache(t.tenantId, "currency", "", "EUR");
+    const stale = await draft();
+    expect(stale.replaces).toMatchObject({ docEntry: first.docEntry });
     agent.company.db = "OTHER";
     const updates = agent.calls.filter((c) => c.route === "/update").length;
-    const stale = await draft(); // still believes SBODEMO — though its DocNum read is what tells Confire otherwise
-    expect(stale.replaces).toMatchObject({ docEntry: first.docEntry });
-    // Refused either way before any PATCH: COMPANY_CHANGED from the agent, or — once the draft's DocNum
-    // read adopted the new company — STATE_CHANGED, the commandId no longer naming a quotation to replace.
+    // Refused before any PATCH: COMPANY_CHANGED from the agent on the post's first SAP read.
     await expect(call(router.configs.createQuote, { configIds: [id], commandId: stale.commandId }, staff))
       .rejects.toMatchObject({ code: "CONFLICT" });
     const second = await post();

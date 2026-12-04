@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
-import type { ModelDef } from "@confire/config-engine";
+import { itemsTable, type ModelDef } from "@confire/config-engine";
 import { auth, OPERATOR } from "../src/platform/auth.ts";
 import { authUrl, TENANT_HEADER } from "../src/platform/tenant.ts";
 import { tenantCompany } from "../src/sap/b1.ts";
@@ -172,10 +172,11 @@ export const TEST_MODEL: ModelDef = {
     { key: "coated", label: "Coated", type: "boolean", ui: "checkbox", defaultExpr: "false" },
   ],
   structure: {
-    sections: [{ key: "main", title: "Main", groups: [{ key: "g", title: "G", params: ["material", "coated"] }] }],
+    sections: [{ key: "main", title: "Main", groups: [{ key: "g", title: "G", params: ["material", "coated", "items"] }] }],
   },
   computed: [],
   constraints: [],
+  tables: [itemsTable()],
   // No BOM: a priced BOM is a live price-list read, and the tests that use this model are the
   // ones that must resolve without an agent. BOM pricing is covered in config-engine's own tests.
   bom: [],
@@ -183,6 +184,10 @@ export const TEST_MODEL: ModelDef = {
   pricing: { margin: 50, quoteItemCode: "CFG", priceList: 1 },
   batchDefaults: [100, 500],
 };
+
+/** TEST_MODEL's items grid with one row: without a row a configuration is neither calculated nor
+ *  quoted (its rows are the quotation's lines). */
+export const TEST_ITEMS = { items: [{ itemcode: "CABLE", itemname: "Cable" }] };
 
 /** A cache entry as the tenant's agent would have left it: under the tenant's company now. */
 export async function seedCache(tenantId: string, kind: CacheKind, key: string, data: unknown): Promise<void> {
