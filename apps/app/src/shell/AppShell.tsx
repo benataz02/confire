@@ -1,8 +1,8 @@
-import { useNavigate, useRouter, useRouterState, Outlet } from "@tanstack/react-router";
+import { useRouter, useRouterState, Outlet } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Avatar, Button, NavigationLayout, ShellBar, ShellBarBranding, SideNavigation, SideNavigationGroup, SideNavigationItem,
-  Tag, Text, ToggleButton, UserMenu, UserMenuAccount, UserMenuItem,
+  Tag, Text, ToggleButton, UserMenu, UserMenuAccount, UserMenuItem, UserSettingsItem, UserSettingsView,
 } from "@ui5/webcomponents-react";
 import type { SideNavigationPropTypes, NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
 import { authClient } from "../auth-client.ts";
@@ -19,8 +19,8 @@ import { b1Label } from "../features/b1/localize.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/shell/ShellSearch.tsx";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
-import { THEMES, useAppearance } from "@confire/ui/appearance.ts";
-import { LANGUAGES, useLanguage } from "@confire/ui/i18n.ts";
+import { UserSettings, type UserSettingsItemKey } from "@confire/ui/shell/UserSettings.tsx";
+import { parsePreferences, usePreferencesSync } from "@confire/ui/shell/preferences.ts";
 import { useI18n } from "../i18n.ts";
 import { AssistantProvider } from "../features/assistant/AssistantProvider.tsx";
 import { useAssistantShell } from "../features/assistant/shell.ts";
@@ -37,19 +37,6 @@ const CflDialog = lazy(() => import("@confire/ui/cfl/CflDialog.tsx"));
  *  lists' "Assigned to me" filters SalesPersonCode on. */
 const SALES_PERSON_KEY = "b1:salesPerson";
 
-const THEME_KEY: Record<string, string> = {
-  sap_horizon: "SHELL_THEME_MORNING_HORIZON",
-  sap_horizon_dark: "SHELL_THEME_EVENING_HORIZON",
-  // sap_horizon_hcb: "SHELL_THEME_HCB",
-  // sap_horizon_hcw: "SHELL_THEME_HCW",
-  // sap_horizon_auto: "SHELL_THEME_AUTO",
-  // sap_horizon_hc_auto: "SHELL_THEME_HC_AUTO",
-  sap_fiori_3: "SHELL_THEME_QUARTZ_LIGHT",
-  sap_fiori_3_dark: "SHELL_THEME_QUARTZ_DARK",
-  // sap_fiori_3_hcb: "SHELL_THEME_QUARTZ_HCB",
-  // sap_fiori_3_hcw: "SHELL_THEME_QUARTZ_HCW",
-};
-
 // The app shell for every signed-in page. The workspace is the path's first segment; the auth gate
 // lives in the $slug route (beforeLoad), this only renders the chrome. Nav targets and `pathname`
 // are paths inside the workspace. The assistant's panel is shell state, around it all.
@@ -60,8 +47,6 @@ export function AppShell() {
 function Shell() {
   const go = useEntityNav();
   const router = useRouter();
-  const navigate = useNavigate({ from: "/$slug" });
-  const openNotificationSettings = () => void navigate({ to: "/$slug/settings", search: { tab: "notifications" } });
   const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname) });
   /** On the page `to` or one under it (`/configurations/…`); home only on itself. */
   const at = (to: string) => pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
@@ -80,10 +65,8 @@ function Shell() {
     localStorage.setItem("navMode", next);
     setNavMode(next);
   };
-  const { theme, setTheme: setThemeState, density, setDensity } = useAppearance();
   const i18n = useI18n();
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
-  const { language, setLanguage } = useLanguage();
   const assistant = useAssistantShell();
   // Off here (the workspace's switch, or no API key on the server): the toggle is disabled and says why.
   const assistantStatus = useQuery(orpc.assistant.status.queryOptions());
@@ -94,12 +77,15 @@ function Shell() {
 
   // Identity + org role in one query, already primed by $slug's beforeLoad — a cache read.
   // Role decides the model builder, master data and invitations (roleAreas.ts); `me.sap` decides which
-  // SAP pages show. Settings shows for every member; it sends a non-admin to Notifications.
+  // SAP pages show. Settings is the admins'; everyone's own settings are the user menu's dialog.
   const me = useQuery(meQuery);
   // Someone who is also a supplier's customer can switch to that portal (the /login chooser).
   // lobbyQuery's staleTime 0 is the sign-in page's; here a portal seat gained mid-session waits for a reload.
   const lobby = useQuery({ ...lobbyQuery, staleTime: Infinity });
   const user = me.data?.user;
+  usePreferencesSync(user?.preferences);
+  // The user menu's Settings dialog, mounted while open on this item.
+  const [settingsItem, setSettingsItem] = useState<UserSettingsItemKey | null>(null);
   const role = me.data?.role;
   const sap = me.data?.sap;
   const queryClient = useQueryClient();
@@ -112,6 +98,11 @@ function Shell() {
   const pickSalesPerson = async (row: Record<string, unknown>) => {
     setPickingSalesPerson(false);
     await client.views.setState({ key: SALES_PERSON_KEY, value: { code: Number(row.SalesEmployeeCode), name: String(row.SalesEmployeeName ?? "") } });
+    void queryClient.invalidateQueries({ queryKey: salesPersonState.queryKey });
+    void queryClient.invalidateQueries({ queryKey: orpc.entities.rows.key() });
+  };
+  const clearSalesPerson = async () => {
+    await client.views.setState({ key: SALES_PERSON_KEY, value: null });
     void queryClient.invalidateQueries({ queryKey: salesPersonState.queryKey });
     void queryClient.invalidateQueries({ queryKey: orpc.entities.rows.key() });
   };
@@ -178,7 +169,7 @@ function Shell() {
       ],
     },
   ].map((g) => ({ ...g, items: g.items.filter((i) => pageAllowed(i.to, license)) })).filter((g) => g.items.length);
-  const searchPages = [home, ...groups.flatMap((g) => g.items.map((i) => ({ ...i, description: g.text }))), settings];
+  const searchPages = [home, ...groups.flatMap((g) => g.items.map((i) => ({ ...i, description: g.text }))), ...(admin ? [settings] : [])];
   // What the search reads besides the pages: the workspace's own lists, models and master data for admins.
   const searchSources = (page: SearchPage): SearchSource[] => [
     ...(has("configurator") ? [{ key: "configs", header: t("NAV_CONFIGS"), options: orpc.configs.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
@@ -274,31 +265,29 @@ function Shell() {
             showEditAccounts
             showEditButton
           >
-            <UserMenuItem text={t("NAV_THEMES")} icon="person-placeholder">
-              {THEMES.map((item) => (
-                <UserMenuItem key={item.id} text={THEME_KEY[item.id] ? t(THEME_KEY[item.id]!) : item.label}
-                  icon={theme === item.id ? "sys-enter" : ""} onClick={() => setThemeState(item.id)} />
-              ))}
-            </UserMenuItem>
-            <UserMenuItem text={t("USER_MENU_DENSITY")} icon="person-placeholder">
-              <UserMenuItem text={t("NAV_COMPACT")} icon={density === "compact" ? "sys-enter" : ""} onClick={() => setDensity("compact")} />
-              <UserMenuItem text={t("NAV_COZY")} icon={density === "cozy" ? "sys-enter" : ""} onClick={() => setDensity("cozy")} />
-            </UserMenuItem>
-            <UserMenuItem text={t("USER_MENU_LANGUAGE")} icon="translate">
-              {LANGUAGES.map((l) => (
-                <UserMenuItem key={l.id} text={l.label} icon={language === l.id ? "sys-enter" : ""}
-                  onClick={() => setLanguage(l.id)} />
-              ))}
-            </UserMenuItem>
-            <UserMenuItem text={t("NOTIF_MENU")} icon="bell"
-              onClick={() => { setUserMenuOpen(false); openNotificationSettings(); }} />
-            <UserMenuItem icon="customer"
-              text={salesPerson ? t("USER_MENU_SALES_PERSON_IS", salesPerson.name) : t("USER_MENU_SALES_PERSON")}
-              onClick={() => { setUserMenuOpen(false); setPickingSalesPerson(true); }} />
+            <UserMenuItem text={i18n.getText("UI_SETTINGS_TITLE")} icon="action-settings"
+              onClick={() => { setUserMenuOpen(false); setSettingsItem("appearance"); }} />
             {lobby.data?.portals.length ? (
               <UserMenuItem text={t("USER_MENU_SWITCH_PLACE")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
           </UserMenu>}
+          {settingsItem && (
+            <UserSettings item={settingsItem} onClose={() => setSettingsItem(null)} preferences={parsePreferences(user?.preferences)}
+              save={(p) => authClient.updateUser({ preferences: p }).then(({ error }) => { if (error) throw new Error(error.message); })}
+              notifications={notifications} getText={t} notificationsIntro={t("NOTIF_PAGE_INTRO")}>
+              {/* The user's own B1 sales employee: saved on pick, like the notification switches, not by Save. */}
+              <UserSettingsItem icon="customer" text={t("USER_MENU_SALES_PERSON")} headerText={t("USER_MENU_SALES_PERSON")}
+                selected={settingsItem === "sales"}>
+                <UserSettingsView>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "1rem", flexWrap: "wrap" }}>
+                    <Text>{salesPerson?.name ?? t("USER_SETTINGS_SALES_NONE")}</Text>
+                    <Button onClick={() => setPickingSalesPerson(true)}>{t("USER_SETTINGS_SALES_CHANGE")}</Button>
+                    {salesPerson && <Button design="Transparent" onClick={() => void clearSalesPerson()}>{t("USER_SETTINGS_SALES_CLEAR")}</Button>}
+                  </div>
+                </UserSettingsView>
+              </UserSettingsItem>
+            </UserSettings>
+          )}
           {pickingSalesPerson && (
             <Suspense fallback={null}>
               <CflDialog config={cfl.salesPersons({ title: t("USER_MENU_SALES_PERSON") })} initialSearch="" multiSelect={false}
@@ -307,14 +296,14 @@ function Shell() {
           )}
           {bellOpener && <NotificationsPopover api={notifications} opener={bellOpener} open
             onClose={() => setBellOpener(null)} getText={t}
-            onNavigate={go} onSettings={openNotificationSettings} />}
+            onNavigate={go} onSettings={() => setSettingsItem("notifications")} />}
         </>
       }
       sideContent={
         <SideNavigation onSelectionChange={onSelect} fixedItems={<>
           {/* The server's OpenAPI docs (Scalar) and spec (/api/openapi/spec.json), signed-in users only (serve.ts). */}
           <SideNavigationItem text={t("NAV_API_DOCS")} icon="syntax" href="/api/openapi" target="_blank" />
-          {navItem(settings)}
+          {admin && navItem(settings)}
         </>}>
           {navItem(home)}
           {groups.map((g) => (

@@ -7,11 +7,10 @@ import {
   SegmentedButton, SegmentedButtonItem, Text,
 } from "@ui5/webcomponents-react";
 import { useViewportRange } from "@ui5/webcomponents-react-base/hooks";
-import { NotificationSettings } from "@confire/ui/notifications/Notifications.tsx";
 import { formatDateTime } from "@confire/ui/format/format.ts";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { useI18n } from "../../i18n.ts";
-import { meQuery, notifications, orpc, useIsAdmin } from "../../orpc.ts";
+import { meQuery, orpc } from "../../orpc.ts";
 import { PairingCode } from "../../features/b1/PairingCode.tsx";
 import { Block } from "../../features/settings/Block.tsx";
 import { PortalDocFields } from "../../features/settings/PortalDocFields.tsx";
@@ -23,11 +22,11 @@ import { EmailSettings } from "../../features/settings/EmailSettings.tsx";
 import { BillingNotice, BillingSettings } from "../../features/settings/BillingSettings.tsx";
 import { UsersTab } from "../../features/settings/UsersTab.tsx";
 
-const TABS = ["agent", "users", "portal", "assistant", "crm", "email", "billing", "notifications"] as const;
+const TABS = ["agent", "users", "portal", "assistant", "crm", "email", "billing"] as const;
 type SettingsTab = (typeof TABS)[number];
 
-// Notifications is every member's own switches (notifications spec §10). The other tabs are
-// admin-only: the route sends anyone else to Notifications, and their procedures are adminProcedure.
+// Admins only: the route sends anyone else home, and the procedures are adminProcedure. One's own
+// notifications are in the user menu's Settings dialog (user settings spec §8).
 export const Route = createFileRoute("/$slug/settings")({
   head: () => title(t("NAV_SETTINGS")),
   // `mail`: where Microsoft's connect flow landed (document-mail.ts), the Email tab's strip.
@@ -37,31 +36,26 @@ export const Route = createFileRoute("/$slug/settings")({
     ...(typeof s.mail === "string" ? { mail: s.mail } : {}),
     ...(typeof s.who === "string" ? { who: s.who } : {}),
   }),
-  beforeLoad: ({ context, params, search }) => {
+  beforeLoad: ({ context, params }) => {
     const admin = context.me.role === "admin" || context.me.role === "owner";
-    if (!admin && search.tab !== "notifications") {
-      throw redirect({ to: "/$slug/settings", params, search: { tab: "notifications" }, replace: true });
-    }
+    if (!admin) throw redirect({ to: "/$slug", params, replace: true });
   },
   component: Settings,
 });
 
-/** Settings: how Confire reaches SAP and what the customer portal shows (spec §10), and one's own
- *  notifications. A header-less ObjectPage in IconTabBar mode: one section per tab, which renders only
- *  the selected one (the Portal tab reads four SAP schemas). The tab is in the URL, so the bell can
- *  open Notifications from anywhere. */
+/** Settings: how Confire reaches SAP and what the customer portal shows (spec §10). A header-less ObjectPage in IconTabBar mode: one section per tab, which renders only
+ *  the selected one (the Portal tab reads four SAP schemas). The tab is in the URL. */
 function Settings() {
   const i18n = useI18n();
-  const isAdmin = useIsAdmin();
   const navigate = Route.useNavigate();
   const search = Route.useSearch();
-  const tab = isAdmin ? (search.tab ?? "agent") : "notifications";
+  const tab = search.tab ?? "agent";
   // ObjectPage re-fires the change when handed `selectedSectionId` back: guarded, or a navigate per render.
   const go = (next: string) => {
     if (next !== tab) void navigate({ search: { tab: next as SettingsTab }, replace: true });
   };
   // Until the workspace has billing details (admin-panel spec §5.4), every admin tab says so.
-  const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
+  const billing = useQuery(orpc.billing.profile.queryOptions());
   // CRM: only with its add-on (CRM spec 2026-11-23 §5.4).
   const crm = !!useQuery(meQuery).data?.license.crm;
   // Users fits the page: its matrix fills the window, and the ObjectPage's own spacer below a section
@@ -73,13 +67,12 @@ function Settings() {
   );
   return (
     <FlexBox direction="Column" style={{ height: "100%" }}>
-      {isAdmin && tab !== "billing" && billing.data === null ? (
+      {tab !== "billing" && billing.data === null ? (
         <div style={{ padding: "0.5rem 1rem 0" }}><BillingNotice onAdd={() => go("billing")} /></div>
       ) : null}
       <ObjectPage mode="IconTabBar" hidePinButton className="confire-tabs" style={{ flex: 1, minHeight: 0 }}
         selectedSectionId={tab} onSelectedSectionChange={(e) => go(e.detail.selectedSectionId)}>
         {[
-          ...(isAdmin ? [
             section("agent", i18n.getText("ADMIN_TAB_SAP_AGENT"), <AgentBlocks />),
             section("users", i18n.getText("ACCESS_TAB"),
               <UsersTab who={search.who} onWho={(who) => void navigate({ search: { tab: "users", who }, replace: true })} />),
@@ -90,11 +83,6 @@ function Settings() {
             section("email", i18n.getText("EMAIL_TAB"),
               <EmailSettings result={search.mail} onResultClose={() => void navigate({ search: { tab: "email" }, replace: true })} />),
             section("billing", i18n.getText("BILLING_TAB"), <BillingSettings />),
-          ] : []),
-          section("notifications", i18n.getText("NOTIF_MENU"),
-            <Block id="notifications-switches" title={i18n.getText("NOTIF_MENU")}>
-              <NotificationSettings api={notifications} getText={i18n.getText.bind(i18n)} intro={i18n.getText("NOTIF_PAGE_INTRO")} />
-            </Block>),
         ]}
       </ObjectPage>
     </FlexBox>
