@@ -6,9 +6,9 @@ import {
   UserMenu, UserMenuAccount, UserMenuItem,
 } from "@ui5/webcomponents-react";
 import type { NavigationLayoutDomRef, NavigationLayoutPropTypes, SideNavigationPropTypes } from "@ui5/webcomponents-react";
-import { THEMES, useAppearance } from "@confire/ui/appearance.ts";
 import { ImpersonationStrip } from "@confire/ui/shell/ImpersonationStrip.tsx";
-import { LANGUAGES, useLanguage } from "@confire/ui/i18n.ts";
+import { UserSettings, type UserSettingsItemKey } from "@confire/ui/shell/UserSettings.tsx";
+import { parsePreferences, usePreferencesSync } from "@confire/ui/shell/preferences.ts";
 import { useI18n } from "../i18n.ts";
 import { ROLE_KEY } from "../features/documents/labels.ts";
 import { authClient } from "../auth-client.ts";
@@ -61,8 +61,9 @@ export function PortalShell() {
   const me = useQuery(meQuery).data as Me & { company: NonNullable<Me["company"]> };
   // Switching only means something with more than one place (seats, or a workspace of one's own).
   const lobby = useQuery(lobbyQuery);
-  const { theme, setTheme, density, setDensity } = useAppearance();
-  const { language, setLanguage } = useLanguage();
+  usePreferencesSync(me.user.preferences);
+  // The user menu's Settings dialog, mounted while open on this item.
+  const [settingsItem, setSettingsItem] = useState<UserSettingsItemKey | null>(null);
   const i18n = useI18n();
   // On the document, inline: it outranks the theme's :root parameters, in every theme.
   useEffect(() => {
@@ -99,7 +100,6 @@ export function PortalShell() {
     ...Object.entries(DOC_PAGES).map(([entity, p]) =>
       ({ text: i18n.getText(p.labelKey), description: i18n.getText("PORTAL_DOCUMENTS"), icon: p.icon, to: `/docs/${entity}` })),
     ...(me.company.role === "owner" ? [{ text: i18n.getText("PORTAL_COMPANY"), icon: "building", to: "/company" }] : []),
-    { text: i18n.getText("NOTIF_MENU"), icon: "bell", to: "/notifications" },
   ];
   // Besides the pages, the search reads the client's projects; its SAP documents are found on their lists.
   const searchSources = (page: SearchPage): SearchSource[] => [
@@ -169,29 +169,20 @@ export function PortalShell() {
               />
             }
           >
-            <UserMenuItem text={i18n.getText("PORTAL_USER_MENU_THEME")} icon="palette">
-              {THEMES.map((t) => (
-                <UserMenuItem key={t.id} text={t.label} icon={theme === t.id ? "sys-enter" : ""} onClick={() => setTheme(t.id)} />
-              ))}
-            </UserMenuItem>
-            <UserMenuItem text={i18n.getText("PORTAL_USER_MENU_DENSITY")} icon="resize-horizontal">
-              <UserMenuItem text={i18n.getText("PORTAL_USER_MENU_COMPACT")} icon={density === "compact" ? "sys-enter" : ""} onClick={() => setDensity("compact")} />
-              <UserMenuItem text={i18n.getText("PORTAL_USER_MENU_COZY")} icon={density === "cozy" ? "sys-enter" : ""} onClick={() => setDensity("cozy")} />
-            </UserMenuItem>
-            <UserMenuItem text={i18n.getText("PORTAL_USER_MENU_LANGUAGE")} icon="translate">
-              {LANGUAGES.map((l) => (
-                <UserMenuItem key={l.id} text={l.label} icon={language === l.id ? "sys-enter" : ""} onClick={() => setLanguage(l.id)} />
-              ))}
-            </UserMenuItem>
-            <UserMenuItem text={i18n.getText("NOTIF_MENU")} icon="bell"
-              onClick={() => { setMenuOpen(false); go("/notifications"); }} />
+            <UserMenuItem text={i18n.getText("UI_SETTINGS_TITLE")} icon="action-settings"
+              onClick={() => { setMenuOpen(false); setSettingsItem("appearance"); }} />
             {(lobby.data?.places ?? 0) > 1 ? (
               <UserMenuItem text={i18n.getText(lobby.data?.workspace ? "USER_MENU_SWITCH_PLACE" : "USER_MENU_SWITCH_SUPPLIER")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
           </UserMenu>
           <NotificationsPopover api={notifications} opener={bellOpener} open={bellOpener !== null}
             onClose={() => setBellOpener(null)} getText={i18n.getText.bind(i18n)}
-            onNavigate={go} onSettings={() => go("/notifications")} />
+            onNavigate={go} onSettings={() => setSettingsItem("notifications")} />
+          {settingsItem && (
+            <UserSettings item={settingsItem} onClose={() => setSettingsItem(null)} preferences={parsePreferences(me.user.preferences)}
+              save={(p) => authClient.updateUser({ preferences: p }).then(({ error }) => { if (error) throw new Error(error.message); })}
+              notifications={notifications} getText={i18n.getText.bind(i18n)} notificationsIntro={i18n.getText("NOTIF_PAGE_INTRO")} />
+          )}
         </>
       }
       sideContent={

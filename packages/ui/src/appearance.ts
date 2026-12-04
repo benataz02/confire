@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
 import { setTheme as applyTheme } from "@ui5/webcomponents-base/dist/config/Theme.js";
 import { boot } from "@ui5/webcomponents-base/dist/Boot.js";
 import { getIconData } from "@ui5/webcomponents-base/dist/asset-registries/Icons.js";
 import type { THEME_IDS } from "@confire/db/preferences";
 
-// Theme and content density, remembered per browser — the user menu of both apps offers them.
+// Theme and content density, cached per browser — the Settings dialog of both apps (shell/UserSettings.tsx)
+// offers them; the theme also rides on the user (preferences.ts), density stays with the device.
 
 export const THEMES = [
   { id: "sap_horizon", label: "Morning Horizon" },
@@ -60,23 +60,3 @@ export function applyDensity(d: Density): void {
 
 /** A theme drawn, nothing stored: the Settings dialog previews with it; Cancel draws the stored one. */
 export const previewTheme = (id: string): void => void applyTheme(id);
-
-
-export function useAppearance() {
-  const [density, setDensity] = useState<Density>(() => (localStorage.getItem("density") as Density) ?? bodyDensity());
-  const [theme, setThemeState] = useState(storedTheme);
-
-  useEffect(() => {
-    document.body.classList.toggle("ui5-content-density-compact", density === "compact");
-    document.body.classList.toggle("ui5-content-density-cozy", density !== "compact");
-    localStorage.setItem("density", density);
-  }, [density]);
-
-  const setTheme = (id: string) => {
-    localStorage.setItem("theme", id);
-    setThemeState(id);
-    void applyTheme(id);
-  };
-
-  return { theme, setTheme, density, setDensity };
-}

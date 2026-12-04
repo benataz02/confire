@@ -88,7 +88,8 @@ export const LANGUAGES = [
   { id: "eu", label: "Euskara" },
 ] as const satisfies readonly { id: (typeof LANGUAGE_IDS)[number]; label: string }[];
 
-/** The user menu's language, remembered per browser like theme and density (appearance.ts). */
+/** The UI language, cached per browser (theme and density alike, appearance.ts): the sign-in pages switch it
+ *  live; signed in, the Settings dialog saves it on the user (shell/UserSettings.tsx). */
 export function useLanguage() {
   // Read off UI5 on every render, not kept in this hook's own state: a second caller (the sign-in
   // frame's footer beside its language menu) re-renders through its bundle hook and sees the switch.

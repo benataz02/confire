@@ -1,7 +1,6 @@
 import { useNavigate, useParams, useRouter, type ErrorComponentProps, type NotFoundRouteProps } from "@tanstack/react-router";
 import { Button, IllustratedMessage } from "@ui5/webcomponents-react";
 import { useUiI18n } from "../i18n.ts";
-import { useAppearance } from "../appearance.ts";
 import { registerIllustrationLoader } from "@ui5/webcomponents-base/dist/asset-registries/Illustrations.js";
 
 // The pictures load when a boundary first draws, not with every app's entry: each is four SVG sizes
@@ -20,7 +19,6 @@ lazyIllustration("tnt/V4/CodePlaceholder", () => import("@ui5/webcomponents-fior
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const i18n = useUiI18n();
-  useAppearance();
   return (
     <IllustratedMessage
       name="ErrorScreen"
@@ -42,7 +40,6 @@ export function RouteNotFound(_props: NotFoundRouteProps) {
   const navigate = useNavigate();
   const { slug } = useParams({ strict: false });
   const i18n = useUiI18n();
-  useAppearance();
   return (
     <IllustratedMessage name="PageNotFound" design="Scene" titleText={i18n.getText("UI_PAGE_MISSING")}
       subtitleText={i18n.getText("UI_PAGE_MISSING_SUB")}>
