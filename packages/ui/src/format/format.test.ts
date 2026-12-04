@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dateIn, datePattern, dateTimeIn, formatDate, formatDateTime, formatNumber, localeTag, parseIsoDate, timePattern } from "./format.ts";
+import { dateIn, datePattern, formatDate, formatDateTime, formatNumber, localeTag, parseIsoDate, timePattern } from "./format.ts";
 import { firstDayOfWeek } from "../regional-boot.ts";
 
 test("the region decides the tag; without one the browser's region stays when its language agrees", () => {
@@ -49,17 +49,10 @@ test("the presets show what their names say", () => {
   expect(formatDateTime(new Date(2026, 11, 31, 15, 5))).toContain("05");
 });
 
-test("Euskara: every date numeric, year first and zero-padded (Euskaltzaindia, rule 37), times as in Spanish", () => {
+test("Euskara: the short date is zero-padded, year first (Euskaltzaindia, rule 37); every other form is the browser's", () => {
   const feb = new Date(2026, 1, 3, 15, 5, 9);
   expect(dateIn("eu-ES", feb)).toBe("2026/02/03");
-  expect(dateIn("eu-ES", feb, "dayMonth")).toBe("02/03");
-  expect(dateIn("eu-ES", feb, "dayMonthYear")).toBe("2026/02/03");
-  expect(dateIn("eu-ES", feb, "long")).toBe("2026/02/03, asteartea");
-  expect(dateTimeIn("eu-ES", feb)).toBe("2026/02/03, 15:05");
-  expect(dateTimeIn("eu-ES", feb, "medium")).toBe("2026/02/03, 15:05");
-  expect(dateTimeIn("eu-ES", feb, "dayMonth")).toBe("02/03, 15:05");
-  expect(dateTimeIn("eu-ES", feb, "seconds")).toBe("2026/02/03, 15:05:09");
-  // Every other language keeps the browser's own forms.
+  expect(dateIn("eu-ES", feb, "dayMonth")).toBe(new Intl.DateTimeFormat("eu-ES", { day: "numeric", month: "short" }).format(feb));
+  expect(dateIn("eu-ES", feb, "long")).toBe(new Intl.DateTimeFormat("eu-ES", { weekday: "long", day: "numeric", month: "long" }).format(feb));
   expect(dateIn("es-ES", feb)).toBe("3/2/2026");
-  expect(dateTimeIn("es-ES", feb)).toBe("3/2/26, 15:05");
 });
