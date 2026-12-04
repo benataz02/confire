@@ -20,14 +20,14 @@ export const portalRouter = {
    *  makes this supplier the session's active organization, where the dispatcher lands next time. */
   me: portalAuthedProcedure.handler(async ({ context }) => {
     const tenant = await tenantOf(context.headers.get(TENANT_HEADER));
-    const { id, name, email, image, emailVerified } = context.user;
+    const { id, name, email, image, emailVerified, preferences } = context.user;
     const internal = await isInternalMember(tenant.id, id);
     // A supplier without the Portal license has no portal: the shell shows its "not available" page.
     const available = (await licenseOf(tenant.id)).effective.portal;
     const company = internal ? null : ((await seatOf(tenant.id, id)) ?? null);
     if (company && available) await rememberActiveOrganization(context.session, tenant.id);
     return {
-      user: { id, name, email, image: image ?? null, emailVerified },
+      user: { id, name, email, image: image ?? null, emailVerified, preferences: preferences ?? null },
       // Branded (D20): the display name, logo and accent the supplier picked, over its own.
       tenant: await brandOf(tenant.id),
       internal,

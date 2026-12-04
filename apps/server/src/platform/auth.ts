@@ -15,6 +15,7 @@ import { db } from "@confire/db/client";
 import * as schema from "@confire/db/schema";
 import { EXTERNAL_ROLES } from "@confire/db/schema";
 import { applyGrant, hasOpenGrant } from "@confire/db/license";
+import { PreferencesZ } from "@confire/db/preferences";
 import { adminUrl, authUrl, cookieDomain, mcpUrl, portalUrl, tenantSlug } from "./tenant.ts";
 import { authMail } from "./auth-mail.tsx";
 import { t } from "./i18n/index.ts";
@@ -309,6 +310,13 @@ export const auth = betterAuth({
   // Off: a signed session_data cookie would keep a deleted/expired row "valid" for maxAge,
   // and login's getSession would bounce the 401 interceptor back to the tenant. oRPC also
   // passes disableCookieCache so a future re-enable cannot paper over the tenant boundary.
+  user: {
+    additionalFields: {
+      // The person's own settings (theme, language, region, time format), written by the Settings
+      // dialog of both apps; PreferencesZ keeps arbitrary JSON off the row (user settings spec §2).
+      preferences: { type: "json", required: false, input: true, validator: { input: PreferencesZ } },
+    },
+  },
   session: {
     cookieCache: { enabled: false },
     additionalFields: {

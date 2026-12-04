@@ -46,7 +46,8 @@ const requireUser = base.middleware(async ({ context, next }) => {
   if (context.mcpUserId) {
     const [row] = await db.select().from(user).where(eq(user.id, context.mcpUserId)).limit(1);
     if (!row) throw new ORPCError("UNAUTHORIZED");
-    return next({ context: { user: row, sessionId: undefined as string | undefined } });
+    // The row and the session's user differ only in optionality (the json `preferences` field): one type.
+    return next({ context: { user: row as typeof auth.$Infer.Session.user, sessionId: undefined as string | undefined } });
   }
   const data = await auth.api.getSession({ headers: context.headers, query: { disableCookieCache: true } });
   if (!data) throw new ORPCError("UNAUTHORIZED");
