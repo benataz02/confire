@@ -107,7 +107,8 @@ Microsoft (from Microsoft's docs and Message Center; re-check the details at bui
   and the portal side.
 - **Configuring email sending is admin-only, in Settings.** Notification switches stay personal and
   unchanged: staff in Settings → Notifications, clients on the portal's notifications page, where the
-  new events appear.
+  new events appear. (Since 2026-12-04 both live in the user menu's Settings dialog, Notifications
+  item: `2026-12-04-user-settings-design.md` §8.)
 - **The admin card holds a per-document-type default for the switch.**
 
 ## 5. Design
