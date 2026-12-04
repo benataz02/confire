@@ -38,6 +38,13 @@ export const differs = (a: Preferences, b: Preferences): boolean => KEYS.some((k
 /** Reload only once the cache holds the server value: a cache that cannot take it would reload forever. */
 export const shouldReload = (server: Preferences, cachedAfterWrite: Preferences): boolean => !differs(server, cachedAfterWrite);
 
+let saved: Preferences | null = null;
+/** The dialog's Save, once the server took it. */
+export const markSaved = (p: Preferences): void => { saved = p; };
+/** Where the dialog starts: this page's last Save (the shells' `me` is cached for good, so after a
+ *  Save that did not reload it still holds the old value), else the server's, else this browser's. */
+export const startingPreferences = (server: Preferences | null): Preferences => saved ?? server ?? readCached();
+
 let synced = false;
 /** Both shells: on the first `me` of a page load, a saved server value the cache lacks (a Save in the
  *  other app, another browser) is cached and the page reloads once to draw with it. Once per load:

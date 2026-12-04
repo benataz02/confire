@@ -11,7 +11,7 @@ import { localeTag, sampleLine } from "../format/format.ts";
 import { toast } from "../feedback/toast.ts";
 import { NotificationSettings } from "../notifications/Notifications.tsx";
 import type { NotificationsApi } from "../notifications/api.ts";
-import { readCached, writeCached } from "./preferences.ts";
+import { markSaved, readCached, startingPreferences, writeCached } from "./preferences.ts";
 
 // The user's own settings, one dialog in both apps' user menu (user settings spec §7). Theme and
 // density preview live and go back on Cancel; Save stores the whole set on the user, then the cache,
@@ -45,7 +45,7 @@ export function UserSettings(props: {
   // The language shown is the effective one, so a first Save pins it, as the menu's check mark did.
   const ui5Language = getLocale().getLanguage();
   const [pending, setPending] = useState<Preferences>(() => {
-    const p = props.preferences ?? readCached();
+    const p = startingPreferences(props.preferences);
     return { ...p, theme: p.theme ?? (storedTheme() as Preferences["theme"]), language: p.language ?? (isLanguage(ui5Language) ? ui5Language : "en") };
   });
   const [density, setDensity] = useState<Density>(storedDensity);
@@ -64,6 +64,7 @@ export function UserSettings(props: {
       toast(t("UI_SETTINGS_SAVE_FAILED", e instanceof Error ? e.message : String(e)));
       return;
     }
+    markSaved(pending);
     writeCached(pending);
     localStorage.setItem("density", density);
     if (LOCALE_KEYS.some((k) => before[k] !== pending[k])) location.reload();
