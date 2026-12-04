@@ -12,10 +12,10 @@ import { meQuery, orpc } from "../../../orpc.ts";
 // The catalog (spec §9, D21): every model the supplier published, as cards. Pick one, name the
 // project, and it opens as a draft. The model is fixed from here on; the customer is the company.
 
-export const Route = createFileRoute("/$slug/projects/new")({
+export const Route = createFileRoute("/$slug/requests/new")({
   beforeLoad: async ({ context, params }) => {
     const me = await context.queryClient.ensureQueryData(meQuery);
-    if (me.company?.role === "viewer") throw redirect({ to: "/$slug/projects", params });
+    if (me.company?.role === "viewer") throw redirect({ to: "/$slug/requests", params });
   },
   component: Catalog,
 });
@@ -32,7 +32,7 @@ function Catalog() {
   const create = useMutation(orpc.projects.create.mutationOptions({
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: orpc.projects.rows.key() });
-      void navigate({ to: "/$slug/projects/$id/configuration", params: { id: r.id } });
+      void navigate({ to: "/$slug/requests/$id/configuration", params: { id: r.id } });
     },
   }));
   const pick = (m: Model) => { setPicked(m); setName(m.name); create.reset(); };

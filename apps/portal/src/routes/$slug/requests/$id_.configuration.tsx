@@ -29,7 +29,7 @@ import { useI18n } from "../../../i18n.ts";
 // the internal page; the response IS the new state, so the cache is set from it rather than
 // refetched. A complete project is calculated by the read itself — nothing here asks for it.
 
-export const Route = createFileRoute("/$slug/projects/$id_/configuration")({
+export const Route = createFileRoute("/$slug/requests/$id_/configuration")({
   // Warms the query the page reads (same key), so a hover's preload has the project ready by the click.
   loader: ({ context, params }) => void context.queryClient.prefetchQuery(orpc.projects.get.queryOptions({ input: { id: params.id } })),
   component: Page,
@@ -76,7 +76,7 @@ function ProjectPage({ id }: { id: string }) {
   // Sent: Withdraw and the conversation are the project page's, so the client goes there.
   const sent = (msg: string) => (p: Payload) => {
     moved(msg)(p);
-    void navigate({ to: "/$slug/projects/$id", params: { id } });
+    void navigate({ to: "/$slug/requests/$id", params: { id } });
   };
   // Submit and resubmit are the client's forward move out of its own step (projects.move, which gates it).
   const submit = useMutation(orpc.projects.move.mutationOptions());
@@ -85,7 +85,7 @@ function ProjectPage({ id }: { id: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: orpc.projects.rows.key() });
       toast(i18n.getText("PORTAL_TOAST_DELETED"));
-      void navigate({ to: "/$slug/projects" });
+      void navigate({ to: "/$slug/requests" });
     },
   }));
   const acting = submit.isPending || remove.isPending;
@@ -195,7 +195,7 @@ function ProjectPage({ id }: { id: string }) {
       titleArea={
         <ObjectPageTitle header={<Title>{p.project.name}</Title>} subHeader={<Text>{p.model.name}</Text>}
           breadcrumbs={<PageBreadcrumbs current={i18n.getText("PORTAL_CONFIGURATION")}
-            items={[{ text: i18n.getText("PORTAL_PROJECTS"), to: "/projects" }, { text: p.project.name, to: `/projects/${id}` }]} />}
+            items={[{ text: i18n.getText("PORTAL_PROJECTS"), to: "/requests" }, { text: p.project.name, to: `/requests/${id}` }]} />}
           actionsBar={
             <Toolbar design="Transparent">
               <ToolbarItem overflowPriority="NeverOverflow">

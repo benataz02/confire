@@ -150,13 +150,13 @@ describe("document mail", () => {
     // by their own switches: no attachment, a link to the project, in the company's stored language
     // (unset here, so English) — not the letter's. Once: the mail itself tells nobody.
     expect((await s.bell("buyer")).slice(0, 2)).toMatchObject([
-      { type: "project.invoice", path: `/projects/${id}`, params: { docNum: invoice.docNum } },
+      { type: "project.invoice", path: `/requests/${id}`, params: { docNum: invoice.docNum } },
       { type: "project.order", params: { docNum: order.docNum } },
     ]);
     expect((await db.select({ step: configuration.step }).from(configuration).where(eq(configuration.id, id)))[0]!.step).toBe("invoiced");
     const notice = since(devOutbox, m.mails).filter((x) => x.to === s.buyer.email);
     expect(notice.map((x) => x.subject)).toEqual([`Invoice ${invoice.docNum} for Kabel 1`]);
-    expect(notice[0]!.text).toContain(`/projects/${id}`);
+    expect(notice[0]!.text).toContain(`/requests/${id}`);
   });
 
   test("a client's request quoted with notify on: Confire's quoted notice only, never the tenant's mailbox", async () => {

@@ -11,11 +11,13 @@ import type { TextFn } from "../../../features/documents/labels.ts";
 import { useI18n } from "../../../i18n.ts";
 import { viewsQuery } from "@confire/ui/views/views.ts";
 import { meQuery, orpc } from "../../../orpc.ts";
+import { useBoardView, ViewToggle } from "@confire/ui/list-report/ViewToggle.tsx";
+import { Board } from "../../../features/projects/Board.tsx";
 
 // Projects (spec §9): the company's projects, one configuration each, with personal views on top of
 // the declared ones. Buyers and owners start new ones from the catalog.
 
-export const Route = createFileRoute("/$slug/projects/")({
+export const Route = createFileRoute("/$slug/requests/")({
   // A hovered link warms the views the list waits on; not awaited, so a click never waits for it.
   loader: ({ context }) => void context.queryClient.prefetchQuery(viewsQuery(orpc, "portal:projects")),
   component: Projects,
@@ -66,6 +68,7 @@ function Projects() {
   const steps = useQuery(orpc.projects.steps.queryOptions());
   const role = me?.company?.role;
   const [query, setQuery] = useState<ListQuery | null>(null);
+  const board = useBoardView();
   const data = useListView(
     {
       ...orpc.projects.rows.infiniteOptions({
@@ -73,13 +76,15 @@ function Projects() {
         initialPageParam: undefined as number | undefined,
         getNextPageParam: (last) => last.nextSkip,
       }),
-      enabled: !!query,
+      enabled: !!query && !board,
     },
     // A viewer may not start a project.
-    { route: "/projects", keyOf: (r) => r.id, ...(role === "viewer" ? {} : { create: "/projects/new" }) },
+    { route: "/requests", keyOf: (r) => r.id, ...(role === "viewer" ? {} : { create: "/requests/new" }) },
   );
   return (
     <ListReport feature={projectsFeature(t, me?.tenant.name ?? "", stepOptions(steps.data ?? [], (k) => ui.getText(k)))} data={data} onQuery={setQuery}
-      keyOf={(r) => String(r.id)} cellTemplates={{ step: (row: Row) => <StepCell step={row.stepView as never} /> }} />
+      keyOf={(r) => String(r.id)} cellTemplates={{ step: (row: Row) => <StepCell step={row.stepView as never} /> }}
+      viewSwitch={<ViewToggle />}
+      content={board ? <Board title={t("PORTAL_PROJECTS")} query={query} toggle={<ViewToggle />} /> : undefined} />
   );
 }

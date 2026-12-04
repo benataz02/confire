@@ -55,7 +55,7 @@ export const en = {
   ASSIGN_ONLY_REQUESTS: "Only a client's request has an assignee",
   ASSIGN_ONLY_STAFF: "Only someone in this workspace can be assigned",
   CONFIG_QUOTED_LOCKED: "Configuration is quoted and locked",
-  PROJECT_LOCKED: "This project is “{0}” and can't be changed",
+  PROJECT_LOCKED: "This request is “{0}” and can't be changed",
   REQUEST_ACCEPT_FIRST: "Accept the request before editing it",
   REQUEST_LOCKED: "The request is “{0}” and can't be changed",
   QUOTE_ALREADY_ANSWERED: "This quotation has already been answered",
@@ -249,7 +249,7 @@ export const en = {
   SUBMIT_GAPS: "Before submitting: {0}",
   SUBMIT_CALCULATING: "The configuration is still calculating — try again in a moment",
   PROJECT_DELETE_DRAFT_ONLY: "Only a draft can be deleted",
-  PROJECT_MOVED_RELOAD: "This project moved on meanwhile — reload it",
+  PROJECT_MOVED_RELOAD: "This request moved on meanwhile — reload it",
 
   // Files (files.ts, assistant/files.ts)
   FILE_LOGO_TOO_LARGE: "A logo can be up to 1 MB",

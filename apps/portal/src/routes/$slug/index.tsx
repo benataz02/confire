@@ -51,10 +51,10 @@ function Home() {
   const pin = useMutation(orpc.home.pin.mutationOptions({ onSuccess: refresh }));
 
   const canCreate = me.company!.role !== "viewer";
-  const newProject = () => void navigate({ to: "/$slug/projects/new" });
-  const open = (id: string) => void navigate({ to: "/$slug/projects/$id", params: { id } });
+  const newProject = () => void navigate({ to: "/$slug/requests/new" });
+  const open = (id: string) => void navigate({ to: "/$slug/requests/$id", params: { id } });
   // The whole row opens the project, so hovering it preloads as the name's link does.
-  const preload = (id: string) => void router.preloadRoute({ from: "/$slug", to: "/$slug/projects/$id", params: { id } }).catch(() => undefined);
+  const preload = (id: string) => void router.preloadRoute({ from: "/$slug", to: "/$slug/requests/$id", params: { id } }).catch(() => undefined);
   const { greeting, today } = useGreeting(me.user);
   const f = overview.data?.figures;
   const sapError = progress.error ?? documents.error;
@@ -79,13 +79,13 @@ function Home() {
           counts (figuresOf's groups, server portal/journey.ts), which the list filters with journeyOf's own SQL. */}
       <ObjectPageSection id="actions" titleText={t("PORTAL_HOME_QUICK_ACTIONS")}>
         <div className="cf-tiles">
-          {canCreate ? <Tile title={t("PORTAL_HOME_NEW_PROJECT")} icon="add" to="/projects/new" /> : null}
+          {canCreate ? <Tile title={t("PORTAL_HOME_NEW_PROJECT")} icon="add" to="/requests/new" /> : null}
           <Tile title={t("PORTAL_HOME_NEED_ANSWER")} icon="message-warning" loading={overview.isPending}
-            value={f?.needAnswer} state={f?.needAnswer ? "Critical" : undefined} to="/projects" search={{ next: "answer,changes" }} />
+            value={f?.needAnswer} state={f?.needAnswer ? "Critical" : undefined} to="/requests" search={{ next: "answer,changes" }} />
           <Tile title={t("PORTAL_HOME_WITH_SUPPLIER", me.tenant.name)} icon="process" loading={overview.isPending} value={f?.withSupplier}
-            to="/projects" search={{ next: "review" }} />
+            to="/requests" search={{ next: "review" }} />
           <Tile title={t("PORTAL_HOME_IN_DELIVERY")} icon="shipping-status" loading={overview.isPending} value={f?.inDelivery}
-            to="/projects" search={{ next: "progress" }} />
+            to="/requests" search={{ next: "progress" }} />
         </div>
       </ObjectPageSection>
 
@@ -96,7 +96,7 @@ function Home() {
           <CardHeader titleText={t("PORTAL_HOME_INQUIRIES")}
             // UI5 pulls the action slot up and out by .5rem (::slotted, sized for a Button's padding):
             // a Link has none, so it would sit above the title's line. Inline wins over ::slotted.
-            action={<RouterLink from="/$slug" to="/$slug/projects" style={{ top: 0, insetInlineEnd: 0 }}>{t("PORTAL_HOME_ALL_PROJECTS")}</RouterLink>} />
+            action={<RouterLink from="/$slug" to="/$slug/requests" style={{ top: 0, insetInlineEnd: 0 }}>{t("PORTAL_HOME_ALL_PROJECTS")}</RouterLink>} />
         }>
           {overview.data && !overview.data.inquiries.length ? (
             <IllustratedMessage name="NoEntries" design="Spot" titleText={t("PORTAL_HOME_NO_PROJECTS")}
@@ -128,7 +128,7 @@ function Home() {
                   <TableCell>
                     <FlexBox direction="Column" style={{ gap: "0.125rem" }}>
                       {/* A real href (new tab, middle-click); the router's own navigation and preload on a plain click. */}
-                      <RouterLink from="/$slug" to="/$slug/projects/$id" params={{ id: r.id }}
+                      <RouterLink from="/$slug" to="/$slug/requests/$id" params={{ id: r.id }}
                         style={{ fontFamily: "var(--sapFontSemiboldDuplexFamily)" }}>{r.name}</RouterLink>
                       <Text style={{ color: "var(--sapContent_LabelColor)", fontSize: "var(--sapFontSmallSize)" }}>{since(r)}</Text>
                     </FlexBox>

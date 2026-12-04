@@ -9,7 +9,7 @@ import { useListView } from "../views/useListView.ts";
 import { FilterHeader } from "../list-report/FilterHeader.tsx";
 import { Grid, type GridState } from "../list-report/Grid.tsx";
 import { fetchPage, sourceKey } from "./cfl-provider.ts";
-import { helpSelect, keyFieldOf } from "./cfl-configs.ts";
+import { cflTitle, helpSelect, keyFieldOf } from "./cfl-configs.ts";
 import type { CflDialogConfig, FilterValue, ListColumn, Row, ViewState } from "../types.ts";
 
 // beas-cfl-dialog (VALUE-HELP-AND-KEY-NAVIGATION.md §4): the full value help. The same filter bar
@@ -114,10 +114,11 @@ export default function CflDialog({ config, initialSearch, multiSelect, onSelect
   const [picked, setPicked] = useState<Row[]>([]);
   const choose = (rows: Row[]) => { if (rows.length) onSelect(rows); };
 
+  const title = cflTitle(config.title, (k) => i18n.getText(k));
   const gridState: GridState = { columns: state.columns, sortBy, groupBy: [], columnWidths: state.columnWidths };
 
   return (
-    <Dialog open onClose={onClose} headerText={config.title} stretch={isPhone()} className="confire-flush"
+    <Dialog open onClose={onClose} headerText={title} stretch={isPhone()} className="confire-flush"
       style={{ width: "min(1600px, 95vw)", height: "min(900px, 90vh)" }}
       footer={
         <Bar design="Footer" endContent={
@@ -142,7 +143,7 @@ export default function CflDialog({ config, initialSearch, multiSelect, onSelect
             }} />
         </div>
         <div style={{ flex: 1, minHeight: 0 }}>
-          <Grid title={config.title} columns={columns} state={gridState} keyOf={rowId}
+          <Grid title={title} columns={columns} state={gridState} keyOf={rowId}
             rows={list.rows} total={list.total} loading={list.loading} hasMore={list.hasMore} onLoadMore={list.onLoadMore}
             selectionMode={multiSelect ? "Multiple" : config.readOnly && !config.onRowNavigate ? "None" : "Single"}
             onSelectionChange={multiSelect ? setPicked : undefined}

@@ -99,7 +99,7 @@ export function PortalShell() {
   // What the side nav opens, for the search's Pages group.
   const searchPages: SearchHit[] = [
     { text: i18n.getText("NAV_HOME"), icon: "home", to: "/" },
-    { text: i18n.getText("PORTAL_PROJECTS"), icon: "product", to: "/projects" },
+    { text: i18n.getText("PORTAL_PROJECTS"), icon: "product", to: "/requests" },
     ...Object.entries(DOC_PAGES).map(([entity, p]) =>
       ({ text: i18n.getText(p.labelKey), description: i18n.getText("PORTAL_DOCUMENTS"), icon: p.icon, to: `/docs/${entity}` })),
     ...(me.company.role === "owner" ? [{ text: i18n.getText("PORTAL_COMPANY"), icon: "building", to: "/company" }] : []),
@@ -107,7 +107,7 @@ export function PortalShell() {
   // Besides the pages, the search reads the client's projects; its SAP documents are found on their lists.
   const searchSources = (page: SearchPage): SearchSource[] => [
     { key: "projects", header: i18n.getText("PORTAL_PROJECTS"), options: orpc.projects.rows.queryOptions({ input: page, select: (d) =>
-      d.rows.map((r) => ({ text: r.name, description: r.modelName, icon: "product", to: `/projects/${r.id}` })) }) },
+      d.rows.map((r) => ({ text: r.name, description: r.modelName, icon: "product", to: `/requests/${r.id}` })) }) },
   ];
 
   const accounts = useAccounts(authClient.multiSession, me.user.id, me.impersonating);
@@ -206,8 +206,8 @@ export function PortalShell() {
           ) : undefined}
         >
           <SideNavigationItem text={i18n.getText("NAV_HOME")} icon="home" data-to="/" selected={pathname === "/"} />
-          <SideNavigationItem text={i18n.getText("PORTAL_PROJECTS")} icon="product" data-to="/projects"
-            selected={pathname === "/projects" || pathname.startsWith("/projects/")} />
+          <SideNavigationItem text={i18n.getText("PORTAL_PROJECTS")} icon="product" data-to="/requests"
+            selected={pathname === "/requests" || pathname.startsWith("/requests/")} />
           <SideNavigationGroup text={i18n.getText("PORTAL_DOCUMENTS")} expanded>
             {Object.entries(DOC_PAGES).map(([entity, p]) => (
               <SideNavigationItem key={entity} text={i18n.getText(p.labelKey)} icon={p.icon} data-to={`/docs/${entity}`}

@@ -7,7 +7,7 @@ Follows `2026-11-06-portal-home-design.md`, which left "the journey on the proje
 ## Why
 
 A project a client sent through the portal opens, in both apps, on its configuration form, with the
-timeline at the very bottom (portal: `apps/portal/src/routes/$slug/projects/$id.tsx`; staff:
+timeline at the very bottom (portal: `apps/portal/src/routes/$slug/requests/$id.tsx`; staff:
 `ConfigProcessPage`, `/<slug>/configs/<id>`). What both sides come back for is different: **how far
 has this got, whose move is it, and what did the other side say?** The configuration is worked on at
 the start, and again when it is sent back or reviewed. The redesign splits a client project in two:

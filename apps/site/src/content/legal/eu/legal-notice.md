@@ -1,5 +1,5 @@
 ---
-title: Lege-oharra
+title: Lege oharra
 description: confire.ai webgunearen titularra, Informazio Gizartearen Zerbitzuen Legearen (LSSI) arabera.
 ---
 
@@ -15,4 +15,4 @@ description: confire.ai webgunearen titularra, Informazio Gizartearen Zerbitzuen
 
 ## Webgunearen erabilera
 
-Webgune honetako edukia Confireri buruzko informazioa da. Irudietako produktu-datuak adibideak dira. SAP eta SAP Business One SAP SEren markak dira; Confire ez dago SAPekin lotuta.
+Webgune honetako edukia Confireri buruzko informazioa da. Irudietako produktu datuak adibideak dira. SAP eta SAP Business One SAP SEren markak dira; Confire ez dago SAPekin lotuta.

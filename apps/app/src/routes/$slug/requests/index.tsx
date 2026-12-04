@@ -12,7 +12,7 @@ import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 import { listColumns } from "../../../features/configurator/board/listColumns.tsx";
 import { Board } from "../../../features/configurator/board/Board.tsx";
-import { useBoardView, ViewToggle } from "../../../features/configurator/board/ViewToggle.tsx";
+import { useBoardView, ViewToggle } from "@confire/ui/list-report/ViewToggle.tsx";
 
 type TextFn = (key: string, ...args: Array<string | number>) => string;
 

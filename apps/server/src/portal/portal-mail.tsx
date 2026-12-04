@@ -8,8 +8,8 @@ import type { Mail } from "../platform/mail/mailer.ts";
 
 /** What every client mail says around its own copy. */
 const CLIENT_UI: Record<MailLang, { orLink: string; openProject: string; changed: string }> = {
-  en: { orLink: "Or open this link:", openProject: "Open the project", changed: "What changed in your configuration:" },
-  es: { orLink: "O abra este enlace:", openProject: "Abrir el proyecto", changed: "Cambios en su configuración:" },
+  en: { orLink: "Or open this link:", openProject: "Open the request", changed: "What changed in your configuration:" },
+  es: { orLink: "O abra este enlace:", openProject: "Abrir la solicitud", changed: "Cambios en su configuración:" },
 };
 
 export type InvitationProps = {
@@ -157,15 +157,15 @@ const CLIENT_COPY_ES: ClientCopy = {
   }),
   order: (p) => ({
     subject: `Pedido ${p.docNum ?? ""} para ${p.projectName}`, title: "Nuevo pedido",
-    lead: `${p.brand.name} ha registrado el pedido ${p.docNum ?? ""} de ${p.projectName}. Lo encontrará en el proyecto.`,
+    lead: `${p.brand.name} ha registrado el pedido ${p.docNum ?? ""} de ${p.projectName}. Lo encontrará en la solicitud.`,
   }),
   delivery: (p) => ({
     subject: `Entrega ${p.docNum ?? ""} para ${p.projectName}`, title: "Nueva entrega",
-    lead: `${p.brand.name} ha emitido el albarán ${p.docNum ?? ""} de ${p.projectName}. Lo encontrará en el proyecto.`,
+    lead: `${p.brand.name} ha emitido el albarán ${p.docNum ?? ""} de ${p.projectName}. Lo encontrará en la solicitud.`,
   }),
   invoice: (p) => ({
     subject: `Factura ${p.docNum ?? ""} para ${p.projectName}`, title: "Nueva factura",
-    lead: `${p.brand.name} ha emitido la factura ${p.docNum ?? ""} de ${p.projectName}. La encontrará en el proyecto.`,
+    lead: `${p.brand.name} ha emitido la factura ${p.docNum ?? ""} de ${p.projectName}. La encontrará en la solicitud.`,
   }),
 };
 
@@ -200,15 +200,15 @@ const CLIENT_COPY_EN: ClientCopy = {
   }),
   order: (p) => ({
     subject: `Order ${p.docNum ?? ""} for ${p.projectName}`, title: "New order",
-    lead: `${p.brand.name} placed order ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the project.`,
+    lead: `${p.brand.name} placed order ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the request.`,
   }),
   delivery: (p) => ({
     subject: `Delivery ${p.docNum ?? ""} for ${p.projectName}`, title: "New delivery",
-    lead: `${p.brand.name} issued delivery note ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the project.`,
+    lead: `${p.brand.name} issued delivery note ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the request.`,
   }),
   invoice: (p) => ({
     subject: `Invoice ${p.docNum ?? ""} for ${p.projectName}`, title: "New invoice",
-    lead: `${p.brand.name} issued invoice ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the project.`,
+    lead: `${p.brand.name} issued invoice ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the request.`,
   }),
 };
 

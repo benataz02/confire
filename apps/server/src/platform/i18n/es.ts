@@ -52,7 +52,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   ASSIGN_ONLY_REQUESTS: "Solo la solicitud de un cliente tiene un responsable",
   ASSIGN_ONLY_STAFF: "Solo se puede asignar a alguien de este espacio de trabajo",
   CONFIG_QUOTED_LOCKED: "La configuración está ofertada y bloqueada",
-  PROJECT_LOCKED: "Este proyecto está en estado «{0}» y no se puede modificar",
+  PROJECT_LOCKED: "Esta solicitud está en estado «{0}» y no se puede modificar",
   REQUEST_ACCEPT_FIRST: "Acepte la solicitud antes de editarla",
   REQUEST_LOCKED: "La solicitud está en estado «{0}» y no se puede modificar",
   QUOTE_ALREADY_ANSWERED: "Ya se ha respondido a esta oferta",
@@ -238,7 +238,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   SUBMIT_GAPS: "Antes de enviar: {0}",
   SUBMIT_CALCULATING: "La configuración aún se está calculando — inténtelo de nuevo en un momento",
   PROJECT_DELETE_DRAFT_ONLY: "Solo se puede eliminar un borrador",
-  PROJECT_MOVED_RELOAD: "Este proyecto ha avanzado mientras tanto — vuelva a cargarlo",
+  PROJECT_MOVED_RELOAD: "Esta solicitud ha avanzado mientras tanto — vuelva a cargarlo",
 
   FILE_LOGO_TOO_LARGE: "Un logotipo puede ocupar hasta 1 MB",
   FILE_LOGO_TYPE: "Un logotipo es una imagen PNG o JPEG",

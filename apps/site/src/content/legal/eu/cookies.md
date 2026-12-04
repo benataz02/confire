@@ -1,5 +1,5 @@
 ---
-title: Cookie-politika
+title: Cookie politika
 description: Webgune honek erabil ditzakeen cookieak, eta nola onartu, baztertu edo kendu.
 ---
 
@@ -11,8 +11,8 @@ Cookieen oharrari emandako erantzuna bakarrik, zure nabigatzailearen biltegi lok
 
 | Hornitzailea | Cookieak | Helburua | Iraupena |
 |---|---|---|---|
-| Meta (Facebook, Instagram) | `_fbp`, `fr` | Metaren zein iragarkik ekartzen dituzten bisitak eta demo-eskaerak neurtzea | 3 hilabete arte |
-| LinkedIn | `li_sugr`, `bcookie`, `lidc`, `UserMatchHistory`, `AnalyticsSyncHistory`, `li_fat_id` | LinkedIneko zein iragarkik ekartzen dituzten bisitak eta demo-eskaerak neurtzea | urtebete arte |
+| Meta (Facebook, Instagram) | `_fbp`, `fr` | Metaren zein iragarkik ekartzen dituzten bisitak eta demo eskaerak neurtzea | 3 hilabete arte |
+| LinkedIn | `li_sugr`, `bcookie`, `lidc`, `UserMatchHistory`, `AnalyticsSyncHistory`, `li_fat_id` | LinkedIneko zein iragarkik ekartzen dituzten bisitak eta demo eskaerak neurtzea | urtebete arte |
 
 [TO COMPLETE: zerrenda hau argitaratutako webgunearekin egiaztatu abian jarri aurretik.]
 

@@ -57,7 +57,7 @@ export function docFeature(entity: DocEntity, c: EntityConstraints, t: TextFn, s
   }));
   // A quotation's project, when it is one of the company's own: after the number, a link to it.
   if (entity === "Quotations")
-    columns.splice(1, 0, { key: "ConfigName", label: t("PORTAL_PROJECT"), ...NAMED, linkConfig: { route: "/projects", idField: "ConfigId" } });
+    columns.splice(1, 0, { key: "ConfigName", label: t("PORTAL_PROJECT"), ...NAMED, linkConfig: { route: "/requests", idField: "ConfigId" } });
   const statusMapping = Object.fromEntries(
     Object.entries(DOCUMENT_STATUS ?? {}).flatMap(([k, v]) => (v ? [[k, { ...v, text: t(DOC_STATUS_KEY[k] ?? k) }]] : [])),
   );

@@ -11,7 +11,7 @@ import { useListView } from "@confire/ui/views/useListView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { listColumns } from "../../../features/configurator/board/listColumns.tsx";
 import { Board } from "../../../features/configurator/board/Board.tsx";
-import { useBoardView, ViewToggle } from "../../../features/configurator/board/ViewToggle.tsx";
+import { useBoardView, ViewToggle } from "@confire/ui/list-report/ViewToggle.tsx";
 import { EntityLink } from "@confire/ui/shell/EntityLink.tsx";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";

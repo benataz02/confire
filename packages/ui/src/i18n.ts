@@ -79,9 +79,17 @@ export function messageBundle(name: string, files: Files) {
  *  from packages/ui/src/i18n in its own i18n.ts — the glob has to sit in the app. */
 export const useUiI18n = hookFor("@confire/ui");
 
+/** UI5 ships no Basque, so its components' own texts (FilterBar's Go, UserMenu's Sign Out …) read
+ *  English. `files` is the app's glob of `packages/ui/src/i18n-ui5/<package>.eu.properties`, one per
+ *  `@ui5/<package>`; a key missing there reads the component's inline English. */
+export function ui5Basque(files: Files) {
+  for (const [path, load] of Object.entries(files))
+    registerI18nLoader(`@ui5/${/([\w-]+)\.eu\.properties$/.exec(path)![1]}`, "eu", async () => parse(await load()) as Record<string, string>);
+}
+
 // Each language in its own name, so a user finds theirs whatever the page is showing.
-// `eu` is not one of UI5's shipped languages, so its own components and CLDR stay English.
-// These bundles still load: a locale falls back only when no loader is registered for it.
+// `eu` is not one of UI5's shipped languages: its components' texts come from ui5Basque, its CLDR
+// stays English (format/intl-basque.ts covers our own formatting).
 export const LANGUAGES = [
   { id: "en", label: "English" },
   { id: "es", label: "Español" },

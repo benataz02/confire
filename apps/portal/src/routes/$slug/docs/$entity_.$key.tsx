@@ -57,7 +57,7 @@ function ProjectLink({ entity, docEntry }: { entity: DocEntity; docEntry: number
   if (!project.data) return null;
   const { id, name } = project.data;
   return (
-    <Button icon="chain-link" design="Transparent" onClick={() => void navigate({ to: "/$slug/projects/$id", params: { id } })}>
+    <Button icon="chain-link" design="Transparent" onClick={() => void navigate({ to: "/$slug/requests/$id", params: { id } })}>
       {i18n.getText("PORTAL_PROJECT_LINK", name)}
     </Button>
   );

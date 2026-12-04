@@ -79,9 +79,7 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
 
 ## Layout (a folder is a module)
 
-- **Server** (`apps/server/src/`): one folder per feature: access, assistant, billing, configurator,
-  crm, documents, entities, files, home, lifecycle, masterdata, models, notifications, portal,
-  reports, sap, views. Its procedures are `router.ts` (or `<name>-router.ts`: `entities/b1-router.ts`,
+- **Server** (`apps/server/src/`): one folder per feature. Its procedures are `router.ts` (or `<name>-router.ts`: `entities/b1-router.ts`,
   `portal/staff-router.ts`, `access/invitations-router.ts`, `configurator/requests-router.ts`); its mail
   templates and its tests (`*.test.ts`) sit beside it; `test/` keeps the harness, mock agent and
   fixtures. `platform/` is what every feature stands on (auth, serve, tenant, i18n, mail transport,
@@ -177,10 +175,6 @@ Write these only through their module; both processes import them.
   figure.
 - **Printing** (`print.ts`, `2026-11-05-print-service-design.md`): the agent renders via the SAP API
   Gateway or Crystal (`apps/agent/print`, C#).
-- **Marketing site** (`apps/site`, Astro, static, **no UI5**): raw colours live only in
-  `packages/brand/brand.css` (`@confire/brand`, shared with the auth pages under `.auth`; the prebuild
-  fails on one in the site). Copy in `src/i18n/{en,es,eu}.ts`.
-  Snapshots: `bun run seed:demo`, then `CHROME=… bun --cwd apps/site snapshots`. Deploys separately.
 - **Deployment**: `DOMAIN` is the whole deployment (`tenant.ts`); unset = dev. `confire.ai` is a demo
   VM (`deploy/vm.sh`, Cloudflare Tunnel), not production; runbook `DEPLOY.md`. A commit on `main`
   deploys (hook in `deploy/hooks`; the image is built in the VM); if the VM is off, its next start does.

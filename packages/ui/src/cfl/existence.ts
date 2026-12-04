@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { fetchPage, sourceKey, type CflRequest } from "./cfl-provider.ts";
-import { helpSelect, keyFieldOf } from "./cfl-configs.ts";
+import { cflTitle, helpSelect, keyFieldOf } from "./cfl-configs.ts";
 import type { CflFieldConfig, Row } from "../types.ts";
 import type { UiSource } from "../source.tsx";
 
@@ -71,6 +71,6 @@ export async function allExist(qc: QueryClient, client: Client, cfg: CflFieldCon
  *  Without `t` the sentence stays English, which is what a caller that has no bundle still shows. */
 export const notFoundMessage = (cfg: CflFieldConfig, t?: (key: string, ...params: Array<string | number>) => string) => {
   const title = cfg.dialogConfig.title;
-  if (t) return title ? t("UI_NOT_FOUND", title) : t("UI_ENTRY_NOT_FOUND");
+  if (t) return title ? t("UI_NOT_FOUND", cflTitle(title, t)) : t("UI_ENTRY_NOT_FOUND");
   return title ? `${title} not found` : "Entry not found";
 };

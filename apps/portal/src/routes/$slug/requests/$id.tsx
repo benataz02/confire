@@ -21,7 +21,7 @@ import { journeyTexts } from "../../../features/projects/Journey.tsx";
 // on the latest quotation (forward / back from quoted), Withdraw (the undo) on its latest send. The
 // configuration itself is its own page ($id_.configuration.tsx), the title's first action.
 
-export const Route = createFileRoute("/$slug/projects/$id")({
+export const Route = createFileRoute("/$slug/requests/$id")({
   // Warms the query the page reads (same key), so a hover's preload has the project ready by the click.
   loader: ({ context, params }) => void context.queryClient.prefetchQuery(orpc.projects.get.queryOptions({ input: { id: params.id } })),
   component: Page,
@@ -82,7 +82,7 @@ function ProjectPage({ id }: { id: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: orpc.projects.rows.key() });
       toast(t("PORTAL_TOAST_DELETED"));
-      void navigate({ to: "/$slug/projects" });
+      void navigate({ to: "/$slug/requests" });
     },
     onError: failed,
   }));
@@ -143,13 +143,13 @@ function ProjectPage({ id }: { id: string }) {
     return null;
   };
 
-  const openConfig = () => void navigate({ to: "/$slug/projects/$id/configuration", params: { id } });
+  const openConfig = () => void navigate({ to: "/$slug/requests/$id/configuration", params: { id } });
   // Emphasized when the configuration is the client's work now: a draft to finish, changes asked for.
   const work = buyer && (next === "finish" || next === "changes") ? next : null;
 
   return (
     <ProjectOverview side="external" title={p.project.name} subtitle={p.model.name}
-      breadcrumbs={<PageBreadcrumbs items={[{ text: t("PORTAL_PROJECTS"), to: "/projects" }]} current={p.project.name} />}
+      breadcrumbs={<PageBreadcrumbs items={[{ text: t("PORTAL_PROJECTS"), to: "/requests" }]} current={p.project.name} />}
       step={p.stepView}
       actions={
         <>

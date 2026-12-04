@@ -147,7 +147,7 @@ describe("notifications", () => {
     await call(router.configs.move, { id, to: "in_review", note: "On it" }, s.as(s.admin.cookie));
     to = await mailSince(m);
     expect(to(s.buyer.email).map((x) => x.subject)).toEqual(["Kabel 1: En revisión"]);
-    expect(to(s.buyer.email)[0]!.text).toContain("Abrir el proyecto");
+    expect(to(s.buyer.email)[0]!.text).toContain("Abrir la solicitud");
   });
 
   test("client: the creator only, while still at the company; internal notes never; revisions folded in", async () => {
@@ -162,8 +162,8 @@ describe("notifications", () => {
     expect([s.colleague, s.viewer].flatMap((u) => to(u.email))).toHaveLength(0);
     // Client mail: the supplier's name, Confire's domain, the project's portal page.
     expect(to(s.buyer.email)[0]).toMatchObject({ from: `"${s.slug}" <${s.slug}@${mailDomain}>` });
-    expect(to(s.buyer.email)[0]!.text).toContain(`/projects/${id}`);
-    expect(await s.bell(s.buyer)).toMatchObject([{ type: "project.moved", path: `/projects/${id}`, params: { note: "On it", step: "in_review" } }]);
+    expect(to(s.buyer.email)[0]!.text).toContain(`/requests/${id}`);
+    expect(await s.bell(s.buyer)).toMatchObject([{ type: "project.moved", path: `/requests/${id}`, params: { note: "On it", step: "in_review" } }]);
     expect(await s.bell(s.colleague)).toHaveLength(0);
     // The timeline says who was mailed: staff read every address, a client only its own side's.
     const mailedOf = (r: { events: { kind: string; payload: unknown; mailedTo?: string[] | null }[] }, to: string) =>

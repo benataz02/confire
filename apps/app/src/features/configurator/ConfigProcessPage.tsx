@@ -165,7 +165,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
 
   if (isNew) {
     return (
-      <ObjectPage titleArea={
+      <ObjectPage hidePinButton titleArea={
         <ObjectPageTitle header={<Title>{t("CONFIG_NEW")}</Title>}
           breadcrumbs={<PageBreadcrumbs items={[{ text: t("NAV_CONFIGS"), to: "/configurations" }]} current={t("CONFIG_NEW")} />}
           actionsBar={
@@ -338,6 +338,7 @@ export function ConfigProcessPage({ id = "", new: isNew = false }: { id?: string
   return (
     <>
     <ObjectPage
+      hidePinButton
       ref={setPage}
       titleArea={
         <ObjectPageTitle

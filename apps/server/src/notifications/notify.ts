@@ -174,7 +174,7 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     const q = move?.to === "quoted" ? (e.payload as { docNum: number | null; value: number }) : null;
     const doc = move && move.by === "sap" ? (e.payload as SapStepPayload) : null;
     const currency = q ? await tenantCurrency(tenantId) : null;
-    const path = `/projects/${e.configId}`;
+    const path = `/requests/${e.configId}`;
     // The client's mail is in its company's SAP language.
     const lang = mailLang(p.languageCode);
     const target = move ? stepInfo(lc, move.to) : null;

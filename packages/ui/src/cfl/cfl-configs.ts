@@ -39,6 +39,15 @@ export const keysToTokens = (keys: unknown, d: Pick<CflDialogConfig, "keyField" 
 export const tokenLabel = (row: Row, d: Pick<CflDialogConfig, "keyField" | "columns" | "displayField">): string =>
   String(row[d.displayField ?? keyFieldOf(d)] ?? row[keyFieldOf(d)] ?? "");
 
+/** The built-in value helps' titles, which stay English in the config (they name the entity); a query
+ *  table's title is its own name and reads as written. */
+const TITLE_KEY: Record<string, string> = {
+  "Business partner": "UI_CFL_BP", Item: "UI_CFL_ITEM", "Price list": "UI_CFL_PRICE_LIST", Currency: "UI_CFL_CURRENCY",
+  Language: "UI_CFL_LANGUAGE", Warehouse: "UI_CFL_WAREHOUSE", "Sales employee": "UI_CFL_SALES_EMPLOYEE",
+  "Beas operation": "UI_CFL_BEAS_OPERATION", "Beas resource": "UI_CFL_BEAS_RESOURCE",
+};
+export const cflTitle = (title: string, t: (key: string) => string): string => (TITLE_KEY[title] ? t(TITLE_KEY[title]) : title);
+
 type Overrides = Partial<CflDialogConfig>;
 
 /** Which model's query table a configurator value help pages. */

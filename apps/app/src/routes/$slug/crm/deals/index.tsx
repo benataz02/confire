@@ -10,7 +10,7 @@ import { useListView } from "@confire/ui/views/useListView.ts";
 import type { ListFeature, ListQuery, SystemView, ViewState, Row } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { orpc, useCurrency } from "../../../../orpc.ts";
-import { useBoardView, ViewToggle } from "../../../../features/configurator/board/ViewToggle.tsx";
+import { useBoardView, ViewToggle } from "@confire/ui/list-report/ViewToggle.tsx";
 import { DealBoard } from "../../../../features/crm/DealBoard.tsx";
 import { DealDialog, useT } from "../../../../features/crm/shared.tsx";
 
