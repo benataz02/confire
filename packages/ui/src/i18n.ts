@@ -5,6 +5,7 @@ import getLocale from "@ui5/webcomponents-base/dist/locale/getLocale.js";
 import parse from "@ui5/webcomponents-base/dist/PropertiesFileFormat.js";
 import { useI18nBundle } from "@ui5/webcomponents-react-base/hooks";
 import { useState } from "react";
+import type { LANGUAGE_IDS } from "@confire/db/preferences";
 
 // UI5's i18n (webcomponents-react Knowledge Base > Internationalization). The language is UI5's:
 // ?sap-ui-language=es, else the user menu's choice (useLanguage), else the browser's. UI5's own
@@ -85,7 +86,7 @@ export const LANGUAGES = [
   { id: "en", label: "English" },
   { id: "es", label: "Español" },
   { id: "eu", label: "Euskara" },
-] as const;
+] as const satisfies readonly { id: (typeof LANGUAGE_IDS)[number]; label: string }[];
 
 /** The user menu's language, remembered per browser like theme and density (appearance.ts). */
 export function useLanguage() {

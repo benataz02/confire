@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { setTheme as applyTheme } from "@ui5/webcomponents-base/dist/config/Theme.js";
 import { boot } from "@ui5/webcomponents-base/dist/Boot.js";
 import { getIconData } from "@ui5/webcomponents-base/dist/asset-registries/Icons.js";
+import type { THEME_IDS } from "@confire/db/preferences";
 
 // Theme and content density, remembered per browser — the user menu of both apps offers them.
 
@@ -16,7 +17,7 @@ export const THEMES = [
   { id: "sap_fiori_3_dark", label: "Quartz Dark" },
   { id: "sap_fiori_3_hcb", label: "Quartz High Contrast Black" },
   { id: "sap_fiori_3_hcw", label: "Quartz High Contrast White" },
-] as const;
+] as const satisfies readonly { id: (typeof THEME_IDS)[number]; label: string }[];
 
 export type Density = "cozy" | "compact";
 

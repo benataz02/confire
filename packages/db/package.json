@@ -9,7 +9,8 @@
     "./lifecycle": "./src/lifecycle.ts",
     "./sap-access": "./src/sap-access.ts",
     "./crm": "./src/crm.ts",
-    "./license": "./src/license.ts"
+    "./license": "./src/license.ts",
+    "./preferences": "./src/preferences.ts"
   },
   "dependencies": {
     "@confire/config-engine": "workspace:*",

@@ -55,3 +55,11 @@ test("the first render shows the texts, never their keys", async () => {
   // renderToString runs no effects: what it returns is the first paint.
   expect(renderToString(createElement(() => useTexts().getText("HELLO")))).toBe("Hello");
 });
+
+test("the menus offer exactly what the server accepts", async () => {
+  const { LANGUAGES } = await import("./i18n.ts");
+  const { THEMES } = await import("./appearance.ts");
+  const { LANGUAGE_IDS, THEME_IDS } = await import("@confire/db/preferences");
+  expect(LANGUAGES.map((l) => l.id)).toEqual([...LANGUAGE_IDS]);
+  expect(THEMES.map((t) => t.id)).toEqual([...THEME_IDS]);
+});
