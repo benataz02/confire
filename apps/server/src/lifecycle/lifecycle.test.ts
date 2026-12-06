@@ -3,7 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db, configuration, quotation, quotationEvent, type FrozenInputs, type QuotationEventKind } from "@confire/db";
 import {
   addComment, addFile, adoptPosted, assertWritable, createQuotation, enterFixed, listFieldsOf, move, quotationFileFor,
-  revisionDiff, submit, withdraw, type Actor,
+  revisionDiff, stillWritable, submit, withdraw, type Actor,
 } from "./lifecycle.ts";
 import { t } from "../platform/i18n/index.ts";
 import { makeBlock, makeQuotation, makeTenant, TEST_COMPANY } from "../../test/harness.ts";
@@ -24,7 +24,7 @@ const staff: Actor = { userId: "s1", side: "internal" };
 const MODEL = crypto.randomUUID();
 
 async function portalDraft(tenantId: string) {
-  return createQuotation(tenantId, client, { fromPortal: true, draft: { header: { CardCode: "C1" }, lines: [] }, cardCode: "C1" });
+  return createQuotation(tenantId, client, { draft: { header: { CardCode: "C1" }, lines: [] }, cardCode: "C1" });
 }
 const submitNow = async (tenantId: string, id: string) =>
   submit(tenantId, id, client, { expectUpdatedAt: (await row(id)).updatedAt });
@@ -59,7 +59,7 @@ describe("the quotation lifecycle", () => {
     expect(await codeOf(assertWritable(tenantId, id, staff))).toBe("NOT_FOUND");
     await submit(tenantId, id, client, { expectUpdatedAt: r.updatedAt });
     expect((await row(id)).clientPrivate).toBe(false);
-    expect(await assertWritable(tenantId, id, staff)).toEqual({ step: "draft", posted: false, fromPortal: true });
+    expect(await assertWritable(tenantId, id, staff)).toEqual({ step: "draft", clientPrivate: false, posted: false, fromPortal: true });
     // Sent: the customer's to read, staff's to edit.
     expect(await codeOf(assertWritable(tenantId, id, client))).toBe("CONFLICT");
     expect(await codeOf(submitNow(tenantId, id))).toBe("CONFLICT");
@@ -68,12 +68,36 @@ describe("the quotation lifecycle", () => {
   test("a staff draft is staff's from the start and never the portal's", async () => {
     const { tenantId } = await makeTenant();
     const { id } = await createQuotation(tenantId, staff, {
-      fromPortal: false, draft: { header: { CardCode: "C1", SalesPersonCode: 4 }, lines: [] },
+      draft: { header: { CardCode: "C1", SalesPersonCode: 4 }, lines: [] },
     }, "assistant");
-    expect(await row(id)).toMatchObject({ clientPrivate: false, cardCode: "C1", salesPersonCode: 4 });
+    expect(await row(id)).toMatchObject({ clientPrivate: false, fromPortal: false, cardCode: "C1", salesPersonCode: 4 });
     expect((await eventsOf(id, "created"))[0]!.payload).toEqual({ via: "assistant" });
     expect(await codeOf(assertWritable(tenantId, id, client))).toBe("NOT_FOUND");
     expect(await codeOf(addComment(tenantId, id, client, "hi", false))).toBe("NOT_FOUND");
+  });
+
+  test("a customer's draft is its seat's company's: never another CardCode", async () => {
+    const { tenantId } = await makeTenant();
+    const draft = (CardCode?: string) => ({ header: CardCode ? { CardCode } : {}, lines: [] });
+    expect(await codeOf(createQuotation(tenantId, client, { draft: draft("C2") }))).toBe("FORBIDDEN");
+    expect(await codeOf(createQuotation(tenantId, client, { draft: draft(), cardCode: "C2" }))).toBe("FORBIDDEN");
+    expect(await codeOf(createQuotation(tenantId, { ...client, cardCode: undefined }, { draft: draft() }))).toBe("FORBIDDEN");
+    const { id } = await createQuotation(tenantId, client, { draft: draft() });
+    expect(await row(id)).toMatchObject({ fromPortal: true, clientPrivate: true, cardCode: "C1", draft: draft("C1") });
+  });
+
+  test("a write checked before a submit or a withdraw lands nowhere after it", async () => {
+    const { tenantId } = await makeTenant();
+    const { id } = await portalDraft(tenantId);
+    const write = (w: { step: string; clientPrivate: boolean }) => db.update(quotation).set({ updatedAt: new Date() })
+      .where(and(eq(quotation.id, id), stillWritable(w))).returning({ id: quotation.id });
+    const byClient = await assertWritable(tenantId, id, client);
+    await submitNow(tenantId, id);
+    expect(await write(byClient)).toEqual([]); // sent: its inputs are frozen
+    const byStaff = await assertWritable(tenantId, id, staff);
+    await withdraw(tenantId, id, client);
+    expect(await write(byStaff)).toEqual([]); // private again: not staff's
+    expect(await write(await assertWritable(tenantId, id, client))).toEqual([{ id }]);
   });
 
   test("another company's draft is not found", async () => {
@@ -137,7 +161,7 @@ describe("the quotation lifecycle", () => {
     const { id } = await makeQuotation(tenantId, { b1DocEntry: 43 });
     expect(await codeOf(move(tenantId, id, "ordered", staff))).toBe("CONFLICT");
     await move(tenantId, id, "draft", staff); // a reopen
-    expect(await assertWritable(tenantId, id, staff)).toEqual({ step: "draft", posted: true, fromPortal: false });
+    expect(await assertWritable(tenantId, id, staff)).toEqual({ step: "draft", clientPrivate: false, posted: true, fromPortal: false });
     expect(await codeOf(move(tenantId, id, "quoted", staff))).toBe("CONFLICT");
     await move(tenantId, id, "declined", staff);
     expect(await codeOf(assertWritable(tenantId, id, staff))).toBe("CONFLICT");

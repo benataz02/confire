@@ -21,9 +21,11 @@ import { stepText, t } from "../platform/i18n/index.ts";
 // transaction. The side that loses a race reads the step the winner left and gets a message naming it,
 // instead of a lost write. Once a write commits, notify.ts tells whoever is eligible, off the request path.
 //
-// Every other writer of a quotation or its blocks (quotations/, the configurator) bumps
-// `quotation.updated_at` in the same transaction: `submit`'s stale-page check and `withdraw`'s
-// "nothing since" read it.
+// Every other writer of a quotation or its blocks (quotations/, the configurator, the portal):
+// - checks `assertWritable` first and repeats its answer in the UPDATE's WHERE with `stillWritable` — the step
+//   AND `client_private`, since `submit` / `withdraw` flip who may edit without moving the step;
+// - bumps `quotation.updated_at` (`clock_timestamp()`, the events' clock) in the same transaction: `submit`'s
+//   stale-page check and `withdraw`'s "nothing since" read it.
 
 export type Side = "internal" | "external";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -41,8 +43,12 @@ export const pickedSql = sql<"yes" | "no">`case when jsonb_array_length(coalesce
   or jsonb_array_length(${configuration.candidates}) = 1 then 'yes' else 'no' end`;
 /** A `moved` event into `quoted`: one per posting or update of the quotation (its payload names it). */
 export const quotedEvent = sql`(${quotationEvent.kind} = 'moved' and ${quotationEvent.payload}->>'to' = 'quoted')`;
-/** An UPDATE's race guard: it writes only while the step is still the one assertWritable checked. */
-export const stepIs = (step: string) => eq(quotation.step, step);
+/** An UPDATE's race guard: it writes only while the quotation is still where assertWritable found it — its
+ *  step and whose draft it is (canEdit reads both). Pass assertWritable's answer. */
+export const stillWritable = (w: { step: string; clientPrivate: boolean }) =>
+  and(eq(quotation.step, w.step), eq(quotation.clientPrivate, w.clientPrivate))!;
+/** The database's clock, the one events' `at` defaults to: a row stamp and an event compare without skew. */
+const dbNow = sql<Date>`clock_timestamp()`;
 
 /** Whether the workspace's agent has Beas (agentStatus stores it on every status read): its steps are
  *  targets, columns and journey stops only then. */
@@ -170,18 +176,25 @@ const lockRow = async (tx: Tx, tenantId: string, quotationId: string) => (await 
 /**
  * A new draft and its `created` event, in one transaction: the portal's New quotation (the customer's
  * private draft), staff's, the assistant's and MCP's. `cardCode` / `salesPersonCode` go into the header and
- * the list fields are read off it, so the two never disagree. `q`: the caller's transaction.
+ * the list fields are read off it, so the two never disagree. A customer's draft is from the portal and its
+ * CardCode is the seat's company, never an input (§5.7: it is the fence): another one is refused. A staff
+ * draft is never the portal's. `q`: the caller's transaction.
  */
 export async function createQuotation(tenantId: string, actor: Actor, values: {
-  fromPortal: boolean; draft: QuotationDraft; cardCode?: string | null; salesPersonCode?: number | null;
+  draft: QuotationDraft; cardCode?: string | null; salesPersonCode?: number | null;
 }, via?: "assistant" | "mcp", q?: Tx): Promise<{ id: string }> {
   const header = { ...values.draft.header };
   if (values.cardCode !== undefined) header.CardCode = values.cardCode ?? undefined;
   if (values.salesPersonCode !== undefined) header.SalesPersonCode = values.salesPersonCode ?? undefined;
+  const fromPortal = actor.side === "external";
+  if (fromPortal) {
+    if (!actor.cardCode || (header.CardCode !== undefined && header.CardCode !== actor.cardCode)) throw new ORPCError("FORBIDDEN");
+    header.CardCode = actor.cardCode;
+  }
   const run = async (tx: Tx) => {
     const [ins] = await tx.insert(quotation).values({
-      tenantId, fromPortal: values.fromPortal, draft: { ...values.draft, header }, step: "draft",
-      clientPrivate: values.fromPortal && actor.side === "external", createdBy: actor.userId, ...listFieldsOf(header),
+      tenantId, fromPortal, draft: { ...values.draft, header }, step: "draft",
+      clientPrivate: fromPortal, createdBy: actor.userId, ...listFieldsOf(header),
     }).returning({ id: quotation.id });
     await append(tx, { tenantId, quotationId: ins!.id, kind: "created", actor, payload: via ? { via } : null });
     return { id: ins!.id };
@@ -208,7 +221,8 @@ export async function adoptPosted(tenantId: string, company: string, docEntry: n
     const [had] = await tx.select({ id: quotation.id }).from(quotation).where(and(
       eq(quotation.tenantId, tenantId), eq(quotation.b1Company, company), eq(quotation.b1DocEntry, docEntry),
     )).limit(1);
-    return had!.id;
+    if (!had) throw new Error(`adoptPosted: no quotation side for ${company}/${docEntry} after a conflict`);
+    return had.id;
   });
 }
 
@@ -249,8 +263,7 @@ export async function move(tenantId: string, quotationId: string, to: string, ac
       const answered = actor.side === "external" && state.entered?.by === "client" && state.entered.from === "quoted";
       throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("PROJECT_MOVED_ON", stepText(row.step)) });
     }
-    const now = new Date();
-    await tx.update(quotation).set({ step: to, stepAt: now, clientPrivate: false, updatedAt: now }).where(eq(quotation.id, row.id));
+    await tx.update(quotation).set({ step: to, stepAt: dbNow, clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     const eventId = await append(tx, {
       tenantId, quotationId: row.id, kind: "moved", actor, note: o.note?.trim() || null,
       payload: { to, from: row.step, by: turnOf(actor), ...o.payload?.(row) } as QuotationEventPayload,
@@ -275,8 +288,8 @@ export async function submit(tenantId: string, quotationId: string, actor: Actor
       throw new ORPCError("CONFLICT", { message: t("PROJECT_MOVED_ON", stepText(row.step)) });
     if (row.updatedAt.getTime() !== o.expectUpdatedAt.getTime())
       throw new ORPCError("CONFLICT", { message: t("CONFIG_CHANGED_WHILE_CHECKING") });
-    // The database's clock, before the event's (its `at` default): the submit itself is not "since".
-    await tx.update(quotation).set({ clientPrivate: false, updatedAt: sql`clock_timestamp()` }).where(eq(quotation.id, row.id));
+    // Stamped before the event: the submit itself is not "since".
+    await tx.update(quotation).set({ clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     return append(tx, {
       tenantId, quotationId: row.id, kind: "submitted", actor,
       payload: { inputs: await blockInputs(tx, row.id), ...(o.prices ? { prices: o.prices } : {}) },
@@ -293,7 +306,7 @@ export async function withdraw(tenantId: string, quotationId: string, actor: Act
     const row = fenced(await lockRow(tx, tenantId, quotationId), actor);
     if (!canWithdraw(await stateOf(tx, row), turnOf(actor)))
       throw new ORPCError("CONFLICT", { message: t("PROJECT_MOVED_ON", stepText(row.step)) });
-    await tx.update(quotation).set({ clientPrivate: true, updatedAt: new Date() }).where(eq(quotation.id, row.id));
+    await tx.update(quotation).set({ clientPrivate: true, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     return append(tx, { tenantId, quotationId: row.id, kind: "withdrawn", actor });
   });
   notifyInBackground(tenantId, eventId);
@@ -329,9 +342,8 @@ export async function enterFixed(
     const quoted = to === "quoted"
       ? { ...doc, inputs: (doc as QuotedDoc).inputs ?? await blockInputs(tx, row.id) } as QuotedPayload : null;
     if (quoted) await revise(tx, tenantId, row.id, quoted.inputs, actor);
-    const now = new Date();
     await tx.update(quotation).set({
-      step: to, stepAt: now, clientPrivate: false, updatedAt: now,
+      step: to, stepAt: dbNow, clientPrivate: false, updatedAt: dbNow,
       // A (re-)quote starts the journey past Quoted over: the next SAP read takes it on from the quotation
       // now linked, which may be a new one.
       // Dropping back keeps the later date, so the 12-month walk window still covers a closed reclamation.
@@ -351,15 +363,15 @@ export async function enterFixed(
 
 /**
  * Rule 4, for every handler that writes a quotation or its blocks — staff's and the portal's: it is a draft
- * and the actor's turn (the customer's while private, staff's otherwise). Answers the step it checked, which
- * the UPDATE repeats in its WHERE (`stepIs`).
+ * and the actor's turn (the customer's while private, staff's otherwise). Answers what it checked — the step
+ * and `clientPrivate` — which the UPDATE repeats in its WHERE (`stillWritable`).
  */
 export async function assertWritable(tenantId: string, quotationId: string, actor: Actor, q: DbOrTx = db):
-  Promise<{ step: string; posted: boolean; fromPortal: boolean }> {
+  Promise<{ step: string; clientPrivate: boolean; posted: boolean; fromPortal: boolean }> {
   const [row] = await q.select({ ...fenceCols, step: quotation.step }).from(quotation)
     .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
   const c = fenced(row, actor);
-  if (canEdit(await lifecycleFor(q, tenantId, c), c, turnOf(actor))) return { step: c.step, posted: c.b1DocEntry !== null, fromPortal: c.fromPortal };
+  if (canEdit(await lifecycleFor(q, tenantId, c), c, turnOf(actor))) return { step: c.step, clientPrivate: c.clientPrivate, posted: c.b1DocEntry !== null, fromPortal: c.fromPortal };
   throw new ORPCError("CONFLICT", { message: t(actor.side === "external" ? "PROJECT_LOCKED" : "REQUEST_LOCKED", stepText(c.step)) });
 }
 
