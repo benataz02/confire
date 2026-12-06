@@ -91,6 +91,8 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   NOTICE_SYNC_FAILED: "Ezin izan da «{0}» eguneratu: {1}",
   NOTICE_SYNC_NEVER: "«{0}» oraindik ez da sinkronizatu",
   PRICE_LIST_NAME: "{0} prezio zerrenda",
+  PRICE_LIST_NOT_READ: "{0} prezio zerrenda oraindik ez da SAPetik irakurri: irakurtzen denean balioetsiko dira lerroak",
+  QUOTE_BLOCK_UNPRICED: "Bloke hau ezin izan da orain balioetsi: saiatu berriro geroago",
   NOTICE_CAPPED: "{0} hautagaitan gelditu da — zehaztu parametro gehiago",
   NOTICE_CAPPED_WIDEST: "{0} hautagaitan gelditu da — zehaztu parametro gehiago ({1} eremuak {2} aukera ditu)",
   NOTICE_UNPRICED_LIST: "{0} artikuluak ez du preziorik {1} prezio zerrendan — materiala 0an kosteatzen da",

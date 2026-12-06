@@ -153,9 +153,11 @@ export async function queryTablePage(tenantId: string, input: z.infer<typeof Que
 }
 
 /** Live model + lookups for a stored calculation. There is no snapshot: stored candidates are
- *  always re-priced against what the model and the cache say now. */
+ *  always re-priced against what the model and the cache say now. `cacheOnly`: a read that must not
+ *  reach SAP (a draft's view) is refused PRICE_LIST_NOT_READ instead of reading the list. */
 export async function liveEngine(
   tenantId: string, project: { modelId: string; entries: Entries; tables?: TableRows; margin: number | null },
+  o: { cacheOnly?: boolean } = {},
 ) {
   const model = withMargin(await loadModel(tenantId, project.modelId), project.margin);
   // A quotation is priced off this, so never off a price list not read yet (after a deploy or a
@@ -164,6 +166,7 @@ export async function liveEngine(
   const list = priceListOf(model.definition);
   let prices = await priceState(tenantId, list);
   if (list && !prices?.fetchedAt) {
+    if (o.cacheOnly) throw new ORPCError("SERVICE_UNAVAILABLE", { message: t("PRICE_LIST_NOT_READ", list) });
     await viaB1(() => syncPriceList(tenantId, list));
     prices = await priceState(tenantId, list);
   }

@@ -75,8 +75,14 @@ async function sideRows(tenantId: string, where: SQL | undefined, orderBy: SQL[]
     posted === false || posted === null ? isNotNull(quotation.draft) : or(isNotNull(quotation.draft), eq(quotation.b1Company, posted)),
     where,
   )).orderBy(...orderBy, desc(quotation.updatedAt), quotation.id).limit(SIDE_CAP);
-  return rows.map((r) => ({ ...r, stepView: stepViewOf({ step: r.Step }) }));
+  return rows.map((r) => ({ ...r, Key: keyOf(r), stepView: stepViewOf({ step: r.Step }) }));
 }
+
+/** A list row's identity: SAP's DocEntry once posted, Confire's id for a draft (a uuid never reads as a number). */
+const keyOf = (r: { QuotationId: string | null; DocEntry: unknown }) => (r.DocEntry == null ? r.QuotationId! : String(r.DocEntry));
+/** What `rows` answers: one page, `Key` on every row (`keys`). */
+type RowsPage = { rows: Record<string, unknown>[]; keys: string[]; total?: number; nextCursor?: string; sapError?: string };
+const KEYS = ["Key"];
 
 /** The caller's "mine" as the list's SalesPersonCode filter (ui-views.ts withMine), read only when asked for. */
 const mineOf = async (tenantId: string, userId: string, q: ListQuery) =>
@@ -88,15 +94,15 @@ export const quotationsRouter = {
   rows: quotationsProcedure
     .meta(openapi({
       summary: "List the quotations",
-      description: "Every quotation: Confire's drafts first (page 1 only), then SAP's Sales Quotations newest first, read live, each with `QuotationId` and `Step` (Confire's step key, null when Confire has no side of it yet). Fields are SAP's names (DocEntry, DocNum, CardCode, CardName, DocDate, DocTotal, DocumentStatus, SalesPersonCode…), plus `mine` (yes: the caller's sales employee). A filter on `Step`, `FromPortal` (yes/no), `outcome` (open, won, lost), `turn` (staff, client), `inStep`, `first` or `ours` lists only quotations Confire has a side of. A draft has no DocEntry. Page on with `cursor`. When SAP does not answer, page 1 still lists the drafts and says so in `sapError`.",
+      description: "Every quotation: Confire's drafts first (page 1 only), then SAP's Sales Quotations newest first, read live, each with `QuotationId` and `Step` (Confire's step key, null when Confire has no side of it yet). Fields are SAP's names (DocEntry, DocNum, CardCode, CardName, DocDate, DocTotal, DocumentStatus, SalesPersonCode…), plus `mine` (yes: the caller's sales employee). A filter on `Step`, `FromPortal` (yes/no), `outcome` (open, won, lost), `turn` (staff, client), `inStep`, `first` or `ours` lists only quotations Confire has a side of. A draft has no DocEntry; `Key` identifies every row (DocEntry, or a draft's QuotationId). Page on with `cursor`. When SAP does not answer, page 1 still lists the drafts and says so in `sapError`.",
     }))
     .input(z.object({ query: ListQueryZ, cursor: z.string().optional(), count: z.boolean().optional() }))
-    .handler(async ({ input, context }) => {
+    .handler(async ({ input, context }): Promise<RowsPage> => {
       const query = await mineOf(context.tenantId, context.userId, input.query);
       if (query.filter.some((c) => CONFIRE_ONLY.has(c.field))) {
         const { where, orderBy } = compileQuery(SIDE_FIELDS, query);
         const rows = await sideRows(context.tenantId, where, orderBy, await tenantCompany(context.tenantId));
-        return { rows, keys: ["DocEntry"], total: rows.length as number | undefined, nextCursor: undefined as string | undefined, sapError: undefined as string | undefined };
+        return { rows, keys: KEYS, total: rows.length };
       }
       // Drafts answer the fields they have; a query naming another one (SAP's alone) lists no draft.
       let drafts: Awaited<ReturnType<typeof sideRows>> = [];
@@ -113,16 +119,16 @@ export const quotationsRouter = {
         const sides = await sidesOf(context.tenantId, conn.companyDb, page.rows.map((r) => Number(r.DocEntry)));
         const rows = page.rows.map((r) => {
           const s = sides.get(Number(r.DocEntry));
-          return { ...r, QuotationId: s?.id ?? null, Step: s?.step ?? null, stepView: s ? stepViewOf(s) : null };
+          return { ...r, Key: String(r.DocEntry), QuotationId: s?.id ?? null, Step: s?.step ?? null, stepView: s ? stepViewOf(s) : null };
         });
         return {
-          rows: [...drafts, ...rows], keys: page.keys, nextCursor: page.nextCursor, sapError: undefined as string | undefined,
+          rows: [...drafts, ...rows], keys: KEYS, nextCursor: page.nextCursor,
           total: page.total === undefined ? undefined : page.total + drafts.length,
         };
       } catch (e) {
         // A down agent costs SAP's rows, never the drafts (§2); past page 1 there is nothing else to show.
         if (input.cursor) throw e;
-        return { rows: drafts, keys: ["DocEntry"], total: undefined, nextCursor: undefined, sapError: e instanceof Error ? e.message : String(e) };
+        return { rows: drafts, keys: KEYS, sapError: e instanceof Error ? e.message : String(e) };
       }
     }),
 

@@ -50,27 +50,32 @@ const blockLine = (l: Record<string, unknown>, prices: boolean): BlockLine => {
   };
 };
 
+type Prices = "all" | "indicative";
+const calculated = (b: ConfigurationRow) => b.calculatedAt !== null && b.candidates.length > 0;
+
+const blockView = (b: ConfigurationRow, lines: BlockLine[], issue: string | null = null): ViewLine => ({
+  kind: "block", configId: b.id, name: b.name, modelId: b.modelId, calculated: calculated(b), lines, issue,
+});
+
 /**
- * A block's lines as they would post now, priced through liveEngine (sap_cache). A block not calculated, or one
- * that does not quote yet, shows none: posting names why. `prices`: "indicative" prices a block only on a model
- * that shows indicative prices (the portal's rule). shortcut: a part whose code is a SAP item shows on the
- * model's generic item here — which codes are SAP items is a SAP read, made at posting; read the items cache if
- * the form ever needs the real code before then.
+ * A block as it would post now, its lines priced through liveEngine from sap_cache alone (never SAP: a draft reads
+ * with the agent down, §2). One not calculated shows no lines; one whose lines cannot be built — it does not quote
+ * yet, its price list was never read — shows none and says why in `issue`; an unexpected failure is logged too.
+ * `prices`: "indicative" prices a block only on a model that shows indicative prices (the portal's rule).
+ * shortcut: a part whose code is a SAP item shows on the model's generic item here — which codes are SAP items is
+ * a SAP read, made at posting; read the items cache if the form ever needs the real code before then.
  */
-async function liveLines(tenantId: string, b: ConfigurationRow, prices: "all" | "indicative"): Promise<BlockLine[]> {
-  if (!b.candidates.length || b.calculatedAt === null) return [];
+async function liveBlock(tenantId: string, b: ConfigurationRow, prices: Prices): Promise<ViewLine> {
+  if (!calculated(b)) return blockView(b, []);
   try {
-    const { model, lookups } = await liveEngine(tenantId, b);
+    const { model, lookups } = await liveEngine(tenantId, b, { cacheOnly: true });
     const priced = prices === "all" || model.portalPricing === "indicative";
-    return buildQuoteLines(b, model.definition, lookups).lines.map((l) => blockLine(l, priced));
-  } catch {
-    return [];
+    return blockView(b, buildQuoteLines(b, model.definition, lookups).lines.map((l) => blockLine(l, priced)));
+  } catch (e) {
+    if (!(e instanceof ORPCError)) console.error(`[quotations] block ${b.id} not priced:`, e);
+    return blockView(b, [], e instanceof ORPCError ? e.message : t("QUOTE_BLOCK_UNPRICED"));
   }
 }
-
-const blockView = (b: ConfigurationRow, lines: BlockLine[]): ViewLine => ({
-  kind: "block", configId: b.id, name: b.name, modelId: b.modelId, calculated: b.calculatedAt !== null && b.candidates.length > 0, lines,
-});
 
 /** A draft's plain line. A customer reads no price on a draft (§2 non-goals). */
 const draftLine = (l: Exclude<DraftLine, { kind: "block" }>, prices: boolean): ViewLine => {
@@ -94,7 +99,7 @@ const sapLine = (l: Record<string, unknown>): ViewLine => {
 /** SAP's lines in their order, each block's where its first line stands; a tag naming no block of this quotation
  *  (copied in the SAP client) shows as plain lines. A block SAP has no lines of (added after a reopen) goes
  *  last, with its live lines. shortcut: a block changed since the last quote shows SAP's lines until Update. */
-async function postedLines(tenantId: string, docLines: Record<string, unknown>[], blocks: ConfigurationRow[]): Promise<ViewLine[]> {
+async function postedLines(tenantId: string, docLines: Record<string, unknown>[], blocks: ConfigurationRow[], prices: Prices): Promise<ViewLine[]> {
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const grouped = new Map<string, BlockLine[]>();
   const out: (ViewLine | string)[] = [];
@@ -110,7 +115,8 @@ async function postedLines(tenantId: string, docLines: Record<string, unknown>[]
     }
     grouped.get(tag)!.push(blockLine(l, true));
   }
-  const missing = await Promise.all(blocks.filter((b) => !grouped.has(b.id)).map(async (b) => blockView(b, await liveLines(tenantId, b, "all"))));
+  // SAP's own lines carry SAP's prices: the quotation as sent. A block not in it yet is priced like a draft's.
+  const missing = await Promise.all(blocks.filter((b) => !grouped.has(b.id)).map((b) => liveBlock(tenantId, b, prices)));
   return [...out.map((x) => (typeof x === "string" ? blockView(byId.get(x)!, grouped.get(x)!) : x)), ...missing];
 }
 
@@ -150,10 +156,13 @@ export async function quotationView(
   if (side?.draft) {
     fenced(side, actor);
     const blocks = new Map((await blocksOf(side.id)).map((b) => [b.id, b]));
-    const lines = await Promise.all(side.draft.lines.map(async (l) => {
-      if (l.kind !== "block") return draftLine(l, prices === "all");
-      const b = blocks.get(l.configId)!;
-      return blockView(b, await liveLines(tenantId, b, prices));
+    // patchDraft keeps every block line naming one of the quotation's blocks; one that does not (a hand edit of
+    // the row) is left out of the view, and posting refuses the draft (DRAFT_BLOCKS).
+    const lines = await Promise.all(side.draft.lines.flatMap((l): (ViewLine | Promise<ViewLine>)[] => {
+      if (l.kind !== "block") return [draftLine(l, prices === "all")];
+      const b = blocks.get(l.configId);
+      if (!b) console.warn(`[quotations] ${side!.id}: block line ${l.configId} names no block`);
+      return b ? [liveBlock(tenantId, b, prices)] : [];
     }));
     return {
       ...(await common(side)), docEntry: null, docNum: null, posted: false, open: true,
@@ -162,8 +171,12 @@ export async function quotationView(
   }
 
   const conn = await tenantConnector(tenantId);
-  if (side && side.b1Company !== conn.companyDb)
+  if (side && side.b1Company !== conn.companyDb) {
+    // Fenced before the company is named: a customer cannot prove a quotation SAP cannot read is theirs.
+    if (actor.side === "external") throw new ORPCError("NOT_FOUND");
+    fenced(side, actor);
     throw new ORPCError("CONFLICT", { message: t("QUOTATION_OTHER_COMPANY", side.b1Company ?? "?") });
+  }
   const docEntry = side ? side.b1DocEntry! : (ref as { docEntry: number }).docEntry;
   if (!side && conn.companyDb) {
     [side] = await db.select().from(quotation).where(and(
@@ -186,7 +199,7 @@ export async function quotationView(
     }),
     docEntry, docNum: num(doc.DocNum), posted: true, open: status === "bost_Open",
     header: { ...sapHeader(doc), ...(num(doc.DocTotal) === null ? {} : { DocTotal: num(doc.DocTotal)! }), ...(status ? { DocumentStatus: status } : {}) },
-    lines: await postedLines(tenantId, (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [], blocks),
+    lines: await postedLines(tenantId, (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [], blocks, prices),
     etag: res.etag ?? null,
   };
 }

@@ -38,10 +38,12 @@ export type QuotationHeader = z.infer<typeof QuotationHeaderZ>;
 export type DraftLine = z.infer<typeof DraftLineZ>;
 /** One of a block's lines as computed live (a draft) or read back from SAP (posted). */
 export type BlockLine = { ItemCode: string; ItemDescription: string; Quantity: number; UnitPrice: number | null; LineTotal: number | null; alternative: boolean };
-/** The one line shape the form reads, for a draft and a posted quotation alike. */
+/** The one line shape the form reads, for a draft and a posted quotation alike. A block's `issue`: why its lines
+ *  could not be built now (it does not quote yet, its price list is unread), null when they were or it is not
+ *  calculated. */
 export type ViewLine =
   | { kind: "item" | "new"; lineNum: number | null; ItemCode: string | null; ItemDescription: string; Quantity: number; UnitPrice: number | null; LineTotal: number | null; code: string | null }
-  | { kind: "block"; configId: string; name: string; modelId: string; calculated: boolean; lines: BlockLine[] };
+  | { kind: "block"; configId: string; name: string; modelId: string; calculated: boolean; lines: BlockLine[]; issue: string | null };
 
 // --- the record ------------------------------------------------------------------------------------------
 

@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, quotation } from "@confire/db";
+import { db, configModel, configuration, quotation, sapConnection } from "@confire/db";
 import { quotationsRouter } from "./router.ts";
+import { quotationView } from "./view.ts";
+import { calculateProject } from "../configurator/config-project.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { call, makeBlock, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeBlock, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // The staff API of the quotation (spec 2026-12-06-quotations-design.md §5.8, §5.9): one list over SAP's quotations
@@ -35,8 +37,17 @@ async function world(lic: Parameters<typeof makeTenant>[0] = {}) {
   await seedCache(t.tenantId, "schema", "Quotations", SCHEMA);
   const owner = await makeUser("owner", t.tenantId);
   const ctx = { context: { headers: tenantHeaders(t.slug, owner.cookie) } };
-  return { ...t, owner, ctx };
+  /** A calculated block of `quotationId` on a model that does not show the portal indicative prices. */
+  const block = async (quotationId: string) => {
+    const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "Cable", definition: TEST_MODEL, portalPricing: "request" }).returning();
+    const { configId } = await makeBlock(t.tenantId, quotationId, model!.id, { name: "Fagor", batches: [100], entries: { material: "steel" }, tables: TEST_ITEMS });
+    await calculateProject(t.tenantId, configId);
+    return { configId, modelId: model!.id };
+  };
+  return { ...t, owner, ctx, block };
 }
+const blockOf = (lines: { kind: string }[]) => lines.find((l) => l.kind === "block") as
+  { lines: { UnitPrice: number | null }[]; issue: string | null; calculated: boolean } | undefined;
 
 test("rows: drafts first, then SAP's quotations with their step", async () => {
   const w = await world();
@@ -46,9 +57,10 @@ test("rows: drafts first, then SAP's quotations with their step", async () => {
   agent.store.Quotations = [sapDoc(42), sapDoc(41)];
 
   const page = await call(quotationsRouter.rows, Q, w.ctx);
-  expect(page.rows.map((r) => [r.QuotationId, r.DocEntry ?? null, r.Step])).toEqual([
-    [draft.id, null, "draft"], [null, 42, null], [side.id, 41, "accepted"],
+  expect(page.rows.map((r) => [r.Key, r.QuotationId, r.DocEntry ?? null, r.Step])).toEqual([
+    [draft.id, draft.id, null, "draft"], ["42", null, 42, null], ["41", side.id, 41, "accepted"],
   ]);
+  expect(page.keys).toEqual(["Key"]);
   // A step filter reads Confire's sides only: no SAP call, no side-less SAP quotation.
   const reads = agent.calls.length;
   const accepted = await call(quotationsRouter.rows, { query: { ...Q.query, filter: [{ field: "Step", op: "eq", value: "accepted" }] } }, w.ctx);
@@ -75,8 +87,10 @@ test("blocks need the Configurator, quotations do not", async () => {
   expect(draft.lines).toEqual([{ kind: "item", lineNum: null, ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200, UnitPrice: null, LineTotal: null, code: null }]);
   const posted = await call(quotationsRouter.post, { id, commandId: draft.commandId! }, w.ctx);
   expect(posted.docEntry).toBeGreaterThan(0);
-  expect(await failure(call(quotationsRouter.addBlock, { id, modelId: crypto.randomUUID(), name: "Fagor" }, w.ctx)))
-    .toEqual({ code: "FORBIDDEN", data: { license: "configurator" } });
+  const refused = { code: "FORBIDDEN", data: { license: "configurator" } };
+  expect(await failure(call(quotationsRouter.addBlock, { id, modelId: crypto.randomUUID(), name: "Fagor" }, w.ctx))).toEqual(refused);
+  expect(await failure(call(quotationsRouter.removeBlock, { id, configId: crypto.randomUUID() }, w.ctx))).toEqual(refused);
+  expect(await failure(call(quotationsRouter.duplicateBlock, { id, configId: crypto.randomUUID() }, w.ctx))).toEqual(refused);
 });
 
 test("staff never read a private portal draft; a draft reads without SAP", async () => {
@@ -113,4 +127,60 @@ test("a posted quotation reads from SAP, its lines grouped into blocks by their 
     .toEqual([["item", 0, null], ["block", configId, [[1, false], [10, true]]], ["new", 3, "SOP-1"]]);
   // The list fields are SAP's after the read.
   expect((await db.select().from(quotation).where(eq(quotation.id, side.id)))[0]!.salesPersonCode).toBe(4);
+});
+
+test("SAP down: page 1 still lists the drafts, and says why SAP's rows are missing", async () => {
+  const w = await world();
+  const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  await db.update(sapConnection).set({ agentUrl: "http://127.0.0.1:1" }).where(eq(sapConnection.tenantId, w.tenantId)); // nothing listens
+  const page = await call(quotationsRouter.rows, Q, w.ctx);
+  expect(page.rows.map((r) => r.QuotationId)).toEqual([draft.id]);
+  expect(page.sapError).toBeString();
+});
+
+test("a customer reads no live price on a block a reopened quotation added, unless its model shows indicative prices", async () => {
+  const w = await world();
+  const side = await makeQuotation(w.tenantId, { b1DocEntry: 60, step: "draft", cardCode: "C1" });
+  const { modelId } = await w.block(side.id);
+  agent.store.Quotations = [sapDoc(60, { DocumentLines: [{ LineNum: 0, ItemCode: "BI-120", Quantity: 1, UnitPrice: 2, LineTotal: 2 }] })];
+  const customer = { userId: "c1", side: "external" as const, cardCode: "C1" };
+  const asCustomer = await quotationView(w.tenantId, customer, { docEntry: 60 }, { prices: "indicative" });
+  // SAP's own lines are the quotation as sent: their prices show.
+  expect(asCustomer.lines[0]).toMatchObject({ kind: "item", UnitPrice: 2 });
+  const hidden = blockOf(asCustomer.lines)!;
+  expect(hidden.lines.length).toBeGreaterThan(0);
+  expect(hidden.lines.every((l) => l.UnitPrice === null)).toBe(true);
+  expect(blockOf((await call(quotationsRouter.get, { docEntry: 60 }, w.ctx)).lines)!.lines.every((l) => l.UnitPrice !== null)).toBe(true);
+  await db.update(configModel).set({ portalPricing: "indicative" }).where(eq(configModel.id, modelId));
+  const shown = blockOf((await quotationView(w.tenantId, customer, { docEntry: 60 }, { prices: "indicative" })).lines)!;
+  expect(shown.lines.every((l) => l.UnitPrice !== null)).toBe(true);
+});
+
+test("a draft's block whose price list was never read says so, without calling SAP", async () => {
+  const w = await world();
+  const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  const { modelId } = await w.block(draft.id);
+  // A BOM makes the model priced off price list 1, which sap_cache has never held.
+  await db.update(configModel).set({ definition: { ...TEST_MODEL, bom: [{ itemCode: '"X"', qty: "1" }] } as never }).where(eq(configModel.id, modelId));
+  const reads = agent.calls.length;
+  const b = blockOf((await call(quotationsRouter.get, { id: draft.id }, w.ctx)).lines)!;
+  expect(agent.calls.length).toBe(reads);
+  expect(b).toMatchObject({ calculated: true, lines: [] });
+  expect(b.issue).toContain("Price list 1");
+});
+
+test("a draft line naming no block is left out, not a 500", async () => {
+  const w = await world();
+  const draft = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM, { kind: "block", configId: crypto.randomUUID() }] });
+  expect((await call(quotationsRouter.get, { id: draft.id }, w.ctx)).lines.map((l) => l.kind)).toEqual(["item"]);
+});
+
+test("a quotation in another SAP company: a customer learns nothing, staff are told which company", async () => {
+  const w = await world();
+  const side = await makeQuotation(w.tenantId, { b1DocEntry: 70, b1Company: "OTHERDB", cardCode: "C1" });
+  const customer = { userId: "c1", side: "external" as const, cardCode: "C1" };
+  const asCustomer = await failure(quotationView(w.tenantId, customer, { id: side.id }, { prices: "indicative" }));
+  expect(asCustomer).toMatchObject({ code: "NOT_FOUND" });
+  expect(await call(quotationsRouter.get, { id: side.id }, w.ctx).catch((e: Error & { code: string }) => [e.code, e.message.includes("OTHERDB")]))
+    .toEqual(["CONFLICT", true]);
 });

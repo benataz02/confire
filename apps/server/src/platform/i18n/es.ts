@@ -91,6 +91,8 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   NOTICE_SYNC_FAILED: "No se ha podido actualizar «{0}»: {1}",
   NOTICE_SYNC_NEVER: "«{0}» aún no se ha sincronizado",
   PRICE_LIST_NAME: "Lista de precios {0}",
+  PRICE_LIST_NOT_READ: "La lista de precios {0} aún no se ha leído de SAP: las líneas se valoran cuando se lea",
+  QUOTE_BLOCK_UNPRICED: "Este bloque no se ha podido valorar ahora: inténtalo más tarde",
   NOTICE_CAPPED: "Detenido en {0} candidatos — defina más parámetros",
   NOTICE_CAPPED_WIDEST: "Detenido en {0} candidatos — defina más parámetros ({1} tiene {2} opciones)",
   NOTICE_UNPRICED_LIST: "Sin precio para {0} en la lista de precios {1} — su material se costea a 0",
