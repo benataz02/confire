@@ -247,12 +247,10 @@ export const en = {
   FORM_TOO_LONG: "{0} ({1}) is longer than {2}",
   FORM_SHIP_TO_SAME: "Ship to the bill-to address",
 
-  // The portal's projects (portal/orpc/projects.ts)
-  SUBMIT_NO_CONFLICTS: "no conflicts",
-  SUBMIT_GAPS: "Before submitting: {0}",
-  SUBMIT_CALCULATING: "The configuration is still calculating — try again in a moment",
-  PROJECT_DELETE_DRAFT_ONLY: "Only a draft can be deleted",
-  PROJECT_MOVED_RELOAD: "This request moved on meanwhile — reload it",
+  // The portal's quotations (portal/orpc/quotations.ts)
+  QUOTE_EMPTY: "Add at least one line before sending",
+  QUOTE_ITEM_NOT_ORDERED: "Your company has not ordered these items before: {0}. Add them as new items",
+  QUOTE_BLOCK_NOT_CALCULATED: "Complete and calculate before sending: {0}",
 
   // Files (files.ts, assistant/files.ts)
   FILE_LOGO_TOO_LARGE: "A logo can be up to 1 MB",

@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { db, configuration, sapConnection } from "@confire/db";
+import { db, quotation, sapConnection } from "@confire/db";
 import {
   agentRequester, B1Error, COMPANY_CHANGED, DirectTransport, nextLinkOf, rowsOrThrow,
   type AgentTarget, type B1Transport, type Connector,
@@ -50,8 +50,8 @@ export async function adoptCompany(tenantId: string, companyDb: string): Promise
       .where(and(eq(sapConnection.tenantId, tenantId), sql`${sapConnection.companyDb} is distinct from ${companyDb}`))
       .returning({ tenantId: sapConnection.tenantId });
     if (!row) return false;
-    await tx.update(configuration).set({ b1Company: companyDb })
-      .where(and(eq(configuration.tenantId, tenantId), isNotNull(configuration.b1DocEntry), isNull(configuration.b1Company)));
+    await tx.update(quotation).set({ b1Company: companyDb })
+      .where(and(eq(quotation.tenantId, tenantId), isNotNull(quotation.b1DocEntry), isNull(quotation.b1Company)));
     await forget(tenantId, {}, tx);
     return true;
   });
@@ -83,10 +83,6 @@ export async function tenantBeas(tenantId: string): Promise<boolean> {
     .where(eq(sapConnection.tenantId, tenantId)).limit(1);
   return row?.beas ?? false;
 }
-
-/** The project's quotation is in this company: a DocEntry means nothing in another one. */
-export const quotationIn = (p: { b1DocEntry: number | null; b1Company: string | null }, companyDb: string | null) =>
-  p.b1DocEntry !== null && p.b1Company === companyDb;
 
 /** The tenant's B1 local currency — what every money figure in the app is denominated in.
  *

@@ -236,11 +236,9 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   FORM_TOO_LONG: "{0} ({1}) eremuak {2} karaktere baino gehiago ditu",
   FORM_SHIP_TO_SAME: "Bidali fakturazio helbidera",
 
-  SUBMIT_NO_CONFLICTS: "gatazkarik ez",
-  SUBMIT_GAPS: "Bidali aurretik: {0}",
-  SUBMIT_CALCULATING: "Konfigurazioa oraindik kalkulatzen ari da — saiatu berriro une batean",
-  PROJECT_DELETE_DRAFT_ONLY: "Zirriborro bat soilik ezaba daiteke",
-  PROJECT_MOVED_RELOAD: "Eskaera honek aurrera egin du bitartean — kargatu berriro",
+  QUOTE_EMPTY: "Gehitu lerro bat gutxienez bidali aurretik",
+  QUOTE_ITEM_NOT_ORDERED: "Zure enpresak ez ditu artikulu hauek lehenago eskatu: {0}. Gehitu artikulu berri gisa",
+  QUOTE_BLOCK_NOT_CALCULATED: "Osatu eta kalkulatu bidali aurretik: {0}",
 
   FILE_LOGO_TOO_LARGE: "Logotipo batek gehienez 1 MB izan dezake",
   FILE_LOGO_TYPE: "Logotipoa PNG edo JPEG irudi bat da",

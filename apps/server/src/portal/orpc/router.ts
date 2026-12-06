@@ -4,8 +4,8 @@ import { hasWorkspace, portalSeats } from "../members.ts";
 import { brandOf, onboardingRouter } from "./onboarding.ts";
 import { homeRouter } from "./home.ts";
 import { companyRouter } from "./company.ts";
-import { modelsRouter, projectsRouter } from "./projects.ts";
-import { timelineRouter, viewsRouter } from "./timeline.ts";
+import { blocksRouter, modelsRouter, orderedBeforeProcedure, quotationsRouter } from "./quotations.ts";
+import { viewsRouter } from "./views.ts";
 import { docsRouter } from "./docs.ts";
 import { notificationsRouter } from "./notifications.ts";
 import { tenantCurrency } from "../../sap/b1.ts";
@@ -53,8 +53,9 @@ export const portalRouter = {
   onboarding: onboardingRouter,
   company: companyRouter,
   models: modelsRouter,
-  projects: projectsRouter,
-  timeline: timelineRouter,
+  quotations: quotationsRouter,
+  blocks: blocksRouter,
+  orderedBefore: orderedBeforeProcedure,
   views: viewsRouter,
   docs: docsRouter,
   home: homeRouter,

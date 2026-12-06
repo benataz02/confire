@@ -69,8 +69,8 @@ export const portalSessionProcedure = portalAuthedProcedure.use(async ({ context
   return next({ context: { tenantId: tenant.id, tenant, license: effective } });
 });
 
-/** The Configurator add-on, for the portal's project and model doors (the portal's own projects are
- *  configurations): over the license portalSessionProcedure read. */
+/** The Configurator add-on, for the portal's configured blocks and model catalog: over the license
+ *  portalSessionProcedure read. */
 export const requirePortalConfigurator = os.$context<PortalContext & { license: Effective }>().middleware(({ context, next }) => {
   if (!allows(context.license, "configurator")) throw licenseError("configurator");
   return next({});
@@ -83,7 +83,7 @@ export const portalMemberProcedure = portalSessionProcedure.use(async ({ context
   return next({ context: seat });
 });
 
-/** Creates, edits, submits and withdraws projects; answers quotes. */
+/** Creates, edits, submits and withdraws quotations; answers quotes. */
 export const portalBuyerProcedure = portalMemberProcedure.use(({ context, next }) => {
   if (context.role !== "owner" && context.role !== "buyer") throw new ORPCError("FORBIDDEN", { message: t("PORTAL_BUYERS_ONLY") });
   return next({});

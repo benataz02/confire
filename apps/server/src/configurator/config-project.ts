@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { canEdit, db, configMasterdata, configModel, configuration, quotation, type ConfigCandidate, type Configuration } from "@confire/db";
 import {
   computeOutputs, DslError, ValZ, enumerate, missingInputs, propagate, syncTables,
@@ -14,7 +15,7 @@ import { ensureFresh, pageRows, rowCache } from "../masterdata/masterdata-sync.t
 import { header } from "../sap/sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "../sap/b1.ts";
-import { assertWritable, lifecycleFor, stillWritable, type Actor, type Side } from "../lifecycle/lifecycle.ts";
+import { assertWritable, dbNow, lifecycleFor, lockWritable, stillWritable, type Actor, type Side } from "../lifecycle/lifecycle.ts";
 import type { InputPatch } from "./config-patch.ts";
 import { t } from "../platform/i18n/index.ts";
 
@@ -384,4 +385,16 @@ export async function writableBlock(tenantId: string, configId: string, actor: A
     .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).limit(1);
   if (!c) throw new ORPCError("NOT_FOUND");
   return { quotationId: c.quotationId, ...(await assertWritable(tenantId, c.quotationId, actor)) };
+}
+
+/** Write a block's content while its quotation is where `writableBlock` found it, stamping the quotation's
+ *  `updated_at` in the same transaction (submit's stale-page check reads it). The block's own `updated_at` is
+ *  the calculation's version (recalculate). Staff's and the portal's block writes alike. */
+export async function writeBlock(tenantId: string, id: string, w: Awaited<ReturnType<typeof writableBlock>>, set: PgUpdateSetSource<typeof configuration>) {
+  await db.transaction(async (tx) => {
+    await lockWritable(tx, tenantId, w.quotationId, w);
+    await tx.update(configuration).set({ ...set, updatedAt: new Date() })
+      .where(and(eq(configuration.id, id), eq(configuration.tenantId, tenantId)));
+    await tx.update(quotation).set({ updatedAt: dbNow }).where(eq(quotation.id, w.quotationId));
+  });
 }

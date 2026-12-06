@@ -2,7 +2,6 @@ import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
-import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { db, configModel, configuration, quotation } from "@confire/db";
 import { EntriesZ, historyFields, historyKey, referencedTables, type Entries, type Val } from "@confire/config-engine";
 import { configuratorProcedure } from "../orpc/base.ts";
@@ -10,7 +9,7 @@ import { queryRowOf } from "./lookups.ts";
 import { ensureFresh, rowCache } from "../masterdata/masterdata-sync.ts";
 import { scoreRows } from "./similarity.ts";
 import {
-  keepsCandidates, liveEngine, loadModel, masterdataRows, QueryPageZ, queryTablePage, writableBlock,
+  keepsCandidates, liveEngine, loadModel, masterdataRows, QueryPageZ, queryTablePage, writableBlock, writeBlock,
 } from "./config-project.ts";
 import { PatchZ, SourcesZ, defaultQuantities, patchColumns, patchProblems, touchesEngine, writtenOf } from "./config-patch.ts";
 import { configView } from "./config-view.ts";
@@ -95,18 +94,6 @@ async function fullView(tenantId: string, id: string) {
   const named = referencedTables(m.definition);
   const tables = Object.fromEntries(Object.entries(live.lookups.tables).filter(([k]) => named.has(k)));
   return { ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables, canEdit: live.writable };
-}
-
-/** Write a block's content while its quotation is where `writableBlock` found it, stamping the quotation's
- *  `updated_at` in the same transaction (submit's stale-page check reads it). The block's own `updated_at` is
- *  the calculation's version (config-project.ts' recalculate). */
-async function writeBlock(tenantId: string, id: string, w: Awaited<ReturnType<typeof writableBlock>>, set: PgUpdateSetSource<typeof configuration>) {
-  await db.transaction(async (tx) => {
-    await lockWritable(tx, tenantId, w.quotationId, w);
-    await tx.update(configuration).set({ ...set, updatedAt: new Date() })
-      .where(and(eq(configuration.id, id), eq(configuration.tenantId, tenantId)));
-    await tx.update(quotation).set({ updatedAt: dbNow }).where(eq(quotation.id, w.quotationId));
-  });
 }
 
 /** What a partial answer is: the view without `live` (server-side only). */

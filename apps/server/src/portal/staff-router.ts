@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
-  db, invitation, organization, PORTAL_ROLES, portalCompany, portalCompanyDomain, portalRoleOf, configurationFile, user,
+  db, invitation, organization, PORTAL_ROLES, portalCompany, portalCompanyDomain, portalRoleOf, quotationFile, user,
   type PortalCardType, type PortalDocFields, type PortalSettings,
 } from "@confire/db";
 import { rowsOf, type B1EntitySchema, type B1Field } from "@confire/b1";
@@ -275,8 +275,8 @@ export const portalSettingsRouter = {
         });
       }
       if (input.branding?.logoFileId) {
-        const [logo] = await db.select({ id: configurationFile.id }).from(configurationFile).where(and(
-          eq(configurationFile.id, input.branding.logoFileId), eq(configurationFile.tenantId, context.tenantId), isNull(configurationFile.configurationId),
+        const [logo] = await db.select({ id: quotationFile.id }).from(quotationFile).where(and(
+          eq(quotationFile.id, input.branding.logoFileId), eq(quotationFile.tenantId, context.tenantId), isNull(quotationFile.quotationId),
         )).limit(1);
         if (!logo) throw new ORPCError("BAD_REQUEST", { message: t("BRANDING_LOGO_AGAIN") });
       }

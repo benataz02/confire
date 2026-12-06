@@ -150,7 +150,7 @@ const SQL_PAGES = 20;
 
 const ENTITY_OF: Record<string, SapEntity> = { 23: "Quotations", 17: "Orders", 15: "DeliveryNotes", 13: "Invoices" };
 /** SQLQueries answers a date as `20151002` (hera); every reader wants `2015-10-02…`. */
-const isoDay = (v: unknown) => String(v ?? "").replace(/^(\d{4})-?(\d{2})-?(\d{2}).*$/, "$1-$2-$3");
+export const isoDay = (v: unknown) => String(v ?? "").replace(/^(\d{4})-?(\d{2})-?(\d{2}).*$/, "$1-$2-$3");
 
 /** The stored query's rows as (document, line) pairs, by entity, each hop newest first. Columns are matched
  *  case-insensitively: HANA may upper-case them. */

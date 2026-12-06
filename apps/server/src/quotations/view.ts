@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import {
   db, configuration, movesFor, quotation,
@@ -17,6 +18,14 @@ import { t } from "../platform/i18n/index.ts";
 // The one shape the quotation form reads (spec 2026-12-06-quotations-design.md §5.1, §5.2), for a draft and a
 // posted quotation alike: before posting the Confire draft — Postgres only, so a down agent never breaks drafting —
 // and SAP's document after, its lines grouped back into blocks by their U_CF_Config tag.
+
+/** A quotation by its Confire id, or a SAP quotation by its DocEntry in the agent's company: what every procedure
+ *  on one quotation takes, staff's and the portal's. */
+export const refZ = <S extends z.ZodRawShape>(shape: S) =>
+  z.object({ id: z.uuid().optional(), docEntry: z.number().int().positive().optional(), ...shape })
+    .refine((r) => { const x = r as { id?: string; docEntry?: number }; return (x.id === undefined) !== (x.docEntry === undefined); }, "id or docEntry, one of them");
+export type QuotationRef = { id: string } | { docEntry: number };
+export const refOf = (r: { id?: string; docEntry?: number }): QuotationRef => (r.id !== undefined ? { id: r.id } : { docEntry: r.docEntry! });
 
 export type QuotationView = {
   /** Confire's side; null for a SAP-made quotation nothing in Confire has needed one for yet */
@@ -139,7 +148,7 @@ async function movesOf(tenantId: string, side: Quotation | undefined, actor: Act
  * proves a posted quotation is theirs by the CardCode this very read returned, and NOT_FOUND precedes any answer.
  */
 export async function quotationView(
-  tenantId: string, actor: Actor, ref: { id: string } | { docEntry: number }, o: { prices?: "all" | "indicative" } = {},
+  tenantId: string, actor: Actor, ref: QuotationRef, o: { prices?: "all" | "indicative" } = {},
 ): Promise<QuotationView> {
   const prices = o.prices ?? "all";
   let side: Quotation | undefined;

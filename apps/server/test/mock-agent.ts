@@ -1,6 +1,7 @@
 import { db, sapConnection } from "@confire/db";
 import { encryptSecret } from "../src/platform/crypto.ts";
 import { CHAIN_CODE } from "../src/lifecycle/doc-chain.ts";
+import { ORDERED_BEFORE_CODE } from "../src/portal/ordered-before.ts";
 
 // A stand-in for the on-prem agent: its wire (`POST /b1/request` with `{ method, path }`, `/print`,
 // `/health`) over a tiny in-memory B1. Real enough to exercise the whole cloud hop — DirectTransport
@@ -36,6 +37,22 @@ export function chainSqlRows(store: MockStore, roots?: number[]): Row[] {
       DocStatus: d.DocumentStatus === "bost_Close" ? "C" : "O", CardCode: d.CardCode, DocTotal: d.DocTotal,
       CardName: d.CardName ?? null, SlpCode: d.SalesPersonCode ?? -1, DocCur: d.DocCurrency ?? null,
     }))));
+}
+
+/** ordered-before's stored query (ORDERED_BEFORE_SQL) answered off the store: every line of `card`'s orders not
+ *  cancelled, newest first, whose item (in `store.Items`, by the Service Layer's names) is not invalid, frozen or
+ *  not sold. The window (`:since`) is not applied: fixtures are dated. */
+export function orderedBeforeRows(store: MockStore, card: string): Row[] {
+  const items = new Map((store.Items ?? []).map((i) => [i.ItemCode, i]));
+  const sellable = (code: unknown) => {
+    const i = items.get(code);
+    return !i || (i.Valid !== "tNO" && i.Frozen !== "tYES" && i.SalesItem !== "tNO");
+  };
+  return (store.Orders ?? []).filter((d) => d.CardCode === card && d.Cancelled !== "tYES")
+    .sort((a, b) => String(b.DocDate).localeCompare(String(a.DocDate)) || Number(b.DocEntry) - Number(a.DocEntry))
+    .flatMap((d) => linesOf(d).filter((l) => sellable(l.ItemCode)).map((l) => ({
+      ItemCode: l.ItemCode, Dscription: l.ItemDescription ?? "", Quantity: l.Quantity, DocDate: String(d.DocDate).replace(/-/g, ""),
+    })));
 }
 
 /** A stored query's `:name` parameters off its `List?q1=7&q2=0` query string — the chain's roots (0 is a free slot). */
@@ -289,7 +306,9 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
         case "/sql": {
           // Answers once the query exists (a POST to SQLQueries made it), from `SQLQueries#<code>`.
           if (!rows.some((r) => r.SqlCode === body.key)) return fail(404, -2028, "No matching records found");
-          const answer = store[`SQLQueries#${body.key}`] ?? (body.key === CHAIN_CODE ? chainSqlRows(store, chainRoots(body.qs)) : []);
+          const answer = store[`SQLQueries#${body.key}`] ?? (body.key === CHAIN_CODE ? chainSqlRows(store, chainRoots(body.qs))
+            : body.key === ORDERED_BEFORE_CODE ? orderedBeforeRows(store, String(new URLSearchParams(body.qs).get("card") ?? "").replace(/^'|'$/g, ""))
+            : []);
           return Response.json({ status: 200, data: page(answer, body) });
         }
         case "/print": {

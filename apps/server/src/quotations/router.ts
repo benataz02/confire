@@ -14,7 +14,7 @@ import { salesPersonOf, withMine } from "../views/ui-views.ts";
 import { addBlock, createDraft, deleteDraft, duplicateBlock, duplicateQuotation, patchDraft, removeBlock } from "./drafts.ts";
 import { postQuotation, updateQuotation } from "./post.ts";
 import { quotationDocuments, quotationProgress, timelineEvents } from "./timeline.ts";
-import { quotationView } from "./view.ts";
+import { quotationView, refOf, refZ } from "./view.ts";
 
 // The quotation, staff side (spec 2026-12-06-quotations-design.md §5.8, §5.9): one list over every SAP quotation
 // and Confire's drafts, the form's one view, the draft writes, post and update, the step and the timeline.
@@ -26,10 +26,6 @@ const readsQuotations = requireSap("read").adaptInput(() => "Quotations");
 const quotationsProcedure = userProcedure.use(readsQuotations);
 const blocksProcedure = configuratorProcedure.use(readsQuotations);
 
-/** A quotation by its Confire id, or a SAP quotation by its DocEntry in the agent's company. */
-const Ref = { id: z.uuid().optional(), docEntry: z.number().int().positive().optional() };
-const oneRef = (r: { id?: string; docEntry?: number }) => (r.id === undefined) !== (r.docEntry === undefined);
-const refZ = <S extends z.ZodRawShape>(shape: S) => z.object({ ...Ref, ...shape }).refine((r) => oneRef(r as { id?: string; docEntry?: number }), "id or docEntry, one of them");
 /** The side a write needs: a SAP-made quotation gets one now (sideFor), the first time anything needs it. */
 const sideOf = (c: { tenantId: string; userId: string }, r: { id?: string; docEntry?: number }) =>
   r.id ?? sideFor(c.tenantId, r.docEntry!, c.userId);
@@ -152,7 +148,7 @@ export const quotationsRouter = {
     }))
     .input(refZ({}))
     .handler(({ input, context }) =>
-      quotationView(context.tenantId, staff(context.userId), input.id ? { id: input.id } : { docEntry: input.docEntry! })),
+      quotationView(context.tenantId, staff(context.userId), refOf(input))),
 
   create: quotationsProcedure
     .meta(openapi({ summary: "Start a draft quotation", description: "A new, empty draft quotation, dated today and valid 30 days, with the caller's sales employee; `cardCode` sets the customer. Answers its `id`." }))

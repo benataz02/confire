@@ -1,17 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { db, configModel, configurationEvent } from "@confire/db";
 import type { B1EntitySchema, B1Field } from "@confire/b1";
 import { router } from "../orpc/router.ts";
 import { portalRouter } from "./orpc/router.ts";
 import { readRows } from "../entities/entity-read.ts";
 import { savePortalSettings } from "./settings.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL,
+  call, makePortalSeat, makePortalUser, makeTenant, makeUser, seedCache, tenantHeaders,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Portal documents (spec §13.1): the admin's field settings, and the client's fenced reads of its
-// own quotations, orders, deliveries and invoices.
+// own orders, deliveries and invoices (its quotations are portal-quotations.test.ts').
 
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
 const NO_QUERY = { select: [], filter: [], orderby: [] };
@@ -94,8 +93,7 @@ describe("portal settings: document fields", () => {
   });
 });
 
-/** Two client companies on one tenant, A's documents chained quotation → order → delivery → invoice,
- *  and a project of A's whose `quoted` event names the quotation. */
+/** Two client companies on one tenant, A's documents chained quotation → order → delivery → invoice. */
 async function clientSetup() {
   const t = await makeTenant();
   await connectTenant(t.tenantId, agent);
@@ -105,34 +103,23 @@ async function clientSetup() {
   const A = await makePortalSeat(t.tenantId, ua.userId, "viewer");
   const B = await makePortalSeat(t.tenantId, ub.userId, "buyer");
   Object.assign(agent.store, {
-    Quotations: [
-      { DocEntry: 1, DocNum: 101, CardCode: A.cardCode, DocTotal: 10, GrossProfit: 3, DocumentLines: [{ ItemCode: "X", GrossBuyPrice: 5, LineTotal: 10 }] },
-      { DocEntry: 2, DocNum: 102, CardCode: B.cardCode },
+    Quotations: [{ DocEntry: 1, DocNum: 101, CardCode: A.cardCode }, { DocEntry: 2, DocNum: 102, CardCode: B.cardCode }],
+    Orders: [
+      { DocEntry: 7, DocNum: 107, CardCode: A.cardCode, DocTotal: 10, GrossProfit: 3, DocumentLines: [{ ItemCode: "X", GrossBuyPrice: 5, LineTotal: 10, BaseType: 23, BaseEntry: 1 }] },
+      { DocEntry: 17, DocNum: 117, CardCode: B.cardCode, DocumentLines: [{ BaseType: 23, BaseEntry: 2 }] },
     ],
-    Orders: [{ DocEntry: 7, CardCode: A.cardCode, DocumentLines: [{ BaseType: 23, BaseEntry: 1 }] }],
     DeliveryNotes: [{ DocEntry: 8, CardCode: A.cardCode, DocumentLines: [{ BaseType: 17, BaseEntry: 7 }] }],
     Invoices: [{ DocEntry: 9, CardCode: A.cardCode, DocumentLines: [{ BaseType: 15, BaseEntry: 8 }] }],
   });
   const portalA = { context: { headers: tenantHeaders(t.slug, ua.cookie) } };
   const portalB = { context: { headers: tenantHeaders(t.slug, ub.cookie) } };
-  // A buyer of A's creates the project; the viewer above reads documents (any seat may).
-  const buyer = await makePortalUser();
-  await insertSeat(t.tenantId, A.cardCode, buyer.userId, "buyer");
-  const [model] = await db.insert(configModel)
-    .values({ tenantId: t.tenantId, name: TEST_MODEL.name, definition: TEST_MODEL, portal: true, portalPricing: "request" }).returning();
-  const { id: configId } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel 1" },
-    { context: { headers: tenantHeaders(t.slug, buyer.cookie) } });
-  await db.insert(configurationEvent).values({
-    tenantId: t.tenantId, configurationId: configId, kind: "moved", actorSide: "internal",
-    payload: { to: "quoted", from: "in_review", by: "staff", docEntry: 1, docNum: 101, value: 10, mode: "created", inputs: { entries: {}, batches: [], tables: {} } },
-  });
-  return { ...t, A, B, portalA, portalB, configId };
+  return { ...t, A, B, portalA, portalB };
 }
 
 describe("portal documents", () => {
   test("metadata is the cut schema, read-only", async () => {
     const s = await clientSetup();
-    const m = await call(portalRouter.docs.metadata, { entity: "Quotations" }, s.portalA);
+    const m = await call(portalRouter.docs.metadata, { entity: "Orders" }, s.portalA);
     expect(Object.keys(m.fields)).not.toContain("CardCode");
     expect(Object.keys(m.fields)).not.toContain("GrossProfit");
     expect(Object.keys(m.fields.DocumentLines!.Fields!)).not.toContain("GrossBuyPrice");
@@ -142,68 +129,68 @@ describe("portal documents", () => {
 
   test("rows are fenced to the company and cut to the schema", async () => {
     const s = await clientSetup();
-    const r = await call(portalRouter.docs.rows, { entity: "Quotations", query: NO_QUERY, count: true }, s.portalA);
+    const r = await call(portalRouter.docs.rows, { entity: "Orders", query: NO_QUERY, count: true }, s.portalA);
     expect(agent.calls.at(-1)!.body.query.filter).toBe(`CardCode eq '${s.A.cardCode}'`);
-    expect(r.rows.map((x) => x.DocEntry)).toEqual([1]);
+    expect(r.rows.map((x) => x.DocEntry)).toEqual([7]);
     expect(JSON.stringify(r.rows)).not.toContain("GrossProfit");
     expect(JSON.stringify(r.rows)).not.toContain("CardCode");
   });
 
   test("a cursor sealed for company A is refused for company B", async () => {
     const s = await clientSetup();
-    const fake = { readEntitySet: async () => ({ status: 200, data: { value: [], "@odata.nextLink": "Quotations?$skip=20" } }) } as never;
-    const { nextCursor } = await readRows(fake, fixtureSchema("Quotations"), "Quotations", { query: NO_QUERY, pageSize: 20 },
+    const fake = { readEntitySet: async () => ({ status: 200, data: { value: [], "@odata.nextLink": "Orders?$skip=20" } }) } as never;
+    const { nextCursor } = await readRows(fake, fixtureSchema("Orders"), "Orders", { query: NO_QUERY, pageSize: 20 },
       { tenantId: s.tenantId, key: `portal:${s.A.cardCode}` });
     expect(nextCursor).toBeString();
-    expect(await codeOf(call(portalRouter.docs.rows, { entity: "Quotations", query: NO_QUERY, cursor: nextCursor }, s.portalB))).toBe("BAD_REQUEST");
+    expect(await codeOf(call(portalRouter.docs.rows, { entity: "Orders", query: NO_QUERY, cursor: nextCursor }, s.portalB))).toBe("BAD_REQUEST");
   });
 
-  test("one/print/project refuse another company's document", async () => {
+  test("one/print/quotation refuse another company's document", async () => {
     const s = await clientSetup();
     expect(await Promise.all([
-      codeOf(call(portalRouter.docs.one, { entity: "Quotations", key: 2 }, s.portalA)),
-      codeOf(call(portalRouter.docs.print, { entity: "Quotations", docEntry: 2 }, s.portalA)),
-      codeOf(call(portalRouter.docs.project, { entity: "Quotations", docEntry: 2 }, s.portalA)),
+      codeOf(call(portalRouter.docs.one, { entity: "Orders", key: 17 }, s.portalA)),
+      codeOf(call(portalRouter.docs.print, { entity: "Orders", docEntry: 17 }, s.portalA)),
+      codeOf(call(portalRouter.docs.quotation, { entity: "Orders", docEntry: 17 }, s.portalA)),
     ])).toEqual(["NOT_FOUND", "NOT_FOUND", "NOT_FOUND"]);
     // The PDF is never rendered: the check comes before the agent's /print.
-    expect(agent.calls.some((c) => c.route === "/print" && c.body.docEntry === 2)).toBe(false);
+    expect(agent.calls.some((c) => c.route === "/print" && c.body.docEntry === 17)).toBe(false);
   });
 
   test("one is cut to the schema; print renders after the check", async () => {
     const s = await clientSetup();
-    const { row, etag } = await call(portalRouter.docs.one, { entity: "Quotations", key: 1 }, s.portalA);
-    expect(row).toMatchObject({ DocEntry: 1, DocNum: 101, DocumentLines: [{ ItemCode: "X", LineTotal: 10 }] });
+    const { row, etag } = await call(portalRouter.docs.one, { entity: "Orders", key: 7 }, s.portalA);
+    expect(row).toMatchObject({ DocEntry: 7, DocNum: 107, DocumentLines: [{ ItemCode: "X", LineTotal: 10 }] });
     expect(JSON.stringify(row)).not.toMatch(/CardCode|GrossProfit|GrossBuyPrice/);
     expect(etag).toBeNull();
     // The fence's read is the print's too: the document is read once.
-    const reads = () => agent.calls.filter((c) => c.route === "/entity" && c.body.entitySet === "Quotations" && c.body.key === 1).length;
+    const reads = () => agent.calls.filter((c) => c.route === "/entity" && c.body.entitySet === "Orders" && c.body.key === 7).length;
     const before = reads();
-    expect((await call(portalRouter.docs.print, { entity: "Quotations", docEntry: 1 }, s.portalA)).fileName).toBe("Quotations-1.pdf");
+    expect((await call(portalRouter.docs.print, { entity: "Orders", docEntry: 7 }, s.portalA)).fileName).toBe("Orders-7.pdf");
     expect(reads()).toBe(before + 1);
   });
 
-  test("project walks back to the quotation from every document type", async () => {
+  test("quotation walks back to the quotation from every document type", async () => {
     const s = await clientSetup();
-    for (const [entity, docEntry] of [["Quotations", 1], ["Orders", 7], ["DeliveryNotes", 8], ["Invoices", 9]] as const)
-      expect(await call(portalRouter.docs.project, { entity, docEntry }, s.portalA)).toEqual({ id: s.configId, name: "Kabel 1" });
+    for (const [entity, docEntry] of [["Orders", 7], ["DeliveryNotes", 8], ["Invoices", 9]] as const)
+      expect(await call(portalRouter.docs.quotation, { entity, docEntry }, s.portalA)).toEqual({ docEntry: 1 });
   });
 
-  test("a document of the company's that no project quoted has no project", async () => {
+  test("a document of the company's made from no quotation has none", async () => {
     const s = await clientSetup();
     agent.store.Orders!.push({ DocEntry: 70, CardCode: s.A.cardCode, DocumentLines: [{ BaseType: -1, BaseEntry: null }] });
-    expect(await call(portalRouter.docs.project, { entity: "Orders", docEntry: 70 }, s.portalA)).toBeNull();
+    expect(await call(portalRouter.docs.quotation, { entity: "Orders", docEntry: 70 }, s.portalA)).toBeNull();
   });
 
   test("a stale setting naming a denied field never reaches the client", async () => {
     const s = await clientSetup();
-    await savePortalSettings(s.tenantId, { docFields: { Quotations: { header: ["GrossProfit"], lines: ["GrossBuyPrice"] } } });
-    const m = await call(portalRouter.docs.metadata, { entity: "Quotations" }, s.portalA);
+    await savePortalSettings(s.tenantId, { docFields: { Orders: { header: ["GrossProfit"], lines: ["GrossBuyPrice"] } } });
+    const m = await call(portalRouter.docs.metadata, { entity: "Orders" }, s.portalA);
     expect(JSON.stringify(m)).not.toMatch(/GrossProfit|GrossBuyPrice/);
-    const { row } = await call(portalRouter.docs.one, { entity: "Quotations", key: 1 }, s.portalA);
+    const { row } = await call(portalRouter.docs.one, { entity: "Orders", key: 7 }, s.portalA);
     expect(JSON.stringify(row)).not.toMatch(/GrossProfit|GrossBuyPrice/);
   });
 
-  test("an entity outside the four is refused before SAP", async () => {
+  test("an entity outside the three is refused before SAP", async () => {
     const s = await clientSetup();
     const before = agent.calls.length;
     expect(await codeOf(call(portalRouter.docs.rows, { entity: "BusinessPartners" as never, query: NO_QUERY }, s.portalA))).toBe("BAD_REQUEST");

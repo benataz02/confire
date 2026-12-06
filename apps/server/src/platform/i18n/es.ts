@@ -236,11 +236,9 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   FORM_TOO_LONG: "{0} ({1}) supera los {2} caracteres",
   FORM_SHIP_TO_SAME: "Enviar a la dirección de facturación",
 
-  SUBMIT_NO_CONFLICTS: "sin conflictos",
-  SUBMIT_GAPS: "Antes de enviar: {0}",
-  SUBMIT_CALCULATING: "La configuración aún se está calculando — inténtelo de nuevo en un momento",
-  PROJECT_DELETE_DRAFT_ONLY: "Solo se puede eliminar un borrador",
-  PROJECT_MOVED_RELOAD: "Esta solicitud ha avanzado mientras tanto — vuelva a cargarlo",
+  QUOTE_EMPTY: "Añada al menos una línea antes de enviar",
+  QUOTE_ITEM_NOT_ORDERED: "Su empresa no ha pedido antes estos artículos: {0}. Añádalos como artículos nuevos",
+  QUOTE_BLOCK_NOT_CALCULATED: "Complete y calcule antes de enviar: {0}",
 
   FILE_LOGO_TOO_LARGE: "Un logotipo puede ocupar hasta 1 MB",
   FILE_LOGO_TYPE: "Un logotipo es una imagen PNG o JPEG",

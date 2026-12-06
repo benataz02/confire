@@ -189,6 +189,18 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.agentStatus", () => {
     }
   });
 
+  test("agentStatus stores whether the agent serves Beas (its steps are targets only then)", async () => {
+    for (const beas of [true, false]) {
+      const { tenantId, slug } = await makeTenant();
+      await upsertSapConnection(tenantId, { agentUrl: agent.url, secret: "test-agent-secret", companyDb: "SBODEMO" });
+      agent.health.beas = beas;
+      const admin = await makeUser("admin", tenantId);
+      await call(router.sap.agentStatus, undefined, { context: { headers: tenantHeaders(slug, admin.cookie) } });
+      expect((await db.select().from(sapConnection).where(eq(sapConnection.tenantId, tenantId)))[0]!.beas).toBe(beas);
+    }
+    agent.health.beas = false;
+  });
+
   test("a member cannot switch the engine", async () => {
     const { tenantId, slug } = await makeTenant();
     const member = await makeUser("member", tenantId);
