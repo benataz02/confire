@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { bytea, configuration } from "./configurator.ts";
+import { configuration } from "./configurator.ts";
+import { bytea } from "./quotation.ts";
 import { assistantReport } from "./report.ts";
 
 // The assistant (spec docs/superpowers/specs/2026-10-24-ai-assistant-design.md §4.7): the workspace
@@ -51,7 +52,7 @@ export const assistantThread = pgTable(
 );
 
 /** A thread's dropped files before a configuration exists; `assistant.start` copies them into
- *  `configuration_file` through `addFile`. */
+ *  `quotation_file` through `addFile`. */
 export const assistantFile = pgTable("assistant_file", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: text("tenant_id").notNull(),

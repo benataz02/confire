@@ -1,13 +1,13 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organization } from "./auth.ts";
-import { configuration } from "./configurator.ts";
+import { quotation } from "./quotation.ts";
 import type { Channels, CompanyState, CrmSettingsDoc, DealQualification, DealStep, Fact, Fit, PersonSource, RunFilters, RunStatus, Signal } from "../crm.ts";
 
 // The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3): companies, people, deals on pipelines a
 // workspace edits, activities. Per tenant, staff only — no portal reader — and no column on an app table:
-// a deal reaches its configurations through `deal_configuration`, which the CRM owns. Writers:
-// pipelines.ts (pipeline), deals.ts (deal, deal_configuration, move activities), crm.ts (the rest);
+// a deal reaches its quotations through `deal_quotation`, which the CRM owns. Writers:
+// pipelines.ts (pipeline), deals.ts (deal, deal_quotation, move activities), crm.ts (the rest);
 // phase 2 (§5.4): prospect.ts (prospect_run, crm_settings).
 
 const tenant = () => text("tenant_id").notNull().references(() => organization.id, { onDelete: "cascade" });
@@ -108,12 +108,12 @@ export const deal = pgTable("deal", {
   index("deal_company_idx").on(t.companyId),
 ]);
 
-/** A configuration made for a deal: one deal per configuration; deleting either side drops the link. */
-export const dealConfiguration = pgTable("deal_configuration", {
+/** A quotation made for a deal: one deal per quotation; deleting either side drops the link. */
+export const dealQuotation = pgTable("deal_quotation", {
   tenantId: tenant(),
   dealId: uuid("deal_id").notNull().references(() => deal.id, { onDelete: "cascade" }),
-  configurationId: uuid("configuration_id").notNull().references(() => configuration.id, { onDelete: "cascade" }),
-}, (t) => [primaryKey({ columns: [t.configurationId] }), index("deal_configuration_deal_idx").on(t.dealId)]);
+  quotationId: uuid("quotation_id").notNull().references(() => quotation.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.quotationId] }), index("deal_quotation_deal_idx").on(t.dealId)]);
 
 /** A logged call, meeting, email, note, task or move. A task is one with `due_at` and no `done_at`; a
  *  company's next step is its earliest open task. */

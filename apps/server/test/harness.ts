@@ -1,5 +1,8 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf, session, user, type CacheKind, type PortalRole } from "@confire/db";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import {
+  account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf, quotation,
+  session, user, type CacheKind, type DraftLine, type PortalRole,
+} from "@confire/db";
 import { itemsTable, type ModelDef } from "@confire/config-engine";
 import { auth, OPERATOR } from "../src/platform/auth.ts";
 import { authUrl, TENANT_HEADER } from "../src/platform/tenant.ts";
@@ -34,19 +37,33 @@ export async function makeGrant(email: string, values: Partial<typeof licenseGra
   return g!.id;
 }
 
-type Placed = { tenantId: string; portalCardCode?: string | null; step?: string; clientPrivate?: boolean };
+/** A quotation row as tests need it, inserted directly: a draft (`draft` = the CardCode and `lines`) unless
+ *  `b1DocEntry` makes it a posted one (no draft, quoted now). Staff-visible unless `clientPrivate`. */
+export async function makeQuotation(tenantId: string, o: {
+  fromPortal?: boolean; cardCode?: string; step?: string; clientPrivate?: boolean; lines?: DraftLine[];
+  b1DocEntry?: number; b1Company?: string; salesPersonCode?: number; createdBy?: string;
+} = {}): Promise<{ id: string }> {
+  const posted = o.b1DocEntry !== undefined;
+  const [q] = await db.insert(quotation).values({
+    tenantId, fromPortal: o.fromPortal ?? false, clientPrivate: o.clientPrivate ?? false, step: o.step ?? "draft",
+    draft: posted ? null : { header: { CardCode: o.cardCode }, lines: o.lines ?? [] },
+    cardCode: o.cardCode ?? null, salesPersonCode: o.salesPersonCode ?? null, createdBy: o.createdBy ?? null,
+    b1DocEntry: o.b1DocEntry ?? null, b1Company: o.b1Company ?? null, quotedAt: posted ? new Date() : null,
+  }).returning({ id: quotation.id });
+  return q!;
+}
 
-/** Configuration rows as createConfiguration lays them: on `step` (its lifecycle's first step, the draft,
- *  when absent), a client's request on its draft private unless said otherwise. For tests that insert
- *  rows directly. */
-export function placed<T extends Placed>(v: T): T & { step: string; clientPrivate: boolean };
-export function placed<T extends Placed>(v: T[]): (T & { step: string; clientPrivate: boolean })[];
-export function placed<T extends Placed>(v: T | T[]) {
-  const place = (r: T) => {
-    const step = r.step ?? "draft";
-    return { ...r, step, clientPrivate: r.clientPrivate ?? (!!r.portalCardCode && step === "draft") };
-  };
-  return Array.isArray(v) ? v.map(place) : place(v);
+/** A configured block of `quotationId`, appended to its draft's lines (a posted quotation has no draft). */
+export async function makeBlock(
+  tenantId: string, quotationId: string, modelId: string, o: Partial<typeof configuration.$inferInsert> = {},
+): Promise<{ configId: string }> {
+  const [c] = await db.insert(configuration).values({ name: "Block", createdBy: "test", ...o, tenantId, quotationId, modelId })
+    .returning({ id: configuration.id });
+  const line: DraftLine = { kind: "block", configId: c!.id };
+  await db.update(quotation)
+    .set({ draft: sql`jsonb_set(${quotation.draft}, '{lines}', (${quotation.draft}->'lines') || ${JSON.stringify([line])}::jsonb)` })
+    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId), isNotNull(quotation.draft)));
+  return { configId: c!.id };
 }
 
 export async function makeUser(
@@ -217,9 +234,3 @@ export const BILLING_PROFILE = {
   legalName: "Norvia & Söhne S.L.", nif: "B12345674", street: "Calle Mayor 1", postalCode: "20001",
   city: "Donostia", province: "Gipuzkoa", email: "facturas@norvia.example",
 };
-
-/** Turn a configuration into a client's request on `step` (tests that start from an internal one). */
-export async function asRequest(configId: string, step: string, cardCode = "C1") {
-  await db.update(configuration).set({ portalCardCode: cardCode, step, clientPrivate: false })
-    .where(eq(configuration.id, configId));
-}

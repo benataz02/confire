@@ -1,7 +1,7 @@
 import { date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { organization } from "./auth.ts";
-import { bytea } from "./configurator.ts";
+import { bytea } from "./quotation.ts";
 
 // Billing (admin-panel spec 2026-11-16 §5.4–§5.5, phase 2): each tenant's billing details, Confire's own
 // issuer settings, and the TicketBAI invoices Confire issues to tenants. apps/server/src/billing/invoices.ts
