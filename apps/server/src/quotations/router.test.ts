@@ -138,7 +138,7 @@ test("SAP down: page 1 still lists the drafts, and says why SAP's rows are missi
   expect(page.sapError).toBeString();
 });
 
-test("a customer reads no live price on a block a reopened quotation added, unless its model shows indicative prices", async () => {
+test("a customer never reads the parts of a block a reopened quotation added; staff read them priced", async () => {
   const w = await world();
   const side = await makeQuotation(w.tenantId, { b1DocEntry: 60, step: "draft", cardCode: "C1" });
   const { modelId } = await w.block(side.id);
@@ -147,13 +147,14 @@ test("a customer reads no live price on a block a reopened quotation added, unle
   const asCustomer = await quotationView(w.tenantId, customer, { docEntry: 60 }, { prices: "indicative" });
   // SAP's own lines are the quotation as sent: their prices show.
   expect(asCustomer.lines[0]).toMatchObject({ kind: "item", UnitPrice: 2 });
-  const hidden = blockOf(asCustomer.lines)!;
-  expect(hidden.lines.length).toBeGreaterThan(0);
-  expect(hidden.lines.every((l) => l.UnitPrice === null)).toBe(true);
-  expect(blockOf((await call(quotationsRouter.get, { docEntry: 60 }, w.ctx)).lines)!.lines.every((l) => l.UnitPrice !== null)).toBe(true);
+  // A block not in SAP yet would post as its parts: a customer reads its per-batch figures only (portal/projection.ts),
+  // whatever the model shows.
+  expect(blockOf(asCustomer.lines)!.lines).toEqual([]);
   await db.update(configModel).set({ portalPricing: "indicative" }).where(eq(configModel.id, modelId));
-  const shown = blockOf((await quotationView(w.tenantId, customer, { docEntry: 60 }, { prices: "indicative" })).lines)!;
-  expect(shown.lines.every((l) => l.UnitPrice !== null)).toBe(true);
+  expect(blockOf((await quotationView(w.tenantId, customer, { docEntry: 60 }, { prices: "indicative" })).lines)!.lines).toEqual([]);
+  const staff = blockOf((await call(quotationsRouter.get, { docEntry: 60 }, w.ctx)).lines)!;
+  expect(staff.lines.length).toBeGreaterThan(0);
+  expect(staff.lines.every((l) => l.UnitPrice !== null)).toBe(true);
 });
 
 test("a draft's block whose price list was never read says so, without calling SAP", async () => {

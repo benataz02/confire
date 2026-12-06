@@ -9,7 +9,7 @@ import { DOCS, refused } from "../../home/open-counts.ts";
 import { advanceSapSteps } from "../../lifecycle/walk.ts";
 import { getUserState, setUserState } from "../../views/ui-views.ts";
 import { figuresOf, FINISHED, type Next } from "../journey.ts";
-import { assertOwn, companyJourneys } from "./quotations.ts";
+import { assertOwn, companyJourneys, provenPosted } from "./quotations.ts";
 
 // The portal home (spec 2026-11-06-portal-home; quotations spec §5.7): the company's quotations Confire has a side
 // of, and its latest documents, in separate calls, so an agent that is down costs the SAP parts — posted quotations
@@ -120,8 +120,6 @@ export const homeRouter = {
   /** How far SAP has taken the company's posted quotations (advanceSapSteps). The page refetches the overview
    *  when something changed. */
   progress: portalMemberProcedure.handler(async ({ context }) => {
-    const { rows } = await companyJourneys(context);
-    const posted = rows.filter((r) => r.DocEntry !== null).map((r) => r.QuotationId);
-    return { changed: (await advanceSapSteps(context.tenantId, posted)).changed > 0 };
+    return { changed: (await advanceSapSteps(context.tenantId, await provenPosted(context))).changed > 0 };
   }),
 };

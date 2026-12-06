@@ -39,21 +39,31 @@ export function chainSqlRows(store: MockStore, roots?: number[]): Row[] {
     }))));
 }
 
-/** ordered-before's stored query (ORDERED_BEFORE_SQL) answered off the store: every line of `card`'s orders not
- *  cancelled, newest first, whose item (in `store.Items`, by the Service Layer's names) is not invalid, frozen or
- *  not sold. The window (`:since`) is not applied: fixtures are dated. */
-export function orderedBeforeRows(store: MockStore, card: string): Row[] {
+/** ordered-before's stored query (ORDERED_BEFORE_SQL) answered off the store, its parameters off the query string:
+ *  every line of `card`'s orders not cancelled and dated from `since`, newest first, whose item (in `store.Items`, by
+ *  the Service Layer's names; an item not there passes) is sold, not frozen, and active on `to` (today) — Valid tNO, or
+ *  Valid tYES within ValidFrom/ValidTo. */
+export function orderedBeforeRows(store: MockStore, p: { card?: string; since?: string; to?: string }): Row[] {
+  const today = p.to ?? "";
   const items = new Map((store.Items ?? []).map((i) => [i.ItemCode, i]));
+  const day = (v: unknown) => String(v ?? "").replace(/-/g, "").slice(0, 8);
   const sellable = (code: unknown) => {
     const i = items.get(code);
-    return !i || (i.Valid !== "tNO" && i.Frozen !== "tYES" && i.SalesItem !== "tNO");
+    if (!i) return true;
+    const active = i.Valid !== "tYES"
+      || ((!i.ValidFrom || day(i.ValidFrom) <= today) && (!i.ValidTo || day(i.ValidTo) >= today));
+    return i.Frozen !== "tYES" && i.SalesItem !== "tNO" && active;
   };
-  return (store.Orders ?? []).filter((d) => d.CardCode === card && d.Cancelled !== "tYES")
+  return (store.Orders ?? []).filter((d) => d.CardCode === p.card && d.Cancelled !== "tYES" && day(d.DocDate) >= (p.since ?? ""))
     .sort((a, b) => String(b.DocDate).localeCompare(String(a.DocDate)) || Number(b.DocEntry) - Number(a.DocEntry))
     .flatMap((d) => linesOf(d).filter((l) => sellable(l.ItemCode)).map((l) => ({
-      ItemCode: l.ItemCode, Dscription: l.ItemDescription ?? "", Quantity: l.Quantity, DocDate: String(d.DocDate).replace(/-/g, ""),
+      ItemCode: l.ItemCode, Dscription: l.ItemDescription ?? "", Quantity: l.Quantity, DocDate: day(d.DocDate),
     })));
 }
+
+/** A stored query's `:name` literal parameters off its `List?card='C1'&…` query string. */
+const sqlParams = (qs: string) =>
+  Object.fromEntries([...new URLSearchParams(qs)].map(([k, v]) => [k, v.replace(/^'|'$/g, "").replace(/''/g, "'")]));
 
 /** A stored query's `:name` parameters off its `List?q1=7&q2=0` query string — the chain's roots (0 is a free slot). */
 const chainRoots = (qs: string) => [...new URLSearchParams(qs)].filter(([k]) => /^q\d+$/.test(k)).map(([, v]) => Number(v)).filter((v) => v > 0);
@@ -307,7 +317,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
           // Answers once the query exists (a POST to SQLQueries made it), from `SQLQueries#<code>`.
           if (!rows.some((r) => r.SqlCode === body.key)) return fail(404, -2028, "No matching records found");
           const answer = store[`SQLQueries#${body.key}`] ?? (body.key === CHAIN_CODE ? chainSqlRows(store, chainRoots(body.qs))
-            : body.key === ORDERED_BEFORE_CODE ? orderedBeforeRows(store, String(new URLSearchParams(body.qs).get("card") ?? "").replace(/^'|'$/g, ""))
+            : body.key === ORDERED_BEFORE_CODE ? orderedBeforeRows(store, sqlParams(body.qs))
             : []);
           return Response.json({ status: 200, data: page(answer, body) });
         }

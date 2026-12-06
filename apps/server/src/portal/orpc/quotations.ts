@@ -93,29 +93,32 @@ const ownDrafts = (cardCode: string) => and(
 const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
 
 /** A line as the customer may read it. A block's `issue` is staff's words (a formula's error, a price list's
- *  number): the customer reads that it could not be priced. On a posted quotation the supplier's document fields
- *  (Settings → Portal, doc-fields.ts) say which of ItemCode, UnitPrice and LineTotal show. */
+ *  number) and never leaves: why a block is not ready is blocks.get's `calcError`. A block's lines are SAP's only
+ *  (view.ts builds no parts for a customer). The supplier's document fields (Settings → Portal, doc-fields.ts) say
+ *  which of ItemCode, UnitPrice and LineTotal show; a hidden ItemCode is "" on every kind of line. */
 function portalLine(l: ViewLine, shows: (field: string) => boolean): ViewLine {
+  const code = (c: string | null) => (shows("ItemCode") ? c : "");
   if (l.kind === "block") {
     return {
-      ...l, issue: l.issue === null ? null : t("QUOTE_BLOCK_UNPRICED"),
+      ...l, issue: null,
       lines: l.lines.map((b) => ({
-        ...b, ItemCode: shows("ItemCode") ? b.ItemCode : "",
+        ...b, ItemCode: code(b.ItemCode)!,
         UnitPrice: shows("UnitPrice") ? b.UnitPrice : null, LineTotal: shows("LineTotal") ? b.LineTotal : null,
       })),
     };
   }
   return {
-    ...l, ItemCode: shows("ItemCode") ? l.ItemCode : null,
+    ...l, ItemCode: code(l.ItemCode),
     UnitPrice: shows("UnitPrice") ? l.UnitPrice : null, LineTotal: shows("LineTotal") ? l.LineTotal : null,
   };
 }
 
 /**
  * The quotation form's view (quotations/view.ts), cut for the customer: prices by the portal's rule (a draft's plain
- * lines none, a block only on an indicative model; a posted quotation SAP's), a posted header and lines through the
- * supplier's document fields — Comments only when it shows them: B1's remarks often hold internal notes — no ETag
- * or command id, and the customer's journey and rights.
+ * lines none, a block's never per part; a posted quotation SAP's), no ETag or command id, and the customer's
+ * journey and rights. Once the quotation is not the customer's to edit (sent, or posted), its header and lines go
+ * through the supplier's document fields: staff may have written Comments, and B1's remarks often hold internal
+ * notes. While it edits its own draft the customer reads everything it wrote.
  */
 async function portalView(c: Seat, ref: QuotationRef) {
   const v = await quotationView(c.tenantId, actorOf(c), ref, { prices: "indicative" });
@@ -123,9 +126,10 @@ async function portalView(c: Seat, ref: QuotationRef) {
     ? await stateOf(db, { id: v.id, step: v.step!, clientPrivate: v.clientPrivate, fromPortal: v.fromPortal, b1DocEntry: v.docEntry })
     : SAP_MADE;
   const lc = await lifecycleFor(db, c.tenantId, state);
+  const editable = canEdit(lc, state, "client");
   let header: QuotationHeader & { DocTotal?: number; DocumentStatus?: string } = v.header;
   let shows = (_: string) => true;
-  if (v.posted) {
+  if (!editable) {
     const fields = (await loadPortalSettings(c.tenantId)).docFields?.Quotations ?? DOC_DEFAULTS;
     const keep = new Set([...ALWAYS, ...fields.header, "CardCode", "CardName"].filter((k) => !isDenied(k)));
     header = Object.fromEntries(Object.entries(v.header).filter(([k]) => keep.has(k)));
@@ -134,7 +138,7 @@ async function portalView(c: Seat, ref: QuotationRef) {
   return {
     ...v, header, lines: v.lines.map((l) => portalLine(l, shows)), etag: null, commandId: null,
     journey: journeyOf(lc, state),
-    canEdit: canEdit(lc, state, "client"), canSubmit: canSubmit(state, "client"), canWithdraw: canWithdraw(state, "client"),
+    canEdit: editable, canSubmit: canSubmit(state, "client"), canWithdraw: canWithdraw(state, "client"),
   };
 }
 
@@ -190,12 +194,12 @@ async function draftRows(c: Seat, where?: SQL, orderBy: SQL[] = []): Promise<Sid
 /** The company's quotations Confire has a side of: its drafts, then the posted ones SAP says are its CardCode's,
  *  with SAP's header fields from that same read. A down agent costs the posted ones (`sapUnavailable`), never the
  *  drafts. */
-async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = []): Promise<{ rows: SideRow[]; sapUnavailable?: true }> {
+async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = [], select: string[] = ALWAYS): Promise<{ rows: SideRow[]; sapUnavailable?: true }> {
   const drafts = await draftRows(c, where, orderBy);
   try {
     const conn = await tenantConnector(c.tenantId);
     const sap = await viaB1(() => readPages(conn.b1, "Quotations", {
-      filter: `CardCode eq '${escapeLiteral(c.cardCode)}'`, select: ALWAYS, orderby: "DocEntry desc", maxPageSize: PROOF_CAP,
+      filter: `CardCode eq '${escapeLiteral(c.cardCode)}'`, select, orderby: "DocEntry desc", maxPageSize: PROOF_CAP,
     }, { maxPages: 1 }));
     const byEntry = new Map(sap.rows.map((r) => [Number(r.DocEntry), r]));
     if (!conn.companyDb || !byEntry.size) return { rows: drafts };
@@ -230,6 +234,13 @@ export async function companyJourneys(c: Seat) {
       }),
     })),
   };
+}
+
+/** The company's posted quotations Confire has a side of, as SAP proves them: the home's walk. The proof reads
+ *  DocEntry alone — the overview's own read carries the header fields. */
+export async function provenPosted(c: Seat): Promise<string[]> {
+  const { rows } = await companySides(c, isNotNull(quotation.b1DocEntry), [], ["DocEntry"]);
+  return rows.map((r) => r.QuotationId);
 }
 
 /** Whether `id` is one of the company's quotations: its draft, or a side SAP proves (proof). */
@@ -297,7 +308,7 @@ async function blockPayload(c: Seat, configId: string) {
   const indicative = model.portalPricing === "indicative";
   const form = toPortalForm(formState(def, lookups, prop, row.tables), indicative);
   // A failed calculation's message is the engine's (a formula's error) unless no candidate fits the inputs.
-  const failed = live.calculation.state === "failed" ? live.calculation.message ?? "" : null;
+  const calc = live.calculation;
   return {
     block: {
       id: row.id, quotationId: b.quotationId, name: row.name, modelId: row.modelId, entries: row.entries, batches: row.batches,
@@ -310,7 +321,7 @@ async function blockPayload(c: Seat, configId: string) {
     missing: live.missing,
     prices: !indicative || proven !== undefined ? null
       : writable ? toPortalPrices(row.candidates, row.batches) : await frozenPrices(b.quotationId, row.id),
-    calcError: failed === null ? null : failed === t("CALC_NO_SOLUTION") ? failed : t("QUOTE_BLOCK_UNPRICED"),
+    calcError: calc.state !== "failed" ? null : calc.noSolution ? calc.message ?? null : t("QUOTE_BLOCK_UNPRICED"),
   };
 }
 
@@ -408,8 +419,9 @@ export const quotationsRouter = {
           keys: KEYS, nextCursor: page.nextCursor, total: page.total === undefined ? undefined : page.total + drafts.length,
         };
       } catch (e) {
-        // A down agent costs SAP's rows, never the drafts (§2); past page 1 there is nothing else to show.
-        if (input.cursor) throw e;
+        // A down agent costs SAP's rows, never the drafts (§2); past page 1 there is nothing else to show. A query
+        // the list cannot run is the caller's to fix, not an outage.
+        if (input.cursor || (e instanceof ORPCError && e.code === "BAD_REQUEST")) throw e;
         console.warn(`[portal quotations] ${context.tenantId}: SAP quotations not read:`, e instanceof Error ? e.message : e);
         return { rows: drafts, keys: KEYS, sapUnavailable: true };
       }

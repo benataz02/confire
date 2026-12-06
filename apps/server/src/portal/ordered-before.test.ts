@@ -28,20 +28,36 @@ test("the stored query keeps the Service Layer's SQL limits", () => {
   // Verified on hera for CHAIN_SQL (doc-chain.ts): BETWEEN is refused, a parameter inside IN (…) drops the connection.
   expect(ORDERED_BEFORE_SQL).not.toMatch(/BETWEEN/i);
   expect(ORDERED_BEFORE_SQL).not.toMatch(/IN\s*\([^)]*:/i);
-  expect(ORDERED_BEFORE_SQL).toContain(":card");
-  expect(ORDERED_BEFORE_SQL).toContain(":since");
+  for (const param of [":card", ":since", ":from", ":to"]) expect(ORDERED_BEFORE_SQL.split(param).length).toBe(2); // each once
+  // B1's ordinary active item is validFor 'N'; 'Y' is active for a period only.
+  expect(ORDERED_BEFORE_SQL).toContain("I.frozenFor = 'N'");
+  expect(ORDERED_BEFORE_SQL).toContain("I.validFor = 'N' OR");
+  expect(ORDERED_BEFORE_SQL).not.toContain("validFor = 'Y'");
 });
+
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 let agent: MockAgent;
 beforeAll(() => {
   agent = startMockAgent({
     Orders: [
-      { DocEntry: 1, CardCode: "C1", DocDate: "2026-10-01", Cancelled: "tNO", DocumentLines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 }, { ItemCode: "GEN", ItemDescription: "New", Quantity: 1 }] },
-      { DocEntry: 2, CardCode: "C2", DocDate: "2026-10-02", Cancelled: "tNO", DocumentLines: [{ ItemCode: "XZ-9", ItemDescription: "Other's", Quantity: 3 }] },
-      { DocEntry: 3, CardCode: "C1", DocDate: "2026-10-03", Cancelled: "tYES", DocumentLines: [{ ItemCode: "CX-1", ItemDescription: "Cancelled", Quantity: 3 }] },
-      { DocEntry: 4, CardCode: "C1", DocDate: "2026-10-04", Cancelled: "tNO", DocumentLines: [{ ItemCode: "FR-1", ItemDescription: "Frozen", Quantity: 3 }] },
+      { DocEntry: 1, CardCode: "C1", DocDate: ago(60), Cancelled: "tNO", DocumentLines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 }, { ItemCode: "GEN", ItemDescription: "New", Quantity: 1 }] },
+      { DocEntry: 2, CardCode: "C2", DocDate: ago(59), Cancelled: "tNO", DocumentLines: [{ ItemCode: "XZ-9", ItemDescription: "Other's", Quantity: 3 }] },
+      { DocEntry: 3, CardCode: "C1", DocDate: ago(58), Cancelled: "tYES", DocumentLines: [{ ItemCode: "CX-1", ItemDescription: "Cancelled", Quantity: 3 }] },
+      { DocEntry: 4, CardCode: "C1", DocDate: ago(57), Cancelled: "tNO", DocumentLines: [
+        { ItemCode: "FR-1", ItemDescription: "Frozen", Quantity: 3 },
+        { ItemCode: "EX-1", ItemDescription: "Active until last month", Quantity: 3 },
+        { ItemCode: "PE-1", ItemDescription: "Active this season", Quantity: 4 },
+      ] },
+      // Past the 24-month window.
+      { DocEntry: 5, CardCode: "C1", DocDate: ago(800), Cancelled: "tNO", DocumentLines: [{ ItemCode: "OLD-1", ItemDescription: "Long ago", Quantity: 1 }] },
     ],
-    Items: [{ ItemCode: "FR-1", Frozen: "tYES" }],
+    Items: [
+      { ItemCode: "BI-120", Valid: "tNO", Frozen: "tNO" },
+      { ItemCode: "FR-1", Valid: "tNO", Frozen: "tYES" },
+      { ItemCode: "EX-1", Valid: "tYES", ValidTo: ago(30) },
+      { ItemCode: "PE-1", Valid: "tYES", ValidFrom: ago(90), ValidTo: null },
+    ],
   });
 });
 afterAll(() => agent.stop());
@@ -52,7 +68,8 @@ test("orderedBefore: the company's own items, live, without the workspace's gene
   await db.update(sapConnection).set({ newItemCode: "GEN" }).where(eq(sapConnection.tenantId, t.tenantId));
   await db.insert(configModel).values({ tenantId: t.tenantId, name: "M", definition: { ...TEST_MODEL, pricing: { ...TEST_MODEL.pricing, quoteItemCode: "CFG" } } });
   expect(await orderedBefore(t.tenantId, "C1")).toEqual([
-    { ItemCode: "BI-120", ItemDescription: "Bisagra inox", lastDate: "2026-10-01", lastQuantity: 200 },
+    { ItemCode: "PE-1", ItemDescription: "Active this season", lastDate: ago(57), lastQuantity: 4 },
+    { ItemCode: "BI-120", ItemDescription: "Bisagra inox", lastDate: ago(60), lastQuantity: 200 },
   ]);
   const run = agent.calls.filter((c) => c.route === "/sql").at(-1)!;
   expect(run.body.key).toBe(ORDERED_BEFORE_CODE);
@@ -60,4 +77,6 @@ test("orderedBefore: the company's own items, live, without the workspace's gene
   const qs = new URLSearchParams(String(run.body.qs));
   expect(qs.get("card")).toBe("'C1'");
   expect(qs.get("since")).toMatch(/^'\d{8}'$/);
+  expect(qs.get("from")).toBe(`'${ago(0).replace(/-/g, "")}'`);
+  expect(qs.get("to")).toBe(qs.get("from"));
 });

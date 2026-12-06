@@ -227,8 +227,8 @@ function isStale(calculatedAt: Date | null, model: LoadedModel, md: MasterdataRo
 }
 
 /** waiting: something is missing, or there are conflicts. failed: nothing valid completes the
- *  inputs, or a formula broke — the inputs are saved, and the message says why. */
-export type Calculation = { state: "waiting" | "current" | "failed"; message?: string };
+ *  inputs (`noSolution`), or a formula broke — the inputs are saved, and the message says why. */
+export type Calculation = { state: "waiting" | "current" | "failed"; message?: string; noSolution?: true };
 
 /**
  * An engine edit keeps the stored candidates when it breaks a rule and nothing else is missing.
@@ -305,7 +305,7 @@ export async function recalculate(
   try {
     const en = enumerate(model.definition, lookups, row.entries, 200, row.tables);
     if (!en.candidates.length)
-      return { state: "failed", message: t("CALC_NO_SOLUTION"), lost: await clear() };
+      return { state: "failed", message: t("CALC_NO_SOLUTION"), noSolution: true, lost: await clear() };
     candidates = en.candidates.map((assignment) => ({
       assignment,
       perBatch: row.batches.map((batchQty) => ({
@@ -365,7 +365,7 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
       d = await derive(row);
       calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
     }
-    else calculation = { state: r.state, ...(r.message ? { message: r.message } : {}) };
+    else calculation = { state: r.state, ...(r.message ? { message: r.message } : {}), ...(r.noSolution ? { noSolution: r.noSolution } : {}) };
   }
   return { row, model, md, prices, ...d, calculation, lifecycle, writable };
 }

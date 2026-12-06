@@ -50,16 +50,15 @@ export type QuotationView = {
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** A built or SAP line as a block's line. */
-const blockLine = (l: Record<string, unknown>, prices: boolean): BlockLine => {
-  const price = prices ? num(l.UnitPrice) : null;
+const blockLine = (l: Record<string, unknown>): BlockLine => {
+  const price = num(l.UnitPrice);
   return {
     ItemCode: String(l.ItemCode ?? ""), ItemDescription: String(l.ItemDescription ?? ""), Quantity: Number(l.Quantity ?? 0),
-    UnitPrice: price, LineTotal: prices ? num(l.LineTotal) ?? (price === null ? null : price * Number(l.Quantity ?? 0)) : null,
+    UnitPrice: price, LineTotal: num(l.LineTotal) ?? (price === null ? null : price * Number(l.Quantity ?? 0)),
     alternative: l.LineType === "dlt_Alternative",
   };
 };
 
-type Prices = "all" | "indicative";
 const calculated = (b: ConfigurationRow) => b.calculatedAt !== null && b.candidates.length > 0;
 
 const blockView = (b: ConfigurationRow, lines: BlockLine[], issue: string | null = null): ViewLine => ({
@@ -70,16 +69,16 @@ const blockView = (b: ConfigurationRow, lines: BlockLine[], issue: string | null
  * A block as it would post now, its lines priced through liveEngine from sap_cache alone (never SAP: a draft reads
  * with the agent down, §2). One not calculated shows no lines; one whose lines cannot be built — it does not quote
  * yet, its price list was never read — shows none and says why in `issue`; an unexpected failure is logged too.
- * `prices`: "indicative" prices a block only on a model that shows indicative prices (the portal's rule).
+ * `parts`: whether to build them at all — one line per part, described by the candidate's choices, priced. Staff's
+ * only: a customer reads a block's per-batch figures (portal/projection.ts), never its parts.
  * shortcut: a part whose code is a SAP item shows on the model's generic item here — which codes are SAP items is
  * a SAP read, made at posting; read the items cache if the form ever needs the real code before then.
  */
-async function liveBlock(tenantId: string, b: ConfigurationRow, prices: Prices): Promise<ViewLine> {
-  if (!calculated(b)) return blockView(b, []);
+async function liveBlock(tenantId: string, b: ConfigurationRow, parts: boolean): Promise<ViewLine> {
+  if (!calculated(b) || !parts) return blockView(b, []);
   try {
     const { model, lookups } = await liveEngine(tenantId, b, { cacheOnly: true });
-    const priced = prices === "all" || model.portalPricing === "indicative";
-    return blockView(b, buildQuoteLines(b, model.definition, lookups).lines.map((l) => blockLine(l, priced)));
+    return blockView(b, buildQuoteLines(b, model.definition, lookups).lines.map((l) => blockLine(l)));
   } catch (e) {
     if (!(e instanceof ORPCError)) console.error(`[quotations] block ${b.id} not priced:`, e);
     return blockView(b, [], e instanceof ORPCError ? e.message : t("QUOTE_BLOCK_UNPRICED"));
@@ -108,7 +107,7 @@ const sapLine = (l: Record<string, unknown>): ViewLine => {
 /** SAP's lines in their order, each block's where its first line stands; a tag naming no block of this quotation
  *  (copied in the SAP client) shows as plain lines. A block SAP has no lines of (added after a reopen) goes
  *  last, with its live lines. shortcut: a block changed since the last quote shows SAP's lines until Update. */
-async function postedLines(tenantId: string, docLines: Record<string, unknown>[], blocks: ConfigurationRow[], prices: Prices): Promise<ViewLine[]> {
+async function postedLines(tenantId: string, docLines: Record<string, unknown>[], blocks: ConfigurationRow[], parts: boolean): Promise<ViewLine[]> {
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const grouped = new Map<string, BlockLine[]>();
   const out: (ViewLine | string)[] = [];
@@ -122,10 +121,10 @@ async function postedLines(tenantId: string, docLines: Record<string, unknown>[]
       grouped.set(tag, []);
       out.push(tag);
     }
-    grouped.get(tag)!.push(blockLine(l, true));
+    grouped.get(tag)!.push(blockLine(l));
   }
-  // SAP's own lines carry SAP's prices: the quotation as sent. A block not in it yet is priced like a draft's.
-  const missing = await Promise.all(blocks.filter((b) => !grouped.has(b.id)).map((b) => liveBlock(tenantId, b, prices)));
+  // SAP's own lines carry SAP's prices: the quotation as sent. A block not in it yet shows its live parts to staff.
+  const missing = await Promise.all(blocks.filter((b) => !grouped.has(b.id)).map((b) => liveBlock(tenantId, b, parts)));
   return [...out.map((x) => (typeof x === "string" ? blockView(byId.get(x)!, grouped.get(x)!) : x)), ...missing];
 }
 
@@ -151,6 +150,8 @@ export async function quotationView(
   tenantId: string, actor: Actor, ref: QuotationRef, o: { prices?: "all" | "indicative" } = {},
 ): Promise<QuotationView> {
   const prices = o.prices ?? "all";
+  // A block's parts are staff's to read; a customer reads per-batch figures only (portal/projection.ts).
+  const parts = actor.side === "internal";
   let side: Quotation | undefined;
   if ("id" in ref) {
     [side] = await db.select().from(quotation).where(and(eq(quotation.id, ref.id), eq(quotation.tenantId, tenantId))).limit(1);
@@ -171,7 +172,7 @@ export async function quotationView(
       if (l.kind !== "block") return [draftLine(l, prices === "all")];
       const b = blocks.get(l.configId);
       if (!b) console.warn(`[quotations] ${side!.id}: block line ${l.configId} names no block`);
-      return b ? [liveBlock(tenantId, b, prices)] : [];
+      return b ? [liveBlock(tenantId, b, parts)] : [];
     }));
     return {
       ...(await common(side)), docEntry: null, docNum: null, posted: false, open: true,
@@ -208,7 +209,7 @@ export async function quotationView(
     }),
     docEntry, docNum: num(doc.DocNum), posted: true, open: status === "bost_Open",
     header: { ...sapHeader(doc), ...(num(doc.DocTotal) === null ? {} : { DocTotal: num(doc.DocTotal)! }), ...(status ? { DocumentStatus: status } : {}) },
-    lines: await postedLines(tenantId, (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [], blocks, prices),
+    lines: await postedLines(tenantId, (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [], blocks, parts),
     etag: res.etag ?? null,
   };
 }
