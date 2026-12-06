@@ -116,19 +116,18 @@ export const userProcedure = pendingProcedure.use(({ context, next }) => {
 export const adminProcedure = userProcedure.use(requireAdmin);
 
 /** An add-on check over the license the membership join read (licensing spec §5.2). */
-const requireLicense = (need: Addon | "requests") =>
+const requireLicense = (need: Addon) =>
   base.$context<InitialContext & { license: Effective }>().middleware(({ context, next }) => {
     if (!allows(context.license, need)) throw licenseError(need);
     return next({});
   });
 
-/** Configurator: configurations, models, masterdata, the timeline. */
+/** Configurator: configured blocks, models, masterdata. Quotations, their step and timeline are base (spec
+ *  2026-12-06-quotations-design.md §5.9). */
 export const configuratorProcedure = userProcedure.use(requireLicense("configurator"));
 export const configuratorAdminProcedure = configuratorProcedure.use(requireAdmin);
 /** Portal: invitations, companies, portal settings. */
 export const portalStaffAdminProcedure = userProcedure.use(requireLicense("portal")).use(requireAdmin);
-/** Clients' requests: both add-ons. */
-export const requestsProcedure = userProcedure.use(requireLicense("requests"));
 
 /** The CRM (CRM spec 2026-11-23 §5.3): every CRM procedure. */
 export const crmProcedure = userProcedure.use(requireLicense("crm"));

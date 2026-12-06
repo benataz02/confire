@@ -328,7 +328,6 @@ export const en = {
   LICENSE_CONFIGURATOR: "This workspace does not have the Configurator. An admin can ask for a demo in Confire.",
   LICENSE_PORTAL: "This workspace does not have the Portal. An admin can ask for a demo in Confire.",
   LICENSE_CRM: "This workspace does not have the CRM. An admin can ask for a demo in Confire.",
-  LICENSE_REQUESTS: "Clients' requests need the Configurator and the Portal.",
   NO_GRANT: "Confire is by invitation: ask for a demo at confire.ai.",
   DEMO_REQUEST_IMPERSONATING: "An operator signed in as a member cannot ask for a demo on their behalf.",
   GRANT_OPEN: "{0} already has an open invitation",

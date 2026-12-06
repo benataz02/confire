@@ -12,18 +12,13 @@ const as = (u: { cookie: string }, slug: string) => ({ context: { headers: tenan
 test("without Configurator: its routers refuse, naming it; SAP-side and home pass", async () => {
   const { tenantId, slug } = await makeTenant({ configuratorSince: null });
   const a = await makeUser("admin", tenantId);
-  await expect(call(router.configs.rows, Q, as(a, slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "configurator" }, message: en.LICENSE_CONFIGURATOR });
-  await expect(call(router.models.rows, Q, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
+  await expect(call(router.models.rows, Q, as(a, slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "configurator" }, message: en.LICENSE_CONFIGURATOR });
   await expect(call(router.masterdata.rows, Q, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
-  await expect(call(router.timeline.list, { configId: crypto.randomUUID() }, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
+  await expect(call(router.quotations.addBlock, { id: crypto.randomUUID(), modelId: crypto.randomUUID(), name: "x" }, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
+  // Quotations, their step and timeline are base (quotations spec §5.9): past the license, a missing one is NOT_FOUND.
+  await expect(call(router.quotations.timeline.list, { id: crypto.randomUUID() }, as(a, slug))).rejects.toMatchObject({ code: "NOT_FOUND" });
   expect(await call(router.home.overview, undefined, as(a, slug))).toBeDefined();
   expect((await call(router.me, undefined, as(a, slug))).license).toMatchObject({ active: true, configurator: false, portal: true });
-});
-
-test("requests need both add-ons", async () => {
-  const { tenantId, slug } = await makeTenant({ portalSince: null });
-  const m = await makeUser("member", tenantId);
-  await expect(call(router.requests.rows, Q, as(m, slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "requests" }, message: en.LICENSE_REQUESTS });
 });
 
 test("portal staff routers need Portal", async () => {
@@ -36,7 +31,7 @@ test("portal staff routers need Portal", async () => {
 test("an inactive workspace: NOT_ACTIVE everywhere but billing; me says so", async () => {
   const { tenantId, slug } = await makeTenant({ activeSince: null });
   const a = await makeUser("admin", tenantId);
-  await expect(call(router.configs.rows, Q, as(a, slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "active" }, message: en.LICENSE_ACTIVE });
+  await expect(call(router.models.rows, Q, as(a, slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "active" }, message: en.LICENSE_ACTIVE });
   await expect(call(router.home.overview, undefined, as(a, slug))).rejects.toMatchObject({ data: { license: "active" } });
   expect(await call(router.billing.profile, undefined, as(a, slug))).toBeNull();
   expect(await call(router.billing.invoices, undefined, as(a, slug))).toBeArray();
@@ -47,17 +42,16 @@ test("an inactive workspace: NOT_ACTIVE everywhere but billing; me says so", asy
   // No license row at all fails closed the same way.
   const bare = await makeTenant(null);
   const b = await makeUser("admin", bare.tenantId);
-  await expect(call(router.configs.rows, Q, as(b, bare.slug))).rejects.toMatchObject({ data: { license: "active" } });
+  await expect(call(router.models.rows, Q, as(b, bare.slug))).rejects.toMatchObject({ data: { license: "active" } });
 });
 
 test("demo opens every router whatever the columns", async () => {
   const asked = new Date("2026-12-01T10:00:00Z");
   const { tenantId, slug } = await makeTenant({ activeSince: null, configuratorSince: null, portalSince: null, demoSince: new Date(), configuratorDemoAt: asked });
   const a = await makeUser("admin", tenantId);
-  expect(await call(router.configs.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect(await call(router.models.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect(await call(router.masterdata.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
-  expect(await call(router.requests.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
+  expect(await call(router.quotations.board, {}, as(a, slug))).toMatchObject({ rows: [] });
   expect(await call(router.portalInvitations.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect((await call(router.me, undefined, as(a, slug))).license).toEqual({
     active: true, demo: true, configurator: true, portal: true, crm: true, band: "l",

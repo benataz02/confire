@@ -12,7 +12,8 @@ import { buildCopy, draftConstraints, flowsFrom } from "./doc-copy.ts";
 import { assertCopyAccess, CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } from "./entity-write.ts";
 import { printDocument } from "../documents/print.ts";
 import { quotationsBehind } from "../lifecycle/doc-chain.ts";
-import { afterPost, configsOfQuotations, projectsOfQuotations } from "../documents/document-mail.ts";
+import { afterPost, projectsOfQuotations } from "../documents/document-mail.ts";
+import { sidesOf } from "../lifecycle/lifecycle.ts";
 import type { DocumentMailType, SapAccess } from "@confire/db";
 import { bad, readOne, readRows } from "./entity-read.ts";
 import { t } from "../platform/i18n/index.ts";
@@ -99,14 +100,14 @@ export const entitiesRouter = {
         // readRows follows a cursor and ignores the query, so the help's cursors are sealed apart:
         // a wide BusinessPartners cursor replayed beside a help-shaped query is CURSOR_OTHER_LIST.
         { tenantId: context.tenantId, key: help ? "customer-help" : "internal" });
-      // A quotation's configuration is Confire's, not SAP's: `ConfigName`/`ConfigId` ride on the row.
+      // A quotation's step is Confire's, not SAP's: `QuotationId`/`Step` ride on the row (quotations.rows too).
       // ponytail: quotations only — an order or invoice would walk its chain per row
       // (quotationsBehind); add it when a later document's list needs it.
       if (input.entity !== "Quotations" || !page.rows.length) return page;
-      const configs = await configsOfQuotations(context.tenantId, companyDb, page.rows.map((r) => Number(r.DocEntry)));
-      return { ...page, rows: page.rows.map((r) => {
-        const c = configs.get(Number(r.DocEntry));
-        return c ? { ...r, ConfigName: c.name, ConfigId: c.id } : r;
+      const sides = await sidesOf(context.tenantId, companyDb, page.rows.map((r) => Number(r.DocEntry)));
+      return { ...page, rows: page.rows.map((r): Record<string, unknown> => {
+        const s = sides.get(Number(r.DocEntry));
+        return { ...r, QuotationId: s?.id ?? null, Step: s?.step ?? null };
       }) };
     }),
 

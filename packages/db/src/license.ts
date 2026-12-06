@@ -9,7 +9,7 @@ export type Addon = "configurator" | "portal" | "crm";
 export const ADDON_NAME: Record<Addon, string> = { configurator: "Configurator", portal: "Portal", crm: "CRM" };
 export const ADDONS = Object.keys(ADDON_NAME) as Addon[];
 export type Band = "s" | "m" | "l";
-export type LicenseNeed = Addon | "requests" | "active";
+export type LicenseNeed = Addon | "active";
 
 // Placeholders the founder can change here (spec §4): staff users per band, and the AI hard stop in USD.
 export const BANDS: Record<Band, { maxStaff: number; ceilingUsd: number }> = {
@@ -36,9 +36,7 @@ export function effectiveLicense(row: LicenseRow | null | undefined): Effective 
 }
 
 export function allows(e: Effective, need: LicenseNeed): boolean {
-  if (need === "active") return e.active;
-  if (need === "requests") return e.configurator && e.portal;
-  return e[need];
+  return need === "active" ? e.active : e[need];
 }
 
 export function bandFor(staff: number): Band {

@@ -228,6 +228,14 @@ export async function deleteDraft(tenantId: string, id: string, actor: Actor): P
 
 const HEADER_KEYS = QuotationHeaderZ.keyof().options;
 
+/** A SAP quotation's header as the draft's schema takes it, field by field (a date's day: B1 may send a time); one
+ *  it does not (SAP's -1 "no sales employee") is left out, never stored unchecked. */
+export const sapHeader = (doc: Record<string, unknown>): QuotationHeader => Object.fromEntries(HEADER_KEYS.flatMap((k) => {
+  const v = doc[k] ?? undefined;
+  const r = QuotationHeaderZ.shape[k].safeParse((k === "DocDate" || k === "DocDueDate") && typeof v === "string" ? v.slice(0, 10) : v);
+  return r.success && r.data !== undefined && !(k === "SalesPersonCode" && (r.data as number) < 0) ? [[k, r.data]] : [];
+}));
+
 /** A posted quotation as a draft: SAP's header fields and plain lines, one read, each block's line where its
  *  first SAP line was (`blockIds`: source block → copy). A block whose lines SAP lacks (added after a reopen)
  *  goes last. shortcut: a SAP line the draft cannot hold (a text line, a description over 100) is left out;
@@ -236,12 +244,7 @@ async function draftOfPosted(tenantId: string, docEntry: number, company: string
   const conn = await tenantConnector(tenantId);
   if (conn.companyDb !== company) throw new ORPCError("CONFLICT", { message: t("QUOTATION_OTHER_COMPANY", company ?? "?") });
   const doc = (await viaB1(() => conn.b1.readEntity("Quotations", docEntry))).data as Record<string, unknown>;
-  // Each header field as the draft's schema takes it; one it does not (SAP's -1 "no sales employee", a
-  // DocDate with a time) is left out, never stored unchecked.
-  const header: QuotationHeader = Object.fromEntries(HEADER_KEYS.flatMap((k) => {
-    const r = QuotationHeaderZ.shape[k].safeParse(doc[k] ?? undefined);
-    return r.success && r.data !== undefined && !(k === "SalesPersonCode" && (r.data as number) < 0) ? [[k, r.data]] : [];
-  }));
+  const header = sapHeader(doc);
   const lines: DraftLine[] = [];
   const placed = new Set<string>();
   for (const l of (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? []) {

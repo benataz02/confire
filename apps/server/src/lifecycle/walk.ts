@@ -89,7 +89,7 @@ export async function advanceSapSteps(
 
 /** The list fields as SAP has them now, written only when one differs (numeric doc_total compared as a number).
  *  Not `updated_at`: that stamps a write of the quotation's content (submit's stale check), and this is a mirror. */
-async function refreshListFields(q: ListFields & { id: string }, now: ListFields) {
+export async function refreshListFields(q: ListFields & { id: string }, now: ListFields) {
   const same = (Object.keys(now) as (keyof ListFields)[]).every((k) =>
     k === "docTotal" ? (q.docTotal === null ? null : Number(q.docTotal)) === (now.docTotal === null ? null : Number(now.docTotal)) : q[k] === now[k]);
   if (!same) await db.update(quotation).set(now).where(eq(quotation.id, q.id));
@@ -98,7 +98,8 @@ async function refreshListFields(q: ListFields & { id: string }, now: ListFields
 /**
  * Confire's side of SAP quotation `docEntry` in the agent's company, made on the first Confire write that needs
  * one (§5.1): an existing side as is (walked again while it has no SAP step yet, so a first walk that failed —
- * the agent down — does not leave it at `quoted` until a board's walk); else one read of the SAP quotation (its list fields; a DocEntry SAP does
+ * the agent down — does not leave it at `quoted` until a board's walk; best-effort, so a comment on a side never
+ * needs SAP); else one read of the SAP quotation (its list fields; a DocEntry SAP does
  * not have is NOT_FOUND), adoptPosted, and a walk, so it starts at the step its documents reached (§5.4). Two
  * first writes at once agree on one side (adoptPosted). Unfenced: the caller has already decided the actor may
  * see the quotation. `userId`: whoever's write needs it; null for a background one.
@@ -111,7 +112,8 @@ export async function sideFor(tenantId: string, docEntry: number, userId: string
     eq(quotation.tenantId, tenantId), eq(quotation.b1Company, companyDb), eq(quotation.b1DocEntry, docEntry),
   )).limit(1);
   if (had) {
-    if (had.sapStepAt === null) await advanceSapSteps(tenantId, [had.id]);
+    if (had.sapStepAt === null) await advanceSapSteps(tenantId, [had.id])
+      .catch((e) => console.warn(`[walk] side ${had.id} not walked again:`, e instanceof Error ? e.message : e));
     return had.id;
   }
   const head = (await viaB1(() => b1.readEntity("Quotations", docEntry, {

@@ -6,7 +6,7 @@ import { entitiesRouter } from "../entities/router.ts";
 import { sapRouter } from "../sap/router.ts";
 import { b1Router } from "../entities/b1-router.ts";
 import { portalCompaniesRouter, portalInvitationsRouter, portalSettingsRouter } from "../portal/staff-router.ts";
-import { requestsRouter, timelineRouter } from "../configurator/requests-router.ts";
+import { quotationsRouter } from "../quotations/router.ts";
 import { notificationsRouter } from "../notifications/router.ts";
 import { homeRouter } from "../home/router.ts";
 import { reportsRouter } from "../reports/router.ts";
@@ -76,8 +76,7 @@ export const router = {
   portalInvitations: portalInvitationsRouter,
   portalCompanies: portalCompaniesRouter,
   portalSettings: portalSettingsRouter,
-  requests: requestsRouter,
-  timeline: timelineRouter,
+  quotations: quotationsRouter,
   notifications: notificationsRouter,
   home: homeRouter,
   assistant: assistantRouter,

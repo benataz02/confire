@@ -15,9 +15,12 @@ test("the CRM is an add-on like the others", () =>
   expect(effectiveLicense(row({ activeSince: now, crmSince: now }))).toMatchObject({ configurator: false, portal: false, crm: true }));
 test("demo opens everything whatever the columns", () =>
   expect(effectiveLicense(row({ demoSince: now }))).toMatchObject({ active: true, demo: true, configurator: true, portal: true, crm: true }));
-test("requests need both add-ons", () => {
-  expect(allows(effectiveLicense(row({ activeSince: now, configuratorSince: now })), "requests")).toBe(false);
-  expect(allows(effectiveLicense(row({ activeSince: now, configuratorSince: now, portalSince: now })), "requests")).toBe(true);
+test("quotations are base; each add-on opens alone", () => {
+  const base = effectiveLicense(row({ activeSince: now }));
+  expect([allows(base, "active"), allows(base, "configurator"), allows(base, "portal")]).toEqual([true, false, false]);
+  expect(allows(effectiveLicense(row({ activeSince: now, portalSince: now })), "portal")).toBe(true);
+  // @ts-expect-error clients' requests are no license need any more: they are portal quotations
+  allows(base, "requests");
 });
 test("bands", () => {
   expect([bandFor(5), bandFor(6), bandFor(15), bandFor(16)]).toEqual(["s", "m", "m", "l"]);

@@ -118,6 +118,14 @@ test("a side whose first walk failed is walked again on the next write that need
   expect((await w.row(id)).step).toBe("ordered");
 });
 
+test("SAP down: an existing side is answered without its walk", async () => {
+  const w = await world();
+  agent.store.Quotations = [sapDoc(47, "2026-10-01", [line(0)])];
+  const id = await sideFor(w.tenantId, 47, null);
+  await db.update(sapConnection).set({ agentUrl: "http://127.0.0.1:1" }).where(eq(sapConnection.tenantId, w.tenantId)); // nothing listens
+  expect(await sideFor(w.tenantId, 47, w.user.userId)).toBe(id);
+});
+
 test("a SAP-made quotation nothing descends from starts at quoted", async () => {
   const w = await world();
   agent.store.Quotations = [sapDoc(43, "2026-10-01", [line(0)])];

@@ -312,7 +312,6 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   LICENSE_CONFIGURATOR: "Este espacio de trabajo no tiene el Configurador. Un administrador puede pedir una demo en Confire.",
   LICENSE_PORTAL: "Este espacio de trabajo no tiene el Portal. Un administrador puede pedir una demo en Confire.",
   LICENSE_CRM: "Este espacio de trabajo no tiene el CRM. Un administrador puede pedir una demo en Confire.",
-  LICENSE_REQUESTS: "Las solicitudes de clientes necesitan el Configurador y el Portal.",
   NO_GRANT: "Confire funciona por invitación: pida una demo en confire.ai.",
   DEMO_REQUEST_IMPERSONATING: "Un operador con la sesión de un miembro no puede pedir una demo en su nombre.",
   GRANT_OPEN: "{0} ya tiene una invitación abierta",

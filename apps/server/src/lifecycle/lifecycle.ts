@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   db, configuration, quotation, quotationEvent, quotationFile, sapConnection,
   allowedMove, canEdit, canSubmit, canWithdraw, fixedTarget, lifecycleOf,
@@ -225,6 +225,16 @@ export async function adoptPosted(tenantId: string, company: string, docEntry: n
     if (!had) throw new Error(`adoptPosted: no quotation side for ${company}/${docEntry} after a conflict`);
     return had.id;
   });
+}
+
+/** Confire's sides of these SAP quotations in `companyDb` (a DocEntry means nothing in another), by DocEntry: what
+ *  a page of SAP's Quotations joins (§5.8). A read; nothing is created. */
+export async function sidesOf(tenantId: string, companyDb: string | null, docEntries: number[]): Promise<Map<number, { id: string; step: string }>> {
+  if (!companyDb || !docEntries.length) return new Map();
+  const rows = await db.select({ id: quotation.id, step: quotation.step, docEntry: quotation.b1DocEntry }).from(quotation).where(and(
+    eq(quotation.tenantId, tenantId), eq(quotation.b1Company, companyDb), inArray(quotation.b1DocEntry, docEntries),
+  ));
+  return new Map(rows.map((r) => [r.docEntry!, { id: r.id, step: r.step }]));
 }
 
 /** The inputs frozen last — the customer's submit, or entering `quoted` — the baseline a revision is diffed
