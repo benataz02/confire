@@ -299,17 +299,24 @@ ui5-dynamic-page-header [data-component-name="FilterBarFilterArea"] { padding-bl
 /* The shells' search (ShellSearch), centred on the bar while it is a field — collapsed, it is a
    button in its own place among the actions. ShellBar lays its `searchField` out beside the actions and
    has no centre slot, so the field leaves the flow; the bar spans the viewport at its top, so the
-   viewport's centre is the bar's. A document rule on the host beats the component's :host rules.
-   ponytail: below 64rem a centred field would cover the branding, so it stays in the bar's flow, where
-   ShellBar's own responsive collapse takes care of it. */
-@media (min-width: 64rem) {
-  ui5-shellbar-search.confire-shellbar-search:not([collapsed]) {
-    position: fixed;
-    top: calc(var(--_ui5_shellbar_root_height, 3.25rem) / 2);
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(36rem, 40vw);
-  }
+   viewport's centre is the bar's. Its width is the room the bar's own items leave around the middle
+   (ShellSearch measures it); short of room, ShellSearch marks it `data-inflow` and it goes back into the
+   bar. A document rule on the host beats the component's :host rules, and ShellBar's ::slotted ones. */
+ui5-shellbar-search.confire-shellbar-search:not([collapsed]):not([data-inflow]) {
+  position: fixed;
+  top: calc(var(--_ui5_shellbar_root_height, 3.25rem) / 2);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--confire-search-width, 32rem);
+  min-width: 0;
+}
+/* In the bar, the width ShellBar reckons with (its search minimum, also what it reserves while the field
+   is full width). Left alone the field keeps the width it last drew at — Search stamps it into
+   `--search_width` on every render, the centred width included — so ShellBar measured a wider field in the
+   bar than in full width, and flipped between the two (until UI5 stops a render loop) with room to spare.
+   In full width ShellBar stretches it. */
+ui5-shellbar:not([show-full-width-search]) > ui5-shellbar-search.confire-shellbar-search[data-inflow]:not([collapsed]) {
+  width: var(--_ui5_shellbar_search_field_width, 25rem);
 }
 /* The Confire mark beside its title (staff and admin shells). ShellBarBranding centres the boxes,
    but the "C" sits low in its PNG and "Confire" has no descenders, so the ink reads ~1.25px low. */

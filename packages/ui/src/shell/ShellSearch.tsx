@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { keepPreviousData, useQueries, type UseQueryOptions } from "@tanstack/react-query";
 import {
-  SearchItem, SearchItemGroup, SearchItemShowMore, SearchMessageArea, SearchScope, ShellBarSearch,
+  SearchItem, SearchItemGroup, SearchItemShowMore, SearchMessageArea, SearchScope, ShellBarSearch, type ShellBarSearchDomRef,
 } from "@ui5/webcomponents-react";
 import { useEntityNav } from "./EntityLink.tsx";
 import { currentSlug } from "../host.ts";
@@ -24,6 +24,50 @@ const ALL = "all";
 const CAP = { all: 5, scoped: 20 };
 // The empty field's list: this many first, as many more per Show more, never more than KEEP.
 const RECENT = { step: 5, keep: 20 };
+// The centred field (global.css), rem: its width bounds, and the gap it keeps from the bar's items.
+const FIELD = { min: 18, max: 32, gap: 1 };
+
+/** Centres the field over the bar as wide as the room the bar's items leave around its middle — the
+ *  branding and company name on one side, the actions on the other, whichever is wider — and puts it
+ *  back in the bar (`data-inflow`) short of `FIELD.min`. The room is measured only while centred: in the
+ *  bar the field itself makes ShellBar hide items, so measuring there would call it straight back out.
+ *  ShellBar re-measures its overflow in the frame after a resize, so it sees the mode set here. */
+function useCentredField(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const field = ref.current;
+    const bar = field?.closest("ui5-shellbar");
+    if (!field || !bar) return;
+    let need = 0; // the bar width at which the room is FIELD.min
+    const fit = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = bar.getBoundingClientRect();
+      if (!field.hasAttribute("data-inflow")) {
+        const mid = box.left + box.width / 2;
+        let side = 0;
+        // The slotted items, and ShellBar's own buttons (its stable DOM refs: the bell, overflow, profile).
+        for (const el of [...bar.children, ...(bar.shadowRoot?.querySelectorAll("[data-ui5-stable]") ?? [])]) {
+          const r = el.getBoundingClientRect();
+          if (el !== field && r.width) side = Math.max(side, r.left + r.width / 2 < mid ? r.right - box.left : box.right - r.left);
+        }
+        need = 2 * side + (2 * FIELD.gap + FIELD.min) * rem;
+      }
+      const room = box.width - need + FIELD.min * rem;
+      field.style.setProperty("--confire-search-width", `${Math.min(room, FIELD.max * rem)}px`);
+      field.toggleAttribute("data-inflow", room < FIELD.min * rem);
+    };
+    // The bar, and each item in it: the company name and the actions draw after the first layout.
+    const sizes = new ResizeObserver(fit);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(bar);
+      for (const el of bar.children) if (el !== field) sizes.observe(el);
+    };
+    const items = new MutationObserver(watch);
+    items.observe(bar, { childList: true });
+    watch();
+    return () => { sizes.disconnect(); items.disconnect(); };
+  }, [ref]);
+}
 
 // The shellbar's search, for both apps: the pages (the side nav), then each source — its list's own
 // procedure with `query.search`, so the server's permission (staff role, portal seat) is the list's.
@@ -92,9 +136,12 @@ export function ShellSearch({ pages, sources: sourcesFor }: {
   }, []);
 
   const busy = q.trim() !== term || answers.some((r) => r.isFetching);
+  const field = useRef<ShellBarSearchDomRef>(null);
+  useCentredField(field);
 
   return (
     <ShellBarSearch
+      ref={field}
       slot="searchField"
       className="confire-shellbar-search"
       value={q}
