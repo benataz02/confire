@@ -1,51 +1,58 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
-  db, configModel, configuration, quotationEvent, EXTERNAL_ROLES, lifecycleOf, member, portalCompany, stepInfo, user,
-  type Lifecycle, type MovedPayload, type NotificationParams, type RevisionDiff, type SapStepPayload,
+  db, configModel, configuration, quotation, quotationEvent, EXTERNAL_ROLES, member, portalCompany, uiUserState, user,
+  type MovedPayload, type NotificationParams, type QuotationEventKind, type QuotedPayload, type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import { licenseOf } from "@confire/db/license";
 import { tenantCurrency } from "../sap/b1.ts";
 import { modelLabels } from "@confire/config-engine";
 import { CONFIRE, MAIL_LOCALE, mailLang, type MailLang } from "../platform/mail/layout.tsx";
-import type { SendResult } from "../platform/mail/mailer.ts";
 import {
-  clientOnboardedMail, clientProjectMail, staffRequestMail, type ClientEventKind, type StaffEventKind,
+  clientOnboardedMail, clientQuotationMail, quotationLabel, staffQuotationMail, type ClientEventKind, type StaffEventKind,
 } from "../portal/portal-mail.tsx";
+import type { Mail } from "../platform/mail/mailer.ts";
 import { englishDocName, mailFailedMail } from "../documents/letter.tsx";
 import { deliver, staffOf, type NotificationType, type Person } from "./notifications.ts";
 import { tenantBrand } from "../portal/settings.ts";
+import { SALES_PERSON_KEY } from "../views/ui-views.ts";
 import { appTenantUrl, portalTenantUrl } from "../platform/tenant.ts";
 import { stepText } from "../platform/i18n/index.ts";
 
-// The producer of project notifications (spec 2026-10-22-notifications-design.md §4, §7): which
-// catalog type an event is, who is eligible, and the mail they would get — notifications.ts then
-// applies each person's own switches. Called once the event's transaction has committed, and never
-// awaited by the request: a notification is never on the critical path, and a mail failure lands on
-// the event row's `mailError` instead of failing anything. Eligibility is read at send time, so
-// someone who has left the company or the supplier since gets nothing. Whoever caused the event is
-// never told of it.
+// The producer of quotation notifications (spec 2026-12-06-quotations-design.md §5.5, §5.10; notifications spec
+// 2026-10-22 §4, §7): which catalog type an event is, who is eligible, and the mail they would get —
+// notifications.ts then applies each person's own switches. Called once the event's transaction has committed,
+// and never awaited by the request: a notification is never on the critical path, and a mail failure lands on
+// the event row's `mailError` instead of failing anything. Eligibility is read at send time, so someone who has
+// left the company or the supplier since gets nothing. Whoever caused the event is never told of it.
 // ponytail: no retry queue — there is no job runner; add an outbox table when a lost mail matters.
 
-/** A fixed step's document → what the client hears, once, as it happens. */
+/** A fixed step's document → what the customer hears, once, as it happens; a reclamation is staff's. */
 const DOC_TYPE: Partial<Record<string, NotificationType>> = {
-  quoted: "project.quoted", ordered: "project.order", in_production: "project.production",
-  delivered: "project.delivery", invoiced: "project.invoice", reclamation: "reclamation.opened",
+  quoted: "quotation.client.quoted", ordered: "quotation.client.order", in_production: "quotation.client.production",
+  delivered: "quotation.client.delivery", invoiced: "quotation.client.invoice", reclamation: "reclamation.opened",
 };
 
-/** Which catalog type an event is (pipelines spec §5.6). A client's move to staff's turn is `request.moved`
- *  (a submit, an answer to the quote); its undo tells nobody. A staff move is the client's `project.moved` —
- *  never into the private draft, which only a client's own move makes. A document's step is its own type; a
- *  drop back out of a reclamation tells nobody. `revised` is absent (its move's mail lists it), and so is
- *  `document_sent` (the document went from the tenant's mailbox, its step already told them). */
-function typeOf(e: { kind: string; actorSide: string; visibility: string; payload: unknown }, lc: Lifecycle): NotificationType | undefined {
-  if (e.kind === "assigned") return "request.assigned";
+/** Which catalog type an event is. The customer's acts are staff's `quotation.*`: a submit, an answer to the
+ *  quote (every customer move is one), a comment, a file. Staff's are the customer's `quotation.client.*`. A
+ *  withdraw tells nobody (the undo of a submit); a drop back out of a reclamation neither. `revised` is absent
+ *  (its quote's mail lists it), and so is `document_sent` (the document went from the tenant's mailbox, its
+ *  step already told them). */
+function typeOf(e: { kind: QuotationEventKind; actorSide: string; visibility: string; payload: unknown }): NotificationType | undefined {
   if (e.visibility === "internal") return undefined;
-  if (e.kind === "comment" || e.kind === "file") return `${e.actorSide === "external" ? "request" : "project"}.${e.kind}`;
-  if (e.kind !== "moved") return undefined;
-  const m = e.payload as MovedPayload;
-  if (m.by === "client") return stepInfo(lc, m.to)?.turn === "staff" ? "request.moved" : undefined;
-  if (m.from === "reclamation") return undefined;
-  return DOC_TYPE[m.to] ?? (m.by === "staff" ? "project.moved" : undefined);
+  const byClient = e.actorSide === "external";
+  switch (e.kind) {
+    case "submitted": return "quotation.moved";
+    case "comment": return byClient ? "quotation.comment" : "quotation.client.comment";
+    case "file": return byClient ? "quotation.file" : "quotation.client.file";
+    case "moved": {
+      const m = e.payload as MovedPayload;
+      if (m.by === "client") return "quotation.moved";
+      if (m.from === "reclamation") return undefined;
+      return DOC_TYPE[m.to] ?? (m.by === "staff" ? "quotation.client.moved" : undefined);
+    }
+    default: return undefined;
+  }
 }
 
 const inFlight = new Set<Promise<unknown>>();
@@ -62,26 +69,25 @@ export function background(work: () => Promise<unknown>): void {
   inFlight.add(p);
 }
 
-/** After commit: tell whoever §4 makes eligible. `revisedId` is the `revised` event the same
- *  transition wrote, listed in its mail. */
-export const notifyInBackground = (tenantId: string, eventId: string, revisedId: string | null = null) =>
-  background(() => notifyEvent(tenantId, eventId, revisedId));
+/** After commit: tell whoever is eligible for event `eventId`. */
+export const notifyInBackground = (tenantId: string, eventId: string) => background(() => notifyEvent(tenantId, eventId));
 
-/** The client side (§4): the project's creator, while they still hold a seat at its company. */
-const creator = (tenantId: string, cardCode: string, userId: string): Promise<Person[]> => db
+/** The customer side: every seat at the quotation's company. */
+const seatsOf = (tenantId: string, cardCode: string): Promise<Person[]> => db
   .select({ userId: user.id, email: user.email, name: user.name })
   .from(member).innerJoin(user, eq(user.id, member.userId))
-  .where(and(
-    eq(member.organizationId, tenantId), inArray(member.role, EXTERNAL_ROLES),
-    eq(member.cardCode, cardCode), eq(member.userId, userId),
-  ));
+  .where(and(eq(member.organizationId, tenantId), inArray(member.role, EXTERNAL_ROLES), eq(member.cardCode, cardCode)))
+  .orderBy(user.name);
 
-/** The staff side (§4): the assignee while still on staff. With none — a first submit, or an assignee
- *  who has left — every staff member, of whom notifications.ts keeps those who have the type on, so a
- *  request is never silent. */
-async function assigneeOrStaff(tenantId: string, assigneeId: string | null): Promise<Person[]> {
-  if (assigneeId) {
-    const r = await staffOf(tenantId, eq(member.userId, assigneeId));
+/** The staff side (§5.5): the members whose own sales employee (the user menu's pick) is the quotation's. With
+ *  none — no sales employee on it, or nobody on staff who picked it — every staff member, of whom
+ *  notifications.ts keeps those who have the type on, so a quotation is never silent. */
+export async function salesStaff(tenantId: string, salesPersonCode: number | null): Promise<Person[]> {
+  if (salesPersonCode !== null) {
+    const r = await staffOf(tenantId, inArray(member.userId, db.select({ userId: uiUserState.userId }).from(uiUserState).where(and(
+      eq(uiUserState.tenantId, tenantId), eq(uiUserState.key, SALES_PERSON_KEY),
+      sql`${uiUserState.value}->'code' = to_jsonb(${salesPersonCode}::int)`,
+    ))));
     if (r.length) return r;
   }
   return staffOf(tenantId);
@@ -109,130 +115,112 @@ function revisionLines(d: RevisionDiff, labels: Record<string, string>, lang: Ma
   ];
 }
 
-async function revisionOf(revisedId: string, modelId: string, lang: MailLang): Promise<string[]> {
-  const [[ev], [m]] = await Promise.all([
-    db.select({ payload: quotationEvent.payload }).from(quotationEvent).where(eq(quotationEvent.id, revisedId)).limit(1),
-    db.select({ definition: configModel.definition }).from(configModel).where(eq(configModel.id, modelId)).limit(1),
-  ]);
-  return ev?.payload ? revisionLines(ev.payload as RevisionDiff, modelLabels(m?.definition), lang) : [];
+/** The `revised` events of the (re-)quote `quotedId`: lifecycle.ts writes them in its transaction just before
+ *  it, so they are the run of `revised` right before it — an earlier round's ended at its own quote. Compared in
+ *  SQL (a timestamptz read into JS loses its microseconds). Each block's lines are named by it when several
+ *  changed. */
+async function revisionOf(quotedId: string, lang: MailLang): Promise<string[]> {
+  const q = alias(quotationEvent, "q");
+  const rows = await db.select({ payload: quotationEvent.payload, name: configuration.name, definition: configModel.definition })
+    .from(quotationEvent).innerJoin(q, eq(q.id, quotedId))
+    .leftJoin(configuration, eq(configuration.id, quotationEvent.configurationId))
+    .leftJoin(configModel, eq(configModel.id, configuration.modelId))
+    .where(and(
+      eq(quotationEvent.quotationId, q.quotationId), eq(quotationEvent.kind, "revised"), lt(quotationEvent.at, q.at),
+      sql`not exists (select 1 from ${quotationEvent} x where x.quotation_id = ${q.quotationId} and x.kind <> 'revised'
+        and x.at > ${quotationEvent.at} and x.at < ${q.at})`,
+    ))
+    .orderBy(quotationEvent.at);
+  return rows.flatMap((r) => revisionLines(r.payload as RevisionDiff, modelLabels(r.definition ?? undefined), lang)
+    .map((l) => (rows.length > 1 && r.name ? `${r.name} · ${l}` : l)));
 }
 
 /** The bell shows a note's start; the mail and the timeline carry all of it. */
 const excerpt = (note: string | null) => note && note.length > 140 ? `${note.slice(0, 139).trimEnd()}…` : note;
 
-async function notifyEvent(tenantId: string, eventId: string, revisedId: string | null): Promise<void> {
+async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   const [e] = await db
     .select({
       kind: quotationEvent.kind, actorSide: quotationEvent.actorSide, actorUserId: quotationEvent.actorUserId,
       visibility: quotationEvent.visibility, note: quotationEvent.note, payload: quotationEvent.payload,
-      configId: quotationEvent.configurationId, actorName: user.name, at: quotationEvent.at,
+      quotationId: quotationEvent.quotationId, actorName: user.name,
     })
     .from(quotationEvent).leftJoin(user, eq(user.id, quotationEvent.actorUserId))
     .where(and(eq(quotationEvent.id, eventId), eq(quotationEvent.tenantId, tenantId)))
     .limit(1);
   if (!e) return;
-  const [p] = await db
-    .select({
-      name: configuration.name, clientPrivate: configuration.clientPrivate, createdBy: configuration.createdBy,
-      assigneeId: configuration.assigneeId, modelId: configuration.modelId, portalCardCode: configuration.portalCardCode,
-      customer: configuration.customer,
-      cardCode: portalCompany.cardCode, cardName: portalCompany.cardName, languageCode: portalCompany.languageCode,
-    })
-    .from(configuration)
-    .leftJoin(portalCompany, and(eq(portalCompany.tenantId, configuration.tenantId), eq(portalCompany.cardCode, configuration.portalCardCode)))
-    .where(and(eq(configuration.id, e.configId), eq(configuration.tenantId, tenantId)))
-    .limit(1);
-  if (!p) return;
-  // The whole lifecycle, Beas or not: a moved event's target is in it whatever the workspace runs.
-  const lc = lifecycleOf(p.portalCardCode !== null, { beas: true });
-  const type = typeOf(e, lc);
+  const type = typeOf(e);
   if (!type) return;
-  // No company: an internal-only configuration tells nobody — but a reclamation, which staff hear of on
-  // any configuration. A client's private draft is private (rule 5): its comments and files reach no one.
-  if (type !== "reclamation.opened" && (!p.cardCode || (e.actorSide === "external" && p.clientPrivate))) return;
-  const move = e.kind === "moved" ? e.payload as MovedPayload : null;
-
-  const eligible = type.startsWith("project.") ? await creator(tenantId, p.cardCode!, p.createdBy)
-    // The new assignee only: "assigned to you" means nothing to anyone else.
-    : type === "request.assigned" ? await staffOf(tenantId, eq(member.userId, (e.payload as { assigneeId: string }).assigneeId))
-    : await assigneeOrStaff(tenantId, p.assigneeId);
-  // A supplier without the Portal license tells no client anything (staff still hear of it).
-  const portalOn = type.startsWith("project.") ? (await licenseOf(tenantId)).effective.portal : true;
-  const to = portalOn ? eligible.filter((x) => x.userId !== e.actorUserId) : [];
+  const [q] = await db
+    .select({
+      fromPortal: quotation.fromPortal, clientPrivate: quotation.clientPrivate, posted: sql<boolean>`${quotation.b1DocEntry} is not null`,
+      cardCode: quotation.cardCode, cardName: quotation.cardName, salesPersonCode: quotation.salesPersonCode,
+      docNum: quotation.docNum, currency: quotation.currency, createdAt: quotation.createdAt,
+      companyName: portalCompany.cardName, languageCode: portalCompany.languageCode,
+    })
+    .from(quotation)
+    .leftJoin(portalCompany, and(eq(portalCompany.tenantId, quotation.tenantId), eq(portalCompany.cardCode, quotation.cardCode)))
+    .where(and(eq(quotation.id, e.quotationId), eq(quotation.tenantId, tenantId)))
+    .limit(1);
+  // A customer's private draft is theirs alone (its comments and files reach no one): staff never see it.
+  if (!q || q.clientPrivate) return;
+  const client = type.startsWith("quotation.client.");
+  // The customer hears of a posted quotation to its company, whoever made it, and of a draft only when it is
+  // the portal's: a staff draft is never visible there. The company is the mirrored CardCode (§5.1).
+  // A supplier without the Portal license tells no customer anything (staff still hear of it).
+  const eligible = !client ? await salesStaff(tenantId, q.salesPersonCode)
+    : q.cardCode && (q.posted || q.fromPortal) && (await licenseOf(tenantId)).effective.portal
+      ? await seatsOf(tenantId, q.cardCode) : [];
+  const to = eligible.filter((x) => x.userId !== e.actorUserId);
   if (!to.length) return;
 
   const { slug, brand } = await tenantBrand(tenantId);
+  const move = e.kind === "moved" ? e.payload as MovedPayload : null;
+  const quoted = move?.to === "quoted" ? e.payload as QuotedPayload : null;
+  const doc = move?.by === "sap" ? e.payload as SapStepPayload : null;
+  const quotationNum = quoted?.docNum ?? q.docNum;
   const actorName = e.actorName ?? "Someone";
   const fileName = e.kind === "file" ? ((e.payload as { name?: string } | null)?.name ?? null) : null;
-  const companyName = p.cardName ?? p.customer?.cardName ?? "";
-  // The bell's step: its key (the app translates it).
-  const step: NotificationParams = move ? { step: move.to } : {};
-  const params: NotificationParams = { projectName: p.name, actorName, note: excerpt(e.note), fileName, ...step };
-  const mailKey = `batch-event/${eventId}`;
-  let r: SendResult & { mailed: string[] };
-  if (type.startsWith("project.")) {
-    const q = move?.to === "quoted" ? (e.payload as { docNum: number | null; value: number }) : null;
-    const doc = move && move.by === "sap" ? (e.payload as SapStepPayload) : null;
-    const currency = q ? await tenantCurrency(tenantId) : null;
-    const path = `/requests/${e.configId}`;
-    // The client's mail is in its company's SAP language.
-    const lang = mailLang(p.languageCode);
-    const target = move ? stepInfo(lc, move.to) : null;
-    const kind: ClientEventKind = type === "project.moved"
-      ? target?.outcome === "lost" ? "declined" : target?.turn === "client" ? "returned" : "moved"
-      : type.slice("project.".length) as ClientEventKind;
+  const companyName = q.companyName ?? q.cardName ?? "";
+  const path = `/quotations/${e.quotationId}`;
+  // The bell's inputs: the step as its key and the document's entity (each app translates them).
+  const params: NotificationParams = {
+    actorName, companyName, quotationNum, note: excerpt(e.note), fileName,
+    ...(move ? { step: move.to } : {}), ...(doc ? { entity: doc.entity, docNum: doc.docNum } : {}),
+  };
+  const mailKey = `quotation-event/${eventId}`;
+  let mail: (x: Person) => Mail;
+  if (client) {
+    // The customer's mail is in its company's SAP language.
+    const lang = mailLang(q.languageCode);
+    const currency = quoted ? q.currency ?? await tenantCurrency(tenantId) : null;
+    const kind: ClientEventKind = type === "quotation.client.moved" ? (move!.to === "declined" ? "declined" : "moved")
+      : type.slice("quotation.client.".length) as ClientEventKind;
     const common = {
-      brand, kind, projectName: p.name, note: e.note, fileName, lang,
+      brand, kind, quotation: quotationLabel(quotationNum, q.createdAt, lang), note: e.note, fileName, lang,
       docNum: doc?.docNum ?? null, stepName: move ? stepText(move.to, lang) : undefined,
       actorName: e.actorName ?? (lang === "es" ? "Alguien" : "Someone"),
-      revision: revisedId ? await revisionOf(revisedId, p.modelId, lang) : [],
-      quote: q ? {
-        docNum: q.docNum,
-        value: `${q.value.toLocaleString(MAIL_LOCALE[lang], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ""}`,
-      } : null,
+      revision: quoted ? await revisionOf(eventId, lang) : [],
+      value: quoted ? `${quoted.value.toLocaleString(MAIL_LOCALE[lang], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ""}` : null,
       url: portalTenantUrl(slug, path),
     };
-    r = await deliver({
-      tenantId, type, to, params: q || doc ? { ...params, docNum: (q ?? doc)!.docNum } : params, path, mailKey,
-      mail: (x) => clientProjectMail({ ...common, to: x.email }),
-    });
+    mail = (x) => clientQuotationMail({ ...common, to: x.email });
   } else {
     // Internal mail is Confire's, from notify@mail.<domain>.
-    const path = `/configurations/${e.configId}`;
     const kind: StaffEventKind = type === "reclamation.opened" ? "reclamation"
-      : type === "request.assigned" ? "assigned"
-      : move ? await staffMoveKind(e.configId, move, e.at, lc)
-      : e.kind as StaffEventKind;
-    const doc = type === "reclamation.opened" ? (e.payload as SapStepPayload) : null;
+      : move ? (move.to === "accepted" ? "quote_accepted" : "changes_requested")
+      : e.kind as "submitted" | "comment" | "file";
     const common = {
-      brand: CONFIRE, kind, companyName, projectName: p.name, actorName, note: e.note, fileName,
-      stepName: move ? stepText(move.to, "en") : undefined, docNum: doc?.docNum ?? null,
-      url: appTenantUrl(slug, path),
+      brand: CONFIRE, kind, companyName, quotation: quotationLabel(quotationNum, q.createdAt, "en"), actorName,
+      note: e.note, fileName, docNum: doc?.docNum ?? null, url: appTenantUrl(slug, path),
     };
-    r = await deliver({
-      tenantId, type, to, params: { ...params, companyName, ...(doc ? { docNum: doc.docNum } : {}) }, path, mailKey,
-      mail: (x) => staffRequestMail({ ...common, to: x.email }),
-    });
+    mail = (x) => staffQuotationMail({ ...common, to: x.email });
   }
+  const r = await deliver({ tenantId, type, to, params, path, mailKey, mail });
   if (r.error || r.mailed.length) {
     await db.update(quotationEvent).set(r.error ? { mailError: r.error } : { mailedTo: r.mailed })
       .where(eq(quotationEvent.id, eventId));
   }
-}
-
-/** What a client's move to staff's turn says in staff's mail: an answer to the quote, a resubmit (staff
- *  had sent it back: the move before this one was theirs), a submit (a first one, or after the client's
- *  own withdraw), else a plain move. */
-async function staffMoveKind(configId: string, m: MovedPayload, at: Date, lc: Lifecycle): Promise<StaffEventKind> {
-  if (m.from === "quoted") {
-    const fromIdx = lc.steps.findIndex((s) => s.key === "quoted");
-    return lc.steps.findIndex((s) => s.key === m.to) > fromIdx ? "quote_accepted" : "quote_declined";
-  }
-  if (stepInfo(lc, m.from)?.turn !== "client") return "moved";
-  const [before] = await db.select({ by: sql<string>`${quotationEvent.payload}->>'by'` }).from(quotationEvent).where(and(
-    eq(quotationEvent.configurationId, configId), eq(quotationEvent.kind, "moved"), sql`${quotationEvent.at} < ${at}`,
-  )).orderBy(desc(quotationEvent.at)).limit(1);
-  return before?.by === "staff" ? "resubmitted" : "submitted";
 }
 
 /** §5.4 step 6: the inviter hears that their new client's lead now exists in B1 — if they still

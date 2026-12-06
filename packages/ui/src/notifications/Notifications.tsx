@@ -22,7 +22,7 @@ const COUNT = [...KEY, "count"] as const;
 const LIST = [...KEY, "list"] as const;
 const SETTINGS = [...KEY, "settings"] as const;
 
-/** `request.moved` → `NOTIF_REQUEST_MOVED`, the prefix of its texts. */
+/** `quotation.moved` → `NOTIF_QUOTATION_MOVED`, the prefix of its texts. */
 const textKey = (type: string) => `NOTIF_${type.toUpperCase().replace(/\./g, "_")}`;
 
 /** The unread count for the ShellBar badge. ponytail: polled every 30 s (and on focus); push over
@@ -34,7 +34,7 @@ export function useUnreadCount(api: Pick<NotificationsApi, "unreadCount">): numb
 }
 
 const STATE: Record<string, "Positive" | "Critical" | "Negative"> = {
-  "project.quoted": "Positive", "reclamation.opened": "Critical", "document.mail_failed": "Negative",
+  "quotation.client.quoted": "Positive", "reclamation.opened": "Critical", "document.mail_failed": "Negative",
 };
 
 /** A document's name, the shells' own words (the timeline's), for a notification about one. */
@@ -43,16 +43,17 @@ const DOC: Record<string, string> = {
 };
 
 /** The bell's text: the type's title over the row's snapshotted params, in the reader's language.
- *  Placeholders: {0} who acted, {1} the project, {2} the company, {3} the document number, {4} the
- *  document's name (`params.entity`, in the shells' words), {5} the step a move went to (the supplier's
- *  label, else its words in the shells' bundle), {6} a license switched on (`<prefix>_<LICENSE>`). */
+ *  Placeholders: {0} who acted, {1} the quotation's number (none for a draft), {2} the company, {3} the
+ *  document number, {4} the document's name (`params.entity`, in the shells' words), {5} the step a move went
+ *  to (the supplier's label, else its words in the shells' bundle), {6} a license switched on
+ *  (`<prefix>_<LICENSE>`). */
 function titleOf(n: NotificationItem, getText: GetText, uiText: GetText) {
   const p = n.params;
   const s = (v: string | number | null | undefined) => (v == null ? "" : String(v));
   const doc = typeof p.entity === "string" && DOC[p.entity] ? uiText(DOC[p.entity]!) : s(p.entity);
   const step = typeof p.step === "string" ? stepLabel({ key: p.step, label: typeof p.stepLabel === "string" ? p.stepLabel : null }, uiText) : "";
   const license = typeof p.license === "string" ? getText(`${textKey(n.type)}_${p.license.toUpperCase()}`) : "";
-  return getText(`${textKey(n.type)}_TITLE`, s(p.actorName), s(p.projectName), s(p.companyName), s(p.docNum), doc, step, license).replace(/\s+/g, " ").trim();
+  return getText(`${textKey(n.type)}_TITLE`, s(p.actorName), s(p.quotationNum), s(p.companyName), s(p.docNum), doc, step, license).replace(/\s+/g, " ").trim();
 }
 
 /** The bell's popover: newest first, an item opens its page (and is read), its close button deletes
@@ -129,7 +130,7 @@ export function NotificationsPopover({ api, opener, open, onClose, getText, onNa
             <NotificationListItem key={n.id} data-id={n.id} titleText={titleOf(n, getText, (k, ...a) => ui.getText(k, ...a))} read={n.read} showClose
               wrappingType="Normal" state={STATE[n.type] ?? "None"}
               footnotes={<>
-                <Label>{String(n.params.projectName ?? n.params.cardCode ?? "")}</Label>
+                <Label>{String(n.params.companyName ?? n.params.cardCode ?? "")}</Label>
                 <Label>{ago(n.createdAt)}</Label>
               </>}>
               {String(n.params.note ?? n.params.fileName ?? "")}

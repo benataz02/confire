@@ -165,8 +165,10 @@ export async function seedViews(tenantId: string, userId: string): Promise<void>
 }
 
 /** The user's own SAP sales employee (`{ code, name }`, picked in the user menu), under a
- *  `ui_user_state` key: it only narrows a list, so it is the user's to set. */
-const SALES_PERSON_KEY = "b1:salesPerson";
+ *  `ui_user_state` key. It narrows lists to "mine" and routes the notifications of the quotations whose
+ *  sales employee it is (notify.ts `salesStaff`) — the user's own pick, like a subscription: it grants no
+ *  access, so it is the user's to set. */
+export const SALES_PERSON_KEY = "b1:salesPerson";
 
 /** `mine` on a B1 list is no SAP field: it becomes SalesPersonCode against the caller's own sales
  *  employee — `yes` eq, `no` ne, both nothing. `code` undefined = none picked yet, refused. */

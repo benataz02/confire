@@ -1,15 +1,15 @@
 import { Action, Fine, H1, Layout, MAIL_LOCALE, P, type Brand, type MailLang } from "../platform/mail/layout.tsx";
 import type { Mail } from "../platform/mail/mailer.ts";
 
-// Customer portal mail: invitations, and the mail side of a project notification (notifications spec
+// Customer portal mail: invitations, and the mail side of a quotation notification (notifications spec
 // 2026-10-22; notify.ts decides who gets one). One typed props object per template (spec §17).
 // Client mail is in its company's SAP language (`lang`, layout.tsx `mailLang`), worded like the
 // portal's own Spanish (usted, "oferta"); staff mail below stays English.
 
 /** What every client mail says around its own copy. */
-const CLIENT_UI: Record<MailLang, { orLink: string; openProject: string; changed: string }> = {
-  en: { orLink: "Or open this link:", openProject: "Open the request", changed: "What changed in your configuration:" },
-  es: { orLink: "O abra este enlace:", openProject: "Abrir la solicitud", changed: "Cambios en su configuración:" },
+const CLIENT_UI: Record<MailLang, { orLink: string; openQuotation: string; changed: string }> = {
+  en: { orLink: "Or open this link:", openQuotation: "Open the quotation", changed: "What changed in your configuration:" },
+  es: { orLink: "O abra este enlace:", openQuotation: "Abrir la oferta", changed: "Cambios en su configuración:" },
 };
 
 export type InvitationProps = {
@@ -84,8 +84,15 @@ export const invitationMail = ({ id, to, ...p }: InvitationProps & { id: string;
   body: <PortalInvitation {...p} />,
 });
 
-/** What staff changed in a round (§7.4), as lines; written with returned, declined or quoted, and
- *  listed in that mail — `revised` sends none of its own. */
+/** A quotation as mail names it: its number once posted, else the draft and its date (it has no name). */
+export function quotationLabel(docNum: number | null, createdAt: Date, lang: MailLang): string {
+  if (docNum !== null) return `${lang === "es" ? "Oferta" : "Quotation"} ${docNum}`;
+  const day = createdAt.toLocaleDateString(MAIL_LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
+  return lang === "es" ? `Borrador de oferta del ${day}` : `Draft quotation of ${day}`;
+}
+
+/** What staff changed in a round (§7.4), as lines; written with the (re-)quote and listed in its mail —
+ *  `revised` sends none of its own. */
 const Revision = ({ lines, lang }: { lines: string[]; lang: MailLang }) => lines.length ? (
   <>
     <P>{CLIENT_UI[lang].changed}</P>
@@ -99,122 +106,115 @@ const Note = ({ who, note }: { who: string; note: string | null }) => note
   ? <P><strong>{who}:</strong> “{note}”</P>
   : null;
 
-/** What a staff move means to the client: sent back to them (`returned`), given up (`declined`), any other
- *  step (`moved`); and what a document did (`quoted`, `order`…). */
-export type ClientEventKind = "moved" | "returned" | "declined" | "quoted" | "comment" | "file" | "order" | "production" | "delivery" | "invoice";
+/** What a staff move means to the customer: given up (`declined`), any other step (`moved`); and what a
+ *  document did (`quoted`, `order`…). */
+export type ClientEventKind = "moved" | "declined" | "quoted" | "comment" | "file" | "order" | "production" | "delivery" | "invoice";
 
-/** A project event a client hears about: the supplier acted on their request. */
-export type ClientProjectProps = {
+/** A quotation event a customer hears about: the supplier acted on it. */
+export type ClientQuotationProps = {
   brand: Brand;
   kind: ClientEventKind;
-  projectName: string;
+  /** `quotationLabel`, in the mail's language */
+  quotation: string;
   /** the staff member who acted */
   actorName: string;
   note: string | null;
   revision: string[];
-  /** `quoted`: the quotation's number and its value, formatted */
-  quote: { docNum: number | null; value: string } | null;
+  /** `quoted`: its value, formatted */
+  value: string | null;
   fileName: string | null;
-  /** `moved`: the step it is on now, in the mail's language (or the supplier's own name for it) */
+  /** `moved`: the step it is on now, in the mail's language */
   stepName?: string;
-  /** `order`/`production`/`delivery`/`invoice`: the number of the SAP document that took the project a step on.
-   *  Nothing is attached: a document mailed goes from the supplier's own mailbox (document-mail spec §5.7). */
+  /** `order`/`production`/`delivery`/`invoice`: the number of the SAP document that took the quotation a step
+   *  on. Nothing is attached: a document mailed goes from the supplier's own mailbox (document-mail spec §5.7). */
   docNum?: number | null;
   url: string;
   lang: MailLang;
 };
 
-type ClientCopy = Record<ClientEventKind, (p: ClientProjectProps) => { subject: string; title: string; lead: string }>;
+type ClientCopy = Record<ClientEventKind, (p: ClientQuotationProps) => { subject: string; title: string; lead: string }>;
 
 const CLIENT_COPY_ES: ClientCopy = {
   moved: (p) => ({
-    subject: `${p.projectName}: ${p.stepName ?? ""}`, title: `Su solicitud está en «${p.stepName ?? ""}»`,
-    lead: `${p.actorName}, de ${p.brand.name}, ha pasado ${p.projectName} a «${p.stepName ?? ""}».`,
+    subject: `${p.quotation}: ${p.stepName ?? ""}`, title: `Su oferta está en «${p.stepName ?? ""}»`,
+    lead: `${p.actorName}, de ${p.brand.name}, ha pasado ${p.quotation} a «${p.stepName ?? ""}».`,
   }),
   production: (p) => ({
-    subject: `${p.projectName} está en producción`, title: "En producción",
-    lead: `${p.brand.name} ha lanzado la orden de fabricación ${p.docNum ?? ""} de ${p.projectName}.`,
-  }),
-  returned: (p) => ({
-    subject: `Cambios solicitados en ${p.projectName}`, title: "Cambios solicitados",
-    lead: `${p.actorName}, de ${p.brand.name}, le ha devuelto ${p.projectName}. Haga los cambios que le piden y vuelva a enviarlo.`,
+    subject: `${p.quotation} está en producción`, title: "En producción",
+    lead: `${p.brand.name} ha lanzado la orden de fabricación ${p.docNum ?? ""} de ${p.quotation}.`,
   }),
   declined: (p) => ({
-    subject: `Solicitud rechazada: ${p.projectName}`, title: "Solicitud rechazada",
-    lead: `${p.actorName}, de ${p.brand.name}, ha rechazado ${p.projectName}.`,
+    subject: `Oferta rechazada: ${p.quotation}`, title: "Oferta rechazada",
+    lead: `${p.actorName}, de ${p.brand.name}, ha rechazado ${p.quotation}.`,
   }),
   quoted: (p) => ({
-    subject: `Oferta${p.quote?.docNum ? ` ${p.quote.docNum}` : ""} para ${p.projectName}`, title: "Su oferta está lista",
-    lead: `${p.brand.name} ha enviado la oferta de ${p.projectName}${p.quote ? `: ${p.quote.value}` : ""}. Acéptela o recházela en el portal.`,
+    subject: `${p.quotation} está lista`, title: "Su oferta está lista",
+    lead: `${p.brand.name} le ha enviado ${p.quotation}${p.value ? `: ${p.value}` : ""}. Acéptela o pida cambios en el portal.`,
   }),
   comment: (p) => ({
-    subject: `${p.actorName} ha comentado en ${p.projectName}`, title: "Nuevo comentario",
-    lead: `${p.actorName}, de ${p.brand.name}, ha comentado en ${p.projectName}.`,
+    subject: `${p.actorName} ha comentado en ${p.quotation}`, title: "Nuevo comentario",
+    lead: `${p.actorName}, de ${p.brand.name}, ha comentado en ${p.quotation}.`,
   }),
   file: (p) => ({
-    subject: `${p.actorName} ha añadido un archivo a ${p.projectName}`, title: "Nuevo archivo",
-    lead: `${p.actorName}, de ${p.brand.name}, ha añadido ${p.fileName ?? "un archivo"} a ${p.projectName}.`,
+    subject: `${p.actorName} ha añadido un archivo a ${p.quotation}`, title: "Nuevo archivo",
+    lead: `${p.actorName}, de ${p.brand.name}, ha añadido ${p.fileName ?? "un archivo"} a ${p.quotation}.`,
   }),
   order: (p) => ({
-    subject: `Pedido ${p.docNum ?? ""} para ${p.projectName}`, title: "Nuevo pedido",
-    lead: `${p.brand.name} ha registrado el pedido ${p.docNum ?? ""} de ${p.projectName}. Lo encontrará en la solicitud.`,
+    subject: `Pedido ${p.docNum ?? ""} de ${p.quotation}`, title: "Nuevo pedido",
+    lead: `${p.brand.name} ha registrado el pedido ${p.docNum ?? ""} de ${p.quotation}. Lo encontrará en la oferta.`,
   }),
   delivery: (p) => ({
-    subject: `Entrega ${p.docNum ?? ""} para ${p.projectName}`, title: "Nueva entrega",
-    lead: `${p.brand.name} ha emitido el albarán ${p.docNum ?? ""} de ${p.projectName}. Lo encontrará en la solicitud.`,
+    subject: `Entrega ${p.docNum ?? ""} de ${p.quotation}`, title: "Nueva entrega",
+    lead: `${p.brand.name} ha emitido el albarán ${p.docNum ?? ""} de ${p.quotation}. Lo encontrará en la oferta.`,
   }),
   invoice: (p) => ({
-    subject: `Factura ${p.docNum ?? ""} para ${p.projectName}`, title: "Nueva factura",
-    lead: `${p.brand.name} ha emitido la factura ${p.docNum ?? ""} de ${p.projectName}. La encontrará en la solicitud.`,
+    subject: `Factura ${p.docNum ?? ""} de ${p.quotation}`, title: "Nueva factura",
+    lead: `${p.brand.name} ha emitido la factura ${p.docNum ?? ""} de ${p.quotation}. La encontrará en la oferta.`,
   }),
 };
 
 const CLIENT_COPY_EN: ClientCopy = {
   moved: (p) => ({
-    subject: `${p.projectName}: ${p.stepName ?? ""}`, title: `Your request is ${p.stepName ?? ""}`,
-    lead: `${p.actorName} at ${p.brand.name} moved ${p.projectName} to ${p.stepName ?? ""}.`,
+    subject: `${p.quotation}: ${p.stepName ?? ""}`, title: `Your quotation is ${p.stepName ?? ""}`,
+    lead: `${p.actorName} at ${p.brand.name} moved ${p.quotation} to ${p.stepName ?? ""}.`,
   }),
   production: (p) => ({
-    subject: `${p.projectName} is in production`, title: "In production",
-    lead: `${p.brand.name} started work order ${p.docNum ?? ""} for ${p.projectName}.`,
-  }),
-  returned: (p) => ({
-    subject: `Changes requested on ${p.projectName}`, title: "Changes requested",
-    lead: `${p.actorName} at ${p.brand.name} sent ${p.projectName} back to you. Change what they ask for, then resubmit it.`,
+    subject: `${p.quotation} is in production`, title: "In production",
+    lead: `${p.brand.name} started work order ${p.docNum ?? ""} for ${p.quotation}.`,
   }),
   declined: (p) => ({
-    subject: `${p.projectName} was declined`, title: "Request declined",
-    lead: `${p.actorName} at ${p.brand.name} declined ${p.projectName}.`,
+    subject: `${p.quotation} was declined`, title: "Quotation declined",
+    lead: `${p.actorName} at ${p.brand.name} declined ${p.quotation}.`,
   }),
   quoted: (p) => ({
-    subject: `Quotation${p.quote?.docNum ? ` ${p.quote.docNum}` : ""} for ${p.projectName}`, title: "Your quotation is ready",
-    lead: `${p.brand.name} quoted ${p.projectName}${p.quote ? `: ${p.quote.value}` : ""}. Accept or decline it on the portal.`,
+    subject: `${p.quotation} is ready`, title: "Your quotation is ready",
+    lead: `${p.brand.name} sent you ${p.quotation}${p.value ? `: ${p.value}` : ""}. Accept it or ask for changes on the portal.`,
   }),
   comment: (p) => ({
-    subject: `${p.actorName} commented on ${p.projectName}`, title: "New comment",
-    lead: `${p.actorName} at ${p.brand.name} commented on ${p.projectName}.`,
+    subject: `${p.actorName} commented on ${p.quotation}`, title: "New comment",
+    lead: `${p.actorName} at ${p.brand.name} commented on ${p.quotation}.`,
   }),
   file: (p) => ({
-    subject: `${p.actorName} added a file to ${p.projectName}`, title: "New file",
-    lead: `${p.actorName} at ${p.brand.name} added ${p.fileName ?? "a file"} to ${p.projectName}.`,
+    subject: `${p.actorName} added a file to ${p.quotation}`, title: "New file",
+    lead: `${p.actorName} at ${p.brand.name} added ${p.fileName ?? "a file"} to ${p.quotation}.`,
   }),
   order: (p) => ({
-    subject: `Order ${p.docNum ?? ""} for ${p.projectName}`, title: "New order",
-    lead: `${p.brand.name} placed order ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the request.`,
+    subject: `Order ${p.docNum ?? ""} for ${p.quotation}`, title: "New order",
+    lead: `${p.brand.name} placed order ${p.docNum ?? ""} for ${p.quotation}. You'll find it on the quotation.`,
   }),
   delivery: (p) => ({
-    subject: `Delivery ${p.docNum ?? ""} for ${p.projectName}`, title: "New delivery",
-    lead: `${p.brand.name} issued delivery note ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the request.`,
+    subject: `Delivery ${p.docNum ?? ""} for ${p.quotation}`, title: "New delivery",
+    lead: `${p.brand.name} issued delivery note ${p.docNum ?? ""} for ${p.quotation}. You'll find it on the quotation.`,
   }),
   invoice: (p) => ({
-    subject: `Invoice ${p.docNum ?? ""} for ${p.projectName}`, title: "New invoice",
-    lead: `${p.brand.name} issued invoice ${p.docNum ?? ""} for ${p.projectName}. You'll find it on the request.`,
+    subject: `Invoice ${p.docNum ?? ""} for ${p.quotation}`, title: "New invoice",
+    lead: `${p.brand.name} issued invoice ${p.docNum ?? ""} for ${p.quotation}. You'll find it on the quotation.`,
   }),
 };
 
 const CLIENT_COPY: Record<MailLang, ClientCopy> = { en: CLIENT_COPY_EN, es: CLIENT_COPY_ES };
 
-function ClientProjectMail(p: ClientProjectProps) {
+function ClientQuotationMail(p: ClientQuotationProps) {
   const c = CLIENT_COPY[p.lang][p.kind](p);
   const ui = CLIENT_UI[p.lang];
   return (
@@ -223,92 +223,81 @@ function ClientProjectMail(p: ClientProjectProps) {
       <P>{c.lead}</P>
       <Note who={p.actorName} note={p.note} />
       <Revision lines={p.revision} lang={p.lang} />
-      <Action brand={p.brand} href={p.url}>{ui.openProject}</Action>
+      <Action brand={p.brand} href={p.url}>{ui.openQuotation}</Action>
       <Fine>{ui.orLink} {p.url}</Fine>
     </Layout>
   );
 }
 
-export const clientProjectMail = (p: ClientProjectProps & { to: string }): Mail => ({
+export const clientQuotationMail = (p: ClientQuotationProps & { to: string }): Mail => ({
   to: p.to, subject: CLIENT_COPY[p.lang][p.kind](p).subject, fromName: p.brand.name, sender: p.brand.sender,
-  body: <ClientProjectMail {...p} />,
+  body: <ClientQuotationMail {...p} />,
 });
 
-/** What a client's move means to staff (`submitted`, `resubmitted`, `quote_accepted`, `quote_declined`, else
- *  `moved`), a comment, a file, a hand-over, or a Beas reclamation opened on its delivery or invoice. */
-export type StaffEventKind = "submitted" | "resubmitted" | "moved" | "comment" | "file" | "quote_accepted" | "quote_declined" | "assigned" | "reclamation";
+/** What a customer did, for staff: sent its draft (`submitted`), answered a quote (`quote_accepted`,
+ *  `changes_requested`), a comment, a file; or a Beas reclamation opened on the quotation's delivery or
+ *  invoice. */
+export type StaffEventKind = "submitted" | "comment" | "file" | "quote_accepted" | "changes_requested" | "reclamation";
 
-/** A request event staff hear about: a client acted on the portal, or a colleague handed it over. */
-export type StaffRequestProps = {
+/** A quotation event its sales employee hears about. */
+export type StaffQuotationProps = {
   brand: Brand;
   kind: StaffEventKind;
   companyName: string;
-  projectName: string;
-  /** the client who acted, or for `assigned` the colleague */
+  /** `quotationLabel`, in English */
+  quotation: string;
+  /** the customer who acted */
   actorName: string;
   note: string | null;
   fileName: string | null;
-  /** `moved`: the step, `reclamation`: the reclamation's number */
-  stepName?: string;
+  /** `reclamation`: the reclamation's number */
   docNum?: number | null;
   url: string;
 };
 
-const STAFF_COPY: Record<StaffEventKind, (p: StaffRequestProps) => { subject: string; title: string; lead: string }> = {
+const STAFF_COPY: Record<StaffEventKind, (p: StaffQuotationProps) => { subject: string; title: string; lead: string }> = {
   submitted: (p) => ({
-    subject: `New request from ${p.companyName}: ${p.projectName}`, title: "New portal request",
-    lead: `${p.actorName} (${p.companyName}) submitted ${p.projectName}. Accept it to start the review.`,
-  }),
-  resubmitted: (p) => ({
-    subject: `${p.companyName} resubmitted ${p.projectName}`, title: "Request resubmitted",
-    lead: `${p.actorName} (${p.companyName}) made the changes and resubmitted ${p.projectName}.`,
+    subject: `New quotation request from ${p.companyName}`, title: "New portal quotation",
+    lead: `${p.actorName} (${p.companyName}) sent ${p.quotation}. Review it, then post it to SAP.`,
   }),
   comment: (p) => ({
-    subject: `${p.actorName} (${p.companyName}) commented on ${p.projectName}`, title: "New comment",
-    lead: `${p.actorName} (${p.companyName}) commented on ${p.projectName}.`,
+    subject: `${p.actorName} (${p.companyName}) commented on ${p.quotation}`, title: "New comment",
+    lead: `${p.actorName} (${p.companyName}) commented on ${p.quotation}.`,
   }),
   file: (p) => ({
-    subject: `${p.actorName} (${p.companyName}) added a file to ${p.projectName}`, title: "New file",
-    lead: `${p.actorName} (${p.companyName}) added ${p.fileName ?? "a file"} to ${p.projectName}.`,
+    subject: `${p.actorName} (${p.companyName}) added a file to ${p.quotation}`, title: "New file",
+    lead: `${p.actorName} (${p.companyName}) added ${p.fileName ?? "a file"} to ${p.quotation}.`,
   }),
   quote_accepted: (p) => ({
-    subject: `${p.companyName} accepted the quotation for ${p.projectName}`, title: "Quotation accepted",
-    lead: `${p.actorName} (${p.companyName}) accepted the quotation for ${p.projectName}. Create the sales order in SAP.`,
+    subject: `${p.companyName} accepted ${p.quotation}`, title: "Quotation accepted",
+    lead: `${p.actorName} (${p.companyName}) accepted ${p.quotation}. Create the sales order in SAP.`,
   }),
-  quote_declined: (p) => ({
-    subject: `${p.companyName} declined the quotation for ${p.projectName}`, title: "Quotation declined",
-    lead: `${p.actorName} (${p.companyName}) declined the quotation for ${p.projectName}. The request is back in review.`,
-  }),
-  moved: (p) => ({
-    subject: `${p.companyName} moved ${p.projectName} to ${p.stepName ?? ""}`, title: "Request moved",
-    lead: `${p.actorName} (${p.companyName}) moved ${p.projectName} to ${p.stepName ?? ""}.`,
+  changes_requested: (p) => ({
+    subject: `${p.companyName} asked for changes to ${p.quotation}`, title: "Changes requested",
+    lead: `${p.actorName} (${p.companyName}) asked for changes to ${p.quotation}. It is back in draft for you to revise.`,
   }),
   reclamation: (p) => ({
-    subject: `Reclamation ${p.docNum ?? ""} on ${p.projectName}`, title: "Reclamation opened",
-    lead: `A reclamation${p.docNum ? ` (${p.docNum})` : ""} was opened in Beas on ${p.projectName}${p.companyName ? ` for ${p.companyName}` : ""}.`,
-  }),
-  assigned: (p) => ({
-    subject: `${p.actorName} assigned ${p.projectName} (${p.companyName}) to you`, title: "Request assigned to you",
-    lead: `${p.actorName} assigned ${p.companyName}'s request ${p.projectName} to you.`,
+    subject: `Reclamation ${p.docNum ?? ""} on ${p.quotation}`, title: "Reclamation opened",
+    lead: `A reclamation${p.docNum ? ` (${p.docNum})` : ""} was opened in Beas on ${p.quotation}${p.companyName ? ` for ${p.companyName}` : ""}.`,
   }),
 };
 
-function StaffRequestMail(p: StaffRequestProps) {
+function StaffQuotationMail(p: StaffQuotationProps) {
   const c = STAFF_COPY[p.kind](p);
   return (
     <Layout brand={p.brand} preview={c.lead}>
       <H1>{c.title}</H1>
       <P>{c.lead}</P>
       <Note who={p.actorName} note={p.note} />
-      <Action brand={p.brand} href={p.url}>Open the request</Action>
+      <Action brand={p.brand} href={p.url}>Open the quotation</Action>
       <Fine>Or open this link: {p.url}</Fine>
     </Layout>
   );
 }
 
-export const staffRequestMail = (p: StaffRequestProps & { to: string }): Mail => ({
+export const staffQuotationMail = (p: StaffQuotationProps & { to: string }): Mail => ({
   to: p.to, subject: STAFF_COPY[p.kind](p).subject, fromName: p.brand.name,
-  body: <StaffRequestMail {...p} />,
+  body: <StaffQuotationMail {...p} />,
 });
 
 /** The inviter's "new client onboarded" (§5.4 step 6): a lead now exists in B1. */

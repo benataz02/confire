@@ -4,10 +4,10 @@ import { user } from "./auth.ts";
 // Notifications (spec docs/superpowers/specs/2026-10-22-notifications-design.md §8): the bell's
 // entries and each user's switch-offs. Written only by apps/server/src/notifications/notifications.ts, which both
 // processes import. A row carries its own text inputs rather than a key to the event it came from,
-// so an event that is not a project's can live in the same table.
+// so an event that is not a quotation's can live in the same table.
 
 export type NotificationChannel = "bell" | "mail";
-/** The bell's text inputs, snapshotted like a mail: a renamed project does not rewrite old entries. */
+/** The bell's text inputs, snapshotted like a mail: a renamed company does not rewrite old entries. */
 export type NotificationParams = Record<string, string | number | null>;
 
 // ponytail: no retention; delete read rows older than N days when the table hurts.
@@ -17,10 +17,10 @@ export const notification = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
     userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-    /** a catalog id: `request.submitted` */
+    /** a catalog id: `quotation.moved` */
     type: text("type").notNull(),
     params: jsonb("params").$type<NotificationParams>().notNull(),
-    /** tenant-relative, in the recipient's app: `/configurations/<id>`, `/projects/<id>` */
+    /** tenant-relative, in the recipient's app: `/quotations/<id>` */
     path: text("path").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),

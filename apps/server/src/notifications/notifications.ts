@@ -12,31 +12,31 @@ import { t } from "../platform/i18n/index.ts";
 // events a user can hear of, and the one way to tell them — a bell row and a mail, each unless that
 // user switched it off. The ONLY writer of `notification` and `notification_optout`; both processes
 // import it (the portal/members.ts pattern). Who is eligible is the producer's call (notify.ts for
-// project events); this module applies each person's own switches and nothing else.
+// quotation events); this module applies each person's own switches and nothing else.
 
 export type Audience = "staff" | "client";
 
 /** One row of a user's settings table, in its order. Labels are each SPA's (`NOTIF_<ID>`), so adding
  *  an event is an entry here, its i18n keys and a producer call — no schema change, no backfill. */
 export const NOTIFICATION_TYPES = [
-  // A client moved a request to staff's turn: submitted it, resubmitted it, answered the quote.
-  { id: "request.moved", audience: "staff", group: "portal" },
-  { id: "request.assigned", audience: "staff", group: "portal" },
-  { id: "request.comment", audience: "staff", group: "portal" },
-  { id: "request.file", audience: "staff", group: "portal" },
-  // A Beas reclamation opened on a configuration's delivery or invoice — internal configurations too.
+  // A customer sent its draft, or answered the quote (accepted it, asked for changes). To the quotation's sales
+  // employee, else every staff member (notify.ts salesStaff); the comment and file types too.
+  { id: "quotation.moved", audience: "staff", group: "portal" },
+  { id: "quotation.comment", audience: "staff", group: "portal" },
+  { id: "quotation.file", audience: "staff", group: "portal" },
+  // A Beas reclamation opened on a quotation's delivery or invoice — whoever made the quotation.
   { id: "reclamation.opened", audience: "staff", group: "portal" },
   { id: "client.onboarded", audience: "staff", group: "portal" },
-  // Staff moved the client's request (accepted it, sent it back, declined it, any other step).
-  { id: "project.moved", audience: "client", group: "portal" },
-  { id: "project.quoted", audience: "client", group: "portal" },
-  { id: "project.comment", audience: "client", group: "portal" },
-  { id: "project.file", audience: "client", group: "portal" },
-  // A document took the request a step on: an order, a work order, a delivery, an invoice (enterFixed).
-  { id: "project.order", audience: "client", group: "portal" },
-  { id: "project.production", audience: "client", group: "portal" },
-  { id: "project.delivery", audience: "client", group: "portal" },
-  { id: "project.invoice", audience: "client", group: "portal" },
+  // Staff moved the customer's quotation (accepted, declined, reopened it). To every seat at its company.
+  { id: "quotation.client.moved", audience: "client", group: "portal" },
+  { id: "quotation.client.quoted", audience: "client", group: "portal" },
+  { id: "quotation.client.comment", audience: "client", group: "portal" },
+  { id: "quotation.client.file", audience: "client", group: "portal" },
+  // A document took the quotation a step on: an order, a work order, a delivery, an invoice (enterFixed).
+  { id: "quotation.client.order", audience: "client", group: "portal" },
+  { id: "quotation.client.production", audience: "client", group: "portal" },
+  { id: "quotation.client.delivery", audience: "client", group: "portal" },
+  { id: "quotation.client.invoice", audience: "client", group: "portal" },
   // To the poster only: the document mail did not go out.
   { id: "document.mail_failed", audience: "staff", group: "documents" },
   // To admins and owners: an operator switched the workspace (back) on, or one of its add-ons (license.ts).
@@ -55,7 +55,7 @@ export const staffOf = (tenantId: string, where?: SQL) => db
 
 /** Tell `to` about one event: a bell row each, and a mail each, minus whoever switched that channel
  *  off for this type. The two are independent — a failed insert is logged and the mail still goes.
- *  Mail failures come back for the producer to record (`configuration_event.mailError`). */
+ *  Mail failures come back for the producer to record (`quotation_event.mailError`). */
 export async function deliver(n: {
   tenantId: string; type: NotificationType; to: Person[];
   params: NotificationParams; path: string;

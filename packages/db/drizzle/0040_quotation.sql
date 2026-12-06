@@ -62,6 +62,13 @@ CREATE TABLE "deal_quotation" (
 -- with them go their events, non-logo files, deal links, assistant threads and every notification (no old
 -- notification type id survives). The tenant branding logos (configuration_id null) are the only files kept.
 DELETE FROM "notification";--> statement-breakpoint
+-- Each user's switch-offs follow their type to its quotation id (§5.10); `request.assigned` has none.
+DELETE FROM "notification_optout" WHERE "type" = 'request.assigned';--> statement-breakpoint
+UPDATE "notification_optout" SET "type" = CASE
+  WHEN "type" LIKE 'request.%' THEN 'quotation.' || substr("type", 9)
+  ELSE 'quotation.client.' || substr("type", 9) END
+WHERE "type" IN ('request.moved', 'request.comment', 'request.file', 'project.moved', 'project.quoted', 'project.comment',
+  'project.file', 'project.order', 'project.production', 'project.delivery', 'project.invoice');--> statement-breakpoint
 DELETE FROM "assistant_thread" WHERE "configuration_id" IS NOT NULL;--> statement-breakpoint
 DELETE FROM "configuration";--> statement-breakpoint
 INSERT INTO "quotation_file" ("id","tenant_id","quotation_id","event_id","name","mime","size","data","uploaded_by","visibility","created_at")
