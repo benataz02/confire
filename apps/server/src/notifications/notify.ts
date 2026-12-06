@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-  db, configModel, configuration, configurationEvent, EXTERNAL_ROLES, lifecycleOf, member, portalCompany, stepInfo, user,
+  db, configModel, configuration, quotationEvent, EXTERNAL_ROLES, lifecycleOf, member, portalCompany, stepInfo, user,
   type Lifecycle, type MovedPayload, type NotificationParams, type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import { licenseOf } from "@confire/db/license";
@@ -111,7 +111,7 @@ function revisionLines(d: RevisionDiff, labels: Record<string, string>, lang: Ma
 
 async function revisionOf(revisedId: string, modelId: string, lang: MailLang): Promise<string[]> {
   const [[ev], [m]] = await Promise.all([
-    db.select({ payload: configurationEvent.payload }).from(configurationEvent).where(eq(configurationEvent.id, revisedId)).limit(1),
+    db.select({ payload: quotationEvent.payload }).from(quotationEvent).where(eq(quotationEvent.id, revisedId)).limit(1),
     db.select({ definition: configModel.definition }).from(configModel).where(eq(configModel.id, modelId)).limit(1),
   ]);
   return ev?.payload ? revisionLines(ev.payload as RevisionDiff, modelLabels(m?.definition), lang) : [];
@@ -123,12 +123,12 @@ const excerpt = (note: string | null) => note && note.length > 140 ? `${note.sli
 async function notifyEvent(tenantId: string, eventId: string, revisedId: string | null): Promise<void> {
   const [e] = await db
     .select({
-      kind: configurationEvent.kind, actorSide: configurationEvent.actorSide, actorUserId: configurationEvent.actorUserId,
-      visibility: configurationEvent.visibility, note: configurationEvent.note, payload: configurationEvent.payload,
-      configId: configurationEvent.configurationId, actorName: user.name, at: configurationEvent.at,
+      kind: quotationEvent.kind, actorSide: quotationEvent.actorSide, actorUserId: quotationEvent.actorUserId,
+      visibility: quotationEvent.visibility, note: quotationEvent.note, payload: quotationEvent.payload,
+      configId: quotationEvent.configurationId, actorName: user.name, at: quotationEvent.at,
     })
-    .from(configurationEvent).leftJoin(user, eq(user.id, configurationEvent.actorUserId))
-    .where(and(eq(configurationEvent.id, eventId), eq(configurationEvent.tenantId, tenantId)))
+    .from(quotationEvent).leftJoin(user, eq(user.id, quotationEvent.actorUserId))
+    .where(and(eq(quotationEvent.id, eventId), eq(quotationEvent.tenantId, tenantId)))
     .limit(1);
   if (!e) return;
   const [p] = await db
@@ -215,8 +215,8 @@ async function notifyEvent(tenantId: string, eventId: string, revisedId: string 
     });
   }
   if (r.error || r.mailed.length) {
-    await db.update(configurationEvent).set(r.error ? { mailError: r.error } : { mailedTo: r.mailed })
-      .where(eq(configurationEvent.id, eventId));
+    await db.update(quotationEvent).set(r.error ? { mailError: r.error } : { mailedTo: r.mailed })
+      .where(eq(quotationEvent.id, eventId));
   }
 }
 
@@ -229,9 +229,9 @@ async function staffMoveKind(configId: string, m: MovedPayload, at: Date, lc: Li
     return lc.steps.findIndex((s) => s.key === m.to) > fromIdx ? "quote_accepted" : "quote_declined";
   }
   if (stepInfo(lc, m.from)?.turn !== "client") return "moved";
-  const [before] = await db.select({ by: sql<string>`${configurationEvent.payload}->>'by'` }).from(configurationEvent).where(and(
-    eq(configurationEvent.configurationId, configId), eq(configurationEvent.kind, "moved"), sql`${configurationEvent.at} < ${at}`,
-  )).orderBy(desc(configurationEvent.at)).limit(1);
+  const [before] = await db.select({ by: sql<string>`${quotationEvent.payload}->>'by'` }).from(quotationEvent).where(and(
+    eq(quotationEvent.configurationId, configId), eq(quotationEvent.kind, "moved"), sql`${quotationEvent.at} < ${at}`,
+  )).orderBy(desc(quotationEvent.at)).limit(1);
   return before?.by === "staff" ? "resubmitted" : "submitted";
 }
 

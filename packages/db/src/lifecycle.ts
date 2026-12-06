@@ -85,8 +85,8 @@ export type QuotationState = {
   fromPortal: boolean;
   /** it is in SAP */
   posted: boolean;
-  /** the move that entered the current step; null for the creation. `since`: something happened after it */
-  entered: { by: "staff" | "client" | "sap"; from: string; since?: boolean } | null;
+  /** the move that entered the current step; null for the creation */
+  entered: { by: "staff" | "client" | "sap"; from: string } | null;
   /** the customer's last Submit; null if never. `since`: something happened after it (an event, an edit) —
    *  a Withdraw is only for a submit nothing has followed */
   submitted: { since: boolean } | null;
