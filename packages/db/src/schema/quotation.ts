@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, customType, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
+  boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Val } from "@confire/config-engine";
+import { bytea } from "./bytea.ts";
 import { configuration, type ProjectInputs } from "./configurator.ts";
 
 // The quotation: Confire's one record for sales work (spec 2026-12-06-quotations-design.md §5.1). Confire's
@@ -83,8 +84,10 @@ export const quotation = pgTable(
   (t) => [
     index("quotation_tenant_step_idx").on(t.tenantId, t.step),
     index("quotation_tenant_card_idx").on(t.tenantId, t.cardCode),
-    // One Confire side per SAP quotation.
-    uniqueIndex("quotation_b1_doc_uq").on(t.tenantId, t.b1Company, t.b1DocEntry).where(sql`${t.b1DocEntry} is not null`),
+    // One Confire side per SAP quotation, an unknown company (null) included: coalesce stands in for NULLS NOT
+    // DISTINCT, which drizzle offers on unique constraints only, and a constraint cannot be partial.
+    uniqueIndex("quotation_b1_doc_uq").on(t.tenantId, sql`coalesce(${t.b1Company}, '')`, t.b1DocEntry)
+      .where(sql`${t.b1DocEntry} is not null`),
   ],
 );
 export type Quotation = typeof quotation.$inferSelect;
@@ -160,14 +163,15 @@ export const quotationEvent = pgTable(
     // Who its notification mail went to (by their own switches), so the timeline can say so.
     mailedTo: text("mailed_to").array(),
   },
-  (t) => [index("quotation_event_quotation_idx").on(t.quotationId, t.at)],
+  (t) => [
+    index("quotation_event_quotation_idx").on(t.quotationId, t.at),
+    // a block's delete sets its events' configuration_id null: without this it scans the table
+    index("quotation_event_configuration_idx").on(t.configurationId),
+  ],
 );
 export type QuotationEvent = typeof quotationEvent.$inferSelect;
 
 // --- its files -------------------------------------------------------------------------------------------
-
-// node-postgres reads bytea as a Buffer and writes one as is.
-export const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 // Attachments in Postgres: a quotation's files, and the tenant's branding logo (`quotationId` null — the one
 // row GET /files/:id serves without a session). Append-only like the timeline: nothing deletes a file. A

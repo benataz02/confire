@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { configuration } from "./configurator.ts";
-import { bytea } from "./quotation.ts";
+import { bytea } from "./bytea.ts";
 import { assistantReport } from "./report.ts";
 
 // The assistant (spec docs/superpowers/specs/2026-10-24-ai-assistant-design.md §4.7): the workspace

@@ -1,6 +1,6 @@
 {
-  "id": "2814a4fb-d9ed-487f-bd42-8d7b53508ec2",
-  "prevId": "8c69e0da-5af8-4f18-87d0-d8b746e9afac",
+  "id": "3ebfa2ef-bfdc-4b5e-885d-87e215355463",
+  "prevId": "3c701091-26b0-41ca-8629-b4be35ae661f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2693,9 +2693,9 @@
               "nulls": "last"
             },
             {
-              "expression": "b1_company",
-              "isExpression": false,
+              "expression": "coalesce(\"b1_company\", '')",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             },
             {
@@ -2817,6 +2817,21 @@
             },
             {
               "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "quotation_event_configuration_idx": {
+          "name": "quotation_event_configuration_idx",
+          "columns": [
+            {
+              "expression": "configuration_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

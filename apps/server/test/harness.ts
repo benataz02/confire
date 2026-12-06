@@ -37,18 +37,22 @@ export async function makeGrant(email: string, values: Partial<typeof licenseGra
   return g!.id;
 }
 
+/** The company a posted test quotation lives in unless said otherwise: the mock agent's (mock-agent.ts). */
+export const TEST_COMPANY = "SBODEMO";
+
 /** A quotation row as tests need it, inserted directly: a draft (`draft` = the CardCode and `lines`) unless
- *  `b1DocEntry` makes it a posted one (no draft, quoted now). Staff-visible unless `clientPrivate`. */
+ *  `b1DocEntry` makes it a posted one (no draft, at `quoted` in TEST_COMPANY, quoted now, unless said
+ *  otherwise). Staff-visible unless `clientPrivate`. */
 export async function makeQuotation(tenantId: string, o: {
   fromPortal?: boolean; cardCode?: string; step?: string; clientPrivate?: boolean; lines?: DraftLine[];
   b1DocEntry?: number; b1Company?: string; salesPersonCode?: number; createdBy?: string;
 } = {}): Promise<{ id: string }> {
   const posted = o.b1DocEntry !== undefined;
   const [q] = await db.insert(quotation).values({
-    tenantId, fromPortal: o.fromPortal ?? false, clientPrivate: o.clientPrivate ?? false, step: o.step ?? "draft",
+    tenantId, fromPortal: o.fromPortal ?? false, clientPrivate: o.clientPrivate ?? false, step: o.step ?? (posted ? "quoted" : "draft"),
     draft: posted ? null : { header: { CardCode: o.cardCode }, lines: o.lines ?? [] },
     cardCode: o.cardCode ?? null, salesPersonCode: o.salesPersonCode ?? null, createdBy: o.createdBy ?? null,
-    b1DocEntry: o.b1DocEntry ?? null, b1Company: o.b1Company ?? null, quotedAt: posted ? new Date() : null,
+    b1DocEntry: o.b1DocEntry ?? null, b1Company: posted ? o.b1Company ?? TEST_COMPANY : null, quotedAt: posted ? new Date() : null,
   }).returning({ id: quotation.id });
   return q!;
 }

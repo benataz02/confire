@@ -77,8 +77,9 @@ ALTER TABLE "deal_quotation" ADD CONSTRAINT "deal_quotation_deal_id_deal_id_fk" 
 ALTER TABLE "deal_quotation" ADD CONSTRAINT "deal_quotation_quotation_id_quotation_id_fk" FOREIGN KEY ("quotation_id") REFERENCES "public"."quotation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "quotation_tenant_step_idx" ON "quotation" USING btree ("tenant_id","step");--> statement-breakpoint
 CREATE INDEX "quotation_tenant_card_idx" ON "quotation" USING btree ("tenant_id","card_code");--> statement-breakpoint
-CREATE UNIQUE INDEX "quotation_b1_doc_uq" ON "quotation" USING btree ("tenant_id","b1_company","b1_doc_entry") WHERE "quotation"."b1_doc_entry" is not null;--> statement-breakpoint
+CREATE UNIQUE INDEX "quotation_b1_doc_uq" ON "quotation" USING btree ("tenant_id",coalesce("b1_company", ''),"b1_doc_entry") WHERE "quotation"."b1_doc_entry" is not null;--> statement-breakpoint
 CREATE INDEX "quotation_event_quotation_idx" ON "quotation_event" USING btree ("quotation_id","at");--> statement-breakpoint
+CREATE INDEX "quotation_event_configuration_idx" ON "quotation_event" USING btree ("configuration_id");--> statement-breakpoint
 CREATE INDEX "quotation_file_quotation_idx" ON "quotation_file" USING btree ("quotation_id");--> statement-breakpoint
 CREATE INDEX "deal_quotation_deal_idx" ON "deal_quotation" USING btree ("deal_id");--> statement-breakpoint
 ALTER TABLE "configuration" ADD CONSTRAINT "configuration_quotation_id_quotation_id_fk" FOREIGN KEY ("quotation_id") REFERENCES "public"."quotation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
