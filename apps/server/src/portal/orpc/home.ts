@@ -9,7 +9,7 @@ import { allows } from "@confire/db/license";
 import { tenantConnector, viaB1 } from "../../sap/b1.ts";
 import { ALWAYS, type DocEntity } from "../doc-fields.ts";
 import { DOCS, refused } from "../../home/open-counts.ts";
-import { advanceSapSteps } from "../../configurator/config-timeline.ts";
+import { advanceSapSteps } from "../../lifecycle/walk.ts";
 import { getUserState, setUserState } from "../../views/ui-views.ts";
 import { figuresOf, FINISHED, nextSql, type Next } from "../journey.ts";
 import { beasOf } from "../../lifecycle/lifecycle.ts";

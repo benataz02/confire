@@ -22,7 +22,7 @@ import {
 } from "../projection.ts";
 import { t } from "../../platform/i18n/index.ts";
 import { nextSql } from "../journey.ts";
-import { projectProgress } from "../../configurator/config-timeline.ts";
+import { projectProgress } from "../../quotations/timeline.ts";
 
 // The client's projects (spec §7, §9, §11) — the portal's word for its requests: one project = one
 // configuration on the request lifecycle, fenced on the seat's company in every read and write. The engine runs here: the page gets the §7.1 projection and the

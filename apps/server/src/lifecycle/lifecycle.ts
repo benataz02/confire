@@ -156,7 +156,7 @@ const fenceCols = { fromPortal: quotation.fromPortal, clientPrivate: quotation.c
  * locked to the creating company; a posted quotation only when `proven` — the CardCode the caller read live
  * off the SAP quotation — is the seat's. The list fields are never the fence.
  */
-function fenced<T extends FenceRow>(row: T | undefined, actor: Actor, proven?: string): T {
+export function fenced<T extends FenceRow>(row: T | undefined, actor: Actor, proven?: string): T {
   if (!row) throw new ORPCError("NOT_FOUND");
   const hidden = actor.side === "internal" ? row.clientPrivate
     : !actor.cardCode || (row.b1DocEntry !== null ? proven !== actor.cardCode

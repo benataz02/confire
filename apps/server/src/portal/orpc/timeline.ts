@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
 import { addComment, type Actor } from "../../lifecycle/lifecycle.ts";
-import { projectDocuments, timelineEvents } from "../../configurator/config-timeline.ts";
+import { projectDocuments, timelineEvents } from "../../quotations/timeline.ts";
 import {
   CreateInputZ, GetStateInputZ, IdInputZ, ListInputZ, SetActiveInputZ, SetStateInputZ, UpdateInputZ, views,
   type ViewCtx,

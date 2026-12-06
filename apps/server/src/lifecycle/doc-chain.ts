@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { readPages, storedQueryRows, type B1Transport } from "@confire/b1";
 import { FIXED_STEPS, type FixedStepKey } from "@confire/db";
 
-// The forward document walk, per line. `configuration.b1DocEntry` is a configuration's way back to its
-// quotation; the quotation's lines say whose each one is (U_CF_Config, config-quote.ts' CONFIG_UDF —
-// several configurations can share one quotation). From there SAP's own line links are followed:
-// every copied line carries BaseType/BaseEntry/BaseLine, whether Confire or the B1 client made the
-// copy, so an order of A's lines moves A and not the B quoted beside it.
+// The forward document walk (quotations spec §5.6). The root is a quotation's `b1_doc_entry`, and every line
+// of it is the quotation's — a block's (tagged U_CF_Config, which the form's grouping and block rewrites read,
+// not the walk), a plain one, or one the SAP client added. From there SAP's own line links are followed:
+// every copied line carries BaseType/BaseEntry/BaseLine, whether Confire or the B1 client made the copy, so
+// an order is the quotation's whichever of its lines it copied, and never a stranger's.
 //
 // One stored SQL query, not the Service Layer's OData: B1's $filter cannot filter a document by its lines
 // (no lambda operators), so each hop was a hand-written $crossjoin — four calls per 25 quotations. The
@@ -74,18 +74,6 @@ export async function quotationsBehind(
   return [...found];
 }
 
-/** Which configurations a quotation line belongs to: its U_CF_Config's when the caller asked about
- *  that configuration; an untagged line (a quotation posted before the tag existed, so only ever one
- *  configuration's) belongs to every configuration the caller says names the quotation. A tag naming
- *  someone else — a sibling since re-quoted elsewhere — belongs to none of them. */
-export function lineOwners(tag: unknown, projects: string[]): string[] {
-  if (tag === null || tag === undefined || tag === "") return projects;
-  return projects.includes(String(tag)) ? [String(tag)] : [];
-}
-
-/** A quotation and the configurations that name it (b1DocEntry, or their `quoted` events). */
-export type QuotationOwners = { docEntry: number; projects: string[] };
-
 /** A hop's own BaseType, the code its lines are known by to the next hop. Invoices are never a base. */
 const TYPE: Record<SapEntity, number> = { Quotations: 23, Orders: 17, DeliveryNotes: 15, Invoices: 13 };
 
@@ -124,11 +112,10 @@ const trimmed = (v: unknown) => String(v ?? "").trim();
 // asked quotations and every order, delivery and invoice line descending from them, with its header. The
 // quotations ride in the parameters, SLOTS
 // per call (the unused ones 0, a DocEntry B1 never gives), so the answer is exactly theirs whether Confire
-// posted them with U_CF_Key or before it existed (hera's 2023 ones). The same crediting runs over its rows,
-// so a line still counts only through a (BaseType, BaseEntry, BaseLine) already credited. No literal in the
-// select list (open-counts.ts): each header's ObjType says which document a row is, and U_CF_Config — on
-// every lines table, as B1 adds a marketing document's line UDF to all of them — is the tag only a
-// quotation line's matters for.
+// posted them or the SAP client made them. The same crediting runs over its rows, so a line still counts only
+// through a (BaseType, BaseEntry, BaseLine) already credited. No literal in the select list (open-counts.ts):
+// each header's ObjType says which document a row is. No UDF either: the walk reads none, so it runs on a
+// company ensureUdfs never touched.
 // Verified on hera (10.0, MSSQL, 2026-11-24): `BETWEEN :lo AND :hi` is refused with 701 "Invalid SQL
 // syntax" (`>=`/`<=` pass, as do joins, UNION, IN (SELECT …), IS NOT NULL and a UDF column); and
 // (2026-11-25) a parameter inside `IN (…)` — `Q.DocEntry IN (:q1, :q2)` — makes the create POST drop the
@@ -138,7 +125,7 @@ const trimmed = (v: unknown) => String(v ?? "").trim();
 // equality in WHERE rather than a two-condition ON.
 // ponytail: 50 quotations per call (a board's usual quoted cards in one); more slots if boards outgrow it.
 const SLOTS = 50;
-const COLS = "H.ObjType, L.DocEntry, L.LineNum, L.BaseType, L.BaseEntry, L.BaseLine, L.U_CF_Config, L.ShipDate, " +
+const COLS = "H.ObjType, L.DocEntry, L.LineNum, L.BaseType, L.BaseEntry, L.BaseLine, L.ShipDate, " +
   "H.DocNum, H.DocDate, H.DocStatus, H.CardCode, H.DocTotal";
 const OURS = `(${Array.from({ length: SLOTS }, (_, i) => `Q.DocEntry = :q${i + 1}`).join(" OR ")})`;
 const CHAIN_SQL = [
@@ -180,7 +167,7 @@ export function sqlPairs(rows: Record<string, unknown>[]): Record<SapEntity, Rec
       },
       [`${entity}/DocumentLines`]: {
         LineNum: Number(col("LineNum")), BaseType: Number(col("BaseType")), BaseEntry: Number(col("BaseEntry")),
-        BaseLine: Number(col("BaseLine")), U_CF_Config: col("U_CF_Config") ?? null, ShipDate: isoDay(col("ShipDate")),
+        BaseLine: Number(col("BaseLine")), ShipDate: isoDay(col("ShipDate")),
       },
     });
   }
@@ -192,8 +179,8 @@ export function sqlPairs(rows: Record<string, unknown>[]): Record<SapEntity, Rec
 type ChainTransport = Pick<B1Transport, "sqlQuery" | "createEntity" | "readNext">;
 
 /** CHAIN_SQL's rows for these quotations, SLOTS a call. A SAP that refuses it (no SQL authorization, a table
- *  missing from b1s_sqltable.conf, a B1 before 10.0 FP 2011, U_CF_Config not made yet — ensureUdfs makes it)
- *  fails the walk: there is no other way to read the chain. */
+ *  missing from b1s_sqltable.conf, a B1 before 10.0 FP 2011) fails the walk: there is no other way to read
+ *  the chain. */
 async function chainRows(b1: ChainTransport, entries: number[]): Promise<Record<string, unknown>[]> {
   const rows: Record<string, unknown>[] = [];
   for (let i = 0; i < entries.length; i += SLOTS) {
@@ -206,61 +193,48 @@ async function chainRows(b1: ChainTransport, entries: number[]): Promise<Record<
 }
 
 /**
- * What SAP made of each configuration's lines: configuration → quotation → the orders, deliveries
- * and invoices descending from that configuration's lines of that quotation, and with `beas` the work
- * orders and reclamations on those orders' lines (a hop's documents newest first; hops oldest first).
- * One stored SQL query for SAP's documents (CHAIN_SQL, a call per 50 quotations). A line is credited only
- * through a (BaseType, BaseEntry, BaseLine) already credited, so a reply wider than the filter (the test
- * agent, which ignores filters) credits nothing to anyone, and DocEntry, numbered per document
- * type, never confuses order 10 with delivery 10.
+ * What SAP made of each quotation: the orders, deliveries and invoices descending from any of its lines, and
+ * with `beas` the work orders and reclamations on those orders' lines (a hop's documents newest first; hops
+ * oldest first), by `quotationId`. One stored SQL query for SAP's documents (CHAIN_SQL, a call per 50
+ * quotations). A line is credited only through a (BaseType, BaseEntry, BaseLine) already credited, so a reply
+ * wider than the filter (the test agent's unfiltered fixtures) credits nothing to anyone, and DocEntry,
+ * numbered per document type, never confuses order 10 with delivery 10. One document may carry two
+ * quotations' lines (an order of both): each gets it.
  * A Beas read that fails (Beas down, a refused query) never fails the SAP walk: its documents are left
  * out and `onBeasFailure` hears of it, so the caller neither enters nor leaves a Beas step on it.
  */
-export async function lineChain(
-  b1: ChainTransport, quotations: QuotationOwners[],
+export async function quotationChain(
+  b1: ChainTransport, roots: { quotationId: string; docEntry: number }[],
   o: { beas?: B1Transport; onBeasFailure?: (e: unknown) => void } = {},
-): Promise<Map<string, Map<number, ChainDoc[]>>> {
-  const out = new Map<string, Map<number, ChainDoc[]>>();
-  if (!quotations.length) return out;
+): Promise<Map<string, ChainDoc[]>> {
+  const out = new Map<string, ChainDoc[]>();
+  if (!roots.length) return out;
   const add = (owner: string, doc: ChainDoc) => {
-    const [project, q] = owner.split("|") as [string, string];
-    const byQ = out.get(project) ?? new Map<number, ChainDoc[]>();
-    out.set(project, byQ);
-    const docs = byQ.get(Number(q)) ?? [];
-    byQ.set(Number(q), docs);
+    const docs = out.get(owner) ?? [];
+    out.set(owner, docs);
     // One entry per document; its due is the earliest of the owner's lines on it. A copy: owners share `doc`.
     const had = docs.find((d) => d.entity === doc.entity && d.docEntry === doc.docEntry);
     if (!had) docs.push({ ...doc });
     else if (doc.due && (!had.due || doc.due < had.due)) had.due = doc.due;
   };
-  /** `<type>:<docEntry>:<LineNum>` → owners, as `<project>|<quotation>` */
+  /** `<type>:<docEntry>:<LineNum>` → the quotations it is a line of, or descends from */
   const credit = new Map<string, Set<string>>();
-  const asked = new Map(quotations.map((q) => [q.docEntry, q.projects]));
+  const owners = new Map<number, string[]>();
+  for (const r of roots) owners.set(r.docEntry, [...(owners.get(r.docEntry) ?? []), r.quotationId]);
 
-  /** The quotations' own lines: whose each one is (lineOwners). */
-  const creditQuotations = (pairs: Record<string, unknown>[]) => {
-    for (const p of pairs) {
-      const q = Number((p.Quotations as Record<string, unknown> | undefined)?.DocEntry ?? 0);
-      const l = (p["Quotations/DocumentLines"] ?? {}) as Record<string, unknown>;
-      const projects = asked.get(q);
-      if (!projects) continue;
-      const owners = lineOwners(l.U_CF_Config, projects).map((pr) => `${pr}|${q}`);
-      if (owners.length) credit.set(`23:${q}:${Number(l.LineNum)}`, new Set(owners));
-    }
-  };
   /** One hop's documents, credited through lines already credited; answers them, DocEntry → DocNum. */
   const creditHop = (entity: SapEntity, pairs: Record<string, unknown>[]): Map<number, number> => {
     const credited = new Map<number, number>();
     for (const p of pairs) {
       const d = (p[entity] ?? {}) as Record<string, unknown>;
       const l = (p[`${entity}/DocumentLines`] ?? {}) as Record<string, unknown>;
-      const owners = credit.get(`${Number(l.BaseType)}:${Number(l.BaseEntry)}:${Number(l.BaseLine)}`);
+      const by = credit.get(`${Number(l.BaseType)}:${Number(l.BaseEntry)}:${Number(l.BaseLine)}`);
       const docEntry = Number(d.DocEntry ?? 0);
-      if (!owners || !docEntry) continue;
-      credit.set(`${TYPE[entity]}:${docEntry}:${Number(l.LineNum)}`, owners);
+      if (!by || !docEntry) continue;
+      credit.set(`${TYPE[entity]}:${docEntry}:${Number(l.LineNum)}`, by);
       const doc = { ...docOf(entity, d), due: String(l.ShipDate ?? "") || undefined };
       credited.set(docEntry, doc.docNum);
-      for (const ow of owners) add(ow, doc);
+      for (const ow of by) add(ow, doc);
     }
     return credited;
   };
@@ -274,8 +248,13 @@ export async function lineChain(
     }
   };
 
-  const pairs = sqlPairs(await chainRows(b1, quotations.map((q) => q.docEntry)));
-  creditQuotations(pairs.Quotations);
+  const pairs = sqlPairs(await chainRows(b1, [...owners.keys()]));
+  // The roots' own lines, every one the quotation's.
+  for (const p of pairs.Quotations) {
+    const q = Number((p.Quotations as Record<string, unknown> | undefined)?.DocEntry ?? 0);
+    const l = (p["Quotations/DocumentLines"] ?? {}) as Record<string, unknown>;
+    if (owners.has(q)) credit.set(`23:${q}:${Number(l.LineNum)}`, new Set(owners.get(q)));
+  }
   // Hops in order: a delivery is credited through an order line, an invoice through either.
   const orders = creditHop("Orders", pairs.Orders);
   creditHop("DeliveryNotes", pairs.DeliveryNotes);
@@ -354,13 +333,13 @@ async function reclamations(
   }
 }
 
-/** The fixed step a configuration's documents reached, and the document that took it there: the latest of
+/** The fixed step a quotation's documents reached, and the document that took it there: the latest of
  *  that step. */
 export type FurthestStep = { step: FixedStepKey; entity: ChainEntity; docEntry: number; docNum: number; at: string };
 const STEP_OF: Partial<Record<ChainEntity, FixedStepKey>> = {
   Orders: "ordered", Workorder: "in_production", DeliveryNotes: "delivered", Invoices: "invoiced",
 };
-/** When a configuration's goods are due while they are on their way: in production, its work orders'
+/** When a quotation's goods are due while they are on their way: in production, its work orders'
  *  earliest DeliveryDate (else its orders'); ordered, its order lines' earliest ShipDate. None before an
  *  order or once delivered — the board's date. */
 export function dueOf(docs: ChainDoc[], step: string): string | null {
@@ -371,7 +350,7 @@ export function dueOf(docs: ChainDoc[], step: string): string | null {
 
 const rank = (s: FixedStepKey) => FIXED_STEPS.findIndex((f) => f.key === s);
 
-/** A configuration's chain read: the latest document of the furthest fixed step (the reclamation overlay
+/** A quotation's chain read: the latest document of the furthest fixed step (the reclamation overlay
  *  aside, it moves forward only) and the latest open reclamation, apart — the overlay rides on top. */
 export function furthestOf(docs: ChainDoc[]): { furthest: FurthestStep | null; reclamation: ChainDoc | null } {
   let best: FurthestStep | null = null;

@@ -11,16 +11,34 @@ import { CHAIN_CODE } from "../src/lifecycle/doc-chain.ts";
 export type MockStore = Record<string, Record<string, unknown>[]>;
 
 const OBJ_TYPE: Record<string, string> = { Quotations: "23", Orders: "17", DeliveryNotes: "15", Invoices: "13" };
-/** doc-chain's stored query (CHAIN_SQL) answered off the documents the crossjoins read: one row per line
- *  with its header, every document of the store — the filter ignored, as the crossjoin's is. */
-export function chainSqlRows(store: MockStore): Record<string, unknown>[] {
-  return Object.entries(OBJ_TYPE).flatMap(([set, ObjType]) => (store[set] ?? []).flatMap((d) =>
-    ((d.DocumentLines as Record<string, unknown>[] | undefined) ?? []).map((l) => ({
+type Row = Record<string, unknown>;
+const linesOf = (d: Row | undefined) => (d?.DocumentLines as Row[] | undefined) ?? [];
+const BASE_SET: Record<number, string> = { 17: "Orders", 15: "DeliveryNotes" };
+
+/** doc-chain's stored query (CHAIN_SQL) answered off the store: one row per line with its header. With `roots`
+ *  (the query's parameters) only the lines of those quotations and the lines descending from them, as SAP
+ *  answers; without, every document's, so a caller's attribution alone has to keep strangers out. */
+export function chainSqlRows(store: MockStore, roots?: number[]): Row[] {
+  /** The quotation a line descends from, through its base lines — an order line's base is the quotation itself. */
+  const rootOf = (set: string, d: Row, l: Row): number | undefined => {
+    if (set === "Quotations") return Number(d.DocEntry);
+    if (Number(l.BaseType) === 23) return set === "Orders" ? Number(l.BaseEntry) : undefined;
+    const base = BASE_SET[Number(l.BaseType)];
+    const bd = base ? store[base]?.find((x) => x.DocEntry === l.BaseEntry) : undefined;
+    const bl = linesOf(bd).find((x) => x.LineNum === l.BaseLine);
+    return bd && bl ? rootOf(base!, bd, bl) : undefined;
+  };
+  return Object.entries(OBJ_TYPE).flatMap(([set, ObjType]) => (store[set] ?? []).flatMap((d) => linesOf(d)
+    .filter((l) => !roots || roots.includes(rootOf(set, d, l) ?? -1))
+    .map((l) => ({
       ObjType, DocEntry: d.DocEntry, LineNum: l.LineNum, BaseType: l.BaseType ?? -1, BaseEntry: l.BaseEntry ?? null,
-      BaseLine: l.BaseLine ?? null, U_CF_Config: l.U_CF_Config ?? null, ShipDate: l.ShipDate ?? null, DocNum: d.DocNum, DocDate: d.DocDate,
+      BaseLine: l.BaseLine ?? null, ShipDate: l.ShipDate ?? null, DocNum: d.DocNum, DocDate: d.DocDate,
       DocStatus: d.DocumentStatus === "bost_Close" ? "C" : "O", CardCode: d.CardCode, DocTotal: d.DocTotal,
     }))));
 }
+
+/** A stored query's `:name` parameters off its `List?q1=7&q2=0` query string — the chain's roots (0 is a free slot). */
+const chainRoots = (qs: string) => [...new URLSearchParams(qs)].filter(([k]) => /^q\d+$/.test(k)).map(([, v]) => Number(v)).filter((v) => v > 0);
 
 const SECRET = "test-agent-secret";
 
@@ -270,7 +288,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
         case "/sql": {
           // Answers once the query exists (a POST to SQLQueries made it), from `SQLQueries#<code>`.
           if (!rows.some((r) => r.SqlCode === body.key)) return fail(404, -2028, "No matching records found");
-          const answer = store[`SQLQueries#${body.key}`] ?? (body.key === CHAIN_CODE ? chainSqlRows(store) : []);
+          const answer = store[`SQLQueries#${body.key}`] ?? (body.key === CHAIN_CODE ? chainSqlRows(store, chainRoots(body.qs)) : []);
           return Response.json({ status: 200, data: page(answer, body) });
         }
         case "/print": {
