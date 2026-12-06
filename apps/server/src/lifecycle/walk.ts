@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { db, fixedTarget, lifecycleOf, quotation } from "@confire/db";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
 import { dueOf, furthestOf, quotationChain, type ChainEntity } from "./doc-chain.ts";
-import { adoptPosted, beasOf, enterFixed, listFieldsOf } from "./lifecycle.ts";
+import { adoptPosted, beasOf, enterFixed, listFieldsOf, type ListFields } from "./lifecycle.ts";
 import { t } from "../platform/i18n/index.ts";
 
 // How far SAP has taken a quotation (quotations spec §5.6), and Confire's side of one the SAP client made (§5.1,
@@ -20,6 +20,8 @@ import { t } from "../platform/i18n/index.ts";
  * drops back. The move is decided in memory first (fixedTarget): only a real move opens a transaction.
  * `credit`: the copy that made a document through Confire — its maker is the actor of the move that document
  * causes; every other move a walk finds is SAP's own (null).
+ * Each walk also refreshes the list fields off the root's header the chain query read (§5.1: an edit made in
+ * the SAP client shows on the board after it), one UPDATE per quotation whose fields changed.
  * Answers how many moved, and each one's due date while its goods are on their way (dueOf: the board's date).
  * ponytail: a 12-month window after the last fixed step, and on `reclamation` 12 months after it opened (a
  * reclamation Beas never finishes is not walked forever); a workspace setting if a tenant's warranty runs longer.
@@ -34,7 +36,11 @@ export async function advanceSapSteps(
   if (!companyDb) return { changed: 0, due };
   // Read Beas when the agent serves it (spec §5.2).
   const withBeas = await beasOf(db, tenantId);
-  const open = await db.select({ id: quotation.id, docEntry: quotation.b1DocEntry, step: quotation.step })
+  const open = await db.select({
+    id: quotation.id, docEntry: quotation.b1DocEntry, step: quotation.step,
+    cardCode: quotation.cardCode, cardName: quotation.cardName, salesPersonCode: quotation.salesPersonCode,
+    docNum: quotation.docNum, docTotal: quotation.docTotal, currency: quotation.currency,
+  })
     .from(quotation)
     .where(and(
       eq(quotation.tenantId, tenantId), inArray(quotation.id, quotationIds),
@@ -47,11 +53,13 @@ export async function advanceSapSteps(
     ));
   if (!open.length) return { changed: 0, due };
   let beasRead = withBeas;
-  const found = await viaB1(() => quotationChain(b1, open.map((q) => ({ quotationId: q.id, docEntry: q.docEntry! })),
+  const { chains: found, heads } = await viaB1(() => quotationChain(b1, open.map((q) => ({ quotationId: q.id, docEntry: q.docEntry! })),
     { beas: withBeas ? conn.beas : undefined, onBeasFailure: () => { beasRead = false; } }));
   const by = (entity: ChainEntity) => (credit && credit.entity === entity ? credit.userId : null);
   let changed = 0;
   for (const q of open) {
+    const head = heads.get(q.id);
+    if (head) await refreshListFields(q, listFieldsOf(head));
     const steps = lifecycleOf({ beas: withBeas, at: q.step });
     const docs = found.get(q.id) ?? [];
     const { furthest, reclamation } = furthestOf(docs);
@@ -79,9 +87,18 @@ export async function advanceSapSteps(
   return { changed, due };
 }
 
+/** The list fields as SAP has them now, written only when one differs (numeric doc_total compared as a number).
+ *  Not `updated_at`: that stamps a write of the quotation's content (submit's stale check), and this is a mirror. */
+async function refreshListFields(q: ListFields & { id: string }, now: ListFields) {
+  const same = (Object.keys(now) as (keyof ListFields)[]).every((k) =>
+    k === "docTotal" ? (q.docTotal === null ? null : Number(q.docTotal)) === (now.docTotal === null ? null : Number(now.docTotal)) : q[k] === now[k]);
+  if (!same) await db.update(quotation).set(now).where(eq(quotation.id, q.id));
+}
+
 /**
  * Confire's side of SAP quotation `docEntry` in the agent's company, made on the first Confire write that needs
- * one (§5.1): an existing side as is; else one read of the SAP quotation (its list fields; a DocEntry SAP does
+ * one (§5.1): an existing side as is (walked again while it has no SAP step yet, so a first walk that failed —
+ * the agent down — does not leave it at `quoted` until a board's walk); else one read of the SAP quotation (its list fields; a DocEntry SAP does
  * not have is NOT_FOUND), adoptPosted, and a walk, so it starts at the step its documents reached (§5.4). Two
  * first writes at once agree on one side (adoptPosted). Unfenced: the caller has already decided the actor may
  * see the quotation. `userId`: whoever's write needs it; null for a background one.
@@ -90,10 +107,13 @@ export async function sideFor(tenantId: string, docEntry: number, userId: string
   const { b1, companyDb } = await tenantConnector(tenantId);
   // An agent that has not yet said which company it serves cannot name the quotation.
   if (!companyDb) throw new ORPCError("SERVICE_UNAVAILABLE", { message: t("SAP_UNREACHABLE") });
-  const [had] = await db.select({ id: quotation.id }).from(quotation).where(and(
+  const [had] = await db.select({ id: quotation.id, sapStepAt: quotation.sapStepAt }).from(quotation).where(and(
     eq(quotation.tenantId, tenantId), eq(quotation.b1Company, companyDb), eq(quotation.b1DocEntry, docEntry),
   )).limit(1);
-  if (had) return had.id;
+  if (had) {
+    if (had.sapStepAt === null) await advanceSapSteps(tenantId, [had.id]);
+    return had.id;
+  }
   const head = (await viaB1(() => b1.readEntity("Quotations", docEntry, {
     select: ["DocEntry", "DocNum", "CardCode", "CardName", "SalesPersonCode", "DocTotal", "DocCurrency"],
   }))).data as Record<string, unknown>;

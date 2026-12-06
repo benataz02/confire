@@ -7,7 +7,6 @@ import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../pla
 import { staffOf } from "../notifications/notifications.ts";
 import { addComment, assign, beasOf, staffVisible } from "../lifecycle/lifecycle.ts";
 import { stepFields, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
-import { projectDocuments, timelineEvents } from "../quotations/timeline.ts";
 
 // Portal → Requests (spec §10, §11): the clients' requests from their first submit on. Staff move them
 // with configs.move (accept, send back, decline are moves, lifecycle spec 2026-11-29); quote stays

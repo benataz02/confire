@@ -53,20 +53,33 @@ test("an order of any line moves the whole quotation", async () => {
     Quotations: [doc(7, "2026-09-01", [0, 1, 2, 3].map((LineNum) => ({ LineNum, U_CF_Config: LineNum < 2 ? "blk" : null })))],
     Orders: [doc(70, "2026-10-01", [from(0, 23, 7, 3)])], // line 3 only, a plain line
   });
-  expect(names((await quotationChain(b1, [{ quotationId: "Q7", docEntry: 7 }])).get("Q7"))).toEqual(["Orders:70"]);
+  expect(names((await quotationChain(b1, [{ quotationId: "Q7", docEntry: 7 }])).chains.get("Q7"))).toEqual(["Orders:70"]);
 });
 
 test("quotationChain: each quotation gets the documents of its own lines, every line its own", async () => {
-  const r = await quotationChain(fake(), [{ quotationId: "Q1", docEntry: 1 }, { quotationId: "Q2", docEntry: 2 }]);
+  const { chains: r, heads } = await quotationChain(fake(), [{ quotationId: "Q1", docEntry: 1 }, { quotationId: "Q2", docEntry: 2 }]);
   // A hop newest first.
   expect(names(r.get("Q1"))).toEqual(["Orders:12", "Orders:10", "DeliveryNotes:20", "Invoices:30"]);
   expect(names(r.get("Q2"))).toEqual(["Orders:11", "Invoices:31"]);
   expect(r.size).toBe(2); // order 19's quotation was never asked for
+  // Each root's header as the query read it: the list fields' source.
+  expect([...heads.keys()]).toEqual(["Q1", "Q2"]);
+  expect(heads.get("Q2")).toMatchObject({ DocEntry: 2, DocNum: 2, CardCode: "C1" });
+});
+
+test("furthestOf: the highest step, then the latest of it", () => {
+  const d = (entity: ChainDoc["entity"], docEntry: number, docDate: string): ChainDoc =>
+    ({ entity, docEntry, docNum: docEntry, docDate, docTotal: 0, docStatus: "bost_Open", cardCode: "C1" });
+  expect(furthestOf([d("Orders", 1, "2026-10-01"), d("Invoices", 3, "2026-10-02"), d("DeliveryNotes", 2, "2026-10-09")]).furthest)
+    .toEqual({ step: "invoiced", entity: "Invoices", docEntry: 3, docNum: 3, at: "2026-10-02" });
+  expect(furthestOf([d("Orders", 1, "2026-10-01T00:00:00Z"), d("Orders", 2, "2026-10-05T00:00:00Z")]).furthest)
+    .toEqual({ step: "ordered", entity: "Orders", docEntry: 2, docNum: 2, at: "2026-10-05" });
+  expect(furthestOf([])).toEqual({ furthest: null, reclamation: null });
 });
 
 test("quotationChain: no quotations, no SAP call", async () => {
   const b1 = fake();
-  expect((await quotationChain(b1, [])).size).toBe(0);
+  expect((await quotationChain(b1, [])).chains.size).toBe(0);
   expect(b1.sqlCalls).toBe(0);
 });
 
@@ -88,12 +101,12 @@ test("quotationChain: SAP refusing the query fails the walk — there is no othe
 test("sqlPairs: HANA's upper-cased columns, SQL's compact dates, a hop newest first", () => {
   const row = (DOCENTRY: number, DOCDATE: string) => ({
     OBJTYPE: "17", DOCENTRY, LINENUM: 0, BASETYPE: 23, BASEENTRY: 1, BASELINE: 0, SHIPDATE: "20261120",
-    DOCNUM: DOCENTRY, DOCDATE, DOCSTATUS: "C", CARDCODE: "C1 ", DOCTOTAL: "12.5",
+    DOCNUM: DOCENTRY, DOCDATE, DOCSTATUS: "C", CARDCODE: "C1 ", DOCTOTAL: "12.5", CARDNAME: "Fagor ", SLPCODE: 4, DOCCUR: "EUR",
   });
   const p = sqlPairs([row(10, "20261001"), row(11, "2026-10-03T00:00:00Z"), { ...row(12, "2026-10-02"), OBJTYPE: "202" }]);
   expect(p.Orders.map((x) => x.Orders)).toEqual([
-    { DocEntry: 11, DocNum: 11, DocDate: "2026-10-03", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1" },
-    { DocEntry: 10, DocNum: 10, DocDate: "2026-10-01", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1" },
+    { DocEntry: 11, DocNum: 11, DocDate: "2026-10-03", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1", CardName: "Fagor", SalesPersonCode: 4, DocCurrency: "EUR" },
+    { DocEntry: 10, DocNum: 10, DocDate: "2026-10-01", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1", CardName: "Fagor", SalesPersonCode: 4, DocCurrency: "EUR" },
   ]);
   expect(p.Orders[0]!["Orders/DocumentLines"]).toEqual({ LineNum: 0, BaseType: 23, BaseEntry: 1, BaseLine: 0, ShipDate: "2026-11-20" });
 });
@@ -104,7 +117,7 @@ test("quotationChain: DocEntry is per document type — an unrelated delivery 10
     Orders: [doc(10, "2026-10-01", [from(0, 23, 1, 0)])],
     DeliveryNotes: [doc(10, "2026-12-31", [from(0, 17, 77, 0)])],
   });
-  expect(names((await quotationChain(b1, [{ quotationId: "Q1", docEntry: 1 }])).get("Q1"))).toEqual(["Orders:10"]);
+  expect(names((await quotationChain(b1, [{ quotationId: "Q1", docEntry: 1 }])).chains.get("Q1"))).toEqual(["Orders:10"]);
 });
 
 test("quotationChain: a copy of a line the quotation does not have is not followed", async () => {
@@ -113,7 +126,7 @@ test("quotationChain: a copy of a line the quotation does not have is not follow
     Orders: [doc(10, "2026-10-01", [from(0, 23, 1, 5)]), doc(11, "2026-10-02", [from(0, 23, 1, 0)])],
     DeliveryNotes: [doc(20, "2026-10-03", [from(0, 17, 10, 0)])], // order 10's line, itself never credited
   });
-  expect(names((await quotationChain(b1, [{ quotationId: "Q1", docEntry: 1 }])).get("Q1"))).toEqual(["Orders:11"]);
+  expect(names((await quotationChain(b1, [{ quotationId: "Q1", docEntry: 1 }])).chains.get("Q1"))).toEqual(["Orders:11"]);
 });
 
 // Beas (pipelines spec §5.3): a work order position names its sales order by DocNum (BaseType 'K') and
@@ -159,7 +172,7 @@ const ONE = [{ quotationId: "A", docEntry: 1 }];
 
 test("quotationChain with Beas: work orders and reclamations follow the order's lines — A's never move B", async () => {
   const beas = fakeBeas();
-  const r = await quotationChain(fake(SAP_FOR_BEAS as never), BOTH, { beas: beas as never });
+  const { chains: r } = await quotationChain(fake(SAP_FOR_BEAS as never), BOTH, { beas: beas as never });
   expect(names(r.get("A"))).toEqual(["Orders:10", "Workorder:501", "Reclamation:7", "Reclamation:8"]);
   expect(names(r.get("B"))).toEqual(["Orders:10", "Workorder:502", "Reclamation:9"]);
   const recl = r.get("A")!.filter((d) => d.entity === "Reclamation");
@@ -180,7 +193,7 @@ test("quotationChain with Beas: work orders and reclamations follow the order's 
 test("quotationChain: a Beas failure leaves SAP's documents and says so", async () => {
   let failed = false;
   const beas = { readEntitySet: async () => { throw new Error("503"); } };
-  const r = await quotationChain(fake(SAP_FOR_BEAS as never), ONE,
+  const { chains: r } = await quotationChain(fake(SAP_FOR_BEAS as never), ONE,
     { beas: beas as never, onBeasFailure: () => { failed = true; } });
   expect(names(r.get("A"))).toEqual(["Orders:10"]);
   expect(failed).toBe(true);

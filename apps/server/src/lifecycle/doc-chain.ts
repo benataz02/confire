@@ -115,7 +115,8 @@ const trimmed = (v: unknown) => String(v ?? "").trim();
 // posted them or the SAP client made them. The same crediting runs over its rows, so a line still counts only
 // through a (BaseType, BaseEntry, BaseLine) already credited. No literal in the select list (open-counts.ts):
 // each header's ObjType says which document a row is. No UDF either: the walk reads none, so it runs on a
-// company ensureUdfs never touched.
+// company ensureUdfs never touched. A quotation row's header (CardName, SlpCode, DocCur beside the rest) is the
+// root's: the walk refreshes the quotation's list fields from it (spec §5.1).
 // Verified on hera (10.0, MSSQL, 2026-11-24): `BETWEEN :lo AND :hi` is refused with 701 "Invalid SQL
 // syntax" (`>=`/`<=` pass, as do joins, UNION, IN (SELECT …), IS NOT NULL and a UDF column); and
 // (2026-11-25) a parameter inside `IN (…)` — `Q.DocEntry IN (:q1, :q2)` — makes the create POST drop the
@@ -126,7 +127,7 @@ const trimmed = (v: unknown) => String(v ?? "").trim();
 // ponytail: 50 quotations per call (a board's usual quoted cards in one); more slots if boards outgrow it.
 const SLOTS = 50;
 const COLS = "H.ObjType, L.DocEntry, L.LineNum, L.BaseType, L.BaseEntry, L.BaseLine, L.ShipDate, " +
-  "H.DocNum, H.DocDate, H.DocStatus, H.CardCode, H.DocTotal";
+  "H.DocNum, H.DocDate, H.DocStatus, H.CardCode, H.DocTotal, H.CardName, H.SlpCode, H.DocCur";
 const OURS = `(${Array.from({ length: SLOTS }, (_, i) => `Q.DocEntry = :q${i + 1}`).join(" OR ")})`;
 const CHAIN_SQL = [
   `SELECT ${COLS} FROM QUT1 L INNER JOIN OQUT H ON H.DocEntry = L.DocEntry INNER JOIN OQUT Q ON Q.DocEntry = L.DocEntry WHERE ${OURS}`,
@@ -164,6 +165,9 @@ export function sqlPairs(rows: Record<string, unknown>[]): Record<SapEntity, Rec
         DocEntry: Number(col("DocEntry")), DocNum: Number(col("DocNum") ?? 0), DocDate: isoDay(col("DocDate")),
         DocTotal: Number(col("DocTotal") ?? 0), DocumentStatus: trimmed(col("DocStatus")), // 'O'/'C'
         CardCode: trimmed(col("CardCode")),
+        // Its list fields, by SAP's Service Layer names (listFieldsOf); SlpCode -1 is "none".
+        CardName: trimmed(col("CardName")), SalesPersonCode: col("SlpCode") == null ? null : Number(col("SlpCode")),
+        DocCurrency: trimmed(col("DocCur")),
       },
       [`${entity}/DocumentLines`]: {
         LineNum: Number(col("LineNum")), BaseType: Number(col("BaseType")), BaseEntry: Number(col("BaseEntry")),
@@ -199,16 +203,19 @@ async function chainRows(b1: ChainTransport, entries: number[]): Promise<Record<
  * quotations). A line is credited only through a (BaseType, BaseEntry, BaseLine) already credited, so a reply
  * wider than the filter (the test agent's unfiltered fixtures) credits nothing to anyone, and DocEntry,
  * numbered per document type, never confuses order 10 with delivery 10. One document may carry two
- * quotations' lines (an order of both): each gets it.
+ * quotations' lines (an order of both): each gets it. `heads`: each root's SAP header as the query read it
+ * (Service Layer field names: CardCode, CardName, SalesPersonCode, DocNum, DocTotal, DocCurrency), by
+ * `quotationId` — absent for a root SAP answered no line of.
  * A Beas read that fails (Beas down, a refused query) never fails the SAP walk: its documents are left
  * out and `onBeasFailure` hears of it, so the caller neither enters nor leaves a Beas step on it.
  */
 export async function quotationChain(
   b1: ChainTransport, roots: { quotationId: string; docEntry: number }[],
   o: { beas?: B1Transport; onBeasFailure?: (e: unknown) => void } = {},
-): Promise<Map<string, ChainDoc[]>> {
+): Promise<{ chains: Map<string, ChainDoc[]>; heads: Map<string, Record<string, unknown>> }> {
   const out = new Map<string, ChainDoc[]>();
-  if (!roots.length) return out;
+  const heads = new Map<string, Record<string, unknown>>();
+  if (!roots.length) return { chains: out, heads };
   const add = (owner: string, doc: ChainDoc) => {
     const docs = out.get(owner) ?? [];
     out.set(owner, docs);
@@ -253,14 +260,16 @@ export async function quotationChain(
   for (const p of pairs.Quotations) {
     const q = Number((p.Quotations as Record<string, unknown> | undefined)?.DocEntry ?? 0);
     const l = (p["Quotations/DocumentLines"] ?? {}) as Record<string, unknown>;
-    if (owners.has(q)) credit.set(`23:${q}:${Number(l.LineNum)}`, new Set(owners.get(q)));
+    if (!owners.has(q)) continue;
+    credit.set(`23:${q}:${Number(l.LineNum)}`, new Set(owners.get(q)));
+    for (const id of owners.get(q)!) heads.set(id, p.Quotations as Record<string, unknown>);
   }
   // Hops in order: a delivery is credited through an order line, an invoice through either.
   const orders = creditHop("Orders", pairs.Orders);
   creditHop("DeliveryNotes", pairs.DeliveryNotes);
   creditHop("Invoices", pairs.Invoices);
   await withBeas(orders);
-  return out;
+  return { chains: out, heads };
 }
 
 /** The order lines' Beas documents: work orders (their positions name the order line, then one read of

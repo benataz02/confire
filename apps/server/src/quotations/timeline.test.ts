@@ -41,7 +41,10 @@ test("documents: every SAP quotation it has had, newest first, each with what SA
     .toEqual([[7, true, ["Orders:70"]], [6, false, []]]);
   // The customer reads it only when SAP says the quotation is theirs.
   expect((await quotationDocuments(w.tenantId, id, w.customer("C1"))).quotations.length).toBe(2);
+  // Another company's customer costs one read, of the current quotation, before NOT_FOUND.
+  const before = agent.calls.length;
   expect(await failure(quotationDocuments(w.tenantId, id, w.customer("C2")))).toBe("NOT_FOUND");
+  expect(agent.calls.slice(before).map((c) => `${c.route}:${c.body.key}`)).toEqual(["/entity:7"]);
 });
 
 test("documents: a draft has none, and asks SAP nothing", async () => {

@@ -85,9 +85,6 @@ const TWO_WAY = [
   "assistant <-> reports",
   "billing <-> sap",
   "configurator <-> masterdata",
-  // Only while configurator/requests-router.ts (deleted with the quotations router, quotations plan Task 9)
-  // serves the timeline from quotations/timeline.ts.
-  "configurator <-> quotations",
   "configurator <-> sap",
   "crm <-> platform",
   "documents <-> entities",

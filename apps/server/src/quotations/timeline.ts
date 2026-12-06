@@ -108,7 +108,7 @@ export async function quotationDocuments(tenantId: string, quotationId: string, 
     // ponytail: one header read per SAP quotation plus one walk, on every timeline open. Cache on the event row
     // if it ever shows up in a trace.
     const heads = new Map<number, ChainDoc>();
-    for (const docEntry of entries) {
+    const read = async (docEntry: number) => {
       const q = (await b1.readEntity("Quotations", docEntry, {
         select: ["DocEntry", "DocNum", "DocDate", "DocTotal", "DocumentStatus", "CardCode"],
       })).data as Record<string, unknown>;
@@ -116,17 +116,21 @@ export async function quotationDocuments(tenantId: string, quotationId: string, 
         entity: "Quotations", docEntry, docNum: Number(q.DocNum ?? 0), docDate: String(q.DocDate ?? ""),
         docTotal: Number(q.DocTotal ?? 0), docStatus: String(q.DocumentStatus ?? ""), cardCode: String(q.CardCode ?? ""),
       });
-    }
-    fenced(row, actor, heads.get(row.b1DocEntry!)?.cardCode);
+    };
+    // The current one first: it is the customer's proof, so a foreign id costs one read before NOT_FOUND.
+    const current = entries.find((e) => e === row.b1DocEntry && row.b1Company === companyDb);
+    if (current !== undefined) await read(current);
+    fenced(row, actor, current === undefined ? undefined : heads.get(current)!.cardCode);
+    for (const docEntry of entries) if (!heads.has(docEntry)) await read(docEntry);
     const mine = (d: ChainDoc) => actor.side === "internal" || d.cardCode === actor.cardCode;
     // Each SAP quotation is its own root here, keyed by its DocEntry. A Beas failure leaves its documents out
     // of the timeline; SAP's still show.
-    const chains = await quotationChain(b1, entries.map((docEntry) => ({ quotationId: String(docEntry), docEntry })),
+    const { chains } = await quotationChain(b1, entries.map((docEntry) => ({ quotationId: String(docEntry), docEntry })),
       { beas: await beasFor(tenantId, conn) });
     return {
       quotations: entries.filter((e) => mine(heads.get(e)!)).map((docEntry) => ({
         quotation: heads.get(docEntry)!, chain: (chains.get(String(docEntry)) ?? []).filter(mine),
-        current: docEntry === row.b1DocEntry && row.b1Company === companyDb,
+        current: docEntry === current,
       })),
     };
   });

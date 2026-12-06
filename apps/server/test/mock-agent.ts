@@ -34,6 +34,7 @@ export function chainSqlRows(store: MockStore, roots?: number[]): Row[] {
       ObjType, DocEntry: d.DocEntry, LineNum: l.LineNum, BaseType: l.BaseType ?? -1, BaseEntry: l.BaseEntry ?? null,
       BaseLine: l.BaseLine ?? null, ShipDate: l.ShipDate ?? null, DocNum: d.DocNum, DocDate: d.DocDate,
       DocStatus: d.DocumentStatus === "bost_Close" ? "C" : "O", CardCode: d.CardCode, DocTotal: d.DocTotal,
+      CardName: d.CardName ?? null, SlpCode: d.SalesPersonCode ?? -1, DocCur: d.DocCurrency ?? null,
     }))));
 }
 

@@ -95,6 +95,29 @@ test("a SAP-made quotation's side starts where its documents are", async () => {
   expect((await w.events(id, "created")).length).toBe(1);
 });
 
+test("a walk refreshes the list fields from SAP: a sales employee changed in the SAP client shows on the side", async () => {
+  const w = await world();
+  const { id } = await makeQuotation(w.tenantId, { b1DocEntry: 45, cardCode: "C1", salesPersonCode: 3 });
+  agent.store.Quotations = [sapDoc(45, "2026-10-01", [line(0)], { CardName: "Fagor", SalesPersonCode: 7, DocTotal: 99.5, DocCurrency: "EUR" })];
+  expect((await advanceSapSteps(w.tenantId, [id])).changed).toBe(0); // nothing descends: no move, still a refresh
+  const q = await w.row(id);
+  expect([q.cardCode, q.cardName, q.salesPersonCode, q.docNum, Number(q.docTotal), q.currency]).toEqual(["C1", "Fagor", 7, 1045, 99.5, "EUR"]);
+  // SAP's -1 is no sales employee.
+  agent.store.Quotations[0]!.SalesPersonCode = -1;
+  await advanceSapSteps(w.tenantId, [id]);
+  expect((await w.row(id)).salesPersonCode).toBeNull();
+});
+
+test("a side whose first walk failed is walked again on the next write that needs it", async () => {
+  const w = await world();
+  agent.store.Quotations = [sapDoc(46, "2026-10-01", [line(0)])];
+  const id = await sideFor(w.tenantId, 46, null);
+  expect((await w.row(id)).step).toBe("quoted");
+  agent.store.Orders = [sapDoc(460, "2026-10-05", [line(0, [23, 46, 0])])]; // as if the first walk had missed it
+  expect(await sideFor(w.tenantId, 46, w.user.userId)).toBe(id);
+  expect((await w.row(id)).step).toBe("ordered");
+});
+
 test("a SAP-made quotation nothing descends from starts at quoted", async () => {
   const w = await world();
   agent.store.Quotations = [sapDoc(43, "2026-10-01", [line(0)])];
