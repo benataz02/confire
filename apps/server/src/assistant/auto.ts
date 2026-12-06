@@ -1,5 +1,5 @@
-import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { db, assistantFile, assistantSettings, assistantThread, configuration, configurationFile } from "@confire/db";
+import { and, eq, sql } from "drizzle-orm";
+import { db, assistantFile, assistantSettings, assistantThread, configuration, quotation, quotationEvent, quotationFile } from "@confire/db";
 import { getUserState } from "../views/ui-views.ts";
 
 // Auto mode (b1-tools spec §5.3): whether a b1.write/b1.copy posts at once or answers a proposal the
@@ -17,20 +17,37 @@ export const workspaceAutoWrite = async (tenantId: string): Promise<boolean> => 
 export const userAutoWrite = async (tenantId: string, userId: string): Promise<boolean> =>
   (await getUserState(tenantId, userId, AUTO_WRITE_KEY)) === true;
 
-/** The tools whose answer can carry text a client wrote: a client's request lists (their names), and
- *  — named by the input field holding the configuration — any configuration that is a client's
- *  request (its entries, its comments on the timeline, its name). Read by the chat's guard (route.ts). */
-const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["requests_rows"]);
-const CLIENT_PROJECT_TOOLS: Readonly<Record<string, string>> = {
-  configs_get: "id", configs_calculate: "id", configs_select: "id", configs_similar: "id",
-  propose_quotation: "configIds", timeline_list: "configId",
+/** The tools whose answer can carry text a client wrote: the quotations list (a portal draft's own
+ *  reference), and — named by the input field holding it — any quotation a client wrote into (a portal
+ *  draft, or one the customer answered or commented on in the portal), or a block of one. Read by the chat's
+ *  guard (route.ts). */
+const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["quotations_rows"]);
+const CLIENT_QUOTATION_TOOLS: ReadonlySet<string> = new Set(["quotations_get", "quotations_patch", "post_quotation", "timeline_list"]);
+const CLIENT_BLOCK_TOOLS: Readonly<Record<string, string>> = {
+  configs_get: "id", configs_calculate: "id", configs_select: "configId", configs_similar: "id",
 };
 
-/** A configuration that is a client's request (portal), in this workspace. */
-async function isClientProject(tenantId: string, configId: unknown): Promise<boolean> {
-  if (typeof configId !== "string" || !/^[0-9a-f-]{36}$/i.test(configId)) return false;
+const UUID = /^[0-9a-f-]{36}$/i;
+/** A quotation a client wrote into: drafted in the portal, or any event of the customer's on it (a comment,
+ *  a file, an answer). */
+const clientWrote = sql`(${quotation.fromPortal} or exists (select 1 from ${quotationEvent}
+  where ${quotationEvent.quotationId} = ${quotation.id} and ${quotationEvent.actorSide} = 'external'))`;
+
+/** `ref`: a quotation by Confire id or SAP DocEntry (any company: failing closed), in this workspace. */
+async function isClientQuotation(tenantId: string, ref: { id?: unknown; docEntry?: unknown }): Promise<boolean> {
+  const by = typeof ref.id === "string" && UUID.test(ref.id) ? eq(quotation.id, ref.id)
+    : Number.isInteger(ref.docEntry) ? eq(quotation.b1DocEntry, ref.docEntry as number) : null;
+  if (!by) return false;
+  const [q] = await db.select({ id: quotation.id }).from(quotation).where(and(eq(quotation.tenantId, tenantId), by, clientWrote)).limit(1);
+  return !!q;
+}
+
+/** A block of a quotation a client wrote into, in this workspace. */
+async function isClientBlock(tenantId: string, configId: unknown): Promise<boolean> {
+  if (typeof configId !== "string" || !UUID.test(configId)) return false;
   const [p] = await db.select({ id: configuration.id }).from(configuration)
-    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId), isNotNull(configuration.portalCardCode))).limit(1);
+    .innerJoin(quotation, eq(quotation.id, configuration.quotationId))
+    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId), clientWrote)).limit(1);
   return !!p;
 }
 
@@ -44,15 +61,14 @@ export async function readsClientContent(tenantId: string, toolName: string, arg
     const datasets = ((args as { definition?: { datasets?: Record<string, { from?: { source?: string }[] }> } } | null)?.definition?.datasets) ?? {};
     return Object.values(datasets).some((d) => (d?.from ?? []).some((s) => s?.source === "confire"));
   }
-  const field = CLIENT_PROJECT_TOOLS[toolName];
-  if (!field) return false;
-  // propose_quotation names several (configIds): any client's request among them taints.
-  const ids = [(args as Record<string, unknown> | null)?.[field]].flat();
-  return (await Promise.all(ids.map((id) => isClientProject(tenantId, id)))).some(Boolean);
+  const a = (args ?? {}) as Record<string, unknown>;
+  if (CLIENT_QUOTATION_TOOLS.has(toolName)) return isClientQuotation(tenantId, a);
+  const field = CLIENT_BLOCK_TOOLS[toolName];
+  return field ? isClientBlock(tenantId, a[field]) : false;
 }
 
-/** The chat holds client content: a drop in the thread, any file of its configuration (the portal
- *  client's uploads included), a configuration that is a client's request, or an earlier run that read
+/** The chat holds client content: a drop in the thread, any file of its block's quotation (the portal
+ *  client's uploads included), a block of a quotation a client wrote into, or an earlier run that read
  *  something a client wrote (its assistant messages carry `clientContent`, route.ts). That is where
  *  text written to steer the model comes from. */
 export async function chatHasClientContent(tenantId: string, userId: string, threadId: string): Promise<boolean> {
@@ -69,14 +85,15 @@ export async function chatHasClientContent(tenantId: string, userId: string, thr
     .where(and(eq(assistantFile.threadId, threadId), eq(assistantFile.tenantId, tenantId))).limit(1);
   if (drop) return true;
   if (!t.configId) return false;
-  if (await isClientProject(tenantId, t.configId)) return true;
-  const [file] = await db.select({ id: configurationFile.id }).from(configurationFile)
-    .where(and(eq(configurationFile.tenantId, tenantId), eq(configurationFile.configurationId, t.configId))).limit(1);
+  if (await isClientBlock(tenantId, t.configId)) return true;
+  const [file] = await db.select({ id: quotationFile.id }).from(quotationFile)
+    .innerJoin(configuration, eq(configuration.quotationId, quotationFile.quotationId))
+    .where(and(eq(quotationFile.tenantId, tenantId), eq(configuration.id, t.configId))).limit(1);
   return !!file;
 }
 
 /** Both switches on, and none of the exceptions: no client content in the chat (files, a client's
- *  request, a read of what a client wrote — this run's or an earlier one's), not an Invoice (copied or
+ *  quotation, a read of what a client wrote — this run's or an earlier one's), not an Invoice (copied or
  *  written, it posts to the accounts and is undone only by a credit memo), not an MCP call — Confire cannot see
  *  what an external AI read, so over MCP every write is a proposal the user confirms (spec §4.10).
  *  No thread and no MCP = a browser call: no exception. */

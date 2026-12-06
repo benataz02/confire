@@ -12,13 +12,14 @@ import { staffVisible } from "../lifecycle/lifecycle.ts";
 import { configsRouter } from "../configurator/router.ts";
 import { entitiesRouter } from "../entities/router.ts";
 import { b1Router, type ManyProposal, type Proposal } from "../entities/b1-router.ts";
-import { QUOTE_HEADER, type quoteDraft } from "../configurator/config-quote.ts";
+import { quotationsRouter } from "../quotations/router.ts";
+import type { QuotationView } from "../quotations/view.ts";
 import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
 import { TENANT_HEADER } from "../platform/tenant.ts";
 import { homeRouter } from "../home/router.ts";
 import { reportsRouter } from "../reports/router.ts";
-import { requestsRouter, timelineRouter } from "../configurator/requests-router.ts";
-import { startFromThread } from "./router.ts";
+import { startQuotation } from "./router.ts";
+import { autoWrite } from "./auto.ts";
 import { extractInto, modelBlock } from "./extract.ts";
 import { fileParts } from "./files.ts";
 import { CUSTOMERS_ONLY, readRequest } from "./intake.ts";
@@ -28,7 +29,7 @@ import { LOAD_SKILL } from "./skills.ts";
 import type { Meter } from "./usage.ts";
 import type { ModelDef } from "@confire/config-engine";
 import { MASTERDATA_TOOLS, masterdataTools, MODEL_TOOLS, mcpModelTools, modelTools, type PageModel } from "./model-tools.ts";
-import { allows, type Effective } from "@confire/db/license";
+import type { Effective } from "@confire/db/license";
 import { modelGuideTool } from "./model-guide.ts";
 import { masterdataRouter } from "../masterdata/router.ts";
 import { modelsRouter } from "../models/router.ts";
@@ -39,7 +40,7 @@ import { modelsRouter } from "../models/router.ts";
 // few are stricter than their procedure (calculate needs a source per value) or shaped for a card
 // (lists capped at what the card shows). The SAP tools (`b1_*`, b1-tools spec) are the b1 router's
 // procedures as they are — MCP gets them bare, so their caps and proposals live in the handlers. Only
-// b1_write/b1_copy write to SAP, and outside auto mode they answer a proposal the user posts.
+// b1_write/b1_copy and post_quotation write to SAP, and outside auto mode they answer a proposal the user posts.
 
 /** `taint.client` turns true once the run reads something a client wrote (route.ts' guard): from then
  *  on its SAP writes are proposals whatever auto mode says (auto.ts). */
@@ -151,13 +152,6 @@ function sourcedCalculate(ctx: CtxOf): AnyServerTool {
   });
 }
 
-/** The quotation as the quote page would post it; the panel draws it with "Review and post". */
-const proposeQuotation = (ctx: ToolCtx): AnyServerTool =>
-  procedureTool("configs.quoteDraft", configsRouter.quoteDraft as AnyProcedure, ctx, {
-    name: "propose_quotation",
-    describe: "Prepare the quotation of a configuration's picks for the user to review: the lines and totals SAP would get. It posts nothing: the user reviews and posts it on the quote page, from the card this shows.",
-  });
-
 /** The fields a card needs to draw a row: title, status, figures. Always read, whatever the model
  *  selects, so the card never meets a row without them. */
 export const CARD_FIELDS = {
@@ -168,7 +162,7 @@ export const CARD_FIELDS = {
 type SapEntity = keyof typeof CARD_FIELDS;
 
 /** SAP reads for the chat: three entity sets, the card's fields always in, the total asked for.
- *  Business partners are customers only: the chat looks them up to be a configuration's customer. */
+ *  Business partners are customers only: the chat looks them up to be a quotation's customer. */
 const readSap = (ctx: CtxOf): AnyServerTool =>
   procedureTool("entities.rows", entitiesRouter.rows as AnyProcedure, ctx, {
     cap: true,
@@ -186,9 +180,9 @@ export function sapRead(entity: SapEntity, q: ListQuery) {
   return { entity, query: { ...q, filter, select: [...new Set([...q.select, ...CARD_FIELDS[entity]])] }, count: true };
 }
 
-/** The two steps over the thread's last drop: propose a configuration for it (read_request, the card
- *  the configure skill starts from) and read its values into one (extract_values, also the panel's
- *  own step on a configuration's page). In every tool set: a thread's history holds their calls, and
+/** The two steps over the thread's last drop: propose a quotation with a configured product for it
+ *  (read_request, the card the configure skill starts from) and read its values into the block
+ *  (extract_values, also the panel's own step on a block's page). In every tool set: a thread's history holds their calls, and
  *  a request naming a tool it does not define is refused. */
 function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
   const drop = () => {
@@ -199,7 +193,7 @@ function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
   return {
     read_request: toolDefinition({
       name: "read_request",
-      description: "Read the client's files and text last dropped in this chat, and propose the model, the customer and a name for a new configuration in a card the user confirms (its Create starts the configuration). Nothing is created.",
+      description: "Read the client's files and text last dropped in this chat, and propose the model, the customer and a name for a new quotation's configured product in a card the user confirms (its Create starts the quotation with it). Nothing is created.",
       inputSchema: z.object({}),
     }).server(async () => {
       const d = drop();
@@ -208,10 +202,10 @@ function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     }) as AnyServerTool,
     extract_values: toolDefinition({
       name: "extract_values",
-      description: "Read this configuration's values again from the client's last dropped files and text. It fills empty fields only and turns everything else into questions.",
+      description: "Read this configured product's values again from the client's last dropped files and text. It fills empty fields only and turns everything else into questions.",
       inputSchema: z.object({}),
     }).server(async () => {
-      if (!ctx.thread.configId) throw new Error("There is no configuration in this chat yet.");
+      if (!ctx.thread.configId) throw new Error("There is no configured product in this chat yet.");
       const configId = ctx.thread.configId;
       return run(() => extractInto({ ...ctx, threadId: ctx.thread.id, tool: "extract_values" }, configId, drop()));
     }) as AnyServerTool,
@@ -220,8 +214,10 @@ function rerunTools(ctx: ToolCtx): Record<string, AnyServerTool> {
 
 /** The SAP tools, each its b1 procedure. `b1.post` is the user's click and never one of them. */
 const B1_TOOLS = ["b1_find", "b1_schema", "b1_read", "b1_write", "b1_copy"] as const;
-/** The SAP tools that write: a proposal they answer ends the run (route.ts), like ask_user. */
-export const B1_WRITES: ReadonlySet<string> = new Set(["b1_write", "b1_copy"]);
+/** The b1 tools that write. */
+const B1_WRITES: ReadonlySet<string> = new Set(["b1_write", "b1_copy"]);
+/** The tools that write to SAP: a proposal they answer ends the run (route.ts), like ask_user. */
+export const SAP_WRITES: ReadonlySet<string> = new Set([...B1_WRITES, "post_quotation"]);
 
 /** A b1 write's description without its proposal note (b1-router WRITE_NOTE): the chat's SYSTEM says
  *  that rule once for both, and MCP adds its own (CONFIRM_NOTE). */
@@ -263,6 +259,75 @@ const slimGet = (out: unknown) => {
   return { ...rest, model };
 };
 
+/** The quotation's procedures as tools, the same in the chat and over MCP: the list (capped, its total
+ *  counted), one quotation, a draft's edit, and its history. */
+function quotationTools(ctx: CtxOf): Record<"quotations_rows" | "quotations_get" | "quotations_patch" | "timeline_list", AnyServerTool> {
+  const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
+  return {
+    quotations_rows: t("quotations.rows", quotationsRouter.rows, { cap: true, prepare: (i) => ({ ...i, count: true }) }),
+    quotations_get: t("quotations.get", quotationsRouter.get),
+    // `expectUpdatedAt` as the text quotations_get answers: a Date has no JSON Schema; the procedure coerces it.
+    quotations_patch: t("quotations.patch", quotationsRouter.patch, {
+      input: (quotationsRouter.patch["~orpc"].inputSchemas!.at(-1) as unknown as z.ZodObject).extend({
+        expectUpdatedAt: z.string().describe("The `updatedAt` quotations_get answered: a change since is refused"),
+      }),
+    }),
+    timeline_list: t("quotations.timeline.list", quotationsRouter.timeline.list, { name: "timeline_list" }),
+  };
+}
+
+/** `quotations.create` in the chat: with a block, the chat becomes the block's (startQuotation) and the run goes on
+ *  with it, as its page's chat would — its model block and what is missing in the answer. A view that cannot be
+ *  built yet leaves the run a configs_get away from it. */
+function startTool(ctx: ToolCtx): AnyServerTool {
+  const p = quotationsRouter.create;
+  type Input = { cardCode?: string; block?: { modelId: string; name: string } };
+  return toolDefinition({
+    name: "quotations_create",
+    description: `${getOpenAPIMeta(p)?.description ?? ""} With a block, this chat becomes the configured product's chat, and the files dropped here the quotation's files; the answer carries its model (parameters, options, rules) and what is still missing, so you go on with it at once: write what the user already told you with configs_calculate.`,
+    inputSchema: p["~orpc"].inputSchemas!.at(-1) as unknown as z.ZodType<Input>,
+  }).server(async (input) => run(async () => {
+    const i = input as Input;
+    if (!i.block) return call(p as AnyProcedure, i, { context: contextOf(ctx) });
+    const r = await startQuotation(ctx, ctx.thread, { ...i.block, cardCode: i.cardCode });
+    ctx.meter.configId = r.configId;
+    const where = and(eq(configuration.id, r.configId), eq(configuration.tenantId, ctx.tenantId), staffVisible)!;
+    const v = await configView(ctx.tenantId, where).catch(() => null);
+    return v ? { ...r, model: modelBlock(v.live.model.definition, v.view.form, v.live.lookups.tables), missing: v.view.missing.map((m) => m.message) } : r;
+  })) as AnyServerTool;
+}
+
+const PostZ = z.object({ id: z.uuid().describe("The draft quotation's id") });
+const POST_GIST = "Post a draft quotation to SAP as a Sales Quotation: its header, its lines and each configured product's lines, priced by Confire. Edit the draft first with quotations_patch; a posted quotation is changed from its page, not here. It never mails the customer.";
+
+/** The answer for a quotation that cannot be posted from here. */
+const notPostable = (v: QuotationView) => ({
+  posted: false, note: v.posted ? `Already posted: SAP quotation ${v.docNum ?? v.docEntry}. Changes to it are sent from its page.` : "Not a draft this user can post.",
+});
+
+/** A post the user confirms: what the panel's card shows (Task 14 draws it) and posts with `quotations.post`
+ *  and this `commandId` — a draft changed since is CONFLICT, never posted as it now is. */
+export type QuotationProposal = { op: "post_quotation"; id: string; commandId: string; title: string; message: string };
+
+/** post_quotation in the chat (b1-tools spec §5.3's rule, for a quotation): a proposal the user posts with a
+ *  click, unless auto mode is on — and never auto for a quotation from the portal, whose content is the client's. */
+function chatPost(ctx: ToolCtx): AnyServerTool {
+  return toolDefinition({ name: "post_quotation", description: POST_GIST, inputSchema: PostZ }).server(async (args) => run(async () => {
+    const { id } = args as { id: string };
+    const context = contextOf(ctx);
+    const v = await call(quotationsRouter.get, { id }, { context }) as QuotationView;
+    if (v.posted || !v.commandId) return notPostable(v);
+    const auto = !v.fromPortal && await autoWrite(
+      { tenantId: ctx.tenantId, userId: ctx.userId, assistantThreadId: ctx.thread.id, assistantClientContent: ctx.taint.client },
+      { target: "Quotations" },
+    );
+    if (auto) return { written: await call(quotationsRouter.post, { id, commandId: v.commandId }, { context }) };
+    const message = quotationMessage(v);
+    const proposal: QuotationProposal = { op: "post_quotation", id, commandId: v.commandId, title: message.split("\n")[0]!, message };
+    return { proposal };
+  })) as AnyServerTool;
+}
+
 /** Every tool by name, for one chat run. */
 function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
   const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
@@ -273,23 +338,10 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     configs_similar: t("configs.similar", configsRouter.similar),
     configs_select: t("configs.select", configsRouter.select),
     configs_models: t("configs.models", configsRouter.models),
-    configs_rows: t("configs.rows", configsRouter.rows, { cap: true }),
-    configs_create: toolDefinition({
-      name: "configs_create",
-      description: `${getOpenAPIMeta(configsRouter.create)?.description ?? ""} The chat becomes the new configuration's chat, and the files dropped here become its files. The answer carries its model (parameters, options, rules) and what is still missing, so you can go on with it at once: write what the user already told you with configs_calculate.`,
-      inputSchema: configsRouter.create["~orpc"].inputSchemas!.at(-1) as unknown as z.ZodType<{ modelId: string; name: string; customer?: { cardCode: string; cardName: string } | null }>,
-    }).server(async (input) => run(async () => {
-      const r = await startFromThread(ctx, ctx.thread, input as never);
-      ctx.meter.configId = r.id;
-      // The run goes on with this configuration, as its page's chat would: its model block and what is
-      // missing. A view that cannot be built yet leaves the run a configs_get away from it.
-      const where = and(eq(configuration.id, r.id), eq(configuration.tenantId, ctx.tenantId), staffVisible)!;
-      const v = await configView(ctx.tenantId, where).catch(() => null);
-      return v ? { ...r, model: modelBlock(v.live.model.definition, v.view.form, v.live.lookups.tables), missing: v.view.missing.map((m) => m.message) } : r;
-    })) as AnyServerTool,
-    requests_rows: t("requests.rows", requestsRouter.rows, { cap: true }),
+    ...quotationTools(ctx),
+    quotations_create: startTool(ctx),
+    post_quotation: chatPost(ctx),
     home_overview: t("home.overview", homeRouter.overview),
-    timeline_list: t("timeline.list", timelineRouter.list),
     entities_rows: readSap(ctx),
     beas_schema: t("b1.beasSchema", b1Router.beasSchema, { name: "beas_schema" }),
     beas_read: t("b1.beasRead", b1Router.beasRead, { name: "beas_read" }),
@@ -297,7 +349,6 @@ function allTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       const p = b1Router[n.slice(3) as keyof typeof b1Router];
       return [n, t(`b1.${n.slice(3)}`, p, B1_WRITES.has(n) ? { describe: b1Gist(p as AnyProcedure) } : undefined)];
     })),
-    propose_quotation: proposeQuotation(ctx),
     // The report of a report's chat (reports spec §5.1): the procedure refuses any other chat.
     report_set: t("reports.set", reportsRouter.set, { name: "report_set" }),
     [ASK_USER]: askUser,
@@ -313,9 +364,9 @@ export function procedureOf(name: string): AnyProcedure | undefined {
   const map: Record<string, unknown> = {
     configs_get: configsRouter.get, configs_calculate: configsRouter.calculate, configs_queryPage: configsRouter.queryPage,
     configs_similar: configsRouter.similar, configs_select: configsRouter.select, configs_models: configsRouter.models,
-    configs_rows: configsRouter.rows, configs_create: configsRouter.create, requests_rows: requestsRouter.rows,
-    home_overview: homeRouter.overview, timeline_list: timelineRouter.list, entities_rows: entitiesRouter.rows,
-    propose_quotation: configsRouter.quoteDraft, report_set: reportsRouter.set,
+    quotations_rows: quotationsRouter.rows, quotations_get: quotationsRouter.get, quotations_create: quotationsRouter.create,
+    quotations_patch: quotationsRouter.patch, post_quotation: quotationsRouter.post, timeline_list: quotationsRouter.timeline.list,
+    home_overview: homeRouter.overview, entities_rows: entitiesRouter.rows, report_set: reportsRouter.set,
     beas_schema: b1Router.beasSchema, beas_read: b1Router.beasRead,
     model_get: modelsRouter.check, model_edit: modelsRouter.check, model_versions: modelsRouter.versions, model_restore: modelsRouter.version,
     masterdata_list: masterdataRouter.list, masterdata_entities: masterdataRouter.entities, masterdata_fields: masterdataRouter.fields,
@@ -403,24 +454,25 @@ export function skillTools(all: AnyServerTool[]): ChatMiddleware {
 // --- MCP (assistant spec §4.10) ------------------------------------------------------------------
 
 /** What the user's AI may call over MCP: the chat's tools, less those that need a Confire thread
- *  (ask_user — its own chat asks; read_request/extract_values — it reads the files itself;
- *  propose_quotation — it draws a card), with configs_create bare (no thread to adopt it, `via: "mcp"`),
- *  plus the SAP writes, each confirmed by the user before it posts, and the model guide and the model
- *  and masterdata tools, whose writes save once the admin accepts (model-tools.ts). `b1.post` is never
- *  a tool. */
+ *  (ask_user — its own chat asks; read_request/extract_values — it reads the files itself), with
+ *  quotations_create bare (no thread to adopt its block, `via: "mcp"`), plus the SAP writes, each
+ *  confirmed by the user before it posts, and the model guide and the model and masterdata tools, whose
+ *  writes save once the admin accepts (model-tools.ts). `b1.post` is never a tool. */
 export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
   const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
+  const q = quotationTools(ctx);
   return [
+    q.quotations_rows,
+    q.quotations_get,
+    t("quotations.create", quotationsRouter.create),
+    q.quotations_patch,
+    q.timeline_list,
     t("configs.models", configsRouter.models),
-    t("configs.rows", configsRouter.rows, { cap: true }),
     t("configs.get", configsRouter.get, { slim: slimGet }),
-    t("configs.create", configsRouter.create),
     sourcedCalculate(ctx),
     t("configs.queryPage", configsRouter.queryPage, { cap: true }),
     t("configs.similar", configsRouter.similar),
     t("configs.select", configsRouter.select),
-    t("requests.rows", requestsRouter.rows, { cap: true }),
-    t("timeline.list", timelineRouter.list),
     t("home.overview", homeRouter.overview),
     readSap(ctx),
     t("b1.find", b1Router.find),
@@ -438,8 +490,9 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
 
 /** The names mcpTools registers: the MCP surface, which the tests hold to exactly. */
 export const MCP_TOOL_NAMES = [
-  "configs_models", "configs_rows", "configs_get", "configs_create", "configs_calculate", "configs_queryPage",
-  "configs_similar", "configs_select", "requests_rows", "timeline_list", "home_overview", "entities_rows",
+  "quotations_rows", "quotations_get", "quotations_create", "quotations_patch", "timeline_list",
+  "configs_models", "configs_get", "configs_calculate", "configs_queryPage", "configs_similar", "configs_select",
+  "home_overview", "entities_rows",
   "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
   "model_guide", "model_get", "model_edit", "model_versions", "model_restore",
   "masterdata_list", "masterdata_entities", "masterdata_fields", "masterdata_queryPage", "masterdata_propose",
@@ -451,15 +504,13 @@ export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
  *  Read at call time: model-tools.ts imports this module back. */
 const adminOnly = (n: string) => ([...MODEL_TOOLS, ...MASTERDATA_TOOLS] as string[]).includes(n);
 
-/** What needs the Configurator (licensing spec): hidden without it, and each procedure still refuses. */
-export const CONFIGURATOR_TOOLS: ReadonlySet<McpToolName> = new Set(MCP_TOOL_NAMES.filter((n) =>
-  /^(configs|model|masterdata)_/.test(n) || n === "timeline_list" || n === "post_quotation"));
+/** What needs the Configurator (licensing spec): hidden without it, and each procedure still refuses.
+ *  Quotations, their step and timeline are base; a block in quotations_create is refused without it. */
+export const CONFIGURATOR_TOOLS: ReadonlySet<McpToolName> = new Set(MCP_TOOL_NAMES.filter((n) => /^(configs|model|masterdata)_/.test(n)));
 
-/** The MCP surface of a role on a license; `requests_rows` needs both add-ons. */
+/** The MCP surface of a role on a license. */
 export function mcpToolNames(role: "admin" | "staff", lic: Effective): McpToolName[] {
-  return MCP_TOOL_NAMES.filter((n) => (role === "admin" || !adminOnly(n))
-    && (lic.configurator || !CONFIGURATOR_TOOLS.has(n))
-    && (n !== "requests_rows" || allows(lic, "requests")));
+  return MCP_TOOL_NAMES.filter((n) => (role === "admin" || !adminOnly(n)) && (lic.configurator || !CONFIGURATOR_TOOLS.has(n)));
 }
 
 /** MCP tool annotations: a client may run a read-only tool without asking, and warns before a
@@ -471,14 +522,15 @@ const ADDS: Hints = { readOnlyHint: false, destructiveHint: false, idempotentHin
 const EDITS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 const POSTS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 const HINTS: Record<McpToolName, Hints> = {
-  configs_models: READS, configs_rows: READS, configs_get: READS, configs_queryPage: READS, configs_similar: READS,
-  requests_rows: READS, timeline_list: READS, home_overview: READS, entities_rows: READS,
+  quotations_rows: READS, quotations_get: READS, timeline_list: READS,
+  configs_models: READS, configs_get: READS, configs_queryPage: READS, configs_similar: READS,
+  home_overview: READS, entities_rows: READS,
   b1_find: READS, b1_schema: READS, beas_schema: READS, b1_read: READS, beas_read: READS,
   model_guide: READS, model_get: READS, model_versions: READS,
   masterdata_list: READS, masterdata_entities: READS, masterdata_fields: READS, masterdata_queryPage: READS,
-  configs_create: ADDS,
-  // A value or a pick replaced is gone; the same call twice leaves the same configuration.
-  configs_calculate: EDITS, configs_select: EDITS,
+  quotations_create: ADDS,
+  // A value, a pick or a header field replaced is gone; the same call twice leaves the same draft.
+  quotations_patch: EDITS, configs_calculate: EDITS, configs_select: EDITS,
   // A model save is a new version, but the model the shop quotes from changes.
   model_edit: POSTS, model_restore: POSTS, masterdata_propose: POSTS,
   // SAP: an update overwrites, a copy closes its base lines.
@@ -508,21 +560,22 @@ export function manyMessage(p: ManyProposal): string {
   return [`${p.title} — post to SAP?`, ...rows, ...(p.unchanged ? [`(${p.unchanged} already had these values)`] : [])].join("\n");
 }
 
-type QuoteDraft = Awaited<ReturnType<typeof quoteDraft>>;
-/** The quotation as it will be posted: the customer, the currency and every line, with the AI's header
- *  over the draft's — QUOTE_HEADER lets it set CardCode and DocCurrency, so the user sees both. */
-function quotationMessage(d: QuoteDraft, header: Record<string, unknown> = {}): string {
-  const h: Record<string, unknown> = { ...d.data, ...header };
-  const lines = (h.DocumentLines as Record<string, unknown>[] | undefined) ?? [];
-  const head = Object.entries(h).filter(([k]) => k !== "DocumentLines").map(([k, v]) => {
-    const changed = k in header && header[k] !== d.data[k];
-    return `• ${k}: ${shown(v)}${changed ? ` (the configuration says ${shown(d.data[k])})` : ""}`;
-  });
-  const body = lines.map((l) => `  – ${shown(l.ItemCode ?? l.ItemDescription)} × ${shown(l.Quantity)} @ ${shown(l.UnitPrice ?? l.Price)}`);
-  const names = d.projects.map((p) => p.name).join("”, “");
+/** The header fields a confirmation names, besides the customer. */
+const SHOWN_HEADER = ["NumAtCard", "DocDate", "DocDueDate", "DocCurrency", "SalesPersonCode", "Comments"] as const;
+
+/** A draft as it will post, built from its view, never from the AI's words: the customer, the header, every
+ *  line — each configured product's lines under its name. An empty price is SAP's, set on post. */
+export function quotationMessage(v: QuotationView): string {
+  const h = v.header;
+  const price = (p: number | null) => (p === null ? "SAP's price" : shown(p));
+  const lines = v.lines.flatMap((l) => l.kind === "block"
+    ? [`  ⚙ ${l.name}${l.lines.length ? "" : ` — no lines: ${l.issue ?? "not calculated"}`}`,
+      ...l.lines.map((b) => `    – ${b.ItemCode || b.ItemDescription} × ${b.Quantity} @ ${price(b.UnitPrice)}${b.alternative ? " (alternative)" : ""}`)]
+    : [`  – ${l.kind === "new" ? `${l.ItemDescription} (new item${l.code ? ` ${l.code}` : ""})` : l.ItemCode} × ${l.Quantity} @ ${price(l.UnitPrice)}`]);
   return [
-    d.replaces ? `Update SAP quotation ${d.replaces.docEntry} for “${names}”?` : `Post a SAP quotation for “${names}”?`,
-    ...head, `• Lines (${lines.length}):`, ...body, `• Total: ${shown(d.totals.value)}`,
+    `Post a SAP quotation for ${shown(h.CardName ?? h.CardCode)} (${shown(h.CardCode)})?`,
+    ...SHOWN_HEADER.filter((k) => h[k] !== undefined && h[k] !== null && h[k] !== "").map((k) => `• ${k}: ${shown(h[k])}`),
+    `• Lines (${v.lines.length}):`, ...lines,
   ].join("\n");
 }
 
@@ -557,12 +610,20 @@ export async function confirmed(toolCall: unknown, message: string, notes: Confi
   }
 }
 
-/** What a bulk confirmation showed, by caller and arguments, for a few minutes. Spec 2026 elicitation
- *  runs the tool again with the answer, and a rule run again would find other records and values than
- *  the user read: the accept posts exactly what was shown, and its ETags catch a record changed since.
+/** What a confirmation showed, by caller and arguments, for a few minutes. Spec 2026 elicitation runs the
+ *  tool again with the answer, and a run again would find other records and values than the user read: the
+ *  accept posts exactly what was shown — a bulk write's proposal, whose ETags catch a record changed since; a
+ *  quotation's commandId, which a draft changed since no longer matches.
  *  ponytail: in memory — one staff process holds the MCP sessions (mcp.ts); share it if that changes. */
-const shownMany = new Map<string, { at: number; proposal: ManyProposal }>();
+const shownBefore = new Map<string, { at: number; value: unknown }>();
 const SHOWN_MS = 10 * 60_000;
+const recall = <T>(key: string): T | undefined => {
+  for (const [k, v] of shownBefore) if (Date.now() - v.at > SHOWN_MS) shownBefore.delete(k);
+  return shownBefore.get(key)?.value as T | undefined;
+};
+const remember = (key: string, value: unknown) => shownBefore.set(key, { at: Date.now(), value });
+/** One MCP call's identity: its user, workspace, tool and arguments. */
+const callKey = (c: CallCtx, name: string, args: unknown) => JSON.stringify([c.mcpUserId, c.headers.get(TENANT_HEADER), name, args]);
 
 /** b1_write/b1_copy over MCP: the same procedure (auto mode never applies to an MCP call, auto.ts), so it
  *  answers a proposal; the user confirms it; then b1.post posts exactly that proposal, re-checked with
@@ -577,40 +638,43 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
   }).server(async (args: unknown, toolCall: unknown) => {
     const c = ctx(toolCall);
     const context = contextOf(c);
-    const id = JSON.stringify([c.mcpUserId, c.headers.get(TENANT_HEADER), name, args]);
-    for (const [k, v] of shownMany) if (Date.now() - v.at > SHOWN_MS) shownMany.delete(k);
-    let proposal: Proposal | ManyProposal | undefined = shownMany.get(id)?.proposal;
+    const id = callKey(c, name, args);
+    let proposal = recall<ManyProposal>(id) as Proposal | ManyProposal | undefined;
     if (!proposal) {
       const out = await run(() => call(p, args, { context })) as { proposal?: Proposal | ManyProposal };
       if (!out.proposal) return out; // nothing to change, or written already: cannot happen over MCP (autoWrite), kept honest
       proposal = out.proposal;
-      if (proposal.op === "updateMany") shownMany.set(id, { at: Date.now(), proposal });
+      if (proposal.op === "updateMany") remember(id, proposal);
     }
     const many = proposal.op === "updateMany";
     const no = await confirmed(toolCall, proposal.op === "updateMany" ? manyMessage(proposal) : proposalMessage(proposal)); // spec 2026's first run ends here, the entry kept
-    shownMany.delete(id);
+    shownBefore.delete(id);
     if (no) return { posted: false, note: no };
     return run(() => call((many ? b1Router.postMany : b1Router.post) as AnyProcedure, { proposal }, { context }));
   }) as AnyServerTool;
 }
 
-/** The quotation over MCP: the draft as the quote page would post it, confirmed by the user, then
- *  createQuote with the draft's commandId (a retry is idempotent; picks moved since = CONFLICT). */
+/** post_quotation over MCP: the draft as it will post, confirmed by the user, then `quotations.post` with the
+ *  commandId of what was shown (a retry is idempotent; a draft changed since is CONFLICT). Auto mode never
+ *  applies over MCP. */
 function postQuotation(ctx: (call: unknown) => CallCtx): AnyServerTool {
-  return toolDefinition({
-    name: "post_quotation",
-    description: `Post this configuration's quotation (its picks, priced by Confire) to SAP as a Sales Quotation, or update the open one of a reopened request. \`header\` may set ${[...QUOTE_HEADER].join(", ")}. ${CONFIRM_NOTE}`,
-    inputSchema: z.object({
-      configId: z.uuid().describe("The configuration's id"),
-      header: z.record(z.string(), z.unknown()).optional().describe("Header fields to set, SAP's names; only the ones listed"),
-    }),
-  }).server(async (args: unknown, toolCall: unknown) => {
-    const { configId, header } = args as { configId: string; header?: Record<string, unknown> };
-    const context = contextOf(ctx(toolCall));
-    const draft = await run(() => call(configsRouter.quoteDraft as AnyProcedure, { configIds: [configId] }, { context })) as QuoteDraft;
-    if (draft.quoted) return { posted: false, note: `Already quoted: SAP quotation ${draft.quoted.docEntry}.` };
-    const no = await confirmed(toolCall, quotationMessage(draft, header));
-    if (no) return { posted: false, note: no };
-    return run(() => call(configsRouter.createQuote as AnyProcedure, { configIds: [configId], commandId: draft.commandId, header }, { context }));
-  }) as AnyServerTool;
+  return toolDefinition({ name: "post_quotation", description: `${POST_GIST} ${CONFIRM_NOTE}`, inputSchema: PostZ })
+    .server(async (args: unknown, toolCall: unknown) => {
+      const { id } = args as { id: string };
+      const c = ctx(toolCall);
+      const context = contextOf(c);
+      const key = callKey(c, "post_quotation", args);
+      let shown = recall<{ commandId: string; message: string }>(key);
+      if (!shown) {
+        const v = await run(() => call(quotationsRouter.get, { id }, { context })) as QuotationView;
+        if (v.posted || !v.commandId) return notPostable(v);
+        shown = { commandId: v.commandId, message: quotationMessage(v) };
+        remember(key, shown);
+      }
+      const no = await confirmed(toolCall, shown.message); // spec 2026's first run ends here, the entry kept
+      shownBefore.delete(key);
+      if (no) return { posted: false, note: no };
+      const commandId = shown.commandId;
+      return run(() => call(quotationsRouter.post, { id, commandId }, { context }));
+    }) as AnyServerTool;
 }

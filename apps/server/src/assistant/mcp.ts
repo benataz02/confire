@@ -45,12 +45,12 @@ const serverOf = (role: "admin" | "staff", lic: Effective) => createMCPServer({
   onerror: (e) => Sentry.captureException(e),
 });
 
-/** One server per tool set (role × license), picked per request by the token user's live role and the
+/** One server per tool set (role × Configurator), picked per request by the token user's live role and the
  *  workspace's live license. A spec 2025 session lives in its server: after a role or license change the
  *  client is told the session is gone, and its new session lists the new set. */
 const servers = new Map<string, ReturnType<typeof serverOf>>();
 function serverFor(role: "admin" | "staff", lic: Effective) {
-  const key = `${role}:${lic.configurator}:${lic.portal}`;
+  const key = `${role}:${lic.configurator}`;
   let s = servers.get(key);
   if (!s) servers.set(key, (s = serverOf(role, lic)));
   return s;

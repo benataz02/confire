@@ -1,11 +1,11 @@
-import { ORPCError } from "@orpc/server";
+import { call, ORPCError } from "@orpc/server";
 import { modelMessagesToUIMessages, type ContentPart, type ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
 import { db, assistantSettings } from "@confire/db";
 import { adminProcedure, userProcedure } from "../orpc/base.ts";
-import { createProject, Customer } from "../configurator/config-project.ts";
+import { quotationsRouter } from "../quotations/router.ts";
 import { extractInto } from "./extract.ts";
-import { copyToProject, fileParts, FileRefZ, type FileRef } from "./files.ts";
+import { copyToQuotation, fileParts, FileRefZ, type FileRef } from "./files.ts";
 import { ASSISTANT_MODEL, available } from "./model.ts";
 import {
   appendMessages, blankThread, deleteThread, dehydrate, lastDrop, linkProject, listThreads, ownThread, setThread,
@@ -17,15 +17,14 @@ import { actions, ActionsZ, mcpReport } from "./actions.ts";
 import { t as text } from "../platform/i18n/index.ts";
 import { mcpUrl } from "../platform/tenant.ts";
 import { eq } from "drizzle-orm";
-import { assertLicense } from "../platform/license-fence.ts";
 
 
 /** The External AI (MCP) switch: off unless an admin turned it on. */
 const mcpOn = async (tenantId: string) =>
   (await db.select({ mcp: assistantSettings.mcp }).from(assistantSettings).where(eq(assistantSettings.tenantId, tenantId)).limit(1))[0]?.mcp ?? false;
 
-// The assistant's fixed steps (spec §4.1), called by the panel: start the configuration read_request
-// proposed (`start`, no model call) and read its values (`extract`, a drop on a configuration's page).
+// The assistant's fixed steps (spec §4.1), called by the panel: start the quotation read_request proposed,
+// with its configured product (`start`, no model call), and read its values (`extract`, a drop on a block's page).
 // A drop anywhere else is a chat turn (route.ts), which decides what the files are for. Each step's
 // result is written into the thread as a tool call and its result, so the chat and the panel read
 // one history and the chat model can refer back to them.
@@ -50,25 +49,27 @@ async function append(threadId: string, msgs: ModelMessage[], title?: string) {
   return modelMessagesToUIMessages(await appendMessages(threadId, msgs.map(dehydrate), title));
 }
 
-/** A general thread's configuration: created `via` the assistant, the thread linked to it (and
- *  `thread.configId` set, for the rest of a chat run), the last drop copied in as its files. */
-export async function startFromThread(
-  ctx: { tenantId: string; userId: string }, t: Thread,
-  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null },
-): Promise<{ id: string }> {
-  await assertLicense(ctx.tenantId, "configurator");
+/** A general thread's quotation, started with its configured product: made by `quotations.create` with the
+ *  caller's headers (their SAP access and license apply; `via` the assistant), the thread linked to the block
+ *  (and `thread.configId` set, for the rest of a chat run), the last drop copied in as the quotation's files. */
+export async function startQuotation(
+  ctx: { headers: Headers; tenantId: string; userId: string }, t: Thread,
+  input: { modelId: string; name: string; cardCode?: string },
+): Promise<{ id: string; configId: string }> {
   // Read again: a chat run's thread is as it was when the run began, and a report_set earlier in the
   // same run may have made it a report's.
   const now = await ownThread(ctx.tenantId, ctx.userId, t.id);
   if (now.configId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_HAS_CONFIG") });
-  // A report's chat stays the report's (reports spec §4): it never adopts a configuration.
+  // A report's chat stays the report's (reports spec §4): it never adopts a configured product.
   if (now.reportId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_IS_REPORT") });
-  const { id } = await createProject(ctx.tenantId, ctx.userId, input, "assistant");
-  await linkProject(t.id, id);
-  t.configId = id;
+  const { id, configId } = await call(quotationsRouter.create, {
+    ...(input.cardCode ? { cardCode: input.cardCode } : {}), block: { modelId: input.modelId, name: input.name },
+  }, { context: { headers: ctx.headers, assistantThreadId: t.id } });
+  await linkProject(t.id, configId!);
+  t.configId = configId!;
   const drop = lastDrop(t.messages);
-  if (drop) await copyToProject(ctx.tenantId, id, { userId: ctx.userId, side: "internal" }, drop.refs);
-  return { id };
+  if (drop) await copyToQuotation(ctx.tenantId, id, { userId: ctx.userId, side: "internal" }, drop.refs);
+  return { id, configId: configId! };
 }
 
 export const assistantRouter = {
@@ -121,13 +122,17 @@ export const assistantRouter = {
     .input(z.object({ id: z.uuid() }))
     .handler(({ input, context }) => deleteThread(context.tenantId, context.userId, input.id)),
 
-  /** Create the confirmed configuration from a general thread: the thread becomes its thread, and the
-   *  drop becomes its files. No model call. */
+  /** Start the confirmed quotation from a general thread, with its configured product: the thread becomes the
+   *  block's, and the drop the quotation's files. No model call. Answers the quotation's `id` and the `configId`. */
   start: userProcedure
-    .input(z.object({ threadId: z.uuid(), modelId: z.uuid(), name: z.string().trim().min(1), customer: Customer.nullable() }))
+    .input(z.object({
+      threadId: z.uuid(), modelId: z.uuid(), name: z.string().trim().min(1).max(200),
+      customer: z.object({ cardCode: z.string().min(1).max(15), cardName: z.string() }).nullable(),
+    }))
     .handler(async ({ input, context }) => {
       rateLimit(context.userId);
-      return startFromThread(context, await ownThread(context.tenantId, context.userId, input.threadId), input);
+      const t = await ownThread(context.tenantId, context.userId, input.threadId);
+      return startQuotation(context, t, { modelId: input.modelId, name: input.name, cardCode: input.customer?.cardCode });
     }),
 
   /** Read values into the thread's configuration: the files and text given, or the last drop. */

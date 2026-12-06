@@ -2,7 +2,9 @@ import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, desc, eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { canRead, db, DraftLineZ, FilterCondZ, ListQueryZ, quotation, QuotationHeaderZ, type ListQuery } from "@confire/db";
+import { allows } from "@confire/db/license";
 import { configuratorProcedure, requireSap, userProcedure } from "../orpc/base.ts";
+import { licenseError } from "../platform/license-fence.ts";
 import { compileListSql, compileQuery, type SqlFields } from "../platform/list-sql.ts";
 import { addComment, beasOf, move, sidesOf, staffVisible, type Actor } from "../lifecycle/lifecycle.ts";
 import { stepFields, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
@@ -151,9 +153,23 @@ export const quotationsRouter = {
       quotationView(context.tenantId, staff(context.userId), refOf(input))),
 
   create: quotationsProcedure
-    .meta(openapi({ summary: "Start a draft quotation", description: "A new, empty draft quotation, dated today and valid 30 days, with the caller's sales employee; `cardCode` sets the customer. Answers its `id`." }))
-    .input(z.object({ cardCode: z.string().min(1).max(15).optional() }))
-    .handler(({ input, context }) => createDraft(context.tenantId, staff(context.userId), { cardCode: input.cardCode })),
+    .meta(openapi({
+      summary: "Start a draft quotation",
+      description: "A new draft quotation, dated today and valid 30 days, with the caller's sales employee; `cardCode` sets the customer (an SAP customer's CardCode). `block` starts it with a configured product of a model (see `configs.models`), named: its `configId` is in the answer, to fill with `configs.calculate`. Answers the quotation's `id`.",
+    }))
+    .input(z.object({
+      cardCode: z.string().min(1).max(15).optional().describe("The customer's CardCode"),
+      block: z.object({
+        modelId: z.uuid().describe("The model to configure"),
+        name: z.string().trim().min(1).max(200).describe("The configured product's name on the quotation"),
+      }).optional().describe("A configured product to start with"),
+    }))
+    .handler(({ input, context }) => {
+      if (input.block && !allows(context.license, "configurator")) throw licenseError("configurator");
+      // Who made it, on its `created` event: the context fields no request can fill (orpc/base.ts).
+      const via = context.mcpUserId ? "mcp" : context.assistantThreadId ? "assistant" : undefined;
+      return createDraft(context.tenantId, staff(context.userId), input, via);
+    }),
 
   patch: quotationsProcedure
     .meta(openapi({ summary: "Edit a draft quotation", description: "Header fields merged over the draft's; `lines` replaces the lines whole, each configured block's `{ kind: \"block\", configId }` line kept once. `expectUpdatedAt` is the `updatedAt` read: a change since is a CONFLICT." }))

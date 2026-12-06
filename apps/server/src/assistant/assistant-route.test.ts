@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { fakeText } from "@tanstack/ai/testing";
-import { db, aiUsage, assistantSettings, assistantThread, configModel, configuration } from "@confire/db";
+import { db, aiUsage, assistantSettings, assistantThread, configModel } from "@confire/db";
 import type { ModelMessage } from "@tanstack/ai";
 import { useTestAdapter } from "./model.ts";
 import { assistantRoutes, CHAT_OPTIONS, completeUpTo, REFUSAL_EVENT } from "./route.ts";
@@ -10,7 +10,7 @@ import { newThread, releaseLease, renewLease, takeLease, threadFor } from "./thr
 import { limitOf } from "./usage.ts";
 import { router } from "../orpc/router.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, asRequest } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
 // POST /api/assistant (spec §4.8): the chat, streamed. Authenticated like userProcedure, refused when
 // off or over budget, history from the server only, every tool through its own builder.
@@ -96,14 +96,14 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
   test("a tool call runs the real procedure with the request's headers", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    const { id } = await call(router.configs.create, { modelId: m!.id, name: "ACME cable", customer: null }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
-    const pt = await threadFor(w.tenantId, w.u.userId, id);
+    const { configId: id } = await call(router.quotations.create, { block: { modelId: m!.id, name: "ACME cable" } }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
+    const pt = await threadFor(w.tenantId, w.u.userId, id!);
     let system = "";
     w.fake.setResponses([
       ({ request }) => { system = JSON.stringify(request.systemPrompts); return { toolCalls: [{ name: "configs_get", input: { id } }] }; },
       { text: "It is a cable." },
     ]);
-    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$id", params: { id } }, text: "What is this?" });
+    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/$id_/configurations/$cid", params: { id: "q", cid: id! } }, text: "What is this?" });
     await res.text();
     expect(system).toContain("# Model: Cable"); // the configure page sends the model block
     const t = await w.stored(pt.id);
@@ -111,18 +111,19 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     expect(JSON.stringify(t.messages[2])).toContain("ACME cable");
   });
 
-  test("a client's request: its /configurations/$id (the project page) has no form, its /configuration has", async () => {
+  test("a block's chat: on its quotation's page it has no form, on the block's page it has; a general chat on a quotation's page names it", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    const { id } = await call(router.configs.create, { modelId: m!.id, name: "ACME cable", customer: null }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
-    await asRequest(id, "in_review");
-    const pt = await threadFor(w.tenantId, w.u.userId, id);
-    const lastNote = async () => JSON.stringify(note((await w.stored(pt.id)).messages.findLast((x) => x.role === "user")!));
-    w.fake.setResponses([{ text: "a" }, { text: "b" }]);
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$id", params: { id } } })).text();
+    const { id: q, configId } = await call(router.quotations.create, { block: { modelId: m!.id, name: "ACME cable" } }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
+    const pt = await threadFor(w.tenantId, w.u.userId, configId!);
+    const lastNote = async (id = pt.id) => JSON.stringify(note((await w.stored(id)).messages.findLast((x) => x.role === "user")!));
+    w.fake.setResponses([{ text: "a" }, { text: "b" }, { text: "c" }]);
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/$id", params: { id: q } } })).text();
     expect(await lastNote()).toContain("no form on screen");
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$id_/configuration", params: { id } } })).text();
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/$id_/configurations/$cid", params: { id: q, cid: configId! } } })).text();
     expect(await lastNote()).toContain("has its page open beside this chat");
+    await (await w.post({ route: { routeId: "/$slug/quotations/$id", params: { id: q } } })).text();
+    expect(await lastNote(w.thread.id)).toContain(`quotation (id ${q})`);
   });
 
   test("ask_user ends the run on its result; the answer is the next turn", async () => {
@@ -194,11 +195,11 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     let created = "";
     let tools: string[] = [];
     w.fake.setResponses([
-      ({ request }) => { tools = (request.tools ?? []).map((x) => x.name); return { toolCalls: [{ name: "configs_create", input: { modelId: m!.id, name: "ACME cable" } }] }; },
+      ({ request }) => { tools = (request.tools ?? []).map((x) => x.name); return { toolCalls: [{ name: "quotations_create", input: { block: { modelId: m!.id, name: "ACME cable" } } }] }; },
       ({ request }) => { created = JSON.stringify(request.messages.at(-1)); return { text: "Created." }; },
     ]);
     await (await w.post({ text: "New cable for ACME" })).text();
-    expect(tools).toEqual(expect.arrayContaining(["configs_create", "configs_get", "configs_calculate"]));
+    expect(tools).toEqual(expect.arrayContaining(["quotations_create", "configs_get", "configs_calculate"]));
     expect(created).toContain("# Model: Cable"); // the create answers the model, so the run goes on with it
     const t = await w.stored();
     expect(t.configurationId).not.toBeNull();
@@ -273,10 +274,10 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     expect((await w.stored()).messages.map((m) => m.role)).toEqual(["user"]);
   });
 
-  test("a run that reads a client's request marks its messages: auto mode stays off in that chat", async () => {
+  test("a run that reads what clients wrote (the quotations list) marks its messages: auto mode stays off in that chat", async () => {
     const w = await world();
-    w.fake.setResponses([{ toolCalls: [{ name: "requests_rows", input: { query: { select: [], filter: [], orderby: [] } } }] }, { text: "One request." }]);
-    await (await w.post({ text: "Any client requests?" })).text();
+    w.fake.setResponses([{ toolCalls: [{ name: "quotations_rows", input: { query: { select: [], filter: [], orderby: [] } } }] }, { text: "One quotation." }]);
+    await (await w.post({ text: "Any new quotations?" })).text();
     const t = await w.stored();
     expect(t.messages.filter((m) => m.role === "assistant").every((m) => (m.metadata as { clientContent?: boolean } | undefined)?.clientContent)).toBe(true);
   });
@@ -347,7 +348,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     w.fake.setResponses([
-      { toolCalls: [{ name: "configs_create", input: { modelId: m!.id, name: "ACME cable" } }] },
+      { toolCalls: [{ name: "quotations_create", input: { block: { modelId: m!.id, name: "ACME cable" } } }] },
       { toolCalls: [{ name: "load_skill", input: { name: "report" } }] },
       { toolCalls: [{ name: "report_set", input: { definition: CONFIRE_REPORT } }] },
       { text: "ok" },

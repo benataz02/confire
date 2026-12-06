@@ -4,11 +4,11 @@ import { chat, type ContentPart } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
 import { ITEM_COL, QTY_COL, refKeyCols, type Entries, type FieldOption, type FormState, type LookupRef, type ModelDef, type Param, type ResolvedTable, type TableColumn, type TableDef, type TableRows, type Val } from "@confire/config-engine";
 import { configuration, type ValueSource } from "@confire/db";
-import { queryTablePage } from "../configurator/config-project.ts";
+import { queryTablePage, writableBlock } from "../configurator/config-project.ts";
 import { PatchZ, patchProblems } from "../configurator/config-patch.ts";
 import { configView } from "../configurator/config-view.ts";
 import { configsRouter } from "../configurator/router.ts";
-import { assertWritable, staffVisible } from "../lifecycle/lifecycle.ts";
+import { staffVisible } from "../lifecycle/lifecycle.ts";
 import { fileParts, unlabeled, type FileRef } from "./files.ts";
 import { modelOptions, textAdapter } from "./model.ts";
 import { assertAssistant, meter, type Meter } from "./usage.ts";
@@ -366,8 +366,8 @@ export type ExtractResult = {
 type Ctx = { headers: Headers; tenantId: string; userId: string; threadId: string | null; tool?: string };
 
 /**
- * Read files into a configuration: refused before any model call when it cannot be written (quoted,
- * a request not in review) or the assistant is off or over budget. The view is read again after
+ * Read files into a configured product: refused before any model call when it cannot be written (its
+ * quotation posted, or not staff's to edit) or the assistant is off or over budget. The view is read again after
  * the model answers, because the model takes seconds and the user may type meanwhile: what they
  * typed stands and the reading becomes a question. Writes go through `configs.calculate`, exactly
  * like a page edit, with each value's source.
@@ -379,7 +379,7 @@ export async function extractInto(ctx: Ctx, configId: string, input: { refs: Fil
   const fence = { configId, ...(ctx.threadId ? { threadId: ctx.threadId } : {}) };
   await assertLicense(ctx.tenantId, "configurator");
   await assertAssistant(ctx.tenantId);
-  await assertWritable(ctx.tenantId, configId, { userId: ctx.userId, side: "internal" });
+  await writableBlock(ctx.tenantId, configId, { userId: ctx.userId, side: "internal" });
   const where = and(eq(configuration.id, configId), eq(configuration.tenantId, ctx.tenantId), staffVisible)!;
   const before = await configView(ctx.tenantId, where);
   const parts = await fileParts(ctx.tenantId, input.refs, fence);

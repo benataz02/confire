@@ -54,14 +54,16 @@ async function partnerOf(tenantId: string, cardCode: string): Promise<{ CardName
 }
 
 /**
- * A new, empty draft (§5.5): dated today, valid 30 days. A customer's is its seat's company's (lifecycle.ts'
+ * A new draft (§5.5): dated today, valid 30 days. A customer's is its seat's company's (lifecycle.ts'
  * createQuotation fences it), named as the portal knows the company, with the customer's default sales
  * employee from SAP. Staff's starts with the creator's own sales employee, and the customer's SAP name when
- * one is given. Which side it is comes from the actor, never from the caller.
+ * one is given. Which side it is comes from the actor, never from the caller. `block`: its first line, a
+ * configured block of that model, made in the same transaction (the assistant's and MCP's start: never a draft
+ * left empty by a block that failed). The caller has checked the Configurator.
  */
 export async function createDraft(
-  tenantId: string, actor: Actor, o: { cardCode?: string } = {}, via?: "assistant" | "mcp",
-): Promise<{ id: string }> {
+  tenantId: string, actor: Actor, o: { cardCode?: string; block?: { modelId: string; name: string } } = {}, via?: "assistant" | "mcp",
+): Promise<{ id: string; configId?: string }> {
   const header: QuotationHeader = { ...freshDates() };
   if (actor.side === "external") {
     if (!actor.cardCode || (o.cardCode !== undefined && o.cardCode !== actor.cardCode)) throw new ORPCError("FORBIDDEN");
@@ -75,7 +77,20 @@ export async function createDraft(
     ]);
     Object.assign(header, { CardCode: o.cardCode, CardName: bp.CardName, SalesPersonCode: sp });
   }
-  return createQuotation(tenantId, actor, { draft: { header, lines: [] } }, via);
+  if (!o.block) return createQuotation(tenantId, actor, { draft: { header, lines: [] } }, via);
+  const block = o.block;
+  const model = await loadModel(tenantId, block.modelId);
+  if (actor.side === "external" && !model.portal) throw new ORPCError("NOT_FOUND", { message: t("MODEL_NOT_FOUND") });
+  return db.transaction(async (tx) => {
+    // The block's id first: its line is in the draft the quotation is inserted with.
+    const configId = crypto.randomUUID();
+    const { id } = await createQuotation(tenantId, actor, { draft: { header, lines: [{ kind: "block", configId }] } }, via, tx);
+    await tx.insert(configuration).values({
+      id: configId, tenantId, quotationId: id, modelId: model.id, name: block.name,
+      batches: model.definition.batchDefaults, createdBy: actor.userId,
+    });
+    return { id, configId };
+  });
 }
 
 /**

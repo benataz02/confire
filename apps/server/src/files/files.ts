@@ -2,12 +2,12 @@ import { Hono, type Context } from "hono";
 import { ORPCError } from "@orpc/server";
 import * as Sentry from "@sentry/bun";
 import { and, eq, isNull } from "drizzle-orm";
-import { db, configurationFile } from "@confire/db";
+import { db, quotationFile } from "@confire/db";
 import { auth } from "../platform/auth.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { isInternalMember, seatOf } from "../portal/members.ts";
 import { tenantOf } from "../portal/orpc/base.ts";
-import { addFile, configurationFileFor, type Actor, type Side } from "../lifecycle/lifecycle.ts";
+import { addFile, quotationFileFor, type Actor, type Side } from "../lifecycle/lifecycle.ts";
 import { errorStatus } from "../platform/serve.ts";
 import { tenantInvoicePdf } from "../billing/invoices.ts";
 import { localizeError, t } from "../platform/i18n/index.ts";
@@ -130,26 +130,26 @@ export function fileRoutes(side: Side): Hono {
       if (!data) throw new ORPCError("PAYLOAD_TOO_LARGE", { message: t("FILE_LOGO_TOO_LARGE") });
       const mime = imageType(data);
       if (!mime) throw new ORPCError("UNSUPPORTED_MEDIA_TYPE", { message: t("FILE_LOGO_TYPE") });
-      const [row] = await db.insert(configurationFile).values({
-        tenantId: who.tenantId, configurationId: null, name: `logo.${mime === "image/png" ? "png" : "jpg"}`, mime,
+      const [row] = await db.insert(quotationFile).values({
+        tenantId: who.tenantId, quotationId: null, name: `logo.${mime === "image/png" ? "png" : "jpg"}`, mime,
         size: data.length, data, uploadedBy: who.actor.userId,
-      }).returning({ id: configurationFile.id });
+      }).returning({ id: quotationFile.id });
       return c.json({ id: row!.id }, 201);
     }));
   }
 
-  /** Upload to a project's timeline: the raw body, `?name=` the file name, `&internal=1` (staff) an
+  /** Upload to a quotation's timeline: the raw body, `?name=` the file name, `&internal=1` (staff) an
    *  internal-only file. ≤ 10 MB, any type. */
-  app.post("/files/:tenant/:configId", handle(async (c) => {
-    const configId = c.req.param("configId")!;
-    if (!UUID.test(configId)) throw new ORPCError("NOT_FOUND");
+  app.post("/files/:tenant/:quotationId", handle(async (c) => {
+    const quotationId = c.req.param("quotationId")!;
+    if (!UUID.test(quotationId)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
     await assertLicense(who.tenantId, side === "external" ? "portal" : "active");
     if (!who.canUpload) throw new ORPCError("FORBIDDEN", { message: t("FILE_BUYERS_OWNERS") });
     const data = await readCapped(c.req.raw, FILE_MAX);
     if (!data) throw new ORPCError("PAYLOAD_TOO_LARGE", { message: t("FILE_TOO_LARGE") });
     if (!data.length) throw new ORPCError("BAD_REQUEST", { message: t("FILE_EMPTY") });
-    const r = await addFile(who.tenantId, configId, who.actor, {
+    const r = await addFile(who.tenantId, quotationId, who.actor, {
       name: cleanName(c.req.query("name")), mime: cleanMime(c.req.header("content-type")), data,
     }, c.req.query("internal") === "1");
     return c.json(r, 201);
@@ -159,8 +159,8 @@ export function fileRoutes(side: Side): Hono {
   app.get("/files/:id", handle(async (c) => {
     const id = c.req.param("id")!;
     if (!UUID.test(id)) throw new ORPCError("NOT_FOUND");
-    const [logo] = await db.select({ name: configurationFile.name, mime: configurationFile.mime, data: configurationFile.data })
-      .from(configurationFile).where(and(eq(configurationFile.id, id), isNull(configurationFile.configurationId))).limit(1);
+    const [logo] = await db.select({ name: quotationFile.name, mime: quotationFile.mime, data: quotationFile.data })
+      .from(quotationFile).where(and(eq(quotationFile.id, id), isNull(quotationFile.quotationId))).limit(1);
     if (!logo) throw new ORPCError("NOT_FOUND");
     return fileResponse(logo, "inline", "public, max-age=31536000, immutable");
   }));
@@ -170,7 +170,9 @@ export function fileRoutes(side: Side): Hono {
     if (!UUID.test(id)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
     await assertLicense(who.tenantId, side === "external" ? "portal" : "active");
-    return fileResponse(await configurationFileFor(who.tenantId, id, who.actor), "attachment", "private, max-age=3600");
+    // shortcut: no `proven` CardCode, so a customer's download of a posted quotation's file is NOT_FOUND; Task 12
+    // (files on quotations) owns that fence.
+    return fileResponse(await quotationFileFor(who.tenantId, id, who.actor), "attachment", "private, max-age=3600");
   }));
 
   return app;

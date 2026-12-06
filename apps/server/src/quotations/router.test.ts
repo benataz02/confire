@@ -91,6 +91,24 @@ test("blocks need the Configurator, quotations do not", async () => {
   expect(await failure(call(quotationsRouter.addBlock, { id, modelId: crypto.randomUUID(), name: "Fagor" }, w.ctx))).toEqual(refused);
   expect(await failure(call(quotationsRouter.removeBlock, { id, configId: crypto.randomUUID() }, w.ctx))).toEqual(refused);
   expect(await failure(call(quotationsRouter.duplicateBlock, { id, configId: crypto.randomUUID() }, w.ctx))).toEqual(refused);
+  // A draft started with a block is refused whole: no empty draft left behind.
+  const before = (await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length;
+  expect(await failure(call(quotationsRouter.create, { block: { modelId: crypto.randomUUID(), name: "Fagor" } }, w.ctx))).toEqual(refused);
+  expect((await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length).toBe(before);
+});
+
+test("create with a block: the draft's one line is its configuration, made together", async () => {
+  const w = await world();
+  const [model] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning();
+  const { id, configId } = await call(quotationsRouter.create, { block: { modelId: model!.id, name: "Fagor" } }, w.ctx);
+  const [q] = await db.select().from(quotation).where(eq(quotation.id, id));
+  expect(q!.draft!.lines).toEqual([{ kind: "block", configId }]);
+  const [c] = await db.select().from(configuration).where(eq(configuration.id, configId!));
+  expect(c).toMatchObject({ quotationId: id, modelId: model!.id, name: "Fagor", batches: TEST_MODEL.batchDefaults });
+  // an unknown model creates nothing
+  const before = (await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length;
+  expect((await failure(call(quotationsRouter.create, { block: { modelId: crypto.randomUUID(), name: "x" } }, w.ctx)) as { code: string }).code).toBe("NOT_FOUND");
+  expect((await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length).toBe(before);
 });
 
 test("staff never read a private portal draft; a draft reads without SAP", async () => {

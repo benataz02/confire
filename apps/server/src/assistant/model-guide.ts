@@ -58,7 +58,7 @@ A parameter is a field the user fills: \`{ key, label, type, ui, ... }\` in \`pa
 \`domain\`: \`{ kind: "range", min, max, step? }\` or \`{ kind: "options", ref }\` (topic options). No domain: a free value.
 
 Required
-- \`mandatory: true\`: the quote waits for it (an asterisk; the configuration lists it as missing).
+- \`mandatory: true\`: the quote waits for it (an asterisk; the configured product lists it as missing).
 - \`requiredWhen: "<formula>"\`: required only while it holds; one that cannot evaluate yet requires nothing yet.
 - A default that fills the field counts as an answer. A hidden field is never required.
 
@@ -100,7 +100,7 @@ const MASTERDATA = `# Masterdata
 
 A masterdata is a named list the workspace shares; models name it (a field's or column's \`ref.table\`, a LOOKUP, \`history.table\`, \`pricing.operationTable\`). Two kinds:
 - table — kept in Confire: \`{ name, kind: "table", columns: [{ key, label, type }], rows: [[...], ...] }\`, one cell per column in each row, in order; \`type\` string, number or boolean. For the shop's own figures: formats and their sizes, speeds per option, steps of a price.
-- query — cached from SAP: \`{ name, kind: "query", query: { target, query: { entitySet, filter?, orderby? }, columns, labels?, hidden?, syncMinutes? } }\`. For what SAP holds: items, materials, warehouses, Beas operations and resources. Confire keeps its rows in a cache; a configuration never calls SAP for them.
+- query — cached from SAP: \`{ name, kind: "query", query: { target, query: { entitySet, filter?, orderby? }, columns, labels?, hidden?, syncMinutes? } }\`. For what SAP holds: items, materials, warehouses, Beas operations and resources. Confire keeps its rows in a cache; a configured product never calls SAP for them.
 
 A query's fields
 - \`target\`: \`b1\` (SAP Business One) or \`beas\`.
@@ -173,7 +173,7 @@ const TABLES = `# Tables
 
 Calculation tables (\`role: "calc"\`, \`minRows?\`, \`maxRows?\`): rows the user fills — holes, cut-outs, colours, repeated operations. Formulas outside the table read \`<table>_count\` (its rows) and \`<table>_<column>\` (a number column's sum over every row). That is the whole interface: no formula outside the table reads one row.
 
-The items grid (\`role: "items"\`, exactly one per model: save refuses a model without it): the parts quoted, one quotation line per row, and nothing else — a configuration with no row whose quantity is above 0 cannot be quoted. The rows share the configuration's one BOM and routing; the total cost and price are split over them.
+The items grid (\`role: "items"\`, exactly one per model: save refuses a model without it): the parts quoted, one quotation line per row, and nothing else — a configured product with no row whose quantity is above 0 cannot be quoted. The rows share the configured product's one BOM and routing; the total cost and price are split over them.
 - Fixed columns: \`itemcode\` and \`itemname\` (string) and \`quantity\` (number), required on every row. \`unitcost\` and \`unitprice\` are the grid's own columns (the split's figures): never a column key of yours.
 - One row: its quantity reads 1 and the grid hides it — the batch quantity being priced is the quantity. Several rows: a row's quantity is how many of that part one unit of the batch holds; its line's quantity is that × the batch quantity.
 - \`basisExpr\`: what cost and price are divided in proportion to, evaluated per row (its columns in scope) and weighted by its quantity: \`"1"\` splits by quantity alone, \`length * width\` by area.
@@ -209,7 +209,7 @@ const PRICING = `# BOM, routing and price
 Every figure is per finished unit, priced at each batch quantity (\`batchDefaults\`, e.g. [1, 10, 100], or the quantities the client asks).
 
 BOM lines (\`bom\`): \`{ itemCode, qty, condition?, desc? }\`, every one a formula.
-- \`itemCode\`: the SAP item consumed — a literal (\`"INK-UV"\`) or a field holding the code (\`material\`, \`material_ItemCode\`). Its price is read from \`pricing.priceList\`; an item the list does not price costs 0 and is flagged on the configuration, never an error.
+- \`itemCode\`: the SAP item consumed — a literal (\`"INK-UV"\`) or a field holding the code (\`material\`, \`material_ItemCode\`). Its price is read from \`pricing.priceList\`; an item the list does not price costs 0 and is flagged on the configured product, never an error.
 - \`qty\`: per finished unit, in the item's unit — sheets per piece, \`ROUND(1 / piecesPerSheet, 4)\`. Never per batch: the batch multiplies it. \`qty\` (the batch quantity) is in scope for what depends on the batch: a fixed 0.5 l per batch is \`0.5 / qty\`.
 - \`condition\`: the line counts only while true. \`desc\`: the line's text (\`material_ItemName\`, \`"UV ink"\`).
 
@@ -223,7 +223,7 @@ The price, exactly as computed:
 - other per unit = Σ over the visible fields: priceExpr
 - unit cost = materials + operations + other
 - unit price = unit cost ÷ (1 − margin ÷ 100); batch total = unit price × batch quantity.
-\`pricing.margin\` is a share of the price, in percent, from 0 to under 100: a margin of 20 on a cost of 80 prices 100 — not 96, it is no markup. A configuration may override it.
+\`pricing.margin\` is a share of the price, in percent, from 0 to under 100: a margin of 20 on a cost of 80 prices 100 — not 96, it is no markup. A configured product may override it.
 
 \`pricing\`
 - \`priceList\`: the B1 price list (its PriceListNo) BOM items are priced from — required.
@@ -242,7 +242,7 @@ A visual is a drawing with its own calculation — a sheet layout, a nesting —
 
 const HISTORY = `# Similar past quotes (\`history\`)
 
-\`history: { table, mappings, display }\` — the configuration lists the most similar rows of a masterdata query, so the user can reuse a past price or choice.
+\`history: { table, mappings, display }\` — the configured product lists the most similar rows of a masterdata query, so the user can reuse a past price or choice.
 - \`table\`: the masterdata query of past cases (past quotation lines, the items sold).
 - \`mappings: [{ param, table?, column, match, weight? }]\`: a field — or, with \`table: "items"\`, an items grid column that is not a formula — compared with the query's \`column\`. \`match\`: \`exact\` (the same value, ignoring case and outer spaces), \`contains\` (the row's value contains the field's), \`closeness\` (numbers only: nearer scores higher, over the column's range). \`weight\` (default 1): how much it counts.
 - A row's score: Σ weight × match over the mappings whose field is filled, ÷ their weights. An items-grid mapping matches a past row against each grid row and keeps the best.
@@ -408,7 +408,7 @@ export const EXAMPLE_MODEL: ModelDef = {
     ],
   },
   constraints: [
-    { kind: "expr", assert: "items_count == 1", message: "One part per configuration: its size sets the cutting and the sheet use." },
+    { kind: "expr", assert: "items_count == 1", message: "One part per configured product: its size sets the cutting and the sheet use." },
     { kind: "expr", assert: "partLength <= sheetLength && partWidth <= sheetWidth", message: "The part does not fit on the sheet: pick a bigger format or type the sheet's size." },
     { kind: "expr", when: "HAS(printing, \"screen\")", assert: "colours <= 4", message: "Screen printing takes at most 4 colours." },
   ],

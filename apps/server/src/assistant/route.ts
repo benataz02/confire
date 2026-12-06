@@ -26,7 +26,7 @@ import {
   appendMessages, dehydrate, hydrate, ownThread, releaseLease, renewLease, replayable, takeLease, type MessageMeta,
 } from "./threads.ts";
 import { fileParts, FileRefZ, unlabeled, type FileRef } from "./files.ts";
-import { ASK_USER, B1_WRITES, chatTools, skillTools, type Taint } from "./tools.ts";
+import { ASK_USER, chatTools, SAP_WRITES, skillTools, type Taint } from "./tools.ts";
 import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
 import { actionLog } from "./actions.ts";
@@ -81,7 +81,7 @@ const PropsZ = z.object({
 /** A SAP write of the last turn answered a proposal: it waits for the user's click (b1-tools §5.6). */
 export function proposed(messages: ModelMessage[]): boolean {
   const at = messages.findLastIndex((m) => m.role === "assistant");
-  const ids = new Set((messages[at]?.toolCalls ?? []).filter((c) => B1_WRITES.has(c.function.name)).map((c) => c.id));
+  const ids = new Set((messages[at]?.toolCalls ?? []).filter((c) => SAP_WRITES.has(c.function.name)).map((c) => c.id));
   if (!ids.size) return false;
   return messages.slice(at + 1).some((m) => {
     if (m.role !== "tool" || !ids.has(m.toolCallId ?? "") || typeof m.content !== "string") return false;
@@ -228,12 +228,12 @@ export function assistantRoutes(): Hono {
       return refusal(c, e);
     }
 
-    // The thread says what the chat is about, the route only whether its form is on screen: a
-    // configuration's chat works on it from any page (one the chat just created, the panel on another
-    // page), and a configure page whose thread is no configuration's is a general page.
+    // The thread says what the chat is about, the route only whether its form is on screen: a configured
+    // product's chat works on it from any page (one the chat just started, the panel on another page — its
+    // quotation's among them), and a block's page whose thread is no block's is a general page.
     const hinted = pageFor(props.route.routeId);
     // A report's chat is the report's on any page; no other chat is a report page's.
-    let page = thread.reportId ? REPORT
+    const page = thread.reportId ? REPORT
       : thread.configId ? (hinted.kind === "configure" ? hinted : CONFIGURE_CHAT)
       : hinted.kind === "configure" || hinted.kind === "report" ? GENERAL : hinted;
     let hydrated: ModelMessage[];
@@ -254,8 +254,6 @@ export function assistantRoutes(): Hono {
         const where = and(eq(configuration.id, thread.configId), eq(configuration.tenantId, tenantId), staffVisible)!;
         const { live, view } = await configView(tenantId, where).catch(() => ({ live: null, view: null }));
         if (live && view) { block = modelBlock(live.model.definition, view.form, live.lookups.tables); name = view.project.name; }
-        // A client's request opens on its project page (the timeline); its form is /configuration.
-        if (live?.row.portalCardCode && props.route.routeId === "/$slug/configurations/$id" && page.kind === "configure") page = CONFIGURE_CHAT;
       }
     } catch (e) {
       await releaseLease(thread.id, lease);
@@ -266,7 +264,7 @@ export function assistantRoutes(): Hono {
     const contextPart: ContentPart = {
       type: "text",
       content: contextText(page.section({
-        configId: thread.configId ?? undefined, name, dirty: props.dirty,
+        configId: thread.configId ?? undefined, name, dirty: props.dirty, params: props.route.params,
         ...(props.model ? { model: { id: props.model.id, name: String(props.model.definition.name ?? ""), dirty: props.model.dirty } } : {}),
       }), props.language),
       metadata: { pageContext: true },

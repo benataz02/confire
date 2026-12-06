@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { aiAction, assistantSettings, configMasterdata, configModel, configModelVersion, configurationEvent, db, member } from "@confire/db";
+import { aiAction, assistantSettings, configMasterdata, configModel, configModelVersion, configuration, db, member, quotation, quotationEvent } from "@confire/db";
 import { starterModel } from "@confire/config-engine";
 import { createMCPClient } from "@tanstack/ai-mcp";
 import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
@@ -10,7 +10,7 @@ import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
 import { CONFIGURATOR_TOOLS, manyMessage, MCP_TOOL_NAMES, mcpToolNames, mcpTools, proposalMessage } from "./tools.ts";
 import type { Effective } from "@confire/db/license";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
-import { makeTenant, makeUser, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
+import { makeQuotation, makeTenant, makeUser, seedCache, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
 import { router } from "../orpc/router.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
@@ -22,11 +22,11 @@ test("the MCP tool set is the chat's, less the thread's, plus the confirmed writ
   const tools = mcpTools(() => ({ headers: new Headers() }));
   const names = tools.map((t) => t.name);
   expect(names).toEqual([...MCP_TOOL_NAMES]);
-  for (const n of ["b1_post", "b1_post_many", "b1_write_many", "ask_user", "read_request", "extract_values", "propose_quotation", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
+  for (const n of ["b1_post", "b1_post_many", "b1_write_many", "ask_user", "read_request", "extract_values", "propose_quotation", "configs_rows", "configs_create", "requests_rows", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
   const hint = (k: string) => tools.filter((t) => (t.metadata as { annotations?: Record<string, boolean> } | undefined)?.annotations?.[k]).map((t) => t.name);
-  const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
+  const writes = ["quotations_create", "quotations_patch", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
   expect(names.filter((n) => !hint("readOnlyHint").includes(n))).toEqual(writes);
-  expect(hint("destructiveHint")).toEqual(writes.filter((n) => n !== "configs_create"));
+  expect(hint("destructiveHint")).toEqual(writes.filter((n) => n !== "quotations_create"));
 });
 
 test("a proposal's confirmation is built from what will post: before → after per field", () => {
@@ -43,7 +43,7 @@ test("a bulk confirmation lists every record, before → after, and those left a
   })).toBe("Change 2 Items: U_B — post to SAP?\n• A1 · U_B: — → 12\n• A2 · U_B: 3 → 4\n(1 already had these values)");
 });
 
-test("the MCP tool set follows the license: base only is SAP and home; requests_rows needs both add-ons", () => {
+test("the MCP tool set follows the license: quotations are base, configured products need the Configurator", () => {
   const lic = (o: Partial<Effective>): Effective => ({ active: true, demo: false, configurator: true, portal: true, band: "l", ...o });
   const full = lic({});
   const baseOnly = lic({ configurator: false, portal: false });
@@ -51,13 +51,16 @@ test("the MCP tool set follows the license: base only is SAP and home; requests_
   const ADMIN_ONLY = new Set<string>([...MODEL_TOOLS, ...MASTERDATA_TOOLS]);
   expect(mcpToolNames("admin", full)).toEqual([...MCP_TOOL_NAMES]);
   expect(mcpToolNames("staff", full)).toEqual(MCP_TOOL_NAMES.filter((n) => !ADMIN_ONLY.has(n)));
-  expect(mcpToolNames("admin", baseOnly)).toEqual(["home_overview", "entities_rows", "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy"]);
+  expect(mcpToolNames("admin", baseOnly)).toEqual(BASE_TOOLS);
   expect(mcpToolNames("staff", baseOnly)).toEqual(mcpToolNames("admin", baseOnly));
-  expect(mcpToolNames("admin", baseOnly)).toEqual(MCP_TOOL_NAMES.filter((n) => !CONFIGURATOR_TOOLS.has(n) && n !== "requests_rows"));
-  expect(mcpToolNames("admin", configuratorOnly)).not.toContain("requests_rows");
-  expect(mcpToolNames("admin", configuratorOnly)).toContain("configs_models");
-  expect(mcpToolNames("admin", lic({ configurator: false }))).not.toContain("requests_rows");
+  expect(mcpToolNames("admin", baseOnly)).toEqual(MCP_TOOL_NAMES.filter((n) => !CONFIGURATOR_TOOLS.has(n)));
+  expect(mcpToolNames("admin", configuratorOnly)).toEqual([...MCP_TOOL_NAMES]);
 });
+
+const BASE_TOOLS = [
+  "quotations_rows", "quotations_get", "quotations_create", "quotations_patch", "timeline_list", "home_overview", "entities_rows",
+  "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
+];
 
 const EDMX = `<?xml version="1.0" encoding="utf-8"?>
 <edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
@@ -184,10 +187,10 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     const bearer = await token(w.u.userId, w.tenantId);
     const init = await post(bearer, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
     expect(init.status).toBe(200);
-    expect(await init.text()).toContain("This workspace does not have the Configurator: configuring products and quoting from a configuration are not available. An admin can ask for a demo in Confire.");
+    expect(await init.text()).toContain("This workspace does not have the Configurator: configured products are not available; quotations of SAP items are. An admin can ask for a demo in Confire.");
     const c = await client(bearer);
     try {
-      expect((await c.tools()).map((t) => t.name)).toEqual(["home_overview", "entities_rows", "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy"]);
+      expect((await c.tools()).map((t) => t.name)).toEqual(BASE_TOOLS);
     } finally {
       await c.close?.();
     }
@@ -488,12 +491,36 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       }
     });
 
-    test("configs_create over MCP is marked on the timeline", async () => {
+    test("quotations_create over MCP is marked on the timeline, its block made with it", async () => {
       const w = await world();
       const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "M", definition: TEST_MODEL }).returning({ id: configModel.id });
-      const created = await tool("configs_create").execute({ modelId: m!.id, name: "Via MCP" }, run(w, "none")) as { id: string };
-      const [ev] = await db.select().from(configurationEvent).where(eq(configurationEvent.configurationId, created.id));
+      const created = await tool("quotations_create").execute({ block: { modelId: m!.id, name: "Via MCP" } }, run(w, "none")) as { id: string; configId: string };
+      const [ev] = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, created.id));
       expect(ev!.payload).toEqual({ via: "mcp" });
+      const [block] = await db.select().from(configuration).where(eq(configuration.id, created.configId));
+      expect(block).toMatchObject({ quotationId: created.id, name: "Via MCP" });
+    });
+
+    test("post_quotation: nothing posts on a decline; an accept posts the draft; on spec 2026 what the first run showed", async () => {
+      const w = await world();
+      await seedCache(w.tenantId, "schema", "Quotations", { name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"], fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }] } as never);
+      const q = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [{ kind: "item", ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 200 }] });
+      const post = tool("post_quotation");
+      const posts = () => agent.calls.filter((c) => c.route === "/create" && c.body.entitySet === "Quotations").length;
+      const before = posts();
+      expect(await post.execute({ id: q.id }, run(w, "decline"))).toEqual({ posted: false, note: "Not posted: the user declined." });
+      expect(asks.at(-1)).toContain("BI-120 × 200");
+      expect(await post.execute({ id: q.id }, run(w, "none"))).toMatchObject({ posted: false });
+      expect(posts()).toBe(before);
+      // Spec 2026: the first run ends at the question; the draft changes before the answer comes back.
+      await expect(post.execute({ id: q.id }, run(w, "pending"))).rejects.toBeInstanceOf(ToolInputRequiredError);
+      const [row] = await db.select().from(quotation).where(eq(quotation.id, q.id));
+      await db.update(quotation).set({ draft: { ...row!.draft!, lines: [{ kind: "item", ItemCode: "XZ-9", Quantity: 1 }] } }).where(eq(quotation.id, q.id));
+      await expect(post.execute({ id: q.id }, run(w, "accept"))).rejects.toThrow();
+      expect(posts()).toBe(before);
+      // Shown and accepted as it stands: posted.
+      expect(await post.execute({ id: q.id }, run(w, "accept"))).toMatchObject({ docEntry: expect.any(Number) });
+      expect(posts()).toBe(before + 1);
     });
   });
 });

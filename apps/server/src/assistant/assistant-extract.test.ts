@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { fakeText, type FakeResponseStep } from "@tanstack/ai/testing";
-import { db, aiUsage, assistantSettings, configModel, configuration, configurationFile } from "@confire/db";
+import { db, aiUsage, assistantSettings, configModel, configuration, quotation, quotationFile } from "@confire/db";
 import { itemsTable, type FormState, type ModelDef, type Val } from "@confire/config-engine";
 import {
   extractInto, extractionSchema, fromWire, modelBlock, planApply, type Extraction, type FileSource,
@@ -276,9 +276,11 @@ async function world(on = true) {
   const headers = tenantHeaders(slug, admin.cookie);
   if (on) await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: BOX }).returning({ id: configModel.id });
-  const { id } = await call(router.configs.create, { modelId: m!.id, name: "Box", customer: null }, { context: { headers } });
+  const created = await call(router.quotations.create, { block: { modelId: m!.id, name: "Box" } }, { context: { headers } });
+  const quotationId = created.id;
+  const id = created.configId!;
   const file = async (name = "RFQ.pdf", data = PDF): Promise<FileRef> => {
-    const [f] = await db.insert(configurationFile).values({ tenantId, configurationId: id, name, mime: "application/pdf", size: data.length, data }).returning({ id: configurationFile.id });
+    const [f] = await db.insert(quotationFile).values({ tenantId, quotationId, name, mime: "application/pdf", size: data.length, data }).returning({ id: quotationFile.id });
     return { kind: "project", id: f!.id, name, mime: "application/pdf" };
   };
   const fake = fakeText();
@@ -287,7 +289,7 @@ async function world(on = true) {
   const calc = (input: { set?: Record<string, Val> }) => call(router.configs.calculate, { id, ...input }, { context: { headers } });
   const load = async () => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
   const usage = () => db.select().from(aiUsage).where(eq(aiUsage.tenantId, tenantId));
-  return { tenantId, id, file, fake, ctx, calc, load, usage };
+  return { tenantId, id, quotationId, file, fake, ctx, calc, load, usage };
 }
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
 
@@ -334,7 +336,7 @@ describe.skipIf(!process.env.DATABASE_URL)("extractInto", () => {
 
   test("locked: refused before the model is called", async () => {
     const w = await world();
-    await db.update(configuration).set({ step: "quoted" }).where(eq(configuration.id, w.id));
+    await db.update(quotation).set({ step: "quoted" }).where(eq(quotation.id, w.quotationId));
     w.fake.setResponses([answer({ set: [s("size", "S")] })]);
     expect(await codeOf(extractInto(w.ctx, w.id, { refs: [await w.file()], text: "" }))).toBe("CONFLICT");
     expect(w.fake.state.callCount).toBe(0);

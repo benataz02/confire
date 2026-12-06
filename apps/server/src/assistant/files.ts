@@ -3,15 +3,15 @@ import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import type { ContentPart } from "@tanstack/ai";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, assistantFile, assistantThread, configurationFile } from "@confire/db";
+import { db, assistantFile, assistantThread, configuration, quotationFile } from "@confire/db";
 import { cleanName, FILE_MAX, handle, imageType, readCapped, UUID, whoFor } from "../files/files.ts";
 import { addFile, type Actor } from "../lifecycle/lifecycle.ts";
 import { cachedSheetText, isSheet } from "./sheet.ts";
 import { t as text } from "../platform/i18n/index.ts";
 import { assertLicense } from "../platform/license-fence.ts";
 
-// The files the assistant reads (assistant spec §4.2, §4.9): a configuration's own (`configuration_file`)
-// and, before a configuration exists, a thread's drop (`assistant_file`). PDF, PNG and JPEG, which
+// The files the assistant reads (assistant spec §4.2, §4.9): a block's quotation's (`quotation_file`) and,
+// before a block exists, a thread's drop (`assistant_file`). PDF, PNG and JPEG, which
 // Claude reads as they are, and spreadsheets, which it reads as text (sheet.ts) — told by their bytes,
 // never by a claimed type (a CSV, which has no magic bytes, by its name and its being text).
 
@@ -40,8 +40,9 @@ const REQUEST_FILE_CAP = 24 * 1024 * 1024;
 /** A file part's Confire metadata: the adapter forwards `title` only. */
 export type FileMeta = { title: string; file: FileRef };
 
-/** Where a call's refs may point beyond the tenant: a project's files to that project (none without
- *  one), a drop's to that thread — so a crafted ref cannot read a colleague's drop or a client's draft. */
+/** Where a call's refs may point beyond the tenant: a quotation's files to the quotation of the chat's block
+ *  `configId` (none without one), a drop's to that thread — so a crafted ref cannot read a colleague's drop or
+ *  a client's draft. */
 export type Fence = { configId?: string; threadId?: string };
 
 /** The bytes behind refs, fenced by tenant and `fence`. Sizes are summed before any byte is read, so
@@ -51,19 +52,22 @@ export async function fileBytes(tenantId: string, refs: FileRef[], fence: Fence 
   const ids = (kind: FileRef["kind"]) => refs.filter((r) => r.kind === kind).map((r) => r.id);
   const pIds = ids("project");
   const aIds = ids("assistant");
-  // A configuration's file only with that configuration named: tenant alone would let a crafted ref
-  // read any configuration's files, a client's private draft included.
-  const pFence = pIds.length && configId ? and(eq(configurationFile.tenantId, tenantId), inArray(configurationFile.id, pIds), eq(configurationFile.configurationId, configId)) : null;
+  // A quotation's file only with its block named: tenant alone would let a crafted ref read any quotation's
+  // files, a client's private draft included.
+  const pFence = pIds.length && configId ? and(
+    eq(quotationFile.tenantId, tenantId), inArray(quotationFile.id, pIds),
+    inArray(quotationFile.quotationId, db.select({ id: configuration.quotationId }).from(configuration).where(eq(configuration.id, configId))),
+  ) : null;
   const aFence = aIds.length ? and(eq(assistantFile.tenantId, tenantId), inArray(assistantFile.id, aIds), threadId ? eq(assistantFile.threadId, threadId) : undefined) : null;
   const sizes = [
-    ...(pFence ? await db.select({ size: configurationFile.size }).from(configurationFile).where(pFence) : []),
+    ...(pFence ? await db.select({ size: quotationFile.size }).from(quotationFile).where(pFence) : []),
     ...(aFence ? await db.select({ size: assistantFile.size }).from(assistantFile).where(aFence) : []),
   ];
   const total = sizes.reduce((n, r) => n + r.size, 0);
   if (total > REQUEST_FILE_CAP)
     throw new ORPCError("PAYLOAD_TOO_LARGE", { message: text("ASSISTANT_FILES_TOO_LARGE", Math.ceil(total / 2 ** 20), REQUEST_FILE_CAP / 2 ** 20) });
   const rows = [
-    ...(pFence ? await db.select({ id: configurationFile.id, data: configurationFile.data }).from(configurationFile).where(pFence) : []),
+    ...(pFence ? await db.select({ id: quotationFile.id, data: quotationFile.data }).from(quotationFile).where(pFence) : []),
     ...(aFence ? await db.select({ id: assistantFile.id, data: assistantFile.data }).from(assistantFile).where(aFence) : []),
   ];
   return new Map(rows.map((r) => [r.id, r.data]));
@@ -132,16 +136,16 @@ export function assistantFileRoutes(): Hono {
   return app;
 }
 
-/** A drop becomes the configuration's files: each assistant file through `addFile`, which writes its
- *  `file` event. Answers the refs as the configuration now holds them. */
-export async function copyToProject(tenantId: string, configId: string, actor: Actor, refs: FileRef[]): Promise<FileRef[]> {
+/** A drop becomes the quotation's files: each assistant file through `addFile`, which writes its `file`
+ *  event. Answers the refs as the quotation now holds them (kind "project": stored threads name it so). */
+export async function copyToQuotation(tenantId: string, quotationId: string, actor: Actor, refs: FileRef[]): Promise<FileRef[]> {
   const bytes = await fileBytes(tenantId, refs.filter((r) => r.kind === "assistant"));
   const out: FileRef[] = [];
   for (const ref of refs) {
     const data = ref.kind === "assistant" ? bytes.get(ref.id) : undefined;
     if (ref.kind === "project") { out.push(ref); continue; }
     if (!data) continue;
-    const { id } = await addFile(tenantId, configId, actor, { name: ref.name, mime: ref.mime, data }, false);
+    const { id } = await addFile(tenantId, quotationId, actor, { name: ref.name, mime: ref.mime, data }, false);
     out.push({ kind: "project", id, name: ref.name, mime: ref.mime });
   }
   return out;

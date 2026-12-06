@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { fakeText } from "@tanstack/ai/testing";
 import { aiUsage, assistantSettings, configModel, db, ReportDefZ } from "@confire/db";
 import { router } from "../orpc/router.ts";
-import { startFromThread } from "../assistant/router.ts";
+import { startQuotation } from "../assistant/router.ts";
 import { readRequest } from "../assistant/intake.ts";
 import { extractInto } from "../assistant/extract.ts";
 import { assistantRoutes } from "../assistant/route.ts";
@@ -30,19 +30,19 @@ async function lapsed(over: Parameters<typeof setTestLicense>[1] = { configurato
   const headers = tenantHeaders(slug, admin.cookie);
   await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: TEST_MODEL }).returning({ id: configModel.id });
-  const { id } = await call(router.configs.create, { modelId: m!.id, name: "Box", customer: null }, { context: { headers } });
+  const { configId: id } = await call(router.quotations.create, { block: { modelId: m!.id, name: "Box" } }, { context: { headers } });
   await setTestLicense(tenantId, over);
-  return { tenantId, slug, admin, id, headers };
+  return { tenantId, slug, admin, id: id!, headers };
 }
 const usage = (tenantId: string) => db.select().from(aiUsage).where(eq(aiUsage.tenantId, tenantId));
 const REFUSED = { code: "FORBIDDEN", data: { license: "configurator" } };
 
-test("startFromThread, readRequest and extractInto refuse without Configurator, before any model call", async () => {
+test("startQuotation, readRequest and extractInto refuse without Configurator, before any model call", async () => {
   const w = await lapsed();
   useTestAdapter(fakeText());
   const ctx = { tenantId: w.tenantId, userId: w.admin.userId, threadId: null };
   const thread = await newThread(w.tenantId, w.admin.userId);
-  await expect(startFromThread(ctx, thread, { modelId: crypto.randomUUID(), name: "x" })).rejects.toMatchObject(REFUSED);
+  await expect(startQuotation({ ...ctx, headers: w.headers }, thread, { modelId: crypto.randomUUID(), name: "x" })).rejects.toMatchObject(REFUSED);
   await expect(readRequest({ headers: w.headers, tenantId: w.tenantId }, { parts: [], text: "x", meter: meter(w.tenantId, w.admin.userId) as never })).rejects.toMatchObject(REFUSED);
   await expect(extractInto(ctx, w.id, { refs: [], text: "50 pcs" })).rejects.toMatchObject(REFUSED);
   expect(await usage(w.tenantId)).toHaveLength(0);

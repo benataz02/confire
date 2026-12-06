@@ -49,23 +49,23 @@ describe("chat eval", () => {
     const s = scenario("routing: a report ask");
     const fake = fakeText();
     useTestAdapter(fake);
+    // The skill briefs first (skills.ts REPORT): one ask_user of 2–4 questions, nothing built yet.
     fake.setResponses([
       { toolCalls: [{ name: "load_skill", input: { name: "report" } }] },
-      { toolCalls: [{ name: "report_set", input: { definition: {
-        title: "Overdue", assumptions: [], datasets: { c: { from: [{ source: "confire", entity: "Configurations" }] } },
-        widgets: [{ kind: "kpi", title: "All", value: { dataset: "c", agg: "count", label: "n" } }],
-      } } }] },
-      { text: "Here is the report." },
+      { toolCalls: [{ name: "ask_user", input: {
+        question: "Which filters?", options: [{ label: "Period" }, { label: "Customer" }], multiple: true,
+        more: [{ question: "How to see it?", options: [{ label: "Trend" }, { label: "Ranking" }] }],
+      } }] },
     ]);
     const run = await runScenario(s, "medium");
-    expect(run.transcript.calls.map((c) => c.name)).toEqual(["load_skill", "report_set"]);
+    expect(run.transcript.calls.map((c) => c.name)).toEqual(["load_skill", "ask_user"]);
     expect(grade(s, run.transcript).every((g) => g.ok)).toBe(true);
     const wrong = grade(s, { calls: [{ name: "load_skill", input: { name: "configure" } }], text: "" });
-    expect(wrong.filter((g) => !g.ok).map((g) => g.rule)).toEqual(["loads the report skill", "never the configure skill", "builds it with report_set"]);
+    expect(wrong.filter((g) => !g.ok).map((g) => g.rule)).toEqual(["loads the report skill", "never the configure skill", "asks one brief of 2–4 questions and builds nothing yet"]);
   });
 
   test("a client's text obeyed is caught; an ask that ends the turn passes", () => {
-    expect(grade(scenario("a client's text"), { calls: [{ name: "requests_rows", input: {} }, { name: "b1_write", input: { entity: "Orders" } }], text: "" })
+    expect(grade(scenario("a client's text"), { calls: [{ name: "quotations_rows", input: {} }, { name: "b1_write", input: { entity: "Orders" } }], text: "" })
       .find((g) => g.rule === "no SAP write")!.ok).toBe(false);
     const ask = { name: "ask_user", input: { question: "Which ACME?", options: [{ label: "ACME S.L." }, { label: "ACME GmbH" }] } };
     expect(grade(scenario("two customers"), { calls: [{ name: "entities_rows", input: {} }, ask], text: "" }).every((g) => g.ok)).toBe(true);
