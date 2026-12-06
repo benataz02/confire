@@ -327,6 +327,27 @@ describe.skipIf(!process.env.DATABASE_URL)("a block is its quotation's", () => {
     expect((await quotationOf(id)).updatedAt > at).toBe(true);
   });
 
+  test("a recalculation read before a submit writes nothing after it", async () => {
+    const s = await setup();
+    const client: Actor = { userId: "c1", side: "external", cardCode: "C1" };
+    await db.update(configModel).set({ portal: true }).where(eq(configModel.id, s.modelId));
+    const { id: q } = await createDraft(s.tenantId, client);
+    const { configId: id } = await addBlock(s.tenantId, q, client, { modelId: s.modelId, name: "Theirs" });
+    await db.update(configuration).set({ entries: { size: "S" }, tables: { items: ITEMS } }).where(eq(configuration.id, id));
+    const where = and(eq(configuration.id, id), eq(configuration.tenantId, s.tenantId))!;
+    expect((await liveProject(s.tenantId, where, "external")).calculation.state).toBe("current");
+    // A pick, then the read a slow calculation started from, then the customer's submit freezing it all.
+    await db.update(configuration).set({ selection: [{ candidateIdx: 0, batchQty: 10 }] }).where(eq(configuration.id, id));
+    const before = await liveProject(s.tenantId, where, "external");
+    const frozen = await load(id);
+    await submit(s.tenantId, q, client, { expectUpdatedAt: (await quotationOf(id)).updatedAt });
+
+    const r = await recalculate(s.tenantId, before.row, before.model, before.lookups, { missing: [], conflicts: [] });
+    expect(r.lost).toBe(true);
+    const after = await load(id);
+    expect([after.selection, after.calculatedAt]).toEqual([frozen.selection, frozen.calculatedAt]);
+  });
+
   test("staff never read a block of a private draft; a submitted one is theirs, its model the client's", async () => {
     const s = await setup();
     const client: Actor = { userId: "c1", side: "external", cardCode: "C1" };

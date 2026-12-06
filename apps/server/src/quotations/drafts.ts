@@ -10,7 +10,8 @@ import {
 } from "../lifecycle/lifecycle.ts";
 import { loadModel } from "../configurator/config-project.ts";
 import { CONFIG_UDF } from "../configurator/config-quote.ts";
-import { tenantConnector, viaB1 } from "../sap/b1.ts";
+import { agentRequester, DirectTransport } from "@confire/b1";
+import { agentTarget, tenantConnector, viaB1 } from "../sap/b1.ts";
 import { salesPersonOf } from "../views/ui-views.ts";
 import { copyName } from "../platform/copy-name.ts";
 import { t, type TextKey } from "../platform/i18n/index.ts";
@@ -32,11 +33,16 @@ const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoDay(new 
 const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
 
+/** How long creating a draft waits for its one optional SAP read. The agent's default bound (70 s) is for reads
+ *  a page needs; a hung agent must not hold up New quotation (§2), so past this the draft goes without. */
+const PARTNER_TIMEOUT_MS = 4_000;
+
 /** The business partner's name and default sales employee, from one SAP read; nothing when SAP does not answer
- *  (SAP's -1 is "none"). */
+ *  in time (SAP's -1 is "none"). */
 async function partnerOf(tenantId: string, cardCode: string): Promise<{ CardName?: string; SalesPersonCode?: number }> {
   try {
-    const { b1 } = await tenantConnector(tenantId);
+    const a = await agentTarget(tenantId);
+    const b1 = new DirectTransport(agentRequester({ ...a, timeoutMs: PARTNER_TIMEOUT_MS }, "b1"), a.companyDb ?? null);
     const bp = (await b1.readEntity("BusinessPartners", cardCode, { select: ["CardName", "SalesPersonCode"] })).data as Record<string, unknown>;
     return {
       ...(typeof bp.CardName === "string" ? { CardName: bp.CardName } : {}),
@@ -83,14 +89,19 @@ export async function patchDraft(tenantId: string, id: string, actor: Actor, pat
   header?: Partial<QuotationHeader>; lines?: DraftLine[]; expectUpdatedAt: Date;
 }): Promise<{ updatedAt: Date }> {
   const external = actor.side === "external";
+  // What is stored is what parsed, never the caller's object as given.
+  let patchHeader: Partial<QuotationHeader> | undefined;
+  let lines: DraftLine[] | undefined;
   if (patch.header) {
     const r = (external ? PortalHeaderZ.strict() : QuotationHeaderZ).safeParse(patch.header);
     if (!r.success) throw bad("PATCH_NOT_EDITABLE", issues(r.error));
+    patchHeader = r.data;
   }
   if (patch.lines) {
     const r = z.array(DraftLineZ).max(500).safeParse(patch.lines);
     if (!r.success) throw bad("PATCH_NOT_ACCEPTED", issues(r.error));
-    const priced = patch.lines.findIndex((l) => l.kind !== "block" && l.UnitPrice !== undefined);
+    lines = r.data;
+    const priced = lines.findIndex((l) => l.kind !== "block" && l.UnitPrice !== undefined);
     if (external && priced >= 0) throw bad("PATCH_NOT_EDITABLE", `${priced + 1}: UnitPrice`);
   }
   const w = await assertWritable(tenantId, id, actor);
@@ -100,22 +111,22 @@ export async function patchDraft(tenantId: string, id: string, actor: Actor, pat
     if (!row.draft) throw bad("DRAFT_POSTED");
     if (row.updatedAt.getTime() !== patch.expectUpdatedAt.getTime())
       throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
-    const header: QuotationHeader = { ...row.draft.header, ...patch.header };
-    if (patch.header?.CardCode !== undefined && patch.header.CardCode !== row.draft.header.CardCode) {
+    const header: QuotationHeader = { ...row.draft.header, ...patchHeader };
+    if (patchHeader?.CardCode !== undefined && patchHeader.CardCode !== row.draft.header.CardCode) {
       if (row.fromPortal) throw bad("REQUEST_CUSTOMER_IS_CLIENTS");
       // The old customer's name is not the new one's.
-      if (patch.header.CardName === undefined) delete header.CardName;
+      if (patchHeader.CardName === undefined) delete header.CardName;
     }
-    if (patch.lines) {
+    if (lines) {
       // The quotation row is locked: no block is added or removed meanwhile (addBlock and removeBlock lock it).
       const have = new Set((await tx.select({ id: configuration.id }).from(configuration)
         .where(eq(configuration.quotationId, id))).map((b) => b.id));
-      const named = patch.lines.flatMap((l) => (l.kind === "block" ? [l.configId] : []));
+      const named = lines.flatMap((l) => (l.kind === "block" ? [l.configId] : []));
       if (named.length !== have.size || new Set(named).size !== named.length || named.some((c) => !have.has(c)))
         throw bad("DRAFT_BLOCKS");
     }
     const [u] = await tx.update(quotation)
-      .set({ draft: { header, lines: patch.lines ?? row.draft.lines }, ...listFieldsOf(header), updatedAt: dbNow })
+      .set({ draft: { header, lines: lines ?? row.draft.lines }, ...listFieldsOf(header), updatedAt: dbNow })
       .where(eq(quotation.id, id)).returning({ updatedAt: quotation.updatedAt });
     return { updatedAt: u!.updatedAt };
   });
@@ -128,11 +139,12 @@ const withLines = (draft: QuotationDraft | null, f: (lines: DraftLine[]) => Draf
 
 /**
  * A configured block of a model, at its model's batch quantities: the configuration row and its line at the
- * end of the draft, in one transaction. A customer picks among the published models only.
+ * end of the draft, in one transaction. A customer picks among the published models only. Answers the
+ * quotation's new `updated_at` with it, as every block write here does: the form's next `expectUpdatedAt`.
  */
 export async function addBlock(tenantId: string, id: string, actor: Actor, o: {
   modelId: string; name: string; batches?: number[];
-}): Promise<{ configId: string }> {
+}): Promise<{ configId: string; updatedAt: Date }> {
   const w = await assertWritable(tenantId, id, actor);
   const model = await loadModel(tenantId, o.modelId);
   if (actor.side === "external" && !model.portal) throw new ORPCError("NOT_FOUND", { message: t("MODEL_NOT_FOUND") });
@@ -143,23 +155,28 @@ export async function addBlock(tenantId: string, id: string, actor: Actor, o: {
       batches: o.batches ?? model.definition.batchDefaults, createdBy: actor.userId,
     }).returning({ id: configuration.id });
     const line: DraftLine = { kind: "block", configId: c!.id };
-    await tx.update(quotation).set({ draft: withLines(row.draft, (l) => [...l, line]), updatedAt: dbNow }).where(eq(quotation.id, id));
-    return { configId: c!.id };
+    const [u] = await tx.update(quotation).set({ draft: withLines(row.draft, (l) => [...l, line]), updatedAt: dbNow })
+      .where(eq(quotation.id, id)).returning({ updatedAt: quotation.updatedAt });
+    return { configId: c!.id, updatedAt: u!.updatedAt };
   });
 }
 
-/** A block removed: its configuration deleted, its line with it. */
-export async function removeBlock(tenantId: string, id: string, actor: Actor, configId: string): Promise<void> {
+/** A block removed: its configuration deleted, its line with it. Answers the quotation's new `updated_at`, the
+ *  form's next `expectUpdatedAt`.
+ *  shortcut: on a reopened posted quotation (no draft) its lines stay in SAP, still tagged with its id, until
+ *  the quotation's update (quotations/post.ts) rewrites the document without them. */
+export async function removeBlock(tenantId: string, id: string, actor: Actor, configId: string): Promise<{ updatedAt: Date }> {
   const w = await assertWritable(tenantId, id, actor);
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const row = await lockWritable(tx, tenantId, id, w);
     const gone = await tx.delete(configuration)
       .where(and(eq(configuration.id, configId), eq(configuration.quotationId, id), eq(configuration.tenantId, tenantId)))
       .returning({ id: configuration.id });
     if (!gone.length) throw new ORPCError("NOT_FOUND");
-    await tx.update(quotation).set({
+    const [u] = await tx.update(quotation).set({
       draft: withLines(row.draft, (l) => l.filter((x) => !(x.kind === "block" && x.configId === configId))), updatedAt: dbNow,
-    }).where(eq(quotation.id, id));
+    }).where(eq(quotation.id, id)).returning({ updatedAt: quotation.updatedAt });
+    return { updatedAt: u!.updatedAt };
   });
 }
 
@@ -171,8 +188,8 @@ const copyOf = (c: ConfigurationRow, o: { id?: string; quotationId: string; name
   sources: c.sources, candidates: c.candidates, selection: c.selection, calculatedAt: c.calculatedAt,
 });
 
-/** A copy of a block within its quotation, its line right after the source's. */
-export async function duplicateBlock(tenantId: string, id: string, actor: Actor, configId: string): Promise<{ configId: string }> {
+/** A copy of a block within its quotation, its line right after the source's, and the new `updated_at`. */
+export async function duplicateBlock(tenantId: string, id: string, actor: Actor, configId: string): Promise<{ configId: string; updatedAt: Date }> {
   const w = await assertWritable(tenantId, id, actor);
   return db.transaction(async (tx) => {
     const row = await lockWritable(tx, tenantId, id, w);
@@ -183,14 +200,14 @@ export async function duplicateBlock(tenantId: string, id: string, actor: Actor,
       quotationId: id, name: copyName(src.name.trim() || "Configuration", blocks.map((b) => b.name)), createdBy: actor.userId,
     })).returning({ id: configuration.id });
     const line: DraftLine = { kind: "block", configId: c!.id };
-    await tx.update(quotation).set({
+    const [u] = await tx.update(quotation).set({
       draft: withLines(row.draft, (l) => {
         const at = l.findIndex((x) => x.kind === "block" && x.configId === configId);
         return at < 0 ? [...l, line] : [...l.slice(0, at + 1), line, ...l.slice(at + 1)];
       }),
       updatedAt: dbNow,
-    }).where(eq(quotation.id, id));
-    return { configId: c!.id };
+    }).where(eq(quotation.id, id)).returning({ updatedAt: quotation.updatedAt });
+    return { configId: c!.id, updatedAt: u!.updatedAt };
   });
 }
 
@@ -219,8 +236,12 @@ async function draftOfPosted(tenantId: string, docEntry: number, company: string
   const conn = await tenantConnector(tenantId);
   if (conn.companyDb !== company) throw new ORPCError("CONFLICT", { message: t("QUOTATION_OTHER_COMPANY", company ?? "?") });
   const doc = (await viaB1(() => conn.b1.readEntity("Quotations", docEntry))).data as Record<string, unknown>;
-  const header = Object.fromEntries(HEADER_KEYS.flatMap((k) => (doc[k] === null || doc[k] === undefined ? [] : [[k, doc[k]]])));
-  if (typeof header.SalesPersonCode === "number" && header.SalesPersonCode < 0) delete header.SalesPersonCode;
+  // Each header field as the draft's schema takes it; one it does not (SAP's -1 "no sales employee", a
+  // DocDate with a time) is left out, never stored unchecked.
+  const header: QuotationHeader = Object.fromEntries(HEADER_KEYS.flatMap((k) => {
+    const r = QuotationHeaderZ.shape[k].safeParse(doc[k] ?? undefined);
+    return r.success && r.data !== undefined && !(k === "SalesPersonCode" && (r.data as number) < 0) ? [[k, r.data]] : [];
+  }));
   const lines: DraftLine[] = [];
   const placed = new Set<string>();
   for (const l of (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? []) {
@@ -237,7 +258,7 @@ async function draftOfPosted(tenantId: string, docEntry: number, company: string
     if (r.success) lines.push(r.data);
   }
   for (const copy of blockIds.values()) if (!placed.has(copy)) lines.push({ kind: "block", configId: copy });
-  return { header: header as QuotationHeader, lines };
+  return { header, lines };
 }
 
 /**

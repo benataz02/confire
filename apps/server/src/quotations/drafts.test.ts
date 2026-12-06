@@ -6,7 +6,7 @@ import { submit, type Actor } from "../lifecycle/lifecycle.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import { SALES_PERSON_KEY, setUserState } from "../views/ui-views.ts";
 import { makeQuotation, makeTenant, makeUser, TEST_MODEL } from "../../test/harness.ts";
-import { connectTenant, startMockAgent } from "../../test/mock-agent.ts";
+import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // A quotation's draft and its blocks (spec 2026-12-06-quotations-design.md §5.1, §5.2, §5.5): Postgres only,
 // so a down SAP agent never stops drafting (§2).
@@ -63,6 +63,19 @@ describe("drafts", () => {
     expect([down.cardCode, down.cardName, down.salesPersonCode]).toEqual(["C1", "Acme", null]);
     expect(await codeOf(createDraft(tenantId, client, { cardCode: "C2" }))).toBe("FORBIDDEN");
   });
+
+  test("a hung agent costs New quotation a few seconds, never the agent's whole timeout", async () => {
+    const { tenantId } = await makeTenant();
+    await db.insert(portalCompany).values({ tenantId, cardCode: "C1", cardName: "Acme", cardType: "cCustomer" });
+    // Answers nothing, ever: a tunnel up with the agent behind it stuck.
+    const hung = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Promise<Response>(() => {}) });
+    await connectTenant(tenantId, { url: hung.url.origin, company: { db: "SBODEMO" } } as MockAgent);
+    const started = Date.now();
+    const r = await quotationRow((await createDraft(tenantId, client)).id);
+    expect(Date.now() - started).toBeLessThan(8_000);
+    expect([r.cardName, r.salesPersonCode]).toEqual(["Acme", null]);
+    hung.stop(true);
+  }, 15_000);
 
   test("a patch cannot drop or invent a block", async () => {
     const { tenantId } = await makeTenant();
@@ -139,6 +152,18 @@ describe("drafts", () => {
     const { tenantId } = await makeTenant();
     const { id } = await createDraft(tenantId, client);
     expect(await codeOf(addBlock(tenantId, id, client, { modelId: await testModel(tenantId), name: "X" }))).toBe("NOT_FOUND");
+  });
+
+  test("block writes answer the quotation's new updated_at: the next patch needs no re-read", async () => {
+    const { tenantId } = await makeTenant();
+    const staff = await staffOf(tenantId);
+    const { id } = await createDraft(tenantId, staff);
+    const a = await addBlock(tenantId, id, staff, { modelId: await testModel(tenantId), name: "A" });
+    const d = await duplicateBlock(tenantId, id, staff, a.configId);
+    expect(d.updatedAt > a.updatedAt).toBe(true);
+    const r = await removeBlock(tenantId, id, staff, d.configId);
+    expect(r.updatedAt.getTime()).toBe((await quotationRow(id)).updatedAt.getTime());
+    await patchDraft(tenantId, id, staff, { header: { Comments: "ok" }, expectUpdatedAt: r.updatedAt });
   });
 
   test("a block is duplicated beside itself and removed with its line", async () => {

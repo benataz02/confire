@@ -14,7 +14,7 @@ import { ensureFresh, pageRows, rowCache } from "../masterdata/masterdata-sync.t
 import { header } from "../sap/sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "../sap/b1.ts";
-import { assertWritable, lifecycleFor, type Actor, type Side } from "../lifecycle/lifecycle.ts";
+import { assertWritable, lifecycleFor, stillWritable, type Actor, type Side } from "../lifecycle/lifecycle.ts";
 import type { InputPatch } from "./config-patch.ts";
 import { t } from "../platform/i18n/index.ts";
 
@@ -275,9 +275,10 @@ export type ProjectRow = NonNullable<Awaited<ReturnType<typeof projectRow>>>;
  * error: the inputs are kept, and it is not stored — the next read of a complete project tries again, which picks up a fixed model or a refilled cache.
  *
  * The write is the calculation only (candidates, selection, calculatedAt), and only if the row is
- * still at the version it was read at. A patch that landed meanwhile wins: `lost` says the result
- * was dropped, and the newer writer's own call calculates. It does not touch `updatedAt` — a
- * refresh on read is not an edit, so lists do not reorder under it.
+ * still at the version it was read at, and its quotation still where it was read (`stillWritable`): a
+ * patch that landed meanwhile wins, and a submit or a quote freezes the block as it was. `lost` says the
+ * result was dropped; the newer writer's own call calculates. It touches neither `updatedAt` — a refresh
+ * on read is not an edit, so lists do not reorder under it and an open form does not go stale.
  */
 export async function recalculate(
   tenantId: string, row: ProjectRow, model: LoadedModel, lookups: ResolvedLookups,
@@ -286,7 +287,8 @@ export async function recalculate(
   const write = async (set: Partial<typeof configuration.$inferInsert>) => {
     const done = await db.update(configuration).set(set)
       .where(and(eq(configuration.id, row.id), eq(configuration.tenantId, tenantId),
-        sql`${configuration.updatedAt} = ${row.version}::timestamptz`))
+        sql`${configuration.updatedAt} = ${row.version}::timestamptz`,
+        sql`exists (select 1 from ${quotation} where ${quotation.id} = ${configuration.quotationId} and ${stillWritable(row)})`))
       .returning({ id: configuration.id });
     return done.length === 0;
   };
