@@ -120,7 +120,7 @@ export function defaultQuantities(model: ModelDef, patch: InputPatch): void {
  * client's edit to a table drops a salesperson's overrides in it. Per-row patches once rows get ids.
  */
 export function patchColumns(
-  p: InputPatch, sources?: Record<string, ValueSource>, other: Record<string, unknown> = {},
+  p: InputPatch, sources?: Record<string, ValueSource>,
 ): { entries?: SQL; tables?: SQL; batches?: number[]; sources?: SQL } {
   const out: { entries?: SQL; tables?: SQL; batches?: number[]; sources?: SQL } = {};
   if (Object.keys(p.set ?? {}).length || p.unset?.length) {
@@ -132,7 +132,7 @@ export function patchColumns(
   if (p.batches !== undefined) out.batches = p.batches;
   // Provenance moves with the values in the same statement: a written key with a source stores
   // { value, source }, and one without (a human edit, the portal's included) drops its marker.
-  const written = writtenOf(p, other);
+  const written = writtenOf(p);
   const dropped = [...(p.unset ?? []), ...Object.keys(written).filter((k) => !sources?.[k])];
   const fresh = Object.fromEntries(
     Object.entries(written).filter(([k]) => sources?.[k] && !p.unset?.includes(k)).map(([k, value]) => [k, { value, source: sources![k] }]),
@@ -143,9 +143,7 @@ export function patchColumns(
 }
 
 /** What a patch writes, by the key its source is filed under: parameters and tables by their key,
- *  the batch quantities as `batches`, and `other` (calculate's customer) as given. */
-export function writtenOf(p: InputPatch, other: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    ...p.set, ...p.tables, ...(p.batches !== undefined ? { batches: p.batches } : {}), ...other,
-  };
+ *  the batch quantities as `batches`. */
+export function writtenOf(p: InputPatch): Record<string, unknown> {
+  return { ...p.set, ...p.tables, ...(p.batches !== undefined ? { batches: p.batches } : {}) };
 }

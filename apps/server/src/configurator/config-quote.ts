@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { and, eq, inArray } from "drizzle-orm";
-import { db, configuration, kindOf, LIFECYCLES, type ConfigCandidate, type ConfigSelection } from "@confire/db";
+import type { configuration, ConfigCandidate, ConfigSelection } from "@confire/db";
 import {
   computeOutputs,
   ITEM_COL,
@@ -16,15 +15,10 @@ import {
   type TableRows,
   type Val,
 } from "@confire/config-engine";
-import { B1Error, escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
+import { escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
 import { ENTITY_PROFILES } from "../entities/entity-profiles.ts";
 import { canonicalJson } from "../platform/canon.ts";
-import { quotationIn, tenantConnector, tenantCurrency, viaB1 } from "../sap/b1.ts";
-import { lineOwners } from "../lifecycle/doc-chain.ts";
-import { blocksCalculation, liveEngine } from "./config-project.ts";
-import { assertWritable, enterFixed, inputsOf, staffVisible } from "../lifecycle/lifecycle.ts";
-import { staffEditable } from "../lifecycle/lifecycle-sql.ts";
-import { afterPost, type MailAnswer } from "../documents/document-mail.ts";
+import { blocksCalculation } from "./config-project.ts";
 import { t } from "../platform/i18n/index.ts";
 
 export type ConfigurationRow = typeof configuration.$inferSelect;
@@ -188,19 +182,11 @@ async function sapItemsOf(b1: B1Transport, project: ConfigurationRow, model: Mod
   return new Map(found.flat());
 }
 
-/** Canonical Quotations draft: the lines above, plus the customer header.
- *
- *  `currency` is the tenant's B1 local currency (b1.ts' tenantCurrency), passed in rather than read
- *  here so this module stays free of db access. It is only a *default*: DocCurrency is in
- *  ENTITY_PROFILES.Quotations.editable and therefore in QUOTE_HEADER, and createQuote spreads the
- *  page's header patch over this seed — so a salesperson quoting a foreign-currency customer can
- *  still pick their currency in the quote page's value help. */
+/** A block's part of a Quotations payload: its lines, after the checks that make it quotable. The header —
+ *  customer included — is the quotation's draft (quotations/drafts.ts); `currency` only a default. */
 export function buildQuoteSeed(
   project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups, currency?: string | null, sapItems?: SapItems,
 ): Record<string, unknown> {
-  if (!project.customer) {
-    throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_NEEDS_CUSTOMER") });
-  }
   // The same check that hides the page's Create quote — the browser is not trusted to have done it.
   // A broken rule keeps the last prices on screen; it does not make them quotable.
   const prop = propagate(model, lookups, project.entries, project.tables);
@@ -220,21 +206,10 @@ export function buildQuoteSeed(
   }
 
   const seed: Record<string, unknown> = {
-    CardCode: project.customer.cardCode,
-    CardName: project.customer.cardName,
     DocumentLines: buildQuoteLines(project, model, lookups, sapItems).lines,
   };
   if (currency) seed.DocCurrency = currency;
   return seed;
-}
-
-/** Engineered value and cost of the selected candidates. Same builder as the lines, so the stored
- *  margin matches the quotation that was sent to the cent. */
-function quotedTotals(
-  project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups,
-): { value: number; cost: number } {
-  const { value, cost } = buildQuoteLines(project, model, lookups);
-  return { value, cost };
 }
 
 /** Selection pairs must exist in the calculation and must not duplicate. */
@@ -273,283 +248,4 @@ export function applySelection(
       throw e;
     }
   });
-}
-
-// ---- Quotation write-back -------------------------------------------------------------------
-// Numbers are recomputed from the persisted selection on both the draft and the post, so the
-// browser can influence *which* selection is quoted (via commandId) and nothing else.
-
-/** The configurations as staff may quote them, in the order asked: a client's draft does not exist for them. */
-async function loadQuotable(tenantId: string, configIds: string[]): Promise<ConfigurationRow[]> {
-  const ids = [...new Set(configIds)];
-  const rows = await db.select().from(configuration)
-    .where(and(inArray(configuration.id, ids), eq(configuration.tenantId, tenantId), staffVisible));
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  return ids.map((id) => {
-    const p = byId.get(id);
-    if (!p) throw new ORPCError("NOT_FOUND");
-    if (!p.candidates.length)
-      throw new ORPCError("BAD_REQUEST", { message: named(p, ids.length, t("QUOTE_NEEDS_CALCULATION")) });
-    return p;
-  });
-}
-
-/** A refusal about one of several configurations names it; about the only one, it needs not. */
-const named = (p: ConfigurationRow, n: number, message: string) => (n > 1 ? `${p.name}: ${message}` : message);
-
-/** Where a configuration's step sits against `quoted` in its lifecycle: at it or past it, the quotation
- *  is posted and posting it again is a no-op. */
-function quotedOrLater(p: ConfigurationRow): boolean {
-  const steps = LIFECYCLES[kindOf(p.portalCardCode !== null)];
-  return steps.findIndex((s) => s.key === p.step) >= steps.findIndex((s) => s.key === "quoted");
-}
-
-/** What the configurations' quotation already is. `done`: every one is quoted with it here (a retry
- *  that got its answer, nothing to post). `partial`: some are — a merged post whose moves did not all
- *  land; the rest join it once its key proves it is this very post (`assertPartial`).
- *  Several configurations are only ever one customer's own configurations without a quotation: a
- *  reopened configuration re-quotes from its own page, rewriting only its own lines. */
-function groupOf(projects: ConfigurationRow[], companyDb: string | null) {
-  const quotedHere = (p: ConfigurationRow) => quotedOrLater(p) && quotationIn(p, companyDb);
-  const quoted = projects.filter(quotedHere);
-  if (projects.length > 1) {
-    const first = projects[0]!;
-    for (const p of projects) {
-      if (p.portalCardCode !== null) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_NO_REQUESTS", p.name) });
-      if (p.customer?.cardCode !== first.customer?.cardCode)
-        throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_ONE_CUSTOMER", p.name) });
-      const fresh = staffEditable(p) && !quotationIn(p, companyDb);
-      if (!fresh && !quotedHere(p)) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_DRAFT_ONLY", p.name) });
-    }
-    const entries = new Set(quoted.map((p) => p.b1DocEntry));
-    if (entries.size > 1) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_DRAFT_ONLY", quoted[1]!.name) });
-  }
-  const partial = quoted[0]?.b1DocEntry ?? null;
-  return { partial, quoted, done: partial !== null && quoted.length === projects.length };
-}
-
-/** A merged post's quotation, found again: its key must be this group's, else the configurations
- *  quoted with it were quoted on their own (or with others) and are not this quotation's to join. */
-async function assertPartial(b1: B1Transport, group: ReturnType<typeof groupOf>, commandId: string) {
-  if (group.partial === null || group.done) return;
-  const q = (await b1.readEntity("Quotations", group.partial, { select: [DEDUP_UDF] })).data as Record<string, unknown>;
-  if (q[DEDUP_UDF] !== commandId)
-    throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_MERGE_DRAFT_ONLY", group.quoted.map((p) => p.name).join(", ")) });
-}
-
-/** The configurations' commandId. `replaces`: the quotation a lone configuration modifies or
- *  replaces — its own, in the company this quote goes to (quotationIn); elsewhere a quote is a first
- *  one. */
-const commandIdOf = (tenantId: string, projects: ConfigurationRow[], replaces?: number) => configDocumentCommandId({
-  tenantId, replaces,
-  projects: projects.map((p) => ({ configId: p.id, candidates: p.candidates, selection: effectiveSelection(p), tables: p.tables })),
-});
-
-/** Each configuration's seed (its checks named when there are several), merged: the first one's
- *  header, every configuration's lines in the order asked; and each one's engineered totals. */
-async function seedOf(tenantId: string, b1: B1Transport, projects: ConfigurationRow[]) {
-  const currency = await tenantCurrency(tenantId);
-  const parts = await Promise.all(projects.map(async (p) => {
-    const { model, lookups } = await liveEngine(tenantId, p);
-    try {
-      const seed = buildQuoteSeed(p, model.definition, lookups, currency, await viaB1(() => sapItemsOf(b1, p, model.definition)));
-      return { seed, totals: quotedTotals(p, model.definition, lookups) };
-    } catch (e) {
-      if (e instanceof ORPCError && projects.length > 1) throw new ORPCError(e.code, { message: named(p, projects.length, e.message) });
-      throw e;
-    }
-  }));
-  const seed: Record<string, unknown> = { ...parts[0]!.seed, DocumentLines: parts.flatMap((x) => x.seed.DocumentLines as Record<string, unknown>[]) };
-  return {
-    seed,
-    totals: parts.map((x) => x.totals),
-  };
-}
-
-export async function quoteDraft(tenantId: string, configIds: string[]) {
-  const projects = await loadQuotable(tenantId, configIds);
-  const { b1, companyDb } = await tenantConnector(tenantId);
-  const group = groupOf(projects, companyDb);
-  const one = projects.length === 1 ? projects[0]! : null;
-  const here = !!one && quotationIn(one, companyDb);
-  const replaces = !group.done && here ? one!.b1DocEntry! : null;
-  const commandId = commandIdOf(tenantId, projects, here ? one!.b1DocEntry! : undefined);
-  const docNum = await viaB1(async () => {
-    await assertPartial(b1, group, commandId);
-    // The title names the quotation being updated by the number users know it by. Cosmetic:
-    // a failed read falls back to the DocEntry rather than blocking the page.
-    return replaces === null ? null : b1.readEntity("Quotations", replaces, { select: ["DocNum"] })
-      .then((r) => Number((r.data as Record<string, unknown>).DocNum) || null, () => null);
-  });
-  const { seed, totals } = await seedOf(tenantId, b1, projects);
-  return {
-    commandId,
-    data: seed,
-    totals: { value: totals.reduce((a, x) => a + x.value, 0), cost: totals.reduce((a, x) => a + x.cost, 0) },
-    quoted: group.done ? { docEntry: group.partial!, quotedAt: group.quoted[0]!.quotedAt } : null,
-    // A reopened project re-quotes its quotation (§7.3): the page says so before the user posts.
-    replaces: replaces === null ? null : { docEntry: replaces, docNum },
-    portal: projects.some((p) => p.portalCardCode !== null),
-    projects: projects.map((p) => ({ id: p.id, name: p.name })), // the page's breadcrumb, its title
-  };
-}
-
-/** The current quotation as the re-quote needs it. Read whole: one document, and $select on the
- *  DocumentLines collection is not something to bet a write on. `owner`: the configuration
- *  re-quoting — its lines are the ones replaced, the others (siblings quoted with it) kept. */
-async function readQuotation(b1: B1Transport, docEntry: number, owner: string) {
-  const res = await b1.readEntity("Quotations", docEntry);
-  const row = res.data as Record<string, unknown>;
-  if (!(DEDUP_UDF in row))
-    throw new ORPCError("BAD_REQUEST", {
-      message: t("QUOTE_REQUOTE_NO_UDF", DEDUP_UDF),
-    });
-  const lines = (row.DocumentLines as Record<string, unknown>[] | undefined) ?? [];
-  const own = (l: Record<string, unknown>) => lineOwners(l[CONFIG_UDF], [owner]).length > 0;
-  return {
-    row, etag: res.etag,
-    key: row[DEDUP_UDF] as string | null,
-    others: lines.filter((l) => !own(l)),
-    // ponytail: unverified (spec §16) — a quotation whose lines were partly copied to an order may
-    // still say bost_Open, so a closed line of this configuration counts as closed too. Check both
-    // against a live B1.
-    open: row.DocumentStatus === "bost_Open" && lines.filter(own).every((l) => l.LineStatus !== "bost_Close"),
-  };
-}
-
-export async function createQuote(
-  tenantId: string,
-  userId: string,
-  input: { configIds: string[]; commandId: string; header?: Record<string, unknown>; notify?: boolean },
-) {
-  // Refuse rather than silently write less than the page asked for — the same contract
-  // entities.create honours. Checked before anything reaches SAP.
-  const rejected = Object.keys(input.header ?? {}).filter((k) => !QUOTE_HEADER.has(k));
-  if (rejected.length)
-    throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_NOT_SETTABLE", rejected.join(", ")) });
-
-  const projects = await loadQuotable(tenantId, input.configIds);
-  // One connector for the whole write: `here` is decided against the company its calls carry, so a
-  // switch landing mid-way turns into the agent's 409, never a PATCH of another company's DocEntry.
-  const conn = await tenantConnector(tenantId);
-  const { b1 } = conn;
-  const group = groupOf(projects, conn.companyDb);
-  // Already posted: the rows ARE the idempotency record for a retry that got its response.
-  // It sends nothing either: whichever call quoted it sent it then (document-mail spec §5.3).
-  if (group.done)
-    return { docEntry: group.partial!, docNum: null, reused: true, row: null, etag: null, mode: "created" as const, mail: null as MailAnswer };
-  const one = projects.length === 1 ? projects[0]! : null;
-  const here = !!one && quotationIn(one, conn.companyDb);
-  const todo = projects.filter((p) => !group.quoted.includes(p));
-  const actor = { userId, side: "internal" as const };
-  for (const p of todo) await assertWritable(tenantId, p.id, actor);
-  // The customer of a portal project is the company (spec §10) — the page cannot quote someone else.
-  if (one && one.portalCardCode !== null && input.header?.CardCode !== undefined && input.header.CardCode !== one.customer?.cardCode)
-    throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_REQUEST_OWN_BP") });
-
-  const commandId = commandIdOf(tenantId, projects, here ? one!.b1DocEntry! : undefined);
-  await viaB1(() => assertPartial(b1, group, commandId));
-  if (commandId !== input.commandId)
-    throw new ORPCError("CONFLICT", { message: t("QUOTE_STATE_CHANGED"), data: { reason: "STATE_CHANGED" } });
-
-  const { seed, totals } = await seedOf(tenantId, b1, projects);
-
-  const posted = await viaB1(async () => {
-    const current = here ? await readQuotation(b1, one!.b1DocEntry!, one!.id) : null;
-
-    if (current?.open) {
-      // Re-quote an open quotation in place. The same check-then-create, applied to an update: a
-      // retry after a lost response finds its own key already written.
-      const done = { docEntry: one!.b1DocEntry!, docNum: Number(current.row.DocNum ?? 0) || null, reused: true, row: null, etag: null, mode: "updated" as const };
-      if (current.key === commandId) return done;
-      // CardCode/CardName stay out: the business partner of a quotation does not change on a
-      // re-quote, and asking B1 to "change" it to itself is not a request worth risking.
-      const { CardCode: _c, CardName: _n, ...body } = { ...seed, ...(input.header ?? {}) };
-      // Only this configuration's lines are replaced: the lines of others quoted with it are sent
-      // back by their LineNum alone, which keeps them as they are.
-      const lines = [...current.others.map((l) => ({ LineNum: l.LineNum })), ...(seed.DocumentLines as Record<string, unknown>[])];
-      try {
-        // ponytail: unverified (spec §16) — that B1S-ReplaceCollectionsOnPatch deletes the lines
-        // it was not sent and keeps a `{ LineNum }`-only line unchanged, and that U_CF_Key can be
-        // rewritten in the same PATCH.
-        await b1.updateEntity("Quotations", one!.b1DocEntry!, { ...body, DocumentLines: lines, [DEDUP_UDF]: commandId },
-          { etag: current.etag, replaceCollections: true });
-      } catch (e) {
-        // 412: the ETag moved. If it moved because our own PATCH landed and the answer was lost,
-        // the key says so; anyone else's edit is a real conflict.
-        if (!(e instanceof B1Error && e.status === 412)) throw e;
-        if ((await readQuotation(b1, one!.b1DocEntry!, one!.id)).key !== commandId) throw e;
-      }
-      return { ...done, reused: false };
-    }
-
-    // Create: a first quote, or a new quotation replacing one B1 has closed. Check-then-create
-    // against the dedup UDF covers the window the DB cannot: we POSTed, B1 created the quotation,
-    // and our response never arrived. The closed predecessor is excluded by DocEntry as well as by
-    // the key (`replaces` is in it): a modify may have written this very key onto it.
-    const filter = `${DEDUP_UDF} eq '${commandId}'${here ? ` and DocEntry ne ${one!.b1DocEntry}` : ""}`;
-    const existing = await b1.readEntitySet("Quotations", { filter, select: ["DocEntry", "DocNum"], top: 1 }).catch((e) => {
-      // Only a 400 means "no such property"; an unreachable agent or a rejected session is a
-      // different problem and must keep its own status rather than becoming setup advice.
-      if (e instanceof B1Error && e.status === 400)
-        throw new ORPCError("BAD_REQUEST", {
-          message: t("QUOTE_CHECK_NO_UDF", DEDUP_UDF, e.message),
-        });
-      throw e;
-    });
-    const prior = rowsOf(existing.data)[0];
-
-    // createEntity answers with the document itself (Prefer: return-representation), not a
-    // collection — so this is `.data`, not `rowsOf(.data)[0]`.
-    // ponytail: unverified (spec §16) — that B1 accepts a Sales Quotation for a lead (cLid).
-    const created = prior ? null : await b1.createEntity("Quotations", {
-      ...seed,
-      // The page's patch lands over the seed — CardCode, currency and the dates are correctable
-      // there — but QUOTE_HEADER keeps DocumentLines and the dedup key out of it, so the lines
-      // still come from the item matrix and the key is still ours.
-      ...(input.header ?? {}),
-      [DEDUP_UDF]: commandId,
-    }, { prefer: "representation" });
-    const doc = (prior ?? created?.data ?? {}) as Record<string, unknown>;
-    const docEntry = Number(doc.DocEntry);
-    if (!Number.isFinite(docEntry))
-      throw new ORPCError("BAD_GATEWAY", { message: t("QUOTE_NO_DOCENTRY") });
-    return {
-      docEntry,
-      docNum: doc.DocNum === undefined ? null : Number(doc.DocNum),
-      reused: !!prior,
-      // The representation is the same document entities.one would read back, ETag and all, so
-      // the browser seeds that query from here and opens the quotation without a second Service
-      // Layer round trip. Null on the dedup path — that read selected two fields, not a document.
-      row: created ? doc : null,
-      etag: created?.etag ?? null,
-      mode: "created" as const,
-    };
-  });
-
-  // Each configuration enters `quoted` with its own figures; one already quoted with this quotation (a
-  // half-finished merged post) keeps the move it had. enterFixed freezes the inputs under its lock.
-  const now = new Date();
-  for (const p of todo) {
-    const total = totals[projects.indexOf(p)]!;
-    await enterFixed(tenantId, p.id, "quoted", {
-      docEntry: posted.docEntry, docNum: posted.docNum, value: total.value, mode: posted.mode, inputs: inputsOf(p),
-      company: conn.companyDb,
-    }, userId, {
-      b1DocEntry: posted.docEntry, b1Company: conn.companyDb, quotedAt: now, selection: effectiveSelection(p),
-      quotedValue: total.value.toFixed(4), quotedCost: total.cost.toFixed(4),
-    });
-  }
-  // This call made the move, so it sends — its two `reused` paths included: they are reached only
-  // when an earlier call failed before its move, so nothing was sent then. A
-  // re-quote in place sends the revised quotation. Only created has the document in hand.
-  // A client's request never goes from the tenant's mailbox: the client hears by Confire's own mail
-  // (the `quoted` event's notification) and answers in the portal. The workspace's Outlook is for an
-  // internal configuration, whose conversation with the customer happens outside Confire.
-  const mail = input.notify && projects.every((p) => p.portalCardCode === null) ? await afterPost({
-    tenantId, userId, b1, companyDb: conn.companyDb, entity: "Quotations",
-    doc: posted.row ?? { DocEntry: posted.docEntry }, // the update and dedup paths: afterPost reads it
-    projects: async () => projects.map((p) => p.id),
-  }) : null;
-  return { ...posted, mail };
 }

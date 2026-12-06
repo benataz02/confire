@@ -9,7 +9,7 @@ import { priceListOf, type PriceState } from "./price-list.ts";
 import type { RowCache } from "./lookups.ts";
 import { t } from "../platform/i18n/index.ts";
 
-// What the staff process page — and later an MCP client — is shown of a configuration: everything
+// What the staff process page — and an MCP client — is shown of a configured block: everything
 // the screen draws, worked out here, plain JSON, without the engine's raw output (no candidate's
 // BOM or routing, no prices). The browser formats it and sorts it, and computes nothing from it.
 
@@ -118,12 +118,9 @@ function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" |
 
   return {
     project: {
-      id: row.id, name: row.name, customer: row.customer, step: row.step, stepAt: row.stepAt,
-      modelId: row.modelId,
+      id: row.id, quotationId: row.quotationId, name: row.name, modelId: row.modelId,
       entries: row.entries, batches: row.batches, tables: row.tables, sources: row.sources, selection: row.selection,
-      calculatedAt: row.calculatedAt, b1DocEntry: row.b1DocEntry, b1Company: row.b1Company,
-      portalCardCode: row.portalCardCode, assigneeId: row.assigneeId,
-      updatedAt: row.updatedAt,
+      calculatedAt: row.calculatedAt, updatedAt: row.updatedAt,
     },
     form: formState(model, lookups, prop, row.tables),
     missing: live.missing,

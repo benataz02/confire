@@ -1,18 +1,22 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import type { InferRouterInputs } from "@orpc/server";
-import { db, configMasterdata, configModel, configuration } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, quotation } from "@confire/db";
 import { fill } from "../sap/sap-cache.ts";
 import { itemsTable, type ModelDef } from "@confire/config-engine";
 import { liveEngine, liveProject, recalculate } from "./config-project.ts";
-import { buildQuoteLines, buildQuoteSeed } from "./config-quote.ts";
-import { router } from "../orpc/router.ts";
+import { buildQuoteLines } from "./config-quote.ts";
+import { configsRouter } from "./router.ts";
+import { addBlock, createDraft, duplicateBlock } from "../quotations/drafts.ts";
+import { submit, type Actor } from "../lifecycle/lifecycle.ts";
+import { notificationsSettled } from "../notifications/notify.ts";
 import { call, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 
-// The configuration process through the real router (spec 2026-10-24): the server computes, the
-// page sends patches and draws the view. Every price comes out of the masterdata cache, so no agent.
+// A configured block's process through the real procedures (spec 2026-10-24; quotations spec §5.2): the
+// server computes, the page sends patches and draws the view. Every price comes out of the masterdata
+// cache, so no agent.
 
-const ACME = { cardCode: "C1", cardName: "Acme" };
+afterAll(() => notificationsSettled());
 
 const PRICED: ModelDef = {
   name: "Priced box",
@@ -44,21 +48,24 @@ async function setup(def: ModelDef = PRICED, price = 3) {
   const { tenantId, slug } = await makeTenant();
   const admin = await makeUser("admin", tenantId);
   const ctx = { context: { headers: tenantHeaders(slug, admin.cookie) } };
+  const staff: Actor = { userId: admin.userId, side: "internal" };
   // The model's price list, read just now: nothing decides it is stale and goes looking for an agent.
   const setPrice = (p: number) => fill(tenantId, "price_list", "1", null,
     (async function* () { yield [{ ItemCode: "BODY", Price: p }]; })());
   await setPrice(price);
   const [m] = await db.insert(configModel).values({ tenantId, name: def.name, definition: def }).returning({ id: configModel.id });
-  const create = async (name = "Box", customer: typeof ACME | null = ACME) =>
-    (await call(router.configs.create, { modelId: m!.id, name, customer }, ctx)).id;
+  /** A block of a new staff draft. */
+  const create = async (name = "Box") =>
+    (await addBlock(tenantId, (await createDraft(tenantId, staff)).id, staff, { modelId: m!.id, name })).configId;
+  const duplicate = async (id: string) => (await duplicateBlock(tenantId, (await load(id)).quotationId, staff, id)).configId;
   /** A refill landing after the calculation, in the database only — the lookup cache must see it
    *  from there, as another process's would. The pause puts its changedAt past the calculation. */
   const sync = async (p: number) => {
     await Bun.sleep(5);
     await setPrice(p);
   };
-  const calc = (input: InferRouterInputs<typeof router>["configs"]["calculate"]) => call(router.configs.calculate, input, ctx);
-  return { tenantId, ctx, modelId: m!.id, create, sync, calc };
+  const calc = (input: InferRouterInputs<typeof configsRouter>["calculate"]) => call(configsRouter.calculate, input, ctx);
+  return { tenantId, ctx, staff, modelId: m!.id, create, duplicate, sync, calc };
 }
 
 const load = async (id: string) => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
@@ -74,7 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     const v2 = await s.calc({ id, set: { note: "x" } });
     expect(v2.project.entries).toEqual({ size: "S", note: "x" });
     expect(v2.project.tables).toEqual({ items: ITEMS, holes: [{ d: 1 }] });
-    expect([v2.project.name, v2.project.batches, v2.project.customer]).toEqual(["Box", [10, 20], ACME]);
+    expect([v2.project.name, v2.project.batches]).toEqual(["Box", [10, 20]]);
 
     expect((await s.calc({ id, tables: { holes: [{ d: 2 }] } })).project.tables).toEqual({ items: ITEMS, holes: [{ d: 2 }] });
 
@@ -102,14 +109,12 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
 
   test("the gate: no candidates while anything the enumerator cannot fill is missing; the call that fills the last one has them", async () => {
     const s = await setup();
-    const id = await s.create("Box", null);
-    let v = await call(router.configs.get, { id }, s.ctx);
-    expect(v.request).toBeNull(); // an internal configuration is nobody's request, so it has no journey
-    expect(codes(v)).toEqual(["customer_required", "param_required", "table_empty"]);
-    expect([v.calculation.state, v.candidates.rows, v.costs]).toEqual(["waiting", [], []]);
-
-    v = await s.calc({ id, customer: ACME });
+    const id = await s.create("Box");
+    let v = await call(configsRouter.get, { id }, s.ctx);
+    // The customer is the quotation's: posting needs it, the block does not.
     expect(codes(v)).toEqual(["param_required", "table_empty"]);
+    expect([v.calculation.state, v.candidates.rows, v.costs, v.canEdit]).toEqual(["waiting", [], [], true]);
+
     v = await s.calc({ id, set: { size: "S" } });
     expect(codes(v)).toEqual(["table_empty"]);
     v = await s.calc({ id, tables: { items: [{ itemcode: "P1", quantity: 1 }] } });
@@ -124,11 +129,10 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     // ...and a picked candidate fills it: nothing blocks the quote, priced at the pick's size.
     expect(v.blocking).toEqual([]);
     const linesOf = async (candidateIdx: number) => {
-      await call(router.configs.select, { configId: id, selection: [{ candidateIdx, batchQty: 10 }] }, s.ctx);
+      await call(configsRouter.select, { configId: id, selection: [{ candidateIdx, batchQty: 10 }] }, s.ctx);
       const picked = await load(id);
       const eng = await liveEngine(s.tenantId, picked);
-      return (buildQuoteSeed(picked, eng.model.definition, eng.lookups) as { DocumentLines: { UnitPrice: number }[] })
-        .DocumentLines.map((l) => l.UnitPrice);
+      return buildQuoteLines(picked, eng.model.definition, eng.lookups).lines.map((l) => l.UnitPrice);
     };
     expect(await linesOf(0)).not.toEqual(await linesOf(1));
     v = await s.calc({ id, set: { size: "S" } });
@@ -139,17 +143,15 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     v = await s.calc({ id, batches: [10] });
     expect(v.candidates.rows).toHaveLength(1);
 
-    // A rename feeds no figure: candidates and picks stay. Clearing the customer closes the gate.
-    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 10 }] }, s.ctx);
+    // A rename feeds no figure: candidates and picks stay.
+    await call(configsRouter.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 10 }] }, s.ctx);
     v = await s.calc({ id, name: "Renamed" });
     expect([v.selection.picks.length, v.candidates.rows.length]).toEqual([1, 1]);
-    v = await s.calc({ id, customer: null });
-    expect([codes(v), v.candidates.rows, v.selection.picks]).toEqual([["customer_required"], [], []]);
 
-    // A name is the gate too (a row stored without one, from before names were required).
-    await db.update(configuration).set({ name: "", customer: ACME }).where(eq(configuration.id, id));
-    v = await call(router.configs.get, { id }, s.ctx);
-    expect([codes(v), v.candidates.rows]).toEqual([["name_required"], []]);
+    // A name is the gate too (a row stored without one).
+    await db.update(configuration).set({ name: "" }).where(eq(configuration.id, id));
+    v = await call(configsRouter.get, { id }, s.ctx);
+    expect(codes(v)).toEqual(["name_required"]);
   });
 
   test("a calculation that cannot complete keeps the inputs and says why; duplicate keeps such a copy", async () => {
@@ -162,40 +164,40 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     expect(v.calculation.message).toContain("setupMin");
     expect(v.candidates.rows).toEqual([]);
     // not stored: the next read tries again, and says so again
-    expect((await call(router.configs.get, { id }, s.ctx)).calculation.state).toBe("failed");
+    expect((await call(configsRouter.get, { id }, s.ctx)).calculation.state).toBe("failed");
 
-    const { id: copy } = await call(router.configs.duplicate, { id }, s.ctx);
+    const copy = await s.duplicate(id);
     expect((await load(copy)).entries).toEqual({ size: "S" });
   });
 
-  test("staleness: a price sync and a model edit reach the candidates; a quoted project never recalculates", async () => {
+  test("staleness: a price sync and a model edit reach the candidates; a quoted block never recalculates", async () => {
     const s = await setup(PRICED, 3);
     const id = await s.create();
     const price = (v: { candidates: { rows: { perBatch: { unitPrice: number }[] }[] } }) => v.candidates.rows[0]!.perBatch[0]!.unitPrice;
     expect(price(await s.calc({ id, set: { size: "S" }, tables: { items: ITEMS } }))).toBeCloseTo(6); // 1 × 3, × 2
 
     await s.sync(5);
-    expect(price(await call(router.configs.get, { id }, s.ctx))).toBeCloseTo(10);
+    expect(price(await call(configsRouter.get, { id }, s.ctx))).toBeCloseTo(10);
 
     await db.update(configModel).set({ definition: { ...PRICED, pricing: { ...PRICED.pricing, margin: 75 } }, updatedAt: later(2) })
       .where(eq(configModel.id, s.modelId));
-    expect(price(await call(router.configs.get, { id }, s.ctx))).toBeCloseTo(20);
+    expect(price(await call(configsRouter.get, { id }, s.ctx))).toBeCloseTo(20);
 
-    await db.update(configuration).set({ step: "quoted" }).where(eq(configuration.id, id));
+    await db.update(quotation).set({ step: "quoted" }).where(eq(quotation.id, (await load(id)).quotationId));
     await s.sync(7);
-    const v = await call(router.configs.get, { id }, s.ctx);
-    expect([v.project.step, price(v)]).toEqual(["quoted", 20]);
+    const v = await call(configsRouter.get, { id }, s.ctx);
+    expect([v.canEdit, price(v)]).toEqual([false, 20]);
   });
 
   test("a refill with unchanged prices keeps the calculation and its selection", async () => {
     const s = await setup(PRICED, 3);
     const id = await s.create();
     const v = await s.calc({ id, set: { size: "S" }, tables: { items: ITEMS } });
-    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: v.candidates.rows[0]!.perBatch[0]!.batchQty }] }, s.ctx);
+    await call(configsRouter.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: v.candidates.rows[0]!.perBatch[0]!.batchQty }] }, s.ctx);
     const before = await load(id);
     expect(before.selection).not.toBeNull();
     await s.sync(3);
-    await call(router.configs.get, { id }, s.ctx);
+    await call(configsRouter.get, { id }, s.ctx);
     const after = await load(id);
     expect([after.selection, after.calculatedAt]).toEqual([before.selection, before.calculatedAt]);
   });
@@ -208,7 +210,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
       { tenantId: s.tenantId, name: "colors", kind: "table", columns: [col("code"), col("name")], rows: [["R", "Red"]] },
       { tenantId: s.tenantId, name: "unused", kind: "table", columns: [col("code")], rows: [["X"]] },
     ]);
-    const v = await call(router.configs.get, { id: await s.create() }, s.ctx);
+    const v = await call(configsRouter.get, { id: await s.create() }, s.ctx);
     expect(v.tables).toEqual({ colors: { columns: ["code", "name"], rows: [["R", "Red"]] } });
   });
 
@@ -243,7 +245,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     const s = await setup();
     const id = await s.create();
     await s.calc({ id, set: { size: "L" }, tables: { items: [ITEMS[0]!, { ...ITEMS[1]!, unitprice: 4 }] } });
-    const v = await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 20 }] }, s.ctx);
+    const v = await call(configsRouter.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 20 }] }, s.ctx);
     expect(v.costs.map((c) => c.batchQty)).toEqual([10, 20]);
 
     const row = await load(id);
@@ -262,7 +264,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     const id = await s.create();
     await s.calc({ id, set: { size: "L" }, tables: { items: ITEMS } });
     // picked largest first: the order of the picks must not decide which line is regular
-    const v = await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 20 }, { candidateIdx: 0, batchQty: 10 }] }, s.ctx);
+    const v = await call(configsRouter.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 20 }, { candidateIdx: 0, batchQty: 10 }] }, s.ctx);
     const row = await load(id);
     const { model, lookups } = await liveEngine(s.tenantId, row);
     const q = buildQuoteLines(row, model.definition, lookups);
@@ -297,11 +299,45 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
 
     // A price sync while the rule is broken must not throw the last figures away.
     await s.sync(9);
-    const held = await call(router.configs.get, { id }, s.ctx);
+    const held = await call(configsRouter.get, { id }, s.ctx);
     expect([held.calculation.state, price(held), held.form.conflicts.length]).toEqual(["waiting", 6, 1]);
 
     const fixed = await s.calc({ id, set: { size: "S" } });
     expect([fixed.calculation.state, fixed.form.conflicts, price(fixed)]).toEqual(["current", [], 18]);
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("a block is its quotation's", () => {
+  const quotationOf = async (id: string) =>
+    (await db.select().from(quotation).where(eq(quotation.id, (await load(id)).quotationId)))[0]!;
+  const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
+
+  test("every content write stamps the quotation: a submit checked before it is refused", async () => {
+    const s = await setup();
+    const id = await s.create();
+    let at = (await quotationOf(id)).updatedAt;
+    await s.calc({ id, set: { size: "S" }, tables: { items: ITEMS } });
+    expect((await quotationOf(id)).updatedAt > at).toBe(true);
+    at = (await quotationOf(id)).updatedAt;
+    await call(configsRouter.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: 10 }] }, s.ctx);
+    expect((await quotationOf(id)).updatedAt > at).toBe(true);
+    at = (await quotationOf(id)).updatedAt;
+    const [other] = await db.insert(configModel).values({ tenantId: s.tenantId, name: "Other", definition: PRICED }).returning({ id: configModel.id });
+    await call(configsRouter.update, { id, modelId: other!.id }, s.ctx);
+    expect((await quotationOf(id)).updatedAt > at).toBe(true);
+  });
+
+  test("staff never read a block of a private draft; a submitted one is theirs, its model the client's", async () => {
+    const s = await setup();
+    const client: Actor = { userId: "c1", side: "external", cardCode: "C1" };
+    await db.update(configModel).set({ portal: true }).where(eq(configModel.id, s.modelId));
+    const { id: q } = await createDraft(s.tenantId, client);
+    const { configId: id } = await addBlock(s.tenantId, q, client, { modelId: s.modelId, name: "Theirs" });
+    expect(await codeOf(call(configsRouter.get, { id }, s.ctx))).toBe("NOT_FOUND");
+    expect(await codeOf(s.calc({ id, set: { size: "S" } }))).toBe("NOT_FOUND");
+    await submit(s.tenantId, q, client, { expectUpdatedAt: (await quotationOf(id)).updatedAt });
+    expect((await s.calc({ id, set: { size: "S" } })).project.entries).toEqual({ size: "S" });
+    expect(await codeOf(call(configsRouter.update, { id, modelId: s.modelId }, s.ctx))).toBe("BAD_REQUEST");
   });
 });
 
@@ -330,9 +366,9 @@ describe.skipIf(!process.env.DATABASE_URL)("sources", () => {
   test("model switch clears sources; duplicate keeps them", async () => {
     const s = await setup(); const id = await s.create();
     await s.calc({ id, set: { size: "S" }, sources: { size: SRC } });
-    const { id: copy } = await call(router.configs.duplicate, { id }, s.ctx);
+    const copy = await s.duplicate(id);
     expect((await load(copy)).sources).toEqual({ size: { value: "S", source: SRC } });
     const [other] = await db.insert(configModel).values({ tenantId: s.tenantId, name: "Other", definition: PRICED }).returning({ id: configModel.id });
-    expect((await call(router.configs.update, { id, modelId: other!.id }, s.ctx)).project.sources).toEqual({});
+    expect((await call(configsRouter.update, { id, modelId: other!.id }, s.ctx)).project.sources).toEqual({});
   });
 });

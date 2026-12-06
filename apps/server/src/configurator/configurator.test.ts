@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel, configuration, type ConfigCandidate } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, quotation, type ConfigCandidate } from "@confire/db";
 import { fill, forget } from "../sap/sap-cache.ts";
 import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine";
 import { cachedLookups, calculateProject, liveEngine, liveProject, loadModel, recalculate } from "./config-project.ts";
-import { applySelection, buildQuoteLines, CONFIG_UDF, configDocumentCommandId, createQuote, effectiveSelection } from "./config-quote.ts";
-import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_ITEMS, TEST_MODEL, placed } from "../../test/harness.ts";
+import { applySelection, buildQuoteLines, CONFIG_UDF, configDocumentCommandId, effectiveSelection } from "./config-quote.ts";
+import { configsRouter } from "./router.ts";
+import { call, makeBlock, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 import type { RowCache } from "./lookups.ts";
 
 const tenantId = `test-cfg-${crypto.randomUUID()}`;
@@ -32,8 +32,9 @@ const model: ModelDef = {
   batchDefaults: [10],
 };
 
-/** Every project the calculation should run on has a customer: it is part of the gate. */
-const ACME = { cardCode: "C1", cardName: "Acme" };
+/** A block of a new draft quotation. */
+const block = async (tid: string, modelId: string, o: Partial<typeof configuration.$inferInsert>) =>
+  (await makeBlock(tid, (await makeQuotation(tid)).id, modelId, o)).configId;
 
 // The masterdata ids the fakes dispatch on, filled by seedQueryTable.
 const ids: Record<string, string> = {};
@@ -79,9 +80,7 @@ const seedQueryTable = async (name: string, columns: string[]) => {
 const seed = async (name: string, def: ModelDef, entries: Entries, batches: number[]) => {
   const [m] = await db.insert(configModel).values({ tenantId, name: def.name, definition: def })
     .returning({ id: configModel.id });
-  const [p] = await db.insert(configuration).values(placed({ tenantId, modelId: m!.id, name, batches, entries, customer: ACME, createdBy: "tester" }))
-    .returning({ id: configuration.id });
-  return p!.id;
+  return block(tenantId, m!.id, { name, batches, entries });
 };
 
 const load = async (id: string) =>
@@ -154,12 +153,12 @@ describe("configDocumentCommandId", () => {
 
 describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () => {
   afterAll(async () => {
-    await db.delete(configuration).where(eq(configuration.tenantId, tenantId));
+    await db.delete(quotation).where(eq(quotation.tenantId, tenantId));
     await db.delete(configModel).where(eq(configModel.tenantId, tenantId));
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, tenantId));
   });
 
-  test("candidates land on the configuration and leave its step; applySelection recomputes them", async () => {
+  test("candidates land on the configuration; applySelection recomputes them", async () => {
     await seedQueryTable("items", ["ItemCode"]);
     const id = await seed("proj", model, {}, [10]);
 
@@ -168,7 +167,6 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
 
     const project = await load(id);
     // 2 sizes × 2 grades, nothing constrained away
-    expect(project.step).toBe("draft"); // "calculated" is calculatedAt, not a step
     expect(project.calculatedAt).not.toBeNull();
     expect(project.candidates).toHaveLength(4);
 
@@ -370,7 +368,6 @@ describe("config tables (integration)", () => {
     const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const withPick = {
       ...project!,
-      customer: { cardCode: "C1", cardName: "Acme" },
       selection: [{ candidateIdx: 0, batchQty: 3 }],
     };
     const { lines, value } = buildQuoteLines(withPick, tableModel, SHEET_LOOKUPS);
@@ -405,7 +402,7 @@ describe("config tables (integration)", () => {
     await calculateProject(tenantId, configId, noFetch);
     const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const { lines } = buildQuoteLines(
-      { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
+      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       items, SHEET_LOOKUPS, new Map([["PART-A", "PART-A"]]),
     );
     expect(lines.map((l) => [l.ItemCode, l.U_CF_ItemCode])).toEqual([["PART-A", undefined], ["SHEET-CFG", "PART-B"]]);
@@ -421,7 +418,7 @@ describe("config tables (integration)", () => {
     const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     expect(project!.candidates).toHaveLength(1);
     expect(() => buildQuoteLines(
-      { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
+      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       tableModel, SHEET_LOOKUPS,
     )).toThrow("Parts: no row has a quantity above 0 for a batch of 3");
   });
@@ -432,7 +429,7 @@ describe("config tables (integration)", () => {
     await calculateProject(tenantId, configId, noFetch);
     const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const { lines } = buildQuoteLines(
-      { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
+      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       tableModel, SHEET_LOOKUPS,
     );
     expect(lines.length).toBeGreaterThan(0);
@@ -447,7 +444,7 @@ describe("config tables (integration)", () => {
 
     const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
     const { lines, value } = buildQuoteLines(
-      { ...project!, customer: { cardCode: "C1", cardName: "Acme" }, selection: [{ candidateIdx: 0, batchQty: 3 }] },
+      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
       tableModel, SHEET_LOOKUPS,
     );
 
@@ -470,15 +467,6 @@ describe("config tables (integration)", () => {
     expect(after).not.toBe(before);
   });
 
-  test("createQuote refuses a header field the Quotations profile does not name", async () => {
-    // Rejected before anything reaches the database or SAP, so the ids need not exist.
-    await expect(createQuote(tenantId, "tester", {
-      configIds: [crypto.randomUUID()],
-      commandId: "0".repeat(64),
-      header: { Comments: "fine", DocTotal: 1, DocumentLines: [] },
-    })).rejects.toThrow(/DocTotal, DocumentLines/);
-  });
-
   // The invariant, now that no status flag restates it: writing the calculation's inputs empties
   // the candidates they produced, so a stored non-null calculatedAt can never describe stale rows.
   test("editing rows through configs.calculate recomputes instead of reusing", async () => {
@@ -491,9 +479,7 @@ describe("config tables (integration)", () => {
     const noBom: ModelDef = { ...tableModel, bom: [] };
     const [m] = await db.insert(configModel).values({ tenantId: tid, name: noBom.name, definition: noBom })
       .returning({ id: configModel.id });
-    const [p] = await db.insert(configuration).values(placed({ tenantId: tid, modelId: m!.id, name: "stale", batches: [3], entries: { thickness: 3 }, tables: rows, customer: ACME, createdBy: admin.userId }))
-      .returning({ id: configuration.id });
-    const configId = p!.id;
+    const configId = await block(tid, m!.id, { name: "stale", batches: [3], entries: { thickness: 3 }, tables: rows });
 
     await calculateProject(tid, configId, noFetch);
     const stored = async () =>
@@ -505,7 +491,7 @@ describe("config tables (integration)", () => {
     // One call does the write and the recompute. The returned payload is what `get` returns, so
     // the client never needs a follow-up read.
     const res = await call(
-      router.configs.calculate, { id: configId, tables: { ...rows, holes: [{ size: 99 }] } }, ctx,
+      configsRouter.calculate, { id: configId, tables: { ...rows, holes: [{ size: 99 }] } }, ctx,
     );
     expect(res.project.tables).toEqual({ ...rows, holes: [{ size: 99 }] });
     expect(res.candidates.rows.length).toBeGreaterThan(0);
@@ -513,114 +499,9 @@ describe("config tables (integration)", () => {
     // The edit nulled calculatedAt, so this is a fresh calculation.
     const after = await stored();
     expect(after.calculatedAt!.getTime()).toBeGreaterThan(before.calculatedAt!.getTime());
-    expect(after.step).toBe("draft"); // still a draft — "calculated" is not a step
 
-    await db.delete(configuration).where(eq(configuration.tenantId, tid));
+    await db.delete(quotation).where(eq(quotation.tenantId, tid));
     await db.delete(configModel).where(eq(configModel.tenantId, tid));
-  });
-});
-
-describe.skipIf(!process.env.DATABASE_URL)("configs.duplicate (integration)", () => {
-  // TEST_MODEL names no query masterdata and carries no BOM, so the recalculate inside duplicate
-  // resolves its lookups without an agent — the copy still comes back genuinely calculated.
-  test("a quoted configuration copies its inputs, drops everything quote-shaped, and recalculates", async () => {
-    const { tenantId: tid, slug } = await makeTenant();
-    const admin = await makeUser("admin", tid);
-    const ctx = { context: { headers: tenantHeaders(slug, admin.cookie) } };
-
-    const [m] = await db.insert(configModel)
-      .values({ tenantId: tid, name: TEST_MODEL.name, definition: TEST_MODEL })
-      .returning({ id: configModel.id });
-    const entries: Entries = { material: "steel", coated: false };
-    const [src] = await db.insert(configuration).values(placed({
-      tenantId: tid, modelId: m!.id, name: "Bridge cable", createdBy: admin.userId,
-      customer: { cardCode: "C0001", cardName: "Acme" },
-      entries, batches: [100], tables: TEST_ITEMS,
-      // Every field the copy must not inherit, set.
-      step: "quoted", b1DocEntry: 4711, quotedAt: new Date(),
-      quotedValue: "1234.5600", quotedCost: "600.0000", calculatedAt: new Date(),
-      selection: [],
-    })).returning({ id: configuration.id });
-
-    const { id: copyId } = await call(router.configs.duplicate, { id: src!.id }, ctx);
-    const [copy] = await db.select().from(configuration).where(eq(configuration.id, copyId));
-
-    expect(copy!.name).toBe("Bridge cable (copy)");
-    expect(copy!.modelId).toBe(m!.id);
-    expect(copy!.entries).toEqual(entries);
-    expect(copy!.batches).toEqual([100]);
-    expect(copy!.customer).toEqual({ cardCode: "C0001", cardName: "Acme" });
-
-    expect(copy!.step).toBe("draft");
-    // b1DocEntry is the quote idempotency record — inheriting it would make the copy unquotable.
-    expect(copy!.b1DocEntry).toBeNull();
-    expect(copy!.quotedAt).toBeNull();
-    expect(copy!.quotedValue).toBeNull();
-    expect(copy!.quotedCost).toBeNull();
-    expect(copy!.selection).toBeNull();
-
-    // The recalculate ran: candidates and calculatedAt land together, as everywhere else.
-    expect(copy!.calculatedAt).not.toBeNull();
-    expect(copy!.candidates.length).toBeGreaterThan(0);
-
-    // The source is untouched and still locked.
-    const [after] = await db.select().from(configuration).where(eq(configuration.id, src!.id));
-    expect(after!.step).toBe("quoted");
-    expect(after!.b1DocEntry).toBe(4711);
-    expect(after!.name).toBe("Bridge cable");
-  });
-});
-
-describe.skipIf(!process.env.DATABASE_URL)("configs.remove (integration)", () => {
-  test("refuses a quoted configuration, including in a mixed batch, and still deletes a draft", async () => {
-    const { tenantId: tid, slug } = await makeTenant();
-    const member = await makeUser("member", tid);
-    const ctx = { context: { headers: tenantHeaders(slug, member.cookie) } };
-
-    const [m] = await db.insert(configModel)
-      .values({ tenantId: tid, name: TEST_MODEL.name, definition: TEST_MODEL })
-      .returning({ id: configModel.id });
-    const [quoted] = await db.insert(configuration).values(placed({
-      tenantId: tid, modelId: m!.id, name: "Quoted cable", createdBy: member.userId,
-      step: "quoted", b1DocEntry: 1, quotedAt: new Date(),
-    })).returning({ id: configuration.id });
-    const [draft] = await db.insert(configuration).values(placed({
-      tenantId: tid, modelId: m!.id, name: "Draft cable", createdBy: member.userId,
-    })).returning({ id: configuration.id });
-
-    await expect(call(router.configs.remove, { ids: [quoted!.id] }, ctx))
-      .rejects.toThrow(/quoted and locked/);
-    expect(await db.select().from(configuration).where(eq(configuration.id, quoted!.id))).toHaveLength(1);
-
-    await expect(call(router.configs.remove, { ids: [quoted!.id, draft!.id] }, ctx))
-      .rejects.toThrow(/quoted and locked/);
-    expect(await db.select().from(configuration).where(eq(configuration.id, draft!.id))).toHaveLength(1);
-
-    await call(router.configs.remove, { ids: [draft!.id] }, ctx);
-    expect(await db.select().from(configuration).where(eq(configuration.id, draft!.id))).toHaveLength(0);
-    expect(await db.select().from(configuration).where(eq(configuration.id, quoted!.id))).toHaveLength(1);
-  });
-});
-
-describe.skipIf(!process.env.DATABASE_URL)("configs.create (integration)", () => {
-  test("inserts the name and customer the new page collected — not an empty draft", async () => {
-    const { tenantId: tid, slug } = await makeTenant();
-    const member = await makeUser("member", tid);
-    const ctx = { context: { headers: tenantHeaders(slug, member.cookie) } };
-
-    const [m] = await db.insert(configModel)
-      .values({ tenantId: tid, name: TEST_MODEL.name, definition: TEST_MODEL })
-      .returning({ id: configModel.id });
-
-    const { id } = await call(router.configs.create, {
-      modelId: m!.id, name: "North hall",
-      customer: { cardCode: "C0001", cardName: "Acme" },
-    }, ctx);
-    const [row] = await db.select().from(configuration).where(eq(configuration.id, id));
-    expect(row!.name).toBe("North hall");
-    expect(row!.customer).toEqual({ cardCode: "C0001", cardName: "Acme" });
-    expect(row!.modelId).toBe(m!.id);
-    expect(row!.batches).toEqual(TEST_MODEL.batchDefaults);
   });
 });
 
@@ -632,7 +513,7 @@ describe.skipIf(!process.env.DATABASE_URL)("calculating with no agent at all", (
 
   afterAll(async () => {
     await forget(offlineTenant);
-    await db.delete(configuration).where(eq(configuration.tenantId, offlineTenant));
+    await db.delete(quotation).where(eq(quotation.tenantId, offlineTenant));
     await db.delete(configModel).where(eq(configModel.tenantId, offlineTenant));
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, offlineTenant));
   });
@@ -652,11 +533,10 @@ describe.skipIf(!process.env.DATABASE_URL)("calculating with no agent at all", (
     const [m] = await db.insert(configModel)
       .values({ tenantId: offlineTenant, name: model.name, definition: model })
       .returning({ id: configModel.id });
-    const [p] = await db.insert(configuration).values(placed({ tenantId: offlineTenant, modelId: m!.id, name: "offline", batches: [10], entries: {}, customer: ACME, createdBy: "tester" }))
-      .returning({ id: configuration.id });
+    const id = await block(offlineTenant, m!.id, { name: "offline", batches: [10], entries: {} });
 
-    expect((await calculateProject(offlineTenant, p!.id)).state).toBe("current");
-    const [stored] = await db.select().from(configuration).where(eq(configuration.id, p!.id));
+    expect((await calculateProject(offlineTenant, id)).state).toBe("current");
+    const [stored] = await db.select().from(configuration).where(eq(configuration.id, id));
     expect(stored!.candidates).toHaveLength(4); // 2 sizes × 2 grades — the grades came from the cache
 
     const outputs = stored!.candidates.find((c) => c.assignment.size === "S")!.perBatch[0]!.outputs;

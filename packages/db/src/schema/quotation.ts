@@ -34,6 +34,7 @@ export const DraftLineZ = z.discriminatedUnion("kind", [
 ]);
 export const QuotationDraftZ = z.object({ header: QuotationHeaderZ, lines: z.array(DraftLineZ).max(500) });
 export type QuotationDraft = z.infer<typeof QuotationDraftZ>;
+export type QuotationHeader = z.infer<typeof QuotationHeaderZ>;
 export type DraftLine = z.infer<typeof DraftLineZ>;
 /** One of a block's lines as computed live (a draft) or read back from SAP (posted). */
 export type BlockLine = { ItemCode: string; ItemDescription: string; Quantity: number; UnitPrice: number | null; LineTotal: number | null; alternative: boolean };

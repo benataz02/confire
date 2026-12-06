@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
-import { canEdit, db, configMasterdata, configModel, configuration, type ConfigCandidate, type Configuration } from "@confire/db";
+import { canEdit, db, configMasterdata, configModel, configuration, quotation, type ConfigCandidate, type Configuration } from "@confire/db";
 import {
   computeOutputs, DslError, ValZ, enumerate, missingInputs, propagate, syncTables,
   type Entries, type ModelDef, type Notice, type Propagation, type ResolvedLookups, type TableRows,
@@ -14,7 +14,7 @@ import { ensureFresh, pageRows, rowCache } from "../masterdata/masterdata-sync.t
 import { header } from "../sap/sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "../sap/b1.ts";
-import { createConfiguration, lifecycleFor, type Side } from "../lifecycle/lifecycle.ts";
+import { assertWritable, lifecycleFor, type Actor, type Side } from "../lifecycle/lifecycle.ts";
 import type { InputPatch } from "./config-patch.ts";
 import { t } from "../platform/i18n/index.ts";
 
@@ -175,20 +175,17 @@ export async function liveEngine(
 /** The General fields' message keys. `__`: they share the page's data-param namespace with
  *  parameter and table keys. */
 const NAME_KEY = "__name";
-const CUSTOMER_KEY = "__customer";
 const BATCHES_KEY = "__batches";
 
-/** What a project still needs before it is calculated and quoted, in form order: General's name,
- *  customer and batch quantities, then the model's required parameters and items grid. Empty is
- *  the whole gate — the calculation waits for it, and the page's Create quote shows once it is. */
+/** What a block still needs before it is calculated and quoted, in form order: General's name and batch
+ *  quantities, then the model's required parameters and items grid. Empty is the whole gate — the
+ *  calculation waits for it. The customer is the quotation's (its header), required only to post. */
 function missingOf(
   model: ModelDef, lookups: ResolvedLookups, prop: Propagation,
-  p: Pick<Configuration, "name" | "customer" | "batches" | "tables">,
+  p: Pick<Configuration, "name" | "batches" | "tables">,
 ): Notice[] {
   return [
     ...(p.name.trim() ? [] : [{ key: NAME_KEY, code: "name_required", params: [], message: t("MISSING_NAME") }]),
-    // cardCode, not just a truthy customer: a half-filled one would otherwise reach the B1 seed.
-    ...(p.customer?.cardCode ? [] : [{ key: CUSTOMER_KEY, code: "customer_required", params: [], message: t("MISSING_CUSTOMER") }]),
     ...(p.batches.length ? [] : [{ key: BATCHES_KEY, code: "batches_required", params: [], message: t("MISSING_BATCHES") }]),
     ...missingInputs(model, lookups, prop, p.tables).map(inLanguage),
   ];
@@ -237,9 +234,9 @@ export type Calculation = { state: "waiting" | "current" | "failed"; message?: s
  */
 export async function keepsCandidates(
   tenantId: string,
-  row: Pick<Configuration, "modelId" | "margin" | "name" | "customer" | "batches" | "entries" | "tables">,
+  row: Pick<Configuration, "modelId" | "margin" | "name" | "batches" | "entries" | "tables">,
   patch: InputPatch,
-  over: { name?: string; customer?: Configuration["customer"] } = {},
+  over: { name?: string } = {},
 ): Promise<boolean> {
   const entries: Entries = { ...row.entries, ...patch.set };
   for (const k of patch.unset ?? []) delete entries[k];
@@ -251,7 +248,6 @@ export async function keepsCandidates(
     if (!prop.conflicts.length) return false;
     return blocksCalculation(missingOf(model.definition, lookups, prop, {
       name: over.name ?? row.name,
-      customer: over.customer !== undefined ? over.customer : row.customer,
       batches: patch.batches ?? row.batches,
       tables,
     }), prop).length === 0;
@@ -262,10 +258,15 @@ export async function keepsCandidates(
 }
 
 /** The row as the calculation reads it, plus its version: `updated_at` as text, exact to the
- *  microsecond — a JS Date would round a database-set default to the millisecond and never match. */
+ *  microsecond — a JS Date would round a database-set default to the millisecond and never match —
+ *  and its quotation's step and `clientPrivate`, whose turn it is to edit it. `where` may name the
+ *  quotation's columns (`staffVisible`). */
 const projectRow = (where: SQL) =>
-  db.select({ ...getTableColumns(configuration), version: sql<string>`${configuration.updatedAt}::text` })
-    .from(configuration).where(where).limit(1).then((r) => r[0]);
+  db.select({
+    ...getTableColumns(configuration), version: sql<string>`${configuration.updatedAt}::text`,
+    step: quotation.step, clientPrivate: quotation.clientPrivate,
+  })
+    .from(configuration).innerJoin(quotation, eq(quotation.id, configuration.quotationId)).where(where).limit(1).then((r) => r[0]);
 export type ProjectRow = NonNullable<Awaited<ReturnType<typeof projectRow>>>;
 
 /**
@@ -349,7 +350,7 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   const blocking = blocksCalculation(d.missing, d.prop);
   const gateOpen = !blocking.length && !d.prop.conflicts.length;
   const lifecycle = await lifecycleFor(db, tenantId, row);
-  const writable = canEdit(lifecycle, row.step, side === "external" ? "client" : "staff");
+  const writable = canEdit(lifecycle, row, side === "external" ? "client" : "staff");
   if (writable && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
     const r = await recalculate(tenantId, row, model, d.lookups, { missing: blocking, conflicts: d.prop.conflicts });
     row = await read();
@@ -371,15 +372,11 @@ export async function calculateProject(tenantId: string, configId: string, cache
   return live.calculation;
 }
 
-export const Customer = z.object({ cardCode: z.string().min(1), cardName: z.string() });
-
-/** A new configuration of a model at its lifecycle's first step (lifecycle.ts createConfiguration). The
- *  assistant's start passes `via` so the timeline says who made it. */
-export async function createProject(
-  tenantId: string, userId: string,
-  input: { modelId: string; name: string; customer?: z.infer<typeof Customer> | null },
-  via?: "assistant" | "mcp",
-) {
-  const model = await loadModel(tenantId, input.modelId);
-  return createConfiguration(tenantId, { userId, side: "internal" }, { ...input, modelId: model.id, batches: model.definition.batchDefaults }, via);
+/** A block as `actor` may write it: its quotation's id and what `assertWritable` found there — the UPDATE
+ *  repeats it under `lockWritable`. A block of a quotation the actor cannot see is NOT_FOUND. */
+export async function writableBlock(tenantId: string, configId: string, actor: Actor) {
+  const [c] = await db.select({ quotationId: configuration.quotationId }).from(configuration)
+    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).limit(1);
+  if (!c) throw new ORPCError("NOT_FOUND");
+  return { quotationId: c.quotationId, ...(await assertWritable(tenantId, c.quotationId, actor)) };
 }

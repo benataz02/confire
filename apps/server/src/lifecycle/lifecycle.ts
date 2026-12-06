@@ -47,8 +47,9 @@ export const quotedEvent = sql`(${quotationEvent.kind} = 'moved' and ${quotation
  *  step and whose draft it is (canEdit reads both). Pass assertWritable's answer. */
 export const stillWritable = (w: { step: string; clientPrivate: boolean }) =>
   and(eq(quotation.step, w.step), eq(quotation.clientPrivate, w.clientPrivate))!;
-/** The database's clock, the one events' `at` defaults to: a row stamp and an event compare without skew. */
-const dbNow = sql<Date>`clock_timestamp()`;
+/** The database's clock, the one events' `at` defaults to: a row stamp and an event compare without skew. Every
+ *  writer of a quotation or its blocks stamps `updated_at` with it. */
+export const dbNow = sql<Date>`clock_timestamp()`;
 
 /** Whether the workspace's agent has Beas (agentStatus stores it on every status read): its steps are
  *  targets, columns and journey stops only then. */
@@ -373,6 +374,16 @@ export async function assertWritable(tenantId: string, quotationId: string, acto
   const c = fenced(row, actor);
   if (canEdit(await lifecycleFor(q, tenantId, c), c, turnOf(actor))) return { step: c.step, clientPrivate: c.clientPrivate, posted: c.b1DocEntry !== null, fromPortal: c.fromPortal };
   throw new ORPCError("CONFLICT", { message: t(actor.side === "external" ? "PROJECT_LOCKED" : "REQUEST_LOCKED", stepText(c.step)) });
+}
+
+/** The quotation row, locked inside the writer's transaction, while it is still where `assertWritable` found it
+ *  (`w`); else CONFLICT: a move, submit or withdraw landed in between. The writer then writes and stamps
+ *  `updated_at` (`dbNow`) before it commits. */
+export async function lockWritable(tx: Tx, tenantId: string, quotationId: string, w: { step: string; clientPrivate: boolean }): Promise<Quotation> {
+  const [row] = await tx.select().from(quotation)
+    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId), stillWritable(w))).for("update");
+  if (!row) throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
+  return row;
 }
 
 /** A comment, both ways (§8). A customer's is always external; staff choose. `proven`: see `fenced`. */
