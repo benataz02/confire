@@ -28,7 +28,7 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 /** A new draft's dates: today, valid 30 days. shortcut: UTC days; the tenant's time zone if a draft made
  *  past midnight in Spain dated yesterday ever matters. */
-const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoDay(new Date(Date.now() + 30 * 86_400_000)) });
+export const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoDay(new Date(Date.now() + 30 * 86_400_000)) });
 
 const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
@@ -163,8 +163,8 @@ export async function addBlock(tenantId: string, id: string, actor: Actor, o: {
 
 /** A block removed: its configuration deleted, its line with it. Answers the quotation's new `updated_at`, the
  *  form's next `expectUpdatedAt`.
- *  shortcut: on a reopened posted quotation (no draft) its lines stay in SAP, still tagged with its id, until
- *  the quotation's update (quotations/post.ts) rewrites the document without them. */
+ *  On a reopened posted quotation (no draft) its lines stay in SAP, still tagged with its id, until the update
+ *  (post.ts updateQuotation) drops them: a tag naming a block the quotation carried at its last quote. */
 export async function removeBlock(tenantId: string, id: string, actor: Actor, configId: string): Promise<{ updatedAt: Date }> {
   const w = await assertWritable(tenantId, id, actor);
   return db.transaction(async (tx) => {

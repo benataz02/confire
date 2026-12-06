@@ -166,6 +166,22 @@ export function partLines(sources: SourceDocument[], kept?: CopyLine[]): PartLin
   }));
 }
 
+/** The kept open lines still on the workspace's generic new item (`sap_connection.new_item_code`, quotations spec
+ *  §5.2) with no code in ITEM_UDF, as "<line>: <description>": an order needs the real item, and with no code
+ *  there is none to make — so the copy is refused, naming them. */
+export function uncodedNewItems(sources: SourceDocument[], newItemCode: string | null, kept?: CopyLine[]): string[] {
+  if (!newItemCode) return [];
+  const keep = kept && new Set(kept.map((l) => `${l.baseEntry}:${l.baseLine}`));
+  return sources.flatMap((s) => linesOf(s).flatMap((l, i) => {
+    const lineNum = Number(l.LineNum ?? i);
+    const onGeneric = typeof l.ItemCode === "string" && l.ItemCode.toUpperCase() === newItemCode.toUpperCase();
+    const code = typeof l[ITEM_UDF] === "string" ? (l[ITEM_UDF] as string).trim() : "";
+    if (!onGeneric || code || l.LineStatus === "bost_Close") return [];
+    if (keep && !keep.has(`${Number(s.DocEntry)}:${lineNum}`)) return [];
+    return [`${lineNum + 1}: ${typeof l.ItemDescription === "string" ? l.ItemDescription : ""}`];
+  }));
+}
+
 /** The sources as they will be once each part line is on its item. */
 export function onItems(sources: SourceDocument[], parts: (PartLine & { item: string })[]): SourceDocument[] {
   const at = new Map(parts.map((p) => [`${p.docEntry}:${p.lineNum}`, p.item]));

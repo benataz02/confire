@@ -105,8 +105,13 @@ export const en = {
   BEAS_NEEDS_SORT: "Beas sent only part of {0}: set the query's Sort (for example its key), so it can be read page by page",
   BEAS_DATE_FILTER: "Beas cannot filter on a date or time ({0}): sort by it (orderby) and read until past the range",
 
-  // Quotations (config-quote.ts)
+  // Quotations: posting and blocks (quotations/post.ts, config-quote.ts)
   QUOTE_NEEDS_CUSTOMER: "Customer is required before quoting",
+  QUOTE_NEEDS_CALCULATION: "Calculate the configuration before quoting",
+  QUOTATION_NOT_POSTED: "This quotation is not in SAP yet: post it",
+  NEW_ITEM_NOT_SET: "A new item needs the workspace's generic new item: set it in Settings → SAP",
+  NEW_ITEM_NOT_FOUND: "{0} is not an item in SAP",
+  NEW_ITEM_NO_CODE: "Give the new item a code before ordering it (line {0})",
   QUOTE_INCOMPLETE: "Complete the configuration before quoting: {0}",
   QUOTE_NEEDS_SELECTION: "Select at least one candidate before quoting",
   QUOTE_NO_CANDIDATE: "No candidate at index {0}",

@@ -115,10 +115,12 @@ export type FrozenInputs = { inputs?: Record<string, ProjectInputs>; prices?: Re
 /** A `moved` event's own part: where to, from where, and who moved it — staff, the client, or a SAP or Beas
  *  document (`sap`). The rest of its payload is what the step needs. */
 export type MoveRef = { to: string; from: string; by: "staff" | "client" | "sap" };
-/** Entering `quoted`: the quotation, in `company`, and every block's inputs. */
+/** Entering `quoted`: the quotation, in `company`, and every block's inputs. `blockKeys`: each block's key at
+ *  this quote (quotations/post.ts blockKey) — what the lines it has in SAP were built from, so an update after a
+ *  reopen rewrites the blocks changed since and sends every other line back as it is. */
 export type QuotedPayload = {
   docEntry: number; docNum: number | null; value: number; mode: "created" | "updated";
-  inputs: Record<string, ProjectInputs>; company: string | null;
+  inputs: Record<string, ProjectInputs>; company: string | null; blockKeys?: Record<string, string>;
 };
 /** A fixed step past `quoted`: the SAP or Beas document that moved it there (`Orders`, `Workorder`,
  *  `DeliveryNotes`, `Invoices`, `Reclamation`). */

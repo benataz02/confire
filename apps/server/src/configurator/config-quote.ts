@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { configuration, ConfigCandidate, ConfigSelection } from "@confire/db";
 import {
@@ -17,20 +16,19 @@ import {
 } from "@confire/config-engine";
 import { escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
 import { ENTITY_PROFILES } from "../entities/entity-profiles.ts";
-import { canonicalJson } from "../platform/canon.ts";
 import { blocksCalculation } from "./config-project.ts";
 import { t } from "../platform/i18n/index.ts";
 
 export type ConfigurationRow = typeof configuration.$inferSelect;
 
-/** UDF on OQUT carrying configDocumentCommandId, so a retried createQuote finds the quotation it
- *  already posted instead of posting a second one. Must exist in the customer's B1: Confire makes
- *  it once the agent answers (agent-pairing.ts ensureUdfs). */
+/** UDF on OQUT carrying the quotation's command id (quotations/post.ts quotationCommandId), so a retried post
+ *  finds the quotation it already posted instead of posting a second one, and a retried update its own write.
+ *  Must exist in the customer's B1: Confire makes it once the agent answers (agent-pairing.ts ensureUdfs). */
 export const DEDUP_UDF = "U_CF_Key";
 
 /** UDF on QUT1 naming the configuration a quotation line came from (its id), so one quotation can carry
- *  several configurations and SAP progress is followed per line (doc-chain.ts' lineChain). Made with
- *  DEDUP_UDF by ensureUdfs. */
+ *  several configured blocks beside plain lines, and an update knows which lines a block's rewrite replaces
+ *  (quotations/post.ts). Made with DEDUP_UDF by ensureUdfs. */
 export const CONFIG_UDF = "U_CF_Config";
 
 /** The picks a quote posts: the stored ones, else — a lone candidate leaves nothing to choose — that
@@ -39,43 +37,6 @@ export function effectiveSelection(p: { selection: ConfigSelection[] | null; can
   if (p.selection?.length) return p.selection;
   if (p.candidates.length !== 1) return [];
   return p.candidates[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty }));
-}
-
-/** Deterministic create command id / SAP dedup UDF value for the configurations' current selections.
- *  Keyed on what is being quoted, not a version counter: the same picks retried yield the same id
- *  (a retry must never create a second SAP document), a changed selection yields a new one.
- *
- *  It hashes each pick's *assignment*, not its `candidateIdx`. Indices are only meaningful against
- *  the candidate list that produced them, and a recalculate replaces that list — so hashing the
- *  index would let "candidate 0" of a fresh calculation collide with a quotation posted for a
- *  different configuration whose response never arrived. */
-export function configDocumentCommandId(input: {
-  tenantId: string;
-  /** every configuration the quotation carries; their order does not matter */
-  projects: {
-    configId: string;
-    candidates: ConfigCandidate[];
-    selection: ConfigSelection[];
-    /** row data: it decides how many lines the quotation has and what is on them, so editing the
-     *  item matrix has to yield a new id — otherwise the SAP pre-check finds the old quotation and
-     *  createQuote reports `reused: true` for a document that no longer matches. */
-    tables: TableRows;
-  }[];
-  /** The quotation this one modifies or replaces (a reopened project, §7.3). Absent for a first
-   *  quote, which keeps every key written before re-quotes existed. It is what stops the create
-   *  path's pre-check from finding the closed quotation and reporting it as the new one. */
-  replaces?: number;
-}): string {
-  // Sorted so a pure reorder of the same picks, or of the configurations, keeps the same id.
-  const projects = [...input.projects].sort((a, b) => a.configId.localeCompare(b.configId)).map((p) => ({
-    configId: p.configId,
-    sel: [...p.selection]
-      .sort((a, b) => a.candidateIdx - b.candidateIdx || a.batchQty - b.batchQty)
-      .map((s) => ({ assignment: p.candidates[s.candidateIdx]?.assignment ?? null, batchQty: s.batchQty })),
-    tables: p.tables,
-  }));
-  const raw = `${input.tenantId}|${canonicalJson({ projects, replaces: input.replaces })}`;
-  return createHash("sha256").update(raw).digest("hex");
 }
 
 /** Header fields the quote page may set on a configurator quotation. Read off the Quotations
@@ -171,7 +132,7 @@ const itemKey = (v: Val | undefined) => (typeof v === "string" ? v.trim().toUppe
  *  cache is one filtered page of SAP, not its item master. Keyed case-blind, as SQL Server's
  *  collation matches, and answered in SAP's own spelling.
  *  ponytail: one call per code — a grid is a handful of parts; one `or` filter if they grow. */
-async function sapItemsOf(b1: B1Transport, project: ConfigurationRow, model: ModelDef): Promise<SapItems> {
+export async function sapItemsOf(b1: B1Transport, project: ConfigurationRow, model: ModelDef): Promise<SapItems> {
   const items = itemsTableOf(model);
   const codes = new Set((items ? project.tables[items.key] ?? [] : []).map((r) => r[ITEM_COL]).filter((v): v is string => !!itemKey(v)).map((v) => v.trim()));
   const found = await Promise.all([...codes].map(async (code) => {
@@ -182,11 +143,14 @@ async function sapItemsOf(b1: B1Transport, project: ConfigurationRow, model: Mod
   return new Map(found.flat());
 }
 
-/** A block's part of a Quotations payload: its lines, after the checks that make it quotable. The header —
- *  customer included — is the quotation's draft (quotations/drafts.ts); `currency` only a default. */
-export function buildQuoteSeed(
-  project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups, currency?: string | null, sapItems?: SapItems,
-): Record<string, unknown> {
+/** A block's lines and engineered totals, after the checks that make it quotable: calculated, no broken rule,
+ *  nothing required left open, a pick. The quotation's header — customer included — is its draft's
+ *  (quotations/post.ts). */
+export function quoteBlock(
+  project: ConfigurationRow, model: ModelDef, lookups: ResolvedLookups, sapItems?: SapItems,
+): { lines: Record<string, unknown>[]; value: number; cost: number } {
+  // Inputs and candidates move in one statement: no candidates is a block edited since its calculation.
+  if (!project.candidates.length) throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_NEEDS_CALCULATION") });
   // The same check that hides the page's Create quote — the browser is not trusted to have done it.
   // A broken rule keeps the last prices on screen; it does not make them quotable.
   const prop = propagate(model, lookups, project.entries, project.tables);
@@ -204,12 +168,7 @@ export function buildQuoteSeed(
     if (!project.candidates[s.candidateIdx])
       throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_NO_CANDIDATE", s.candidateIdx) });
   }
-
-  const seed: Record<string, unknown> = {
-    DocumentLines: buildQuoteLines(project, model, lookups, sapItems).lines,
-  };
-  if (currency) seed.DocCurrency = currency;
-  return seed;
+  return buildQuoteLines(project, model, lookups, sapItems);
 }
 
 /** Selection pairs must exist in the calculation and must not duplicate. */

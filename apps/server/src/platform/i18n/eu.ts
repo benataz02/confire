@@ -100,6 +100,11 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   BEAS_DATE_FILTER: "Beasek ezin du data edo ordu batez iragazi ({0}): ordenatu horren arabera (orderby) eta irakurri tartea gainditu arte",
 
   QUOTE_NEEDS_CUSTOMER: "Adierazi bezeroa eskaintza egin aurretik",
+  QUOTE_NEEDS_CALCULATION: "Kalkulatu konfigurazioa eskaintza egin aurretik",
+  QUOTATION_NOT_POSTED: "Eskaintza hau ez dago oraindik SAPen: bidali",
+  NEW_ITEM_NOT_SET: "Artikulu berri batek lan eremuaren artikulu generikoa behar du: ezarri Ezarpenak → SAP atalean",
+  NEW_ITEM_NOT_FOUND: "{0} ez da SAPeko artikulu bat",
+  NEW_ITEM_NO_CODE: "Eman kode bat artikulu berriari eskatu aurretik ({0}. lerroa)",
   QUOTE_INCOMPLETE: "Osatu konfigurazioa eskaintza egin aurretik: {0}",
   QUOTE_NEEDS_SELECTION: "Hautatu gutxienez hautagai bat eskaintza egin aurretik",
   QUOTE_NO_CANDIDATE: "Ez dago hautagairik {0} posizioan",

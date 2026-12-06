@@ -380,7 +380,7 @@ export type Notice = { key?: string; code: string; params: string[]; message: st
 
 /** What still has to be filled in before the configuration can be quoted, in form order: required
  *  parameters without a value, then the items grid — at least one row, and no blank required cell.
- *  The calculation waits for it to be empty (calculateProject); buildQuoteSeed refuses on it too. */
+ *  The calculation waits for it to be empty (calculateProject); quoteBlock refuses on it too. */
 export function missingInputs(
   model: ModelDef, lookups: ResolvedLookups, prop: Propagation, tableRows: TableRows,
 ): Notice[] {

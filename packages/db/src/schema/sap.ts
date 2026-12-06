@@ -17,6 +17,9 @@ export const sapConnection = pgTable("sap_connection", {
   /** The engine `/print` uses (print spec §5.1): the SAP API Gateway, or Direct — Crystal run by
    *  the agent's confire-print.exe — only once the agent reports it set up (`sap.setPrintEngine`). */
   printEngine: text("print_engine", { enum: ["gateway", "crystal"] }).notNull().default("gateway"),
+  /** The generic item a quotation's new-item line posts on, its own code in U_CF_ItemCode until the order copy
+   *  makes the real item (quotations spec §5.2; `sap.setNewItemCode`). Null: such a line cannot be posted. */
+  newItemCode: text("new_item_code"),
   /** Whether the agent serves Beas (its /health's `services.beas`), written by `agentStatus` on every
    *  status read. The Beas steps (In production, Reclamation) move only with it (spec 2026-11-23 §5.2). */
   beas: boolean("beas").notNull().default(false),

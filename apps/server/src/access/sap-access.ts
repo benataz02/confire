@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import {
-  canRead, canWrite, DEFAULT_PRESETS, db, member, OWNER_ACCESS, resolveAccess, sapAccessRole, sapAccessUser, sapRoleOf,
+  canRead, canWrite, DEFAULT_PRESETS, db, EXTERNAL_ROLES, member, OWNER_ACCESS, resolveAccess, sapAccessRole, sapAccessUser, sapRoleOf,
   type ListQuery, type SapAccess, type SapLevel, type SapPreset, type SapRole,
 } from "@confire/db";
 import { t } from "../platform/i18n/index.ts";
@@ -32,6 +32,15 @@ export async function accessOf(tenantId: string, memberId: string, role: string)
   if (!row) throw new ORPCError("FORBIDDEN", { message: t("NOT_A_MEMBER") });
   const preset = row.fallback ? { fallback: row.fallback, levels: row.levels ?? {} } : DEFAULT_PRESETS[sapRole];
   return resolveAccess(role, preset, row.own ?? {});
+}
+
+/** A staff member's access by user id, for a writer called with no membership context (quotations/post.ts).
+ *  A customer of the workspace or a stranger is refused: SAP writes are staff's. */
+export async function staffAccessOf(tenantId: string, userId: string): Promise<SapAccess> {
+  const [m] = await db.select({ id: member.id, role: member.role }).from(member)
+    .where(and(eq(member.organizationId, tenantId), eq(member.userId, userId), notInArray(member.role, EXTERNAL_ROLES))).limit(1);
+  if (!m) throw new ORPCError("FORBIDDEN", { message: t("NOT_A_MEMBER") });
+  return accessOf(tenantId, m.id, m.role);
 }
 
 /** Every member's own exceptions in the workspace, by member id. */

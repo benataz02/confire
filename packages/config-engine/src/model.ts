@@ -72,7 +72,7 @@ export const ParamZ = z.object({
   /** per-unit cost of the field's current value, shown at its top-right — part of the unit cost
    *  (computeOutputs' `other`) */
   priceExpr: z.string().optional(),
-  /** the quote waits for it (missingInputs, enforced by buildQuoteSeed): asterisk on the label,
+  /** the quote waits for it (missingInputs, enforced by quoteBlock): asterisk on the label,
    *  negative state while empty. A default that fills the field counts as an answer; a hidden
    *  field is never required. */
   mandatory: z.boolean().optional(),

@@ -295,6 +295,13 @@
       "when": 1796581637354,
       "tag": "0041_quotation_drops",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796585036223,
+      "tag": "0042_new_item_code",
+      "breakpoints": true
     }
   ]
 }

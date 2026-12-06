@@ -100,6 +100,11 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   BEAS_DATE_FILTER: "Beas no puede filtrar por una fecha u hora ({0}): ordena por ella (orderby) y lee hasta pasar el rango",
 
   QUOTE_NEEDS_CUSTOMER: "Indique el cliente antes de ofertar",
+  QUOTE_NEEDS_CALCULATION: "Calcule la configuración antes de ofertar",
+  QUOTATION_NOT_POSTED: "Esta oferta aún no está en SAP: envíela",
+  NEW_ITEM_NOT_SET: "Un artículo nuevo necesita el artículo genérico del espacio: indíquelo en Ajustes → SAP",
+  NEW_ITEM_NOT_FOUND: "{0} no es un artículo de SAP",
+  NEW_ITEM_NO_CODE: "Dé un código al artículo nuevo antes de pedirlo (línea {0})",
   QUOTE_INCOMPLETE: "Complete la configuración antes de ofertar: {0}",
   QUOTE_NEEDS_SELECTION: "Seleccione al menos un candidato antes de ofertar",
   QUOTE_NO_CANDIDATE: "No hay ningún candidato en la posición {0}",

@@ -48,6 +48,10 @@ export type MockAgent = {
   health: { print: unknown; beas: boolean };
   /** the most rows the Service Layer serves a page of an entity list, whatever `maxpagesize` asked */
   limits: { page: number };
+  /** routes (`/create`, `/update`) whose next answer is lost: the operation lands, the cloud hears 503 */
+  lose: Set<string>;
+  /** runs before each B1 operation is applied — e.g. an edit made in the SAP client meanwhile */
+  hooks: { before?: (route: string, body: Record<string, any>) => void };
   stop: () => void;
 };
 
@@ -123,6 +127,8 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
   const defaultLayouts: Record<string, string> = {};
   const pldLayouts = new Set<string>();
   const health: { print: unknown; beas: boolean } = { print: ["Quotations"], beas: false };
+  const lose = new Set<string>();
+  const hooks: MockAgent["hooks"] = {};
   let nextDocEntry = 1;
   let nextEtag = 1000; // clear of any etag a fixture hand-writes
 
@@ -152,8 +158,14 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
         return Response.json({ status: 200, data: { ...(body.query?.inlineCount ? { "@count": String(all.length) } : {}), ...page(all, body) } });
       }
       calls.push({ route, body });
-      const rows = (store[body.entitySet] ??= []);
+      hooks.before?.(route, body);
+      const res = answer(route, body, (store[body.entitySet] ??= []));
+      if (!lose.delete(route)) return res;
+      return fail(503, null, "The agent's answer was lost");
+    },
+  });
 
+  function answer(route: string, body: Record<string, any>, rows: Record<string, unknown>[]): Response {
       switch (route) {
         case "/entity-set": {
           const filter: string | undefined = body.query?.filter;
@@ -275,12 +287,11 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
         default:
           return fail(404, null, `Unknown operation '${route}'`);
       }
-    },
-  });
+  }
 
   return {
     url: `http://localhost:${server.port}`,
-    store, calls, missingUdf, metadata, company, noApply, defaultLayouts, pldLayouts, health, limits,
+    store, calls, missingUdf, metadata, company, noApply, defaultLayouts, pldLayouts, health, limits, lose, hooks,
     stop: () => void server.stop(true),
   };
 }

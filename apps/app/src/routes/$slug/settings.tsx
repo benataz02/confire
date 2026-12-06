@@ -9,6 +9,8 @@ import {
 import { useViewportRange } from "@ui5/webcomponents-react-base/hooks";
 import { formatDateTime } from "@confire/ui/format/format.ts";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
+import { CflField } from "@confire/ui/cfl/CflField.tsx";
+import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 import { PairingCode } from "../../features/b1/PairingCode.tsx";
@@ -101,6 +103,8 @@ function AgentBlocks() {
   const s = status.data;
   // The print engine (print spec §5.1): Direct only once the agent reports it set up on the box.
   const engine = useMutation({ ...orpc.sap.setPrintEngine.mutationOptions(), onSuccess: () => void status.refetch() });
+  // The generic new item a quotation's new-item line posts on (quotations spec §5.2): the server checks it is an item.
+  const newItem = useMutation({ ...orpc.sap.setNewItemCode.mutationOptions(), onSuccess: () => void status.refetch() });
   const engines = [
     s?.services?.print.gateway ? i18n.getText("ADMIN_AGENT_PRINT_GATEWAY") : null,
     s?.services?.print.crystal ? i18n.getText("ADMIN_AGENT_PRINT_DIRECT") : null,
@@ -168,6 +172,17 @@ function AgentBlocks() {
           )}
         {engine.error ? <MessageStrip design="Negative" hideCloseButton>{engine.error.message}</MessageStrip> : null}
       </Block>
+      {s?.paired ? (
+        <Block id="agent-new-item" title={i18n.getText("ADMIN_GENERIC_NEW_ITEM")} subtitle={i18n.getText("ADMIN_GENERIC_NEW_ITEM_HELP")}>
+          <CflField config={{ dialogConfig: cfl.items() }} value={s.newItemCode} commitOnly link
+            accessibleName={i18n.getText("ADMIN_GENERIC_NEW_ITEM")} disabled={newItem.isPending}
+            onValueChange={(v) => {
+              const itemCode = typeof v === "string" && v.trim() ? v.trim() : null;
+              if (itemCode !== s.newItemCode) newItem.mutate({ itemCode });
+            }} />
+          {newItem.error ? <MessageStrip design="Negative" hideCloseButton>{newItem.error.message}</MessageStrip> : null}
+        </Block>
+      ) : null}
       <Block id="agent-pairing" title={i18n.getText("ADMIN_AGENT_PAIRING")}>
         {code.data || code.isPending ? (
           <>

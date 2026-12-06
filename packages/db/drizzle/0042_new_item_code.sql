@@ -1,0 +1,1 @@
+ALTER TABLE "sap_connection" ADD COLUMN "new_item_code" text;

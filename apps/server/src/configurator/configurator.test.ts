@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel, configuration, quotation, type ConfigCandidate } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, quotation } from "@confire/db";
 import { fill, forget } from "../sap/sap-cache.ts";
 import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine";
 import { cachedLookups, calculateProject, liveEngine, liveProject, loadModel, recalculate } from "./config-project.ts";
-import { applySelection, buildQuoteLines, CONFIG_UDF, configDocumentCommandId, effectiveSelection } from "./config-quote.ts";
+import { applySelection, buildQuoteLines, CONFIG_UDF, effectiveSelection } from "./config-quote.ts";
 import { configsRouter } from "./router.ts";
 import { call, makeBlock, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 import type { RowCache } from "./lookups.ts";
@@ -99,55 +99,6 @@ describe("effectiveSelection", () => {
   });
   test("several candidates and no picks: nothing", () => {
     expect(effectiveSelection({ selection: null, candidates: [cand([10]), cand([10])] })).toEqual([]);
-  });
-});
-
-// configDocumentCommandId is pure — this half runs without a database.
-describe("configDocumentCommandId", () => {
-  const candidates = [
-    { assignment: { size: "S" }, perBatch: [{ batchQty: 10, outputs: {} as never }] },
-    { assignment: { size: "L" }, perBatch: [{ batchQty: 10, outputs: {} as never }] },
-  ] satisfies ConfigCandidate[];
-  const id = (sel: { candidateIdx: number; batchQty: number }[], c = candidates, tables = {}) =>
-    configDocumentCommandId({ tenantId: "t", projects: [{ configId: "p", candidates: c, selection: sel, tables }] });
-
-  test("several configurations: the same set in any order keeps its key, a changed pick does not", () => {
-    const p = (configId: string, batchQty = 10) => ({ configId, candidates, selection: [{ candidateIdx: 0, batchQty }], tables: {} });
-    const a = configDocumentCommandId({ tenantId: "t", projects: [p("a"), p("b")] });
-    expect(configDocumentCommandId({ tenantId: "t", projects: [p("b"), p("a")] })).toBe(a);
-    expect(configDocumentCommandId({ tenantId: "t", projects: [p("a"), p("b", 20)] })).not.toBe(a);
-    expect(configDocumentCommandId({ tenantId: "t", projects: [p("a")] })).not.toBe(a);
-  });
-
-  test("a reordered retry of the same picks keeps its key", () => {
-    const a = id([{ candidateIdx: 0, batchQty: 10 }, { candidateIdx: 1, batchQty: 10 }]);
-    expect(a).toHaveLength(64);
-    expect(id([{ candidateIdx: 1, batchQty: 10 }, { candidateIdx: 0, batchQty: 10 }])).toBe(a);
-  });
-
-  test("editing the item matrix changes the key, so a re-post creates a second document", () => {
-    const sel = [{ candidateIdx: 0, batchQty: 10 }];
-    const a = id(sel, candidates, { parts: [{ code: "A", pieces: 1 }] });
-    expect(id(sel, candidates, { parts: [{ code: "A", pieces: 2 }] })).not.toBe(a);
-    // and jsonb key reordering must not: Postgres does not preserve object key order
-    expect(id(sel, candidates, { parts: [{ pieces: 1, code: "A" }] })).toBe(a);
-  });
-
-  test("dropping a pick or changing a batch quantity changes the key", () => {
-    const a = id([{ candidateIdx: 0, batchQty: 10 }, { candidateIdx: 1, batchQty: 10 }]);
-    expect(id([{ candidateIdx: 0, batchQty: 10 }])).not.toBe(a);
-    expect(id([{ candidateIdx: 0, batchQty: 20 }, { candidateIdx: 1, batchQty: 10 }])).not.toBe(a);
-  });
-
-  // The reason the hash covers assignments and not indices: a recalculate replaces the candidate
-  // list, so "candidate 0" can silently come to mean a different configuration. If the key did not
-  // move with it, the U_CF_Key pre-check would hand back a quotation for the old one.
-  test("the same index against a different calculation is a different key", () => {
-    const a = id([{ candidateIdx: 0, batchQty: 10 }]);
-    const recalculated = [
-      { assignment: { size: "L" }, perBatch: [{ batchQty: 10, outputs: {} as never }] },
-    ] satisfies ConfigCandidate[];
-    expect(id([{ candidateIdx: 0, batchQty: 10 }], recalculated)).not.toBe(a);
   });
 });
 
@@ -455,16 +406,6 @@ describe("config tables (integration)", () => {
     const cents = (l: Record<string, unknown>) => Math.round(Number(l.Quantity) * Number(l.UnitPrice) * 100);
     expect(Math.round(value * 100)).toBe(lines.reduce((a, l) => a + cents(l), 0));
     expect(cents(lines[0]!)).toBe(99 * 3 * 100);
-  });
-
-  test("editing a unit price yields a new dedup key, so the retry check cannot find the old document", () => {
-    const candidates = [{ assignment: { thickness: 3 }, perBatch: [] }] as unknown as ConfigCandidate[];
-    const args = { configId: "p1", candidates, selection: [{ candidateIdx: 0, batchQty: 3 }] };
-    const before = configDocumentCommandId({ tenantId, projects: [{ ...args, tables: rows }] });
-    const after = configDocumentCommandId({
-      tenantId, projects: [{ ...args, tables: { ...rows, parts: [{ ...rows.parts[0]!, unitprice: 99 }, rows.parts[1]!] } }],
-    });
-    expect(after).not.toBe(before);
   });
 
   // The invariant, now that no status flag restates it: writing the calculation's inputs empties

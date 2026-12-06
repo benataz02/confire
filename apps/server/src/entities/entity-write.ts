@@ -5,12 +5,14 @@ import { canRead, canWrite, configuration, db, portalCompany, type SapAccess } f
 import { B1Error, coerceKey, type B1EntitySchema, type B1Field, type B1Transport, type Key } from "@confire/b1";
 import { entitySchema } from "./entity-meta.ts";
 import { missingRequired, pickEditable, profileOf, type EntityProfile } from "./entity-profiles.ts";
-import { buildCopy, COPY_SELECT, CopyHeaderZ, duplicateItem, findFlow, onItems, partLines, swapLine, type PartLine } from "./doc-copy.ts";
+import {
+  buildCopy, COPY_SELECT, CopyHeaderZ, duplicateItem, findFlow, onItems, partLines, swapLine, uncodedNewItems, type PartLine,
+} from "./doc-copy.ts";
 import { viaB1 } from "../sap/b1.ts";
+import { newItemCodeOf } from "../sap/new-item.ts";
 import { bad } from "./entity-read.ts";
 import { t } from "../platform/i18n/index.ts";
 import { quotationsBehind, type ChainEntity } from "../lifecycle/doc-chain.ts";
-import { advanceSapSteps } from "../configurator/config-timeline.ts";
 import { background } from "../notifications/notify.ts";
 
 // The B1 write bodies, once (b1-tools spec §5.0): create, update and copy for the pages' procedures
@@ -63,10 +65,15 @@ type NewItem = { code: string; name: string; from: string };
 /**
  * A copy and what it has to make first (doc-copy.ts, "configured parts"): the sources as they will be
  * once each part line is on its item, those lines, and the items still to create. A code that is an
- * item by now — made by hand, or by a copy that failed after it — is used, not made again.
+ * item by now — made by hand, or by a copy that failed after it — is used, not made again. A new-item line
+ * with no code has no item to become: refused, naming it, before the draft page is drawn.
  */
-export async function planCopy(b1: B1Transport, input: z.infer<typeof CopyZ> & { lines?: CopyInput["lines"] }) {
+export async function planCopy(tenantId: string, b1: B1Transport, input: z.infer<typeof CopyZ> & { lines?: CopyInput["lines"] }) {
   const { flow, sources } = await copySources(b1, input);
+  if (flow.source === "Quotations") {
+    const uncoded = uncodedNewItems(sources, await newItemCodeOf(tenantId), input.lines);
+    if (uncoded.length) throw new ORPCError("BAD_REQUEST", { message: t("NEW_ITEM_NO_CODE", uncoded.join("; ")) });
+  }
   const lines = flow.source === "Quotations" ? partLines(sources, input.lines) : [];
   const codes = [...new Map(lines.map((l) => [l.code.toUpperCase(), l])).values()];
   const found = await Promise.all(codes.map((l) => viaB1(() => b1.readEntity("Items", l.code, { select: ["ItemCode"] })
@@ -199,7 +206,7 @@ export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteReque
   if (w.op === "copy") {
     // A copy keeps its header allowlist (CopyHeaderZ) under either rule: its targets include
     // DeliveryNotes and Invoices, which have no page profile.
-    const { flow, sources, parts, make } = await planCopy(ctx.b1, w.input);
+    const { flow, sources, parts, make } = await planCopy(ctx.tenantId, ctx.b1, w.input);
     let payload: Record<string, unknown>;
     try {
       payload = buildCopy(flow, sources, { header: w.input.header, lines: w.input.lines });
@@ -241,8 +248,9 @@ const keyOfRow = (keys: string[], row: Record<string, unknown>): Key | null => {
 
 /** Send a prepared write. An update carries If-Match (a stale one is B1's 412 → CONFLICT) and is
  *  read again for its new ETag — unless `reread: false` (a bulk post needs no row; a BusinessPartner is
- *  still read, for the portal's copy of its language); a create answers the document. */
-export async function postWrite(ctx: WriteCtx, p: Prepared, o: { reread?: boolean } = {}): Promise<Posted> {
+ *  still read, for the portal's copy of its language); a create answers the document. `replaceCollections`:
+ *  the update's collections are whole — B1 deletes the lines it was not sent (B1S-ReplaceCollectionsOnPatch). */
+export async function postWrite(ctx: WriteCtx, p: Prepared, o: { reread?: boolean; replaceCollections?: boolean } = {}): Promise<Posted> {
   if (p.op !== "update") {
     // Item, quotation line, then the order: the only order in which each step can be done again.
     if (p.op === "copy" && p.parts.length) await makeParts(ctx, p.parts, p.make);
@@ -251,7 +259,7 @@ export async function postWrite(ctx: WriteCtx, p: Prepared, o: { reread?: boolea
     if (p.op === "copy") background(() => stepAfterCopy(ctx, p.input, p.entity));
     return { entity: p.entity, key: keyOfRow(p.keys, row), row, etag: res.etag ?? null };
   }
-  await viaB1(() => ctx.b1.updateEntity(p.entity, p.key, p.payload, { etag: p.etag }));
+  await viaB1(() => ctx.b1.updateEntity(p.entity, p.key, p.payload, { etag: p.etag, ...(o.replaceCollections ? { replaceCollections: true } : {}) }));
   if (o.reread === false && p.entity !== "BusinessPartners") return { entity: p.entity, key: p.key, row: {}, etag: null };
   // B1's PATCH answers 204; re-read so the caller gets the new ETag rather than a stale one.
   const fresh = await viaB1(() => ctx.b1.readEntity(p.entity, p.key));
@@ -278,6 +286,9 @@ async function stepAfterCopy(ctx: WriteCtx, input: CopyInput, entity: string) {
   const quotations = await viaB1(() => quotationsBehind(ctx.b1,
     input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as ChainEntity, docEntry }))));
   // The copier made the copy's document; anything else the walk finds is SAP's own.
+  // shortcut: imported on use while config-timeline.ts still reads the configuration-era tables (it would fail
+  // this module's load); the walk's retarget onto the quotation (quotations plan Task 8) makes it static again.
+  const { advanceSapSteps } = await import("../configurator/config-timeline.ts");
   if (quotations.length) await advanceSapSteps(ctx.tenantId, inArray(configuration.b1DocEntry, quotations),
     ctx.userId ? { userId: ctx.userId, entity: entity as ChainEntity } : null);
 }

@@ -255,7 +255,7 @@ export const configsRouter = {
     }))
     .input(z.object({
       configId: z.uuid().describe("The configuration's id"),
-      // Empty is a save too (unpicking the last cell); buildQuoteSeed is what refuses to quote it.
+      // Empty is a save too (unpicking the last cell); quoteBlock is what refuses to quote it.
       selection: z.array(SelectionZ).describe("The picks, as candidate index and batch quantity"),
     }))
     .handler(async ({ input, context }) => {
