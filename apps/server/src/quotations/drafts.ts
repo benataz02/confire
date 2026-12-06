@@ -30,8 +30,8 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
  *  past midnight in Spain dated yesterday ever matters. */
 export const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoDay(new Date(Date.now() + 30 * 86_400_000)) });
 
-const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
-const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
+export const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
+export const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
 
 /** How long creating a draft waits for its one optional SAP read. The agent's default bound (70 s) is for reads
  *  a page needs; a hung agent must not hold up New quotation (§2), so past this the draft goes without. */

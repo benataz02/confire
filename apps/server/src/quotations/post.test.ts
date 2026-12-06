@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configModel, configuration, OWNER_ACCESS, quotation, quotationEvent, sapConnection, type ConfigCandidate, type DraftLine } from "@confire/db";
+import {
+  db, configModel, configuration, DEFAULT_PRESETS, OWNER_ACCESS, quotation, quotationEvent, sapConnection, type ConfigCandidate, type DraftLine,
+} from "@confire/db";
 import { currentCommandId, postQuotation, quotationCommandId, updateQuotation } from "./post.ts";
-import { removeBlock } from "./drafts.ts";
+import { addBlock, removeBlock } from "./drafts.ts";
+import { storePreset } from "../access/sap-access.ts";
 import { CONFIG_UDF, DEDUP_UDF } from "../configurator/config-quote.ts";
 import { calculateProject } from "../configurator/config-project.ts";
 import { move, quotedEvent, type Actor } from "../lifecycle/lifecycle.ts";
@@ -10,7 +13,7 @@ import { prepareWrite } from "../entities/entity-write.ts";
 import { tenantConnector } from "../sap/b1.ts";
 import { setNewItemCode } from "../sap/new-item.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { makeBlock, makeQuotation, makeTenant, makeUser, seedCache, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
+import { insertSeat, makeBlock, makeQuotation, makeTenant, makeUser, seedCache, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Posting a quotation to SAP and updating a reopened one (spec 2026-12-06-quotations-design.md §5.2, §5.3): the
@@ -121,12 +124,50 @@ describe("posting a draft", () => {
     expect(await failure(s.post(id))).toMatch(/^BAD_REQUEST: Fagor: /);
   });
 
-  test("a customer cannot post, nor staff without Quotations write access", async () => {
+  test("a customer cannot post, nor a stranger, nor staff without Quotations write access", async () => {
     const s = await setup();
     const id = await s.draft([ITEM]);
     const key = await currentCommandId(s.tenantId, id);
     const stranger = await makeUser();
-    expect(await failure(postQuotation(s.tenantId, stranger.userId, { id, commandId: key }))).toMatch(/^FORBIDDEN/);
+    const customer = await makeUser();
+    await insertSeat(s.tenantId, "C1", customer.userId, "buyer");
+    await storePreset(s.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "read" } });
+    const reader = await makeUser("member", s.tenantId);
+    const before = agent.calls.length;
+    for (const u of [stranger, customer, reader])
+      expect(await failure(postQuotation(s.tenantId, u.userId, { id, commandId: key }))).toMatch(/^FORBIDDEN/);
+    expect(agent.calls.length).toBe(before);
+  });
+
+  test("a draft edited while the payload was built is refused before SAP has anything", async () => {
+    const s = await setup();
+    const id = await s.draft([ITEM]);
+    await s.block(id, "Fagor");
+    const key = await currentCommandId(s.tenantId, id);
+    // the block's item read is part of building the payload: a patchDraft lands meanwhile
+    agent.hooks.before = async (route, body) => {
+      if (route === "/entity-set" && body.entitySet === "Items") await db.update(quotation).set({ updatedAt: new Date() }).where(eq(quotation.id, id));
+    };
+    try {
+      expect(await failure(postQuotation(s.tenantId, s.staff.userId, { id, commandId: key }))).toMatch(/^CONFLICT/);
+    } finally {
+      delete agent.hooks.before;
+    }
+    expect(creates(key)).toHaveLength(0);
+    expect((await s.row(id)).step).toBe("draft");
+  });
+
+  test("a lost response is adopted even when the blocks no longer price", async () => {
+    const s = await setup();
+    const id = await s.draft([ITEM]);
+    const a = await s.block(id, "Fagor");
+    agent.lose.add("/create");
+    expect(await failure(s.post(id))).toMatch(/^SERVICE_UNAVAILABLE/);
+    await db.delete(configModel).where(eq(configModel.id, s.model.id)); // the block cannot be priced any more
+    const again = await s.post(id);
+    expect(await s.row(id)).toMatchObject({ step: "quoted", b1DocEntry: again.docEntry });
+    // nothing priced it, so nothing was frozen over its figures
+    expect((await db.select().from(configuration).where(eq(configuration.id, a)))[0]!.quotedValue).toBeNull();
   });
 });
 
@@ -217,6 +258,33 @@ describe("updating a reopened quotation", () => {
     expect(await s.update(s.id)).toEqual({ docEntry: s.docEntry, mode: "updated" });
     expect(agent.calls.filter((c) => c.route === "/update").length).toBe(patches);
     expect((await s.row(s.id)).step).toBe("quoted");
+  });
+
+  test("staff without Quotations write access cannot update, its recovery path included", async () => {
+    const s = await posted();
+    await s.reopen(s.id);
+    agent.lose.add("/update");
+    expect(await failure(s.update(s.id))).toMatch(/^SERVICE_UNAVAILABLE/); // landed in SAP: a retry would adopt it
+    await storePreset(s.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "read" } });
+    const reader = await makeUser("member", s.tenantId);
+    const commandId = await currentCommandId(s.tenantId, s.id);
+    expect(await failure(updateQuotation(s.tenantId, reader.userId, { id: s.id, commandId }))).toMatch(/^FORBIDDEN/);
+    expect((await s.row(s.id)).step).toBe("draft");
+  });
+
+  test("a block added to a reopened quotation is appended; every line before it comes back", async () => {
+    const s = await posted();
+    await s.reopen(s.id);
+    const { configId: c } = await addBlock(s.tenantId, s.id, s.staff, { modelId: s.model.id, name: "C", batches: [100] });
+    await db.update(configuration).set({ entries: { material: "alu" }, tables: TEST_ITEMS }).where(eq(configuration.id, c));
+    await calculateProject(s.tenantId, c);
+    await s.update(s.id);
+    const lines = (lastUpdate().data as Line).DocumentLines as Line[];
+    expect(lines.slice(0, 4)).toEqual([{ LineNum: 0 }, { LineNum: 1 }, { LineNum: 2 }, { LineNum: 3 }]);
+    expect(lines.slice(4).map((l) => [l.LineNum, l.Quantity, l[CONFIG_UDF]])).toEqual([[undefined, 100, c]]);
+    expect((s.doc(s.docEntry).DocumentLines as Line[]).map((l) => [l.LineNum, l[CONFIG_UDF] ?? null]))
+      .toEqual([[0, null], [1, s.a], [2, s.a], [3, s.b], [4, c]]);
+    expect(Number((await db.select().from(configuration).where(eq(configuration.id, c)))[0]!.quotedValue)).toBeGreaterThan(0);
   });
 
   test("a quotation SAP has closed is re-quoted as a new SAP quotation", async () => {

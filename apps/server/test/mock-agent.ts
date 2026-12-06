@@ -51,7 +51,7 @@ export type MockAgent = {
   /** routes (`/create`, `/update`) whose next answer is lost: the operation lands, the cloud hears 503 */
   lose: Set<string>;
   /** runs before each B1 operation is applied — e.g. an edit made in the SAP client meanwhile */
-  hooks: { before?: (route: string, body: Record<string, any>) => void };
+  hooks: { before?: (route: string, body: Record<string, any>) => void | Promise<void> };
   stop: () => void;
 };
 
@@ -158,7 +158,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
         return Response.json({ status: 200, data: { ...(body.query?.inlineCount ? { "@count": String(all.length) } : {}), ...page(all, body) } });
       }
       calls.push({ route, body });
-      hooks.before?.(route, body);
+      await hooks.before?.(route, body);
       const res = answer(route, body, (store[body.entitySet] ??= []));
       if (!lose.delete(route)) return res;
       return fail(503, null, "The agent's answer was lost");

@@ -28,7 +28,7 @@ import { stepText, t } from "../platform/i18n/index.ts";
 //   stale-page check and `withdraw`'s "nothing since" read it.
 
 export type Side = "internal" | "external";
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type DbOrTx = typeof db | Tx;
 
 /** Who acts. `cardCode` is the portal seat's company — the external fence, always read against a
@@ -326,13 +326,16 @@ type QuotedDoc = Omit<QuotedPayload, "inputs"> & Partial<Pick<QuotedPayload, "in
  * furthest other step once no reclamation is open. A step the workspace cannot reach writes nothing (the
  * timeline still shows the document). Entering `quoted` freezes every block's inputs and revises each block
  * against the last frozen ones. `set`: what the quotations module writes beside the step (the SAP link, the
- * draft cleared, the list fields off SAP's response). `userId`: whoever made the document through Confire;
- * null when a SAP read found it. Answers whether it moved.
+ * draft cleared, the list fields off SAP's response). `also`: the quotations module's own writes that go with
+ * the move (its blocks' frozen figures), in the same transaction, given the row as locked before it — run only
+ * when it moves. `userId`: whoever made the document through Confire; null when a SAP read found it. Answers
+ * whether it moved.
  */
 export async function enterFixed(
   tenantId: string, quotationId: string, key: FixedStepKey | { dropTo: FixedStepKey },
   doc: SapStepPayload | QuotedDoc, userId: string | null,
   set: Partial<Pick<Quotation, "b1DocEntry" | "b1Company" | "quotedAt" | "draft"> & ListFields> = {},
+  also?: (tx: Tx, before: Quotation) => Promise<void>,
 ): Promise<boolean> {
   const eventId = await db.transaction(async (tx) => {
     const row = await lockRow(tx, tenantId, quotationId);
@@ -353,6 +356,7 @@ export async function enterFixed(
         : row.sapStepAt,
       ...set,
     }).where(eq(quotation.id, row.id));
+    await also?.(tx, row);
     return append(tx, {
       tenantId, quotationId: row.id, kind: "moved", actor,
       payload: { to, from: row.step, by: quoted ? "staff" : "sap", ...(quoted ?? doc) } as QuotationEventPayload,

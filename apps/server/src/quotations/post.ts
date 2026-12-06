@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
-  db, configuration, quotation, quotationEvent, DraftLineZ, QuotationHeaderZ,
+  canWrite, db, configuration, quotation, quotationEvent, DraftLineZ, QuotationHeaderZ,
   type ConfigCandidate, type ConfigSelection, type DraftLine, type Quotation, type QuotationDraft, type QuotationHeader,
   type QuotedPayload,
 } from "@confire/db";
@@ -19,8 +19,8 @@ import { tenantConnector, tenantCurrency, viaB1 } from "../sap/b1.ts";
 import { newItemCodeOf } from "../sap/new-item.ts";
 import { canonicalJson } from "../platform/canon.ts";
 import type { MailAnswer } from "../documents/document-mail.ts";
-import { freshDates } from "./drafts.ts";
-import { t, type TextKey } from "../platform/i18n/index.ts";
+import { bad, freshDates, issues } from "./drafts.ts";
+import { t } from "../platform/i18n/index.ts";
 
 // A quotation into SAP (spec 2026-12-06-quotations-design.md §5.2, §5.3): the ONLY writer of SAP quotations
 // Confire makes or changes, through entity-write.ts (the SAP access check, the profile's fields). Posting sends
@@ -29,8 +29,6 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 // every other line back by its LineNum, with the ETag. Either ends in `enterFixed(quoted)`, which links the
 // quotation and freezes its blocks' inputs.
 
-const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
-const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 type Line = Record<string, unknown>;
 
@@ -174,9 +172,10 @@ async function lastQuoted(quotationId: string): Promise<Partial<QuotedPayload>> 
 // --- quoted ----------------------------------------------------------------------------------------------
 
 /** The quotation enters `quoted` linked to `doc` — its draft gone, its list fields SAP's — with every block's
- *  inputs and key frozen; the blocks built for this write freeze their pick and figures. */
+ *  inputs and key frozen, and the blocks priced for this write freezing their pick and figures in the same
+ *  transaction. `wrote`: this call made the SAP write, from the quotation as it stood at `q.updatedAt`. */
 async function enterQuoted(tenantId: string, userId: string, q: Quotation, blocks: ConfigurationRow[], totals: Totals,
-  doc: Line, o: { mode: "created" | "updated"; company: string | null }) {
+  doc: Line, o: { mode: "created" | "updated"; company: string | null; wrote: boolean }) {
   const docEntry = Number(doc.DocEntry);
   if (!Number.isFinite(docEntry)) throw new ORPCError("BAD_GATEWAY", { message: t("QUOTE_NO_DOCENTRY") });
   const docNum = doc.DocNum === undefined || doc.DocNum === null ? null : Number(doc.DocNum);
@@ -185,15 +184,32 @@ async function enterQuoted(tenantId: string, userId: string, q: Quotation, block
     docEntry, docNum, value, mode: o.mode, company: o.company,
     inputs: Object.fromEntries(blocks.map((b) => [b.id, inputsOf(b)])),
     blockKeys: Object.fromEntries(blocks.map((b) => [b.id, blockKey(stateOf(b))])),
-  }, userId, { draft: null, b1DocEntry: docEntry, b1Company: o.company, quotedAt: new Date(), ...listFieldsOf(doc) });
-  if (moved) for (const b of blocks) {
-    const total = totals.get(b.id);
-    if (total) await db.update(configuration).set({
-      selection: effectiveSelection(b), quotedValue: total.value.toFixed(4), quotedCost: total.cost.toFixed(4),
-    }).where(eq(configuration.id, b.id));
-  }
+  }, userId, { draft: null, b1DocEntry: docEntry, b1Company: o.company, quotedAt: new Date(), ...listFieldsOf(doc) }, async (tx, before) => {
+    // An edit landing between `assertUnchanged` and this lock is not in the SAP document. SAP has the document, so
+    // it is recorded all the same; the edit is reported, never dropped in silence.
+    if (o.wrote && before.updatedAt.getTime() !== q.updatedAt.getTime())
+      console.warn(`[quotations] ${q.id} changed while SAP quotation ${docEntry} was written: that change is not in it`);
+    for (const b of blocks) {
+      const total = totals.get(b.id);
+      if (total) await tx.update(configuration).set({
+        selection: effectiveSelection(b), quotedValue: total.value.toFixed(4), quotedCost: total.cost.toFixed(4),
+      }).where(eq(configuration.id, b.id));
+    }
+  });
   return { docEntry, docNum };
 }
+
+/** The quotation and its blocks still as read (every writer of either bumps `updated_at`): a draft edit or a block
+ *  change after the payload was built is refused here, before SAP has anything — the cheap place to catch it. */
+async function assertUnchanged(q: Quotation) {
+  const [r] = await db.select({ updatedAt: quotation.updatedAt }).from(quotation).where(eq(quotation.id, q.id));
+  if (r?.updatedAt.getTime() !== q.updatedAt.getTime()) throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
+}
+
+/** Totals for adopting a document a lost answer left in SAP: the blocks priced if they still price, else none —
+ *  they then keep their last frozen figures. The document is what was quoted, and its DocTotal is read off it;
+ *  a block become unquotable since must not stop the adoption. */
+const bestEffort = (p: Promise<{ totals: Totals }>): Promise<Totals> => p.then((r) => r.totals, () => new Map());
 
 const stale = () => new ORPCError("CONFLICT", { message: t("QUOTE_STATE_CHANGED"), data: { reason: "STATE_CHANGED" } });
 
@@ -202,6 +218,8 @@ const stale = () => new ORPCError("CONFLICT", { message: t("QUOTE_STATE_CHANGED"
  *  write to another company's DocEntry. */
 async function begin(tenantId: string, userId: string, id: string) {
   const access = await staffAccessOf(tenantId, userId);
+  // Every post and update, its recoveries included (§5.3): checked before any read, never only in prepareWrite.
+  if (!canWrite(access, "Quotations")) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", "Quotations") });
   const actor: Actor = { userId, side: "internal" };
   const w = await assertWritable(tenantId, id, actor);
   const [{ q, blocks }, conn] = await Promise.all([load(tenantId, id), tenantConnector(tenantId)]);
@@ -224,11 +242,21 @@ export async function postQuotation(tenantId: string, userId: string, input: { i
   if (!q.draft.header.CardCode) throw bad("QUOTE_NEEDS_CUSTOMER");
   const commandId = commandIdFor(tenantId, q, blocks);
   if (commandId !== input.commandId) throw stale();
-  const { body, totals } = await buildPayload(tenantId, ctx.b1, q, blocks);
-  const prepared = await prepareWrite(ctx, "profile", { op: "create", entity: "Quotations", data: { ...body, [DEDUP_UDF]: commandId } });
+  // A lost answer first: SAP has the quotation, and adopting it needs no payload built again.
   const prior = await foundByKey(ctx.b1, commandId);
-  const doc = prior ?? (await postWrite(ctx, prepared)).row;
-  const posted = await enterQuoted(tenantId, userId, q, blocks, totals, doc, { mode: "created", company: ctx.companyDb });
+  let doc: Line;
+  let totals: Totals;
+  if (prior) {
+    doc = prior;
+    totals = await bestEffort(buildPayload(tenantId, ctx.b1, q, blocks));
+  } else {
+    const built = await buildPayload(tenantId, ctx.b1, q, blocks);
+    const prepared = await prepareWrite(ctx, "profile", { op: "create", entity: "Quotations", data: { ...built.body, [DEDUP_UDF]: commandId } });
+    await assertUnchanged(q);
+    doc = (await postWrite(ctx, prepared)).row;
+    totals = built.totals;
+  }
+  const posted = await enterQuoted(tenantId, userId, q, blocks, totals, doc, { mode: "created", company: ctx.companyDb, wrote: !prior });
   // shortcut: imported on use while document-mail.ts still reads the configuration-era tables (it would fail
   // this module's load); its port (quotations plan Task 12) makes it static again.
   const mail: MailAnswer = input.notify && !q.fromPortal ? await (await import("../documents/document-mail.ts")).afterPost({
@@ -311,33 +339,43 @@ export async function updateQuotation(tenantId: string, userId: string, input: {
     if (!l || current.has(tag(l))) throw bad("PATCH_NOT_EDITABLE", `${n + 1}`);
   }
 
-  const built = await Promise.all(rewrite.map(async (b) => [b.id, await blockLines(tenantId, ctx.b1, b)] as const));
-  const totals: Totals = new Map(built.map(([id, r]) => [id, { value: r.value, cost: r.cost }]));
-  const newItemCode = added.some((l) => l.kind === "new") ? await newItemCodeOf(tenantId) : null;
-  const appended = [...built.flatMap(([, r]) => r.lines), ...added.map((l) => plainLine(l, newItemCode))];
-  const quoted = (doc: Line, mode: "created" | "updated") =>
-    enterQuoted(tenantId, userId, q, blocks, totals, doc, { mode, company: ctx.companyDb }).then((r) => ({ docEntry: r.docEntry, mode }));
+  const priced = async () => {
+    const built = await Promise.all(rewrite.map(async (b) => [b.id, await blockLines(tenantId, ctx.b1, b)] as const));
+    return { built, totals: new Map(built.map(([id, r]) => [id, { value: r.value, cost: r.cost }])) as Totals };
+  };
+  const quoted = (doc: Line, mode: "created" | "updated", totals: Totals, wrote: boolean) =>
+    enterQuoted(tenantId, userId, q, blocks, totals, doc, { mode, company: ctx.companyDb, wrote }).then((r) => ({ docEntry: r.docEntry, mode }));
 
   // ponytail: unverified (spec §16) — a quotation whose lines were partly copied to an order may still say
   // bost_Open, so a closed line this update would replace counts as closed too. Check both against a live B1.
   const isOpen = cur.row.DocumentStatus === "bost_Open" && cur.lines.filter(dropped).every((l) => l.LineStatus !== "bost_Close");
+  // A lost answer: the write landed, its key says so — adopted, its blocks' figures priced only if they still price.
+  if (isOpen && cur.key === key) return quoted(cur.row, "updated", await bestEffort(priced()), false);
+  const prior = isOpen ? undefined : await foundByKey(ctx.b1, key, docEntry);
+  if (prior) return quoted(prior, "created", await bestEffort(priced()), false);
+
+  const { built, totals } = await priced();
+  const newItemCode = added.some((l) => l.kind === "new") ? await newItemCodeOf(tenantId) : null;
+  const appended = [...built.flatMap(([, r]) => r.lines), ...added.map((l) => plainLine(l, newItemCode))];
   if (isOpen) {
-    if (cur.key === key) return quoted(cur.row, "updated");
     const lines = [...kept.map((l) => ({ LineNum: l.LineNum, ...patches.get(Number(l.LineNum)) })), ...appended];
     const prepared = await prepareWrite(ctx, "profile", {
       op: "update", entity: "Quotations", key: docEntry, etag: cur.etag, data: { ...header, DocumentLines: lines, [DEDUP_UDF]: key },
     });
+    await assertUnchanged(q);
+    let row: Line;
     try {
       // ponytail: unverified (spec §16) — that B1S-ReplaceCollectionsOnPatch deletes the lines it was not sent
       // and keeps a `{ LineNum }`-only line unchanged, and that U_CF_Key can be rewritten in the same PATCH.
-      return quoted((await postWrite(ctx, prepared, { replaceCollections: true })).row, "updated");
+      row = (await postWrite(ctx, prepared, { replaceCollections: true })).row;
     } catch (e) {
       // 412: the ETag moved. If our own PATCH moved it and the answer was lost, the key says so.
       if (!(e instanceof ORPCError && e.code === "CONFLICT")) throw e;
       const again = await readQuotation(ctx.b1, docEntry);
       if (again.key !== key) throw e;
-      return quoted(again.row, "updated");
+      row = again.row;
     }
+    return quoted(row, "updated", totals, true);
   }
 
   // Closed: a new quotation for the same partner, dated today, carrying what stays.
@@ -348,6 +386,6 @@ export async function updateQuotation(tenantId: string, userId: string, input: {
     [DEDUP_UDF]: key,
   };
   const prepared = await prepareWrite(ctx, "profile", { op: "create", entity: "Quotations", data: body });
-  const prior = await foundByKey(ctx.b1, key, docEntry);
-  return quoted(prior ?? (await postWrite(ctx, prepared)).row, "created");
+  await assertUnchanged(q);
+  return quoted((await postWrite(ctx, prepared)).row, "created", totals, true);
 }
