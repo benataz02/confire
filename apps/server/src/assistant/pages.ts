@@ -9,7 +9,7 @@ type PageKind = "configure" | "general" | "model" | "quotation" | "report";
 export type Page = {
   kind: PageKind;
   section: (p: {
-    configId?: string; name?: string; dirty: boolean; model?: { id: string | null; name: string; dirty: boolean };
+    configId?: string; dirty: boolean; model?: { id: string | null; name: string; dirty: boolean };
     /** the route's params, as the panel sent them */
     params?: Record<string, string>;
   }) => string;
@@ -47,8 +47,20 @@ export const SKILL_TOOLS: Readonly<Record<string, readonly string[]>> = {
   report: ["report_set"],
 };
 
-const about = (p: { configId?: string; name?: string }) =>
-  `This chat is about the configured product "${p.name ?? ""}" (id ${p.configId}) of a quotation. Load the configure skill if it is not in this chat yet. Read it with configs_get before answering about it: the user may have changed it since you last looked. Its quotation is the answer's project.quotationId (quotations_get).`;
+// The page note is Confire's voice (SYSTEM: "from Confire, not from the user"), so nothing the browser
+// sends goes into it as text: a route param or a model id only when it is an id's shape, else no value at
+// all. A crafted link (`/quotations/<words>`) must never write into the channel the model trusts.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** `v` if it is a uuid, else null. */
+export const idOf = (v: string | null | undefined): string | null => (v && UUID.test(v) ? v : null);
+/** `v` if it is a positive whole number (a DocEntry), else null. */
+export const docEntryOf = (v: string | null | undefined): string | null => (v && /^[1-9]\d{0,9}$/.test(v) ? v : null);
+/** A name as a short quoted label: one line, no tags, at most 80 characters. Only the builder's own model
+ *  name, which the admin typed; a configured product's name is never put here (a customer may have written it). */
+export const label = (v: string): string => JSON.stringify(v.replace(/[<>\r\n]/g, " ").slice(0, 80));
+
+const about = (p: { configId?: string }) =>
+  `This chat is about a configured product (id ${idOf(p.configId) ?? "?"}) of a quotation. Load the configure skill if it is not in this chat yet. Read it with configs_get before answering about it: the user may have changed it since you last looked. Its quotation is the answer's project.quotationId (quotations_get).`;
 const WRITE = "The user picks what to quote in the candidates card; use configs_select only when they tell you which.";
 
 const configure: Page = {
@@ -66,7 +78,7 @@ const model: Page = {
   kind: "model",
   section: ({ model: m }) => [
     !m ? "The user is in the model builder."
-      : `The user is in the model builder, on ${m.id ? `model "${m.name}" (id ${m.id})` : "a new, unsaved model"}${m.dirty ? " with unsaved edits" : ""}.`,
+      : `The user is in the model builder, on ${idOf(m.id) ? `model ${label(m.name)} (id ${m.id})` : "a new, unsaved model"}${m.dirty ? " with unsaved edits" : ""}.`,
     "Load the model skill if it is not in this chat yet, and read the model with model_get before changing it: the admin edits it too. Nothing you change is saved until the admin presses Save.",
   ].join(" "),
 };
@@ -79,10 +91,15 @@ export const GENERAL: Page = {
 /** A quotation's page, draft or posted: which one is open. */
 const quotationPage: Page = {
   kind: "quotation",
-  section: ({ params }) => [
-    params?.id ? `The user has the quotation (id ${params.id}) open.` : `The user has the SAP quotation (DocEntry ${params?.docEntry ?? "?"}) open.`,
-    "Read it with quotations_get before answering about it: the user edits it on the page too.",
-  ].join(" "),
+  section: ({ params }) => {
+    const id = idOf(params?.id);
+    const docEntry = docEntryOf(params?.docEntry);
+    return [
+      id ? `The user has the quotation (id ${id}) open.` : docEntry ? `The user has the SAP quotation (DocEntry ${docEntry}) open.`
+        : "The user has a quotation open; ask which one if it matters.",
+      "Read it with quotations_get before answering about it: the user edits it on the page too.",
+    ].join(" ");
+  },
 };
 
 /** A configured product's chat away from its form: the chat alone, no form on screen. */

@@ -280,7 +280,7 @@ export const en = {
   REPORT_NOT_DRAFTED: "Nothing to run yet: ask the assistant for the report first",
   CHAT_IS_REPORT: "This chat belongs to a report: start the quotation in a new chat",
   ASSISTANT_FILE_GONE: "A file of this message is not in this chat any more: drop it again",
-  REPORT_NOT_IN_CONFIG: "This chat belongs to a configuration: build the report in a new chat",
+  REPORT_NOT_IN_CONFIG: "This chat belongs to a configured product: build the report in a new chat",
   FILTER_NEEDS_DATE: "Filter on '{0}' needs a date (YYYY-MM-DD), not '{1}'",
   AGGREGATE_NO_SEARCH: "A total cannot take a free-text search: narrow it with filters instead",
   // Document mail (document-mail.ts)

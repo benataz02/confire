@@ -239,7 +239,6 @@ export function assistantRoutes(): Hono {
     let hydrated: ModelMessage[];
     let files: ContentPart[] = [];
     let block: string | null = null;
-    let name: string | undefined;
     const taint: Taint = { client: false };
     try {
       const fence = { threadId: thread.id, ...(thread.configId ? { configId: thread.configId } : {}) };
@@ -253,7 +252,7 @@ export function assistantRoutes(): Hono {
       if (thread.configId) {
         const where = and(eq(configuration.id, thread.configId), eq(configuration.tenantId, tenantId), staffVisible)!;
         const { live, view } = await configView(tenantId, where).catch(() => ({ live: null, view: null }));
-        if (live && view) { block = modelBlock(live.model.definition, view.form, live.lookups.tables); name = view.project.name; }
+        if (live && view) { block = modelBlock(live.model.definition, view.form, live.lookups.tables); }
       }
     } catch (e) {
       await releaseLease(thread.id, lease);
@@ -264,7 +263,7 @@ export function assistantRoutes(): Hono {
     const contextPart: ContentPart = {
       type: "text",
       content: contextText(page.section({
-        configId: thread.configId ?? undefined, name, dirty: props.dirty, params: props.route.params,
+        configId: thread.configId ?? undefined, dirty: props.dirty, params: props.route.params,
         ...(props.model ? { model: { id: props.model.id, name: String(props.model.definition.name ?? ""), dirty: props.model.dirty } } : {}),
       }), props.language),
       metadata: { pageContext: true },

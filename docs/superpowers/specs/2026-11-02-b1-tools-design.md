@@ -200,7 +200,13 @@ Even with both on, a write is a proposal when:
 - the chat holds client files — any `assistant_file` of the thread or `project_file` of its
   configuration, the portal client's uploads included — that is where text written to steer the
   model comes from;
-- it is a copy to `Invoices`, which posts to the accounts and is undone only by a credit memo.
+- it is a copy to `Invoices`, which posts to the accounts and is undone only by a credit memo;
+- (quotations, 2026-12-06) the chat read what a client wrote: a quotation from the portal or one the
+  customer commented on or answered there, a configured product of one, or the quotations list
+  (`quotations_rows`), whose rows carry a portal draft's own reference (`NumAtCard`, typed by the
+  customer). Listing quotations is an everyday read, so auto mode is off for the rest of any chat that
+  lists them; that is the price of the reference being customer text. `post_quotation` follows the same
+  two switches and is never auto for a quotation from the portal.
 
 The chat passes its thread to the procedure in the **call's context** (`call(p, input, { context:
 { headers, assistantThreadId } })`), which the RPC handler never fills from a request, so a browser

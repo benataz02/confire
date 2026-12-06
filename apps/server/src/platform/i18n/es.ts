@@ -266,7 +266,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   REPORT_NOT_DRAFTED: "Aún no hay nada que ejecutar: pide primero el informe al asistente",
   CHAT_IS_REPORT: "Este chat es de un informe: inicia la oferta en un chat nuevo",
   ASSISTANT_FILE_GONE: "Un archivo de este mensaje ya no está en este chat: vuelve a soltarlo",
-  REPORT_NOT_IN_CONFIG: "Este chat es de una configuración: crea el informe en un chat nuevo",
+  REPORT_NOT_IN_CONFIG: "Este chat es de un producto configurado: crea el informe en un chat nuevo",
   FILTER_NEEDS_DATE: "El filtro sobre '{0}' necesita una fecha (AAAA-MM-DD), no '{1}'",
   AGGREGATE_NO_SEARCH: "Un total no admite una búsqueda de texto libre: acótalo con filtros",
   DOCUMENT_MAIL_NOT_CONNECTED: "No hay ningún buzón de Microsoft 365 conectado. Un administrador lo conecta en Configuración → Correo.",

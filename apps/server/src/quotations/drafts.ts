@@ -33,6 +33,14 @@ export const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoD
 export const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
 export const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
 
+/** A new block's row: its model at the given batch quantities, else the model's defaults. One shape for a block
+ *  added to a draft and one a draft starts with. */
+const blockRow = (tenantId: string, quotationId: string, actor: Actor, model: { id: string; definition: { batchDefaults: number[] } },
+  o: { name: string; batches?: number[] }, id?: string) => ({
+  ...(id ? { id } : {}), tenantId, quotationId, modelId: model.id, name: o.name,
+  batches: o.batches ?? model.definition.batchDefaults, createdBy: actor.userId,
+});
+
 /** How long creating a draft waits for its one optional SAP read. The agent's default bound (70 s) is for reads
  *  a page needs; a hung agent must not hold up New quotation (§2), so past this the draft goes without. */
 const PARTNER_TIMEOUT_MS = 4_000;
@@ -85,10 +93,7 @@ export async function createDraft(
     // The block's id first: its line is in the draft the quotation is inserted with.
     const configId = crypto.randomUUID();
     const { id } = await createQuotation(tenantId, actor, { draft: { header, lines: [{ kind: "block", configId }] } }, via, tx);
-    await tx.insert(configuration).values({
-      id: configId, tenantId, quotationId: id, modelId: model.id, name: block.name,
-      batches: model.definition.batchDefaults, createdBy: actor.userId,
-    });
+    await tx.insert(configuration).values(blockRow(tenantId, id, actor, model, block, configId));
     return { id, configId };
   });
 }
@@ -165,10 +170,7 @@ export async function addBlock(tenantId: string, id: string, actor: Actor, o: {
   if (actor.side === "external" && !model.portal) throw new ORPCError("NOT_FOUND", { message: t("MODEL_NOT_FOUND") });
   return db.transaction(async (tx) => {
     const row = await lockWritable(tx, tenantId, id, w);
-    const [c] = await tx.insert(configuration).values({
-      tenantId, quotationId: id, modelId: model.id, name: o.name,
-      batches: o.batches ?? model.definition.batchDefaults, createdBy: actor.userId,
-    }).returning({ id: configuration.id });
+    const [c] = await tx.insert(configuration).values(blockRow(tenantId, id, actor, model, o)).returning({ id: configuration.id });
     const line: DraftLine = { kind: "block", configId: c!.id };
     const [u] = await tx.update(quotation).set({ draft: withLines(row.draft, (l) => [...l, line]), updatedAt: dbNow })
       .where(eq(quotation.id, id)).returning({ updatedAt: quotation.updatedAt });

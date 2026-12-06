@@ -24,8 +24,9 @@ const NO_QUERY = { select: [], filter: [], orderby: [] };
 
 test("registry: a block's page configures, a quotation's says which; unknown routes are general", () => {
   expect(pageFor("/$slug/quotations/$id_/configurations/$cid").kind).toBe("configure");
-  expect(pageFor("/$slug/quotations/$id").section({ dirty: false, params: { id: "q1" } })).toContain("quotations_get");
-  expect(pageFor("/$slug/quotations/$id").section({ dirty: false, params: { id: "q1" } })).toContain("q1");
+  const q1 = "5a1e9c3b-2d4f-4b6a-8c0e-7f9d1b3a5c2e";
+  expect(pageFor("/$slug/quotations/$id").section({ dirty: false, params: { id: q1 } })).toContain("quotations_get");
+  expect(pageFor("/$slug/quotations/$id").section({ dirty: false, params: { id: q1 } })).toContain(q1);
   expect(pageFor("/$slug/quotations/sap/$docEntry").section({ dirty: false, params: { docEntry: "41" } })).toContain("DocEntry 41");
   expect(pageFor("/$slug/models/$id").kind).toBe("model");
   expect(pageFor("/$slug/whatever").kind).toBe("general");
@@ -51,8 +52,9 @@ test("every builder route is the model page, and its note says what is open", ()
   for (const r of ["/$slug/models/$id/", "/$slug/models/$id/parameter", "/$slug/models/$id/versions", "/$slug/models/new/", "/$slug/models/new/table"])
     expect(pageFor(r).kind).toBe("model");
   expect(pageFor("/$slug/models/").kind).toBe("general");
-  const note = pageFor("/$slug/models/$id/").section({ dirty: false, model: { id: "m1", name: "Cable", dirty: true } });
-  expect(note).toContain('"Cable" (id m1)');
+  const m1 = "0b8f3c2e-7a4d-4e1b-9c6a-2d5f8e1a3b7c";
+  const note = pageFor("/$slug/models/$id/").section({ dirty: false, model: { id: m1, name: "Cable", dirty: true } });
+  expect(note).toContain(`"Cable" (id ${m1})`);
   expect(note).toContain("unsaved edits");
   expect(note).toContain("model_get");
   expect(pageFor("/$slug/models/new/").section({ dirty: false, model: { id: null, name: "", dirty: false } })).toContain("a new, unsaved model");
@@ -231,8 +233,9 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
     // 25 drafts (the world's own among them), then SAP's one quotation
     const out = await w.tool("quotations_rows")({ query: NO_QUERY, top: 500 });
     expect(out.rows).toHaveLength(LIST_CAP);
-    // the total is asked of SAP (the mock counts no B1 list: `total` is then SAP's count plus the drafts)
+    // SAP's count of its quotations (the mock's one), plus the 25 drafts
     expect((agent.calls.filter((c) => c.route === "/entity-set").at(-1)!.body as { qs: string }).qs).toContain("$count=true");
+    expect(out.total).toBe(26);
     const docs = await w.tool("entities_rows")({ entity: "Quotations", query: { ...NO_QUERY, select: ["DocNum"] } });
     expect(docs.rows).toHaveLength(1);
     const sent = agent.calls.filter((c) => c.route === "/entity-set").at(-1)!.body as { query: { select: string[] } };
@@ -304,6 +307,10 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
       const posted = await call(router.quotations.post, { id: q.id, commandId: out.proposal.commandId }, { context: { headers: w.ctx.headers } });
       expect(posted.docEntry).toBeGreaterThan(0);
       expect(await w.tool("post_quotation")({ id: q.id })).toMatchObject({ posted: false });
+      // A draft with no customer is answered before any proposal: SAP would refuse it.
+      const nobody = await makeQuotation(w.tenantId, { lines: [ITEM] });
+      const none = await w.tool("post_quotation")({ id: nobody.id });
+      expect([none.posted, none.proposal, none.note]).toEqual([false, undefined, expect.stringContaining("no customer")]);
     });
 
     test("auto mode posts a staff draft at once, and never a quotation from the portal", async () => {

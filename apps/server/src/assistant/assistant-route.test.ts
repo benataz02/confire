@@ -344,7 +344,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     expect(last).toContain("report skill");
   });
 
-  test("report_set in a configuration's chat is refused", async () => {
+  test("report_set in a configured product's chat is refused", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     w.fake.setResponses([
@@ -357,7 +357,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const t = await w.stored();
     expect(t.configurationId).not.toBeNull();
     expect(t.reportId).toBeNull();
-    expect(String(t.messages.filter((m) => m.role === "tool").at(-1)!.content)).toContain("configuration");
+    expect(String(t.messages.filter((m) => m.role === "tool").at(-1)!.content)).toContain("configured product");
   });
 
   test("files ride the turn: the chat reads them, the stored turn keeps references; another chat's are refused", async () => {

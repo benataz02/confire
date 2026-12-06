@@ -222,7 +222,10 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
             if (noApply.has(body.entitySet)) return fail(400, -1000, "Invalid $apply");
             return Response.json({ status: 200, data: page(store[`${body.entitySet}#apply`] ?? [], body) });
           }
-          return Response.json({ status: 200, data: page(applyFilter(rows, filter), body, limits.page) });
+          const hits = applyFilter(rows, filter);
+          // `$count=true` (page 1 of a counted list): B1 answers the matching total beside the page.
+          const counted = String(body.qs ?? "").split("&").includes("$count=true") ? { "@odata.count": hits.length } : {};
+          return Response.json({ status: 200, data: { ...counted, ...page(hits, body, limits.page) } });
         }
         case "/create": {
           // The print layout services, as a live B1 answers them (print spec §6).

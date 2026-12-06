@@ -79,7 +79,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     const general = await blankThread(w.tenantId, w.u.userId);
-    await call(router.assistant.start, { threadId: general.id, modelId: m!.id, name: "x", customer: null }, w.staff);
+    await call(router.assistant.start, { threadId: general.id, modelId: m!.id, name: "x" }, w.staff);
     expect(await code(call(router.reports.set, { definition: DEF }, { context: { headers: w.headers, assistantThreadId: general.id } }))).toBe("FORBIDDEN");
     expect((await ownThread(w.tenantId, w.u.userId, general.id)).reportId).toBeNull();
   });
@@ -187,7 +187,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
   test("a report's chat never becomes a configuration's", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    expect(await code(call(router.assistant.start, { threadId: w.r.threadId, modelId: m!.id, name: "x", customer: null }, w.staff))).not.toBe("ok");
+    expect(await code(call(router.assistant.start, { threadId: w.r.threadId, modelId: m!.id, name: "x" }, w.staff))).not.toBe("ok");
     expect((await ownThread(w.tenantId, w.u.userId, w.r.threadId)).configId).toBeNull();
   });
 

@@ -76,7 +76,7 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     const w = await world();
     const { threadId, ref } = await drop(w);
     await dropTurn(w, threadId, [ref], "50 cables");
-    const { id, configId } = await call(router.assistant.start, { threadId, modelId: w.modelId, name: "ACME – Cable", customer: { cardCode: "C1", cardName: "ACME" } }, w.staff);
+    const { id, configId } = await call(router.assistant.start, { threadId, modelId: w.modelId, name: "ACME – Cable", cardCode: "C1" }, w.staff);
     const events = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, id));
     expect(events.find((e) => e.kind === "created")!.payload).toEqual({ via: "assistant" });
     expect(events.filter((e) => e.kind === "file")).toHaveLength(1);
@@ -87,14 +87,14 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     expect((await db.select().from(configuration).where(eq(configuration.id, configId)))[0]).toMatchObject({ quotationId: id, name: "ACME – Cable" });
     expect((await db.select().from(assistantThread).where(eq(assistantThread.id, threadId)))[0]!.configurationId).toBe(configId);
     // a configuration's thread starts nothing else
-    expect(await codeOf(call(router.assistant.start, { threadId, modelId: w.modelId, name: "Again", customer: null }, w.staff))).toBe("BAD_REQUEST");
+    expect(await codeOf(call(router.assistant.start, { threadId, modelId: w.modelId, name: "Again" }, w.staff))).toBe("BAD_REQUEST");
   });
 
   test("extract after start reads the last drop and appends extract_values", async () => {
     const w = await world();
     const { threadId, ref } = await drop(w);
     await dropTurn(w, threadId, [ref], "50 cables");
-    const { id: quotationId, configId: id } = await call(router.assistant.start, { threadId, modelId: w.modelId, name: "ACME – Cable", customer: null }, w.staff);
+    const { id: quotationId, configId: id } = await call(router.assistant.start, { threadId, modelId: w.modelId, name: "ACME – Cable" }, w.staff);
     let sent = "";
     w.fake.setResponses([({ request }) => {
       sent = JSON.stringify(request.messages);

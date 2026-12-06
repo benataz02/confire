@@ -266,7 +266,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   REPORT_NOT_DRAFTED: "Oraindik ez dago exekutatzekorik: eskatu txostena laguntzaileari lehenik",
   CHAT_IS_REPORT: "Txat hau txosten batena da: hasi eskaintza txat berri batean",
   ASSISTANT_FILE_GONE: "Mezu honetako fitxategi bat ez dago jada txat honetan: jaregin berriro",
-  REPORT_NOT_IN_CONFIG: "Txat hau konfigurazio batena da: sortu txostena txat berri batean",
+  REPORT_NOT_IN_CONFIG: "Txat hau produktu konfiguratu batena da: sortu txostena txat berri batean",
   FILTER_NEEDS_DATE: "'{0}'(r)en filtroak data bat behar du (UUUU-HH-EE), ez '{1}'",
   AGGREGATE_NO_SEARCH: "Guztizko batek ez du testu askeko bilaketarik onartzen: murriztu iragazkiekin",
   DOCUMENT_MAIL_NOT_CONNECTED: "Ez dago Microsoft 365 postontzirik konektatuta. Administratzaile batek Ezarpenak → Posta atalean konektatzen du.",

@@ -126,13 +126,12 @@ export const assistantRouter = {
    *  block's, and the drop the quotation's files. No model call. Answers the quotation's `id` and the `configId`. */
   start: userProcedure
     .input(z.object({
-      threadId: z.uuid(), modelId: z.uuid(), name: z.string().trim().min(1).max(200),
-      customer: z.object({ cardCode: z.string().min(1).max(15), cardName: z.string() }).nullable(),
+      threadId: z.uuid(), modelId: z.uuid(), name: z.string().trim().min(1).max(200), cardCode: z.string().min(1).max(15).optional(),
     }))
     .handler(async ({ input, context }) => {
       rateLimit(context.userId);
       const t = await ownThread(context.tenantId, context.userId, input.threadId);
-      return startQuotation(context, t, { modelId: input.modelId, name: input.name, cardCode: input.customer?.cardCode });
+      return startQuotation(context, t, { modelId: input.modelId, name: input.name, cardCode: input.cardCode });
     }),
 
   /** Read values into the thread's configuration: the files and text given, or the last drop. */

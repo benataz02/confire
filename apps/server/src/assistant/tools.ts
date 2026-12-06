@@ -300,10 +300,14 @@ function startTool(ctx: ToolCtx): AnyServerTool {
 const PostZ = z.object({ id: z.uuid().describe("The draft quotation's id") });
 const POST_GIST = "Post a draft quotation to SAP as a Sales Quotation: its header, its lines and each configured product's lines, priced by Confire. Edit the draft first with quotations_patch; a posted quotation is changed from its page, not here. It never mails the customer.";
 
-/** The answer for a quotation that cannot be posted from here. */
-const notPostable = (v: QuotationView) => ({
-  posted: false, note: v.posted ? `Already posted: SAP quotation ${v.docNum ?? v.docEntry}. Changes to it are sent from its page.` : "Not a draft this user can post.",
-});
+/** Why a quotation cannot be posted from here, or null when it can: before any proposal or confirmation,
+ *  so the user never confirms a post SAP would refuse. */
+function notPostable(v: QuotationView): { posted: false; note: string } | null {
+  if (v.posted) return { posted: false, note: `Already posted: SAP quotation ${v.docNum ?? v.docEntry}. Changes to it are sent from its page.` };
+  if (!v.commandId) return { posted: false, note: "Not a draft this user can post." };
+  if (!v.header.CardCode) return { posted: false, note: "Not posted: the quotation has no customer yet. Set its CardCode with quotations_patch first." };
+  return null;
+}
 
 /** A post the user confirms: what the panel's card shows (Task 14 draws it) and posts with `quotations.post`
  *  and this `commandId` — a draft changed since is CONFLICT, never posted as it now is. */
@@ -316,14 +320,15 @@ function chatPost(ctx: ToolCtx): AnyServerTool {
     const { id } = args as { id: string };
     const context = contextOf(ctx);
     const v = await call(quotationsRouter.get, { id }, { context }) as QuotationView;
-    if (v.posted || !v.commandId) return notPostable(v);
+    const no = notPostable(v);
+    if (no) return no;
     const auto = !v.fromPortal && await autoWrite(
       { tenantId: ctx.tenantId, userId: ctx.userId, assistantThreadId: ctx.thread.id, assistantClientContent: ctx.taint.client },
       { target: "Quotations" },
     );
-    if (auto) return { written: await call(quotationsRouter.post, { id, commandId: v.commandId }, { context }) };
+    if (auto) return { written: await call(quotationsRouter.post, { id, commandId: v.commandId! }, { context }) };
     const message = quotationMessage(v);
-    const proposal: QuotationProposal = { op: "post_quotation", id, commandId: v.commandId, title: message.split("\n")[0]!, message };
+    const proposal: QuotationProposal = { op: "post_quotation", id, commandId: v.commandId!, title: message.split("\n")[0]!, message };
     return { proposal };
   })) as AnyServerTool;
 }
@@ -667,8 +672,9 @@ function postQuotation(ctx: (call: unknown) => CallCtx): AnyServerTool {
       let shown = recall<{ commandId: string; message: string }>(key);
       if (!shown) {
         const v = await run(() => call(quotationsRouter.get, { id }, { context })) as QuotationView;
-        if (v.posted || !v.commandId) return notPostable(v);
-        shown = { commandId: v.commandId, message: quotationMessage(v) };
+        const refused = notPostable(v);
+        if (refused) return refused;
+        shown = { commandId: v.commandId!, message: quotationMessage(v) };
         remember(key, shown);
       }
       const no = await confirmed(toolCall, shown.message); // spec 2026's first run ends here, the entry kept

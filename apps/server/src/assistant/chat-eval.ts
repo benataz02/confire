@@ -49,7 +49,7 @@ A steel or aluminium cable, cut to length.
 - coated — Coated (yes/no).`;
 const PROJECT = "11111111-1111-4111-8111-111111111111";
 const QUOTE = "22222222-2222-4222-8222-222222222222";
-const CONFIG_CONTEXT = contextText(CONFIGURE_CHAT.section({ configId: PROJECT, name: "ACME cable", dirty: false }), "en");
+const CONFIG_CONTEXT = contextText(CONFIGURE_CHAT.section({ configId: PROJECT, dirty: false }), "en");
 const GENERAL_CONTEXT = contextText(GENERAL.section({ dirty: false }), "en");
 const skills = (t: Transcript) => named(t, LOAD_SKILL).map((c) => c.input.name);
 const REPORT_SUMMARY = { title: "Report", widgets: [{ kpi: "Overdue", value: 12_400, compare: null }], partial: false, warnings: [] };
