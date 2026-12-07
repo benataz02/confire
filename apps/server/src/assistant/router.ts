@@ -1,12 +1,12 @@
 import { call, ORPCError } from "@orpc/server";
 import { modelMessagesToUIMessages, type ContentPart, type ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
-import { db, assistantSettings } from "@confire/db";
+import { db, assistantSettings, DocLineZ, type DocLine } from "@confire/db";
 import { adminProcedure, userProcedure } from "../orpc/base.ts";
-import { quotationsRouter } from "../quotations/router.ts";
+import { configsRouter } from "../configurator/router.ts";
 import { assertSap } from "../access/sap-access.ts";
 import { extractInto } from "./extract.ts";
-import { copyToQuotation, fileParts, FileRefZ, type FileRef } from "./files.ts";
+import { fileParts, FileRefZ, type FileRef } from "./files.ts";
 import { ASSISTANT_MODEL, available } from "./model.ts";
 import {
   appendMessages, blankThread, deleteThread, dehydrate, lastDrop, linkProject, listThreads, ownThread, setThread,
@@ -25,7 +25,7 @@ const mcpOn = async (tenantId: string) =>
   (await db.select({ mcp: assistantSettings.mcp }).from(assistantSettings).where(eq(assistantSettings.tenantId, tenantId)).limit(1))[0]?.mcp ?? false;
 
 // The assistant's fixed steps (spec §4.1), called by the panel: start the quotation read_request proposed,
-// with its configured product (`start`, no model call), and read its values (`extract`, a drop on a block's page).
+// with its configuration (`start`, no model call), and read its values (`extract`, a drop on a configuration's page).
 // A drop anywhere else is a chat turn (route.ts), which decides what the files are for. Each step's
 // result is written into the thread as a tool call and its result, so the chat and the panel read
 // one history and the chat model can refer back to them.
@@ -50,27 +50,25 @@ async function append(threadId: string, msgs: ModelMessage[], title?: string) {
   return modelMessagesToUIMessages(await appendMessages(threadId, msgs.map(dehydrate), title));
 }
 
-/** A general thread's quotation, started with its configured product: made by `quotations.create` with the
- *  caller's headers (their SAP access and license apply; `via` the assistant), the thread linked to the block
- *  (and `thread.configId` set, for the rest of a chat run), the last drop copied in as the quotation's files. */
-export async function startQuotation(
+/** A general thread's configuration, started (configure-lines spec §5.11): made by `configs.create` with the caller's
+ *  headers (their SAP access and license apply) before any quotation exists, the thread linked to it (and
+ *  `thread.configId` set, for the rest of a chat run). The drop stays the chat's: there is no quotation yet to file
+ *  it on. Answers the configuration and its line (the one made when no lines were given). */
+export async function startConfiguration(
   ctx: { headers: Headers; tenantId: string; userId: string }, t: Thread,
-  input: { modelId: string; name: string; cardCode?: string },
-): Promise<{ id: string; configId: string }> {
+  input: { modelId: string; lines?: DocLine[] },
+): Promise<{ configId: string; line: { ItemCode: string; Quantity: number; ItemDescription?: string } }> {
   // Read again: a chat run's thread is as it was when the run began, and a report_set earlier in the
   // same run may have made it a report's.
   const now = await ownThread(ctx.tenantId, ctx.userId, t.id);
   if (now.configId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_HAS_CONFIG") });
-  // A report's chat stays the report's (reports spec §4): it never adopts a configured product.
+  // A report's chat stays the report's (reports spec §4): it never adopts a configuration.
   if (now.reportId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_IS_REPORT") });
-  const { id, configId } = await call(quotationsRouter.create, {
-    ...(input.cardCode ? { cardCode: input.cardCode } : {}), block: { modelId: input.modelId, name: input.name },
-  }, { context: { headers: ctx.headers, assistantThreadId: t.id } });
-  await linkProject(t.id, configId!);
-  t.configId = configId!;
-  const drop = lastDrop(t.messages);
-  if (drop) await copyToQuotation(ctx.tenantId, id, { userId: ctx.userId, side: "internal" }, drop.refs);
-  return { id, configId: configId! };
+  const { configId, line } = await call(configsRouter.create, { modelId: input.modelId, ...(input.lines ? { lines: input.lines } : {}) },
+    { context: { headers: ctx.headers, assistantThreadId: t.id } });
+  await linkProject(t.id, configId);
+  t.configId = configId;
+  return { configId, line };
 }
 
 export const assistantRouter = {
@@ -97,7 +95,7 @@ export const assistantRouter = {
       const t = input.id
         ? await ownThread(context.tenantId, context.userId, input.id)
         : await threadFor(context.tenantId, context.userId, input.configId ?? null);
-      // A block's chat reads the block: Read on SAP's Quotations, as the block itself (configs.get).
+      // A configuration's chat reads it: Read on SAP's Quotations, as the configuration itself (configs.get).
       if (t.configId) await assertSap(context, "read", "Quotations");
       return { id: t.id, configId: t.configId, reportId: t.reportId, messages: modelMessagesToUIMessages(withoutContext(t.messages)) };
     }),
@@ -125,16 +123,20 @@ export const assistantRouter = {
     .input(z.object({ id: z.uuid() }))
     .handler(({ input, context }) => deleteThread(context.tenantId, context.userId, input.id)),
 
-  /** Start the confirmed quotation from a general thread, with its configured product: the thread becomes the
-   *  block's, and the drop the quotation's files. No model call. Answers the quotation's `id` and the `configId`. */
+  /** Start the confirmed configuration from a general thread (read_request's card): the thread becomes the
+   *  configuration's. No model call. Answers the `configId` and its line. */
   start: userProcedure
     .input(z.object({
-      threadId: z.uuid(), modelId: z.uuid(), name: z.string().trim().min(1).max(200), cardCode: z.string().min(1).max(15).optional(),
+      threadId: z.uuid(), modelId: z.uuid(), lines: z.array(DocLineZ).min(1).max(500).optional(),
+      customer: z.object({ cardCode: z.string().min(1).max(15), cardName: z.string().max(100) }).optional(),
     }))
     .handler(async ({ input, context }) => {
       rateLimit(context.userId);
       const t = await ownThread(context.tenantId, context.userId, input.threadId);
-      return startQuotation(context, t, { modelId: input.modelId, name: input.name, cardCode: input.cardCode });
+      const r = await startConfiguration(context, t, { modelId: input.modelId, lines: input.lines });
+      // The customer the user confirmed: the chat's to remember until the quotation is posted (there is none yet).
+      if (input.customer) await appendMessages(t.id, [{ role: "assistant", content: text("CHAT_CUSTOMER", input.customer.cardName, input.customer.cardCode) }]);
+      return r;
     }),
 
   /** Read values into the thread's configuration: the files and text given, or the last drop. */

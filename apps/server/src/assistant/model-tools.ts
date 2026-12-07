@@ -38,8 +38,9 @@ type Checked = { definition: ModelDef; issues: Issue[]; added: Issue[] };
 const proc = <O>(c: CallCtx, p: unknown, input: unknown) =>
   run(() => call(p as AnyProcedure, input, { context: contextOf(c) })) as Promise<O>;
 
-const check = (c: CallCtx, definition: ModelDef, patch?: ModelPatch) =>
-  proc<Checked>(c, modelsRouter.check, { definition, ...(patch ? { patch } : {}) });
+/** The save gate on a definition; `modelId`: the stored model it is, whose own quote item is no clash. */
+const check = (c: CallCtx, definition: ModelDef, patch?: ModelPatch, modelId?: string) =>
+  proc<Checked>(c, modelsRouter.check, { definition, ...(patch ? { patch } : {}), ...(modelId && modelId !== NEW ? { id: modelId } : {}) });
 
 const snapshot = (c: CallCtx, id: string, version: number) => proc<ModelSnapshot>(c, modelsRouter.version, { id, version });
 
@@ -94,7 +95,7 @@ export function modelTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       inputSchema: z.object({ modelId: ModelIdZ.optional() }),
     }).server(async ({ modelId }) => {
       const b = await base(ctx, modelId);
-      const { issues } = await check(ctx, b.definition);
+      const { issues } = await check(ctx, b.definition, undefined, b.modelId);
       return { modelId: b.modelId, dirty: unsaved(ctx, b.modelId), definition: b.definition, issues };
     }) as AnyServerTool,
 
@@ -104,7 +105,7 @@ export function modelTools(ctx: ToolCtx): Record<string, AnyServerTool> {
       inputSchema: z.object({ modelId: ModelIdZ.optional(), patch: DraftPatchZ }),
     }).server(async ({ modelId, patch }) => {
       const b = await base(ctx, modelId);
-      const r = await check(ctx, b.definition, patch as ModelPatch);
+      const r = await check(ctx, b.definition, patch as ModelPatch, b.modelId);
       if (r.added.length) throw new Error(`Not applied: this patch adds problems — ${listed(r.added)}`);
       ctx.draft = { modelId: b.modelId, definition: r.definition };
       return { applied: true, modelId: b.modelId, open: r.issues };
@@ -119,7 +120,7 @@ export function modelTools(ctx: ToolCtx): Record<string, AnyServerTool> {
     }).server(async ({ modelId, version }) => {
       if (unsaved(ctx, modelId)) throw new Error("The builder has unsaved edits: ask the admin to save or discard them first");
       const snap = await snapshot(ctx, modelId, version);
-      const { issues } = await check(ctx, snap.definition);
+      const { issues } = await check(ctx, snap.definition, undefined, modelId);
       return { restore: { modelId, version }, issues };
     }) as AnyServerTool,
   };
@@ -251,7 +252,7 @@ export function mcpModelTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] 
     }).server(async ({ modelId }, toolCall) => {
       const c = ctx(toolCall);
       const definition = await stored(c, modelId);
-      const { issues } = await check(c, definition);
+      const { issues } = await check(c, definition, undefined, modelId);
       return { modelId, definition, issues };
     }) as AnyServerTool,
 
@@ -262,7 +263,7 @@ export function mcpModelTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] 
     }).server(async ({ modelId, patch }, toolCall) => {
       const c = ctx(toolCall);
       const before = await stored(c, modelId);
-      const r = await check(c, before, patch as ModelPatch);
+      const r = await check(c, before, patch as ModelPatch, modelId);
       if (r.issues.length) throw new Error(`Not saved: the model would have problems — ${listed(r.issues)}. Fix them all in one patch.`);
       const changes = modelChanges({ definition: before }, { definition: r.definition });
       if (!changes.length) return { saved: false, note: "Nothing to save: the patch changes nothing." };
@@ -292,7 +293,7 @@ export function mcpModelTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] 
       const now: ModelSnapshot = { definition: row.definition, portal: row.portal, portalPricing: row.portalPricing };
       const changes = modelChanges(now, snap);
       if (!changes.length) return { saved: false, note: `Version ${version} is the model already: nothing to restore.` };
-      const { issues } = await check(c, snap.definition);
+      const { issues } = await check(c, snap.definition, undefined, modelId);
       if (issues.length) throw new Error(`Not restored: version ${version} has problems against today's masterdata — ${listed(issues)}`);
       const no = await confirmed(toolCall, changesMessage(`Restore the model “${row.definition.name}” to version ${version}?`, changes), SAVE_NOTES);
       if (no) return { saved: false, note: no };

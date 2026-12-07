@@ -16,10 +16,10 @@ const WORKFLOW = `# How you work on a model
 Read before you plan or ask
 - The model (model_get), always the masterdata (masterdata_list — a list you would create may exist), SAP's price lists and items (b1_read on PriceLists and Items; b1_find for another set), the other models (configs_models). Ask only what nothing settles, one question at a time.
 - Read this guide's topic for every part you will touch before you plan it.
-- A model that can be saved needs \`pricing.priceList\` (a B1 PriceListNo) and \`pricing.quoteItemCode\` (the generic SAP item a quotation line is posted on when a part has no item of its own): read them from SAP and let the admin pick. It also needs its one items grid (topic tables). What the admin leaves for later stays empty — never a placeholder or a made-up code.
+- A model that can be saved needs \`pricing.priceList\` (a B1 PriceListNo) and \`pricing.quoteItemCode\` (the SAP item a configured quotation line is on: one model per item, so it names the model): read them from SAP and let the admin pick. What the admin leaves for later stays empty — never a placeholder or a made-up code.
 
 Plan, confirm, apply, explain
-1. Plan in plain words and short lines: each field (label, type, control, options, default, when it shows, when it is required), the computed values, each rule and its message, the tables and the items grid's extra columns, the BOM and routing, how the price is built, and the masterdata you will create, from what.
+1. Plan in plain words and short lines: each field (label, type, control, options, default, when it shows, when it is required), the computed values, each rule and its message, the tables, which quotation line fields the formulas read (topic tables), the BOM and routing, how the price is built, and the masterdata you will create, from what.
 2. Confirm. In Confire's chat: ask_user "Build it like this?" with the plan in \`detail\`, then stop; the admin's answer is their next message. Over MCP (the admin's own Claude or ChatGPT): show the plan in the conversation and wait for the admin's yes.
 3. Apply: the masterdata first (a model names it), then the model, in one patch or a few. A refusal names every problem with its path: fix them all and send again.
    - In the chat you save nothing: model_edit and model_restore lay unsaved edits on the builder and the admin's Save stores them; masterdata_propose shows a card the admin creates with a click, and your turn ends there.
@@ -94,7 +94,7 @@ A query of more than 200 rows is partial: the form holds only its start, so a fi
 
 A boolean needs no domain: Yes or No.
 
-In a calculation table or the items grid an options column takes the same \`ref\`; its picked row is read in that row as \`<column>_<source column>\` (topic tables).`;
+In a calculation table an options column takes the same \`ref\`; its picked row is read in that row as \`<column>_<source column>\` (topic tables).`;
 
 const MASTERDATA = `# Masterdata
 
@@ -122,7 +122,7 @@ Never delete one: the admin does, on its page, once no model names it.`;
 
 const FORMULAS = `# The formula language
 
-One expression, the same language everywhere: defaults, visibility, requiredWhen, priceExpr, computed values, rules, table columns, the items grid's basis, visual inputs, BOM and routing lines.
+One expression, the same language everywhere: defaults, visibility, requiredWhen, priceExpr, computed values, rules, table columns, visual inputs, BOM and routing lines.
 
 Literals: numbers (\`12\`, \`0.5\`), text in double quotes (\`"digital"\`; \`\\"\` for a quote inside, \`\\\\\` for a backslash), \`true\`, \`false\`, \`null\`.
 
@@ -150,6 +150,7 @@ What a formula reads
 - every parameter and computed value, by key;
 - \`<param>_<column>\`: the picked row's columns (topic options);
 - \`<table>_count\` and \`<table>_<number column>\`: a table's rows and each number column's sum over every row (topic tables);
+- \`lines_count\` and \`lines_<Field>\`: the configured quotation lines' number and a number field's sum over them, by SAP's field name (topic tables);
 - \`<visual>_<output>\`: a placed visual's outputs (topic visuals);
 - in a table column's formula: the row's own earlier columns, and \`<column>_<source column>\` of a pick in that row;
 - in BOM and routing lines only: \`qty\`, the batch quantity being priced;
@@ -163,7 +164,6 @@ const STRUCTURE = `# Structure: where everything is drawn
 - A computed value is not placed: it is drawn under its \`param\`.
 - A table or visual key in a group draws it there (a table across the form, a visual beside the group's fields). A group draws one visual at most. A table placed nowhere is not drawn.
 - \`visibleWhen\` on a section or group hides everything in it, exactly as each field's own would (hidden fields are null), and its tables' rows count for nothing (\`<table>_count\` and sums 0).
-- The items grid is always shown: no \`visibleWhen\` on its group or on its section (refused). Put rules on the fields beside it, or give the grid a group of its own.
 - Section keys are unique; a group's key is unique within its section. Keys are identifiers.
 - model_edit sends \`structure\` whole: all of it, every time you add, move or remove a field.`;
 
@@ -173,22 +173,20 @@ const TABLES = `# Tables
 
 Calculation tables (\`role: "calc"\`, \`minRows?\`, \`maxRows?\`): rows the user fills — holes, cut-outs, colours, repeated operations. Formulas outside the table read \`<table>_count\` (its rows) and \`<table>_<column>\` (a number column's sum over every row). That is the whole interface: no formula outside the table reads one row.
 
-The items grid (\`role: "items"\`, exactly one per model: save refuses a model without it): the parts quoted, one quotation line per row, and nothing else — a configured product with no row whose quantity is above 0 cannot be quoted. The rows share the configured product's one BOM and routing; the total cost and price are split over them.
-- Fixed columns: \`itemcode\` and \`itemname\` (string) and \`quantity\` (number), required on every row. \`unitcost\` and \`unitprice\` are the grid's own columns (the split's figures): never a column key of yours.
-- One row: its quantity reads 1 and the grid hides it — the batch quantity being priced is the quantity. Several rows: a row's quantity is how many of that part one unit of the batch holds; its line's quantity is that × the batch quantity.
-- \`basisExpr\`: what cost and price are divided in proportion to, evaluated per row (its columns in scope) and weighted by its quantity: \`"1"\` splits by quantity alone, \`length * width\` by area.
-- \`map: { column: "DocumentLine field" }\`: a column's value sent to its quotation line: \`itemname\` → ItemDescription, a length → Lengh1 (SAP's own spelling), a width → Width1, a warehouse → WarehouseCode, a text → FreeText. Never ItemCode, Quantity, UnitPrice or LineNum: Confire fills them from the split.
-- A row whose \`itemcode\` is an SAP item is quoted as that item. Any other code is a part with no item yet: its line is posted on \`pricing.quoteItemCode\`, with the code in the field \`itemcode\` maps to — keep \`itemcode\` → U_CF_ItemCode in the map.
+The quotation lines: a configuration prices the quotation lines it configures — lines on the model's quote item, one or several configured together (one BOM, one routing, n lines). Their SAP DocumentLine fields are its rows, read as \`lines_<Field>\` with SAP's own field names: \`lines_Lengh1\` (SAP's spelling), \`lines_Width1\`, \`lines_Quantity\`, a numeric UDF \`lines_U_X\`, and \`lines_count\` their number. Each is a sum over the lines; a field no line has reads 0. Only number fields are read (the save checks them against SAP's quotation lines). Nothing declares them: a line's fields are the quotation's.
+- One line: \`lines_Quantity\` reads 1 — the line's quantity is the batch being priced, so per-unit formulas hold. Several lines: a line's quantity is how many of it one set holds, and the batches multiply it.
+- The configuration's cost and price are divided over its lines by quantity; each line's price is its share, per piece.
+- A line's part code (U_CF_ItemCode) names the part it becomes on the order; its description, length and width are the line's own.
 
 Columns: \`{ key, label, type, unit?, required?, cell }\`, \`cell\` one of:
 - \`{ kind: "input" }\`: typed per row; an empty cell reads as 0, "" or false.
 - \`{ kind: "options", ref }\`: picked, with the refs a parameter takes (topic options). An empty cell over a manual list or a table reads as its first option; over a query it reads as 0 or "" until picked.
 - \`{ kind: "formula", expr }\`: computed per row from the model's values and the row's earlier columns, in declaration order (a later column is unknown to it). A value the user types over it is kept as an override; clearing the cell hands it back to the formula. One that cannot evaluate leaves the cell empty.
-- A pick's row is read in its row as \`<column>_<source column>\`: \`itemcode_ItemName\`, \`itemcode_SalesUnitLength\` — empty until picked, so a column formula over a query pick is empty until then.
-- \`required: true\`: every row needs a value before the quote (code, name and quantity always do).
-- Column keys are identifiers, unique in the table; \`count\` is taken (\`<table>_count\`). A row's cells shadow model values of the same name.
+- A pick's row is read in its row as \`<column>_<source column>\`: \`item_ItemName\`, \`item_SalesUnitLength\` — empty until picked, so a column formula over a query pick is empty until then.
+- \`required: true\`: every row needs a value before the quote.
+- Column keys are identifiers, unique in the table; \`count\` is taken (\`<table>_count\`), and \`lines\` is never a table's key. A row's cells shadow model values of the same name.
 
-Sums, not rows: \`items_length\` is every row's length added up. A formula meaning "the part's length" holds for one row only — \`IF(items_count == 1, items_length, null)\`, or a rule \`items_count == 1\` — or is written per row, in a column of the grid. The same goes for a calculation table's formula reading \`items_<column>\`.`;
+Sums, not rows: \`lines_Lengh1\` is every line's length added up. A formula meaning "the part's length" holds for one line only — \`IF(lines_count == 1, lines_Lengh1, null)\`, or a rule \`lines_count == 1\`. The same goes for a calculation table's \`<table>_<column>\`.`;
 
 const RULES = `# Rules (\`constraints\`)
 
@@ -244,8 +242,8 @@ const HISTORY = `# Similar past quotes (\`history\`)
 
 \`history: { table, mappings, display }\` — the configured product lists the most similar rows of a masterdata query, so the user can reuse a past price or choice.
 - \`table\`: the masterdata query of past cases (past quotation lines, the items sold).
-- \`mappings: [{ param, table?, column, match, weight? }]\`: a field — or, with \`table: "items"\`, an items grid column that is not a formula — compared with the query's \`column\`. \`match\`: \`exact\` (the same value, ignoring case and outer spaces), \`contains\` (the row's value contains the field's), \`closeness\` (numbers only: nearer scores higher, over the column's range). \`weight\` (default 1): how much it counts.
-- A row's score: Σ weight × match over the mappings whose field is filled, ÷ their weights. An items-grid mapping matches a past row against each grid row and keeps the best.
+- \`mappings: [{ param, table?, column, match, weight? }]\`: a field — or, with \`table: "lines"\`, a quotation line field by SAP's name (\`param: "U_CF_ItemCode"\`, \`"Lengh1"\`) — compared with the query's \`column\`. \`match\`: \`exact\` (the same value, ignoring case and outer spaces), \`contains\` (the row's value contains the field's), \`closeness\` (numbers only: nearer scores higher, over the column's range). \`weight\` (default 1): how much it counts.
+- A row's score: Σ weight × match over the mappings whose field is filled, ÷ their weights. A line mapping matches a past row against each of the configuration's lines and keeps the best.
 - \`display\`: the query's columns shown for each similar row.`;
 
 const PITFALLS = `# Mistakes to avoid
@@ -262,12 +260,12 @@ Each: the mistake — what it does — the fix.
 - A field with options or a boolean that only carries a value, with neither a default nor \`excludeFromDomains\` — the candidates multiply (every option priced, capped at 200). — \`excludeFromDomains\`, or a default.
 - A multicombo with neither a default nor \`excludeFromDomains\` — left empty it becomes a candidate dimension one option at a time, and HAS on it then fails the calculation. — A default (its keys), or \`excludeFromDomains\`.
 - \`excludeFromDomains\` on a field a combination table names — refused. — Remove one or the other.
-- An items-grid sum read as the part's value (\`items_length\` with several rows) — the parts' lengths added up. — \`IF(items_count == 1, items_length, null)\`, a rule \`items_count == 1\`, or a column formula per row.
-- A query pick in a table read before it is picked (\`itemcode_SalesUnitLength\`) — empty until picked; in a line formula, a failed calculation. — Guard it, or write the figure per row.
+- A line sum read as the part's value (\`lines_Lengh1\` with several lines) — the parts' lengths added up. — \`IF(lines_count == 1, lines_Lengh1, null)\`, or a rule \`lines_count == 1\`.
+- A line field SAP does not have, or one that is not a number (\`lines_Length\`, \`lines_ItemCode\`) — refused at save. — SAP's own name for a number field: \`lines_Lengh1\`.
+- A query pick in a table read before it is picked (\`item_SalesUnitLength\`) — empty until picked; in a line formula, a failed calculation. — Guard it, or write the figure per row.
 - A line formula reading a field that may be unset or hidden — the calculation fails. — \`IF(SELECTED(x), ..., 0)\`, or a \`condition\` on the line.
 - A number option written as text (\`"4"\`) compared with a number — never equal. — Numbers as numbers, in options, rules and rows.
 - Routing figures in the wrong unit — setup is minutes per batch, run minutes per unit, the rate per hour; Beas' run time is per its QuantityPer, which \`beasRun\` already divides.
-- \`visibleWhen\` on the items grid's group or section — refused. — Put it on the other fields or groups.
 - A field added without placing it in \`structure\` — dropped. — Send \`structure\` whole with it placed.
 - A rule with an empty message — refused. — Say what the user is told.
 - A placeholder for what the admin has not decided (\`quoteItemCode: "TODO"\`, a made-up item code) — it saves and quotes wrong. — Leave it empty and say so.`;
@@ -340,7 +338,7 @@ const PRINT = { col: "OpGroup", values: ["PRINT"] };
 export const EXAMPLE_MODEL: ModelDef = {
   name: "Printed panel",
   description: "A part cut from a sheet, printed and machined.",
-  instructions: "Start from the items grid: one row per part — its item when the part is in the list, else the drawing's part number, and its length and width (typed when the part is not in SAP). Pick the material by type and thickness; the alloy does not matter. Digital printing unless the client asks for screen printing. Leave the cutting open unless the client names one: the candidates compare both.",
+  instructions: "The part's length and width are its quotation line's (Lengh1, Width1). Pick the material by type and thickness; the alloy does not matter. Digital printing unless the client asks for screen printing. Leave the cutting open unless the client names one: the candidates compare both.",
   parameters: [
     { key: "material", label: "Material", type: "string", ui: "select", mandatory: true, help: "By type and thickness, e.g. aluminium 3 mm.",
       domain: { kind: "options", ref: { source: "query", table: "SheetMaterials", columns: ["ItemName"] } } },
@@ -361,24 +359,13 @@ export const EXAMPLE_MODEL: ModelDef = {
       domain: { kind: "options", ref: { source: "query", table: "Operations", where: CUT, columns: ["Description"] } } },
   ],
   computed: [
-    { key: "partLength", expr: "IF(items_count == 1, items_length, null)", param: "sheetWidth" },
-    { key: "partWidth", expr: "IF(items_count == 1, items_width, null)", param: "sheetWidth" },
+    { key: "partLength", expr: "IF(lines_count == 1, lines_Lengh1, null)", param: "sheetWidth" },
+    { key: "partWidth", expr: "IF(lines_count == 1, lines_Width1, null)", param: "sheetWidth" },
     { key: "partArea", expr: "ROUND(partLength * partWidth / 1000000, 4)", param: "sheetWidth" },
     { key: "piecesPerSheet", expr: "MAX(1, FLOOR(sheetLength / (partLength + 5)) * FLOOR(sheetWidth / (partWidth + 5)))", param: "sheetWidth" },
     { key: "cutPerPiece", expr: "2 * (partLength + partWidth) + cutouts_cutLength", param: "machiningOp" },
   ],
   tables: [
-    {
-      key: "items", title: "Parts", role: "items", basisExpr: "length * width",
-      map: { itemcode: "U_CF_ItemCode", itemname: "ItemDescription", length: "Lengh1", width: "Width1" },
-      columns: [
-        { key: "itemcode", label: "Item", type: "string", cell: { kind: "options", ref: { source: "query", table: "SalesItems" } } },
-        { key: "itemname", label: "Description", type: "string", cell: { kind: "formula", expr: "itemcode_ItemName" } },
-        { key: "quantity", label: "Quantity", type: "number", cell: { kind: "input" } },
-        { key: "length", label: "Length", type: "number", unit: "mm", cell: { kind: "formula", expr: "itemcode_SalesUnitLength" } },
-        { key: "width", label: "Width", type: "number", unit: "mm", cell: { kind: "formula", expr: "itemcode_SalesUnitWidth" } },
-      ],
-    },
     {
       key: "cutouts", title: "Cut-outs", role: "calc", maxRows: 20,
       columns: [
@@ -392,7 +379,6 @@ export const EXAMPLE_MODEL: ModelDef = {
   structure: {
     sections: [
       { key: "part", title: "Part", groups: [
-        { key: "parts", title: "Parts", params: ["items"] },
         { key: "holes", title: "Cut-outs", params: ["cutouts"] },
       ] },
       { key: "sheet", title: "Material and format", groups: [
@@ -408,7 +394,7 @@ export const EXAMPLE_MODEL: ModelDef = {
     ],
   },
   constraints: [
-    { kind: "expr", assert: "items_count == 1", message: "One part per configured product: its size sets the cutting and the sheet use." },
+    { kind: "expr", assert: "lines_count == 1", message: "One part per configuration: its size sets the cutting and the sheet use." },
     { kind: "expr", assert: "partLength <= sheetLength && partWidth <= sheetWidth", message: "The part does not fit on the sheet: pick a bigger format or type the sheet's size." },
     { kind: "expr", when: "HAS(printing, \"screen\")", assert: "colours <= 4", message: "Screen printing takes at most 4 colours." },
   ],
@@ -421,7 +407,7 @@ export const EXAMPLE_MODEL: ModelDef = {
     { resource: "PRINTER", desc: "Digital print", condition: "HAS(printing, \"digital\")", setupMin: "10", runMinPerUnit: "ROUND(partArea / passes_speed * 60, 2)", ratePerHour: "45" },
     { operationId: "printOp", condition: "HAS(printing, \"screen\")", setupMin: "beasSetup * colours", runMinPerUnit: "beasRun * colours", ratePerHour: "beasRate" },
   ],
-  history: { table: "SalesItems", mappings: [{ param: "itemcode", table: "items", column: "ItemCode", match: "exact", weight: 1 }], display: ["ItemCode", "ItemName"] },
+  history: { table: "SalesItems", mappings: [{ param: "U_CF_ItemCode", table: "lines", column: "ItemCode", match: "exact", weight: 1 }], display: ["ItemCode", "ItemName"] },
   pricing: { margin: 30, priceList: 1, quoteItemCode: "PANEL-CFG", operationTable: "Operations" },
   batchDefaults: [1, 10, 100],
 };
@@ -439,7 +425,7 @@ function exampleText(): string {
   const c = (key: string) => j(m.computed.find((x) => x.key === key));
   const t = (key: string) => j(m.tables!.find((x) => x.key === key));
   const RULES = [
-    "Keeps the part's size, a sum over the rows, one part's:",
+    "Keeps the part's size, a sum over the lines, one part's:",
     "With both sizes known it is checked; with one still open it waits:",
     "Only while screen printing is picked:",
   ];
@@ -447,7 +433,7 @@ function exampleText(): string {
     "# Worked example: a printed panel",
     "A model of this guide's own, for its patterns: a part cut from a sheet, printed and machined. Its names, codes and figures are made up — a real model's come from the admin and SAP. Each part is JSON as model_edit (or masterdata_propose) takes it.",
     "## Masterdata",
-    "SalesItems — the SAP items a part may be; the items grid picks from it. A B1 filter with typed values and an order; the size columns hidden from the value help and still read in the grid (`itemcode_SalesUnitLength`).\n" + md("SalesItems"),
+    "SalesItems — the SAP items a part may be: the past cases similar quotes are read from. A B1 filter with typed values and an order; the size columns hidden from a value help and still read.\n" + md("SalesItems"),
     "SheetMaterials — the materials, from SAP; `material` picks one, and its hidden thickness is still `material_PurchaseUnitHeight`.\n" + md("SheetMaterials"),
     "SheetFormats — a table kept in Confire: the formats and their sizes, read as `format_length` and `format_width`.\n" + md("SheetFormats"),
     "PrintPasses — a small table a slider steps through, each step with its speed (`passes_speed`).\n" + md("PrintPasses"),
@@ -467,13 +453,12 @@ function exampleText(): string {
     p("colours", "A slider over a range."),
     p("machiningOp", "Left open on purpose — no default, no `excludeFromDomains`: the candidates price laser and router side by side. `where` keeps the CUT group."),
     "## Computed values",
-    c("partLength") + "\n" + c("partWidth") + "\nThe part's size from the items grid. `items_length` is a sum over the rows, so it is read only for one row (a rule below keeps it to one).",
+    c("partLength") + "\n" + c("partWidth") + "\nThe part's size from its quotation line. `lines_Lengh1` is a sum over the lines, so it is read only for one line (a rule below keeps it to one).",
     c("partArea") + "\n" + c("piecesPerSheet") + "\n" + c("cutPerPiece") + "\nIn m², pieces per sheet with a 5 mm gap, and the length cut per piece with the cut-outs' total.",
     "## Tables",
-    "The items grid: the item picked from SalesItems, its name and size read off the pick (typed over for a part not in SAP), the split by area, the line fields mapped — `itemcode` to U_CF_ItemCode, so a part with no SAP item is quoted on the quote item with its code.\n" + t("items"),
     "A calculation table: the user lists the cut-outs; each row's cut length is a formula over the row; the model reads only the sum `cutouts_cutLength`.\n" + t("cutouts"),
     "## Structure",
-    "The items grid in a group of its own (never hidden); the printing groups shown by the multicombo; every field placed once.\n" + j(m.structure),
+    "The printing groups shown by the multicombo; every field placed once.\n" + j(m.structure),
     "## Rules",
     ...m.constraints.map((r, i) => RULES[i] + "\n" + j(r)),
     "## BOM",
@@ -484,7 +469,7 @@ function exampleText(): string {
     "A line of the shop's own figures, only while digital printing is picked:\n" + j(m.routing[1]),
     "Linked to the picked screen-print operation, its times per colour:\n" + j(m.routing[2]),
     "## Similar quotes",
-    "Past items with the same item code as a row of the grid:\n" + j(m.history),
+    "Past items with the same code as a line's part code:\n" + j(m.history),
   ].join("\n\n");
 }
 
@@ -499,7 +484,7 @@ const ABOUT: Record<Topic, string> = {
   masterdata: "tables and queries, SAP filters with typed values, labels, hidden, sync, the operations catalogue, how to create one",
   formulas: "literals, operators, the twelve functions, unset values, what each formula can read",
   structure: "sections and groups, placing fields, tables and visuals, hiding a group or section",
-  tables: "calculation tables and the items grid: columns, picks in a row, overrides, sums, the split, quotation line fields",
+  tables: "calculation tables, and the quotation lines read as lines_<Field>: columns, picks in a row, overrides, sums, the split",
   rules: "expression rules and combination tables: what they remove, when they check",
   pricing: "BOM, routing, Beas-linked lines, the price formula, margin, price list, batch quantities, candidates",
   visuals: "drawings with a calculation: placing a kind this workspace has, inputs and outputs",

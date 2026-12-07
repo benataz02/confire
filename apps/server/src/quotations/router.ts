@@ -15,7 +15,7 @@ import { bad as badQuery, readRows } from "../entities/entity-read.ts";
 import { DEFAULT_PAGE, tenantCompany, tenantConnector, viaB1 } from "../sap/b1.ts";
 import { salesPersonOf, withMine } from "../views/ui-views.ts";
 import { duplicateQuotation } from "./drafts.ts";
-import { PostZ, postQuotation } from "./post.ts";
+import { PostZ, postQuotation, previewLines } from "./post.ts";
 import { quotationDocuments, timelineEvents } from "./timeline.ts";
 import { quotationView } from "./view.ts";
 
@@ -219,6 +219,12 @@ export const quotationsRouter = {
     .meta(openapi({ summary: "Post a quotation to SAP", description: "Creates the SAP Sales Quotation from a header and lines (SAP's field names). A configured line is tagged `U_CF_Config` with its configuration (`configs.create`), whose lines it must be: its price, and its alternative lines for the configuration's extra quantities, are set here from the configuration, while a UnitPrice typed over the calculated one (`U_CF_CalcPrice`) stays. Refused, naming the line: a configurable item outside a configuration, a configuration not calculated or with no design picked among several, or another quotation's. `commandId` is the caller's own key for this quotation: a retry with it never makes a second document. `quotationId` posts a portal customer's draft; `dealId` links the quotation to a CRM deal; `notify` sends it to the customer from the workspace's mailbox." }))
     .input(PostZ)
     .handler(({ input, context }) => postQuotation(context.tenantId, context.userId, input)),
+
+  /** The lines as a post would price them now: each configured line its configuration's price, its alternatives
+   *  added. What a post proposal shows before the user confirms it. */
+  priceLines: quotationsProcedure
+    .input(PostZ.pick({ lines: true, quotationId: true }))
+    .handler(async ({ input, context }) => ({ lines: await previewLines(context.tenantId, input.lines, input.quotationId ?? null) })),
 
   /** How far SAP has taken the board's cards, in one walk: the board refetches when a step moved; `due`: id → when
    *  goods on their way are due. */

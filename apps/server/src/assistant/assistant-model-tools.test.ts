@@ -17,7 +17,7 @@ function valid(): ModelDef {
   const d = starterModel("Cable");
   d.pricing = { margin: 20, quoteItemCode: "CFG", priceList: 1 };
   d.parameters = [{ key: "mat", label: "Material", type: "string", ui: "select", domain: { kind: "options", ref: { source: "table", table: "Materials" } } }];
-  d.structure.sections[0]!.groups[0]!.params = ["mat", "items"];
+  d.structure.sections[0]!.groups = [{ key: "group", title: "", params: ["mat"] }];
   return d;
 }
 

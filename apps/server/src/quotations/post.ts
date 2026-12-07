@@ -100,6 +100,17 @@ function quotedFigures(c: ConfigurationRow, posted: DocLine[]) {
   return { pick, value, cost };
 }
 
+/** The lines as posting would price them now, from each configuration they name as stored (this tenant's, of no
+ *  quotation or of `quotationId`): what a post proposal shows the user before they confirm it. Posting checks
+ *  and prices them again. */
+export async function previewLines(tenantId: string, lines: DocLine[], quotationId: string | null = null): Promise<DocLine[]> {
+  const ids = [...new Set(lines.flatMap((l) => (l.U_CF_Config ? [l.U_CF_Config] : [])))];
+  if (!ids.length) return lines;
+  const configs = await db.select().from(configuration).where(and(eq(configuration.tenantId, tenantId), inArray(configuration.id, ids),
+    quotationId ? eq(configuration.quotationId, quotationId) : isNull(configuration.quotationId)));
+  return configs.reduce((ls, c) => priceLines(ls, pricedOf(c, c.calculatedAt !== null && c.candidates.length > 0)), lines);
+}
+
 // --- SAP reads -------------------------------------------------------------------------------------------
 
 /** What the side's list fields and the mail read off a quotation found by its key. */

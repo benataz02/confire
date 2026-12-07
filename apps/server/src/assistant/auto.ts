@@ -19,10 +19,10 @@ export const userAutoWrite = async (tenantId: string, userId: string): Promise<b
 
 /** The tools whose answer can carry text a client wrote: the quotations list (a portal draft's own
  *  reference), and — named by the input field holding it — any quotation a client wrote into (a portal
- *  draft, or one the customer answered or commented on in the portal), or a block of one. Read by the chat's
- *  guard (route.ts). */
+ *  draft, or one the customer answered or commented on in the portal), a configuration of one, or a post of a portal
+ *  customer's draft. Read by the chat's guard (route.ts). */
 const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["quotations_rows"]);
-const CLIENT_QUOTATION_TOOLS: ReadonlySet<string> = new Set(["quotations_get", "quotations_patch", "post_quotation", "timeline_list"]);
+const CLIENT_QUOTATION_TOOLS: ReadonlySet<string> = new Set(["quotations_get", "timeline_list"]);
 const CLIENT_BLOCK_TOOLS: Readonly<Record<string, string>> = {
   configs_get: "id", configs_calculate: "id", configs_select: "configId", configs_similar: "id",
 };
@@ -42,7 +42,7 @@ async function isClientQuotation(tenantId: string, ref: { id?: unknown; docEntry
   return !!q;
 }
 
-/** A block of a quotation a client wrote into, in this workspace. */
+/** A configuration of a quotation a client wrote into, in this workspace. */
 async function isClientBlock(tenantId: string, configId: unknown): Promise<boolean> {
   if (typeof configId !== "string" || !UUID.test(configId)) return false;
   const [p] = await db.select({ id: configuration.id }).from(configuration)
@@ -63,6 +63,7 @@ export async function readsClientContent(tenantId: string, toolName: string, arg
   }
   const a = (args ?? {}) as Record<string, unknown>;
   if (CLIENT_QUOTATION_TOOLS.has(toolName)) return isClientQuotation(tenantId, a);
+  if (toolName === "post_quotation") return isClientQuotation(tenantId, { id: a.quotationId });
   const field = CLIENT_BLOCK_TOOLS[toolName];
   return field ? isClientBlock(tenantId, a[field]) : false;
 }

@@ -33,7 +33,7 @@ describe("the guide holds to the engine", () => {
     for (const ui of ParamZ.shape.ui.options) expect([ui, ticked(ui)]).toEqual([ui, true]);
     for (const k of TableColumnZ.shape.cell.options.map((o) => o.shape.kind.value)) expect([k, quoted(k)]).toEqual([k, true]);
     for (const k of ConstraintZ.options.map((o) => o.shape.kind.value)) expect([k, quoted(k)]).toEqual([k, true]);
-    for (const k of TableDefZ.options.map((o) => o.shape.role.value)) expect([k, quoted(k)]).toEqual([k, true]);
+    expect(quoted(TableDefZ.shape.role.value)).toBe(true);
     for (const k of LookupRefZ.options.map((o) => o.shape.source.value)) expect([k, quoted(k)]).toEqual([k, true]);
     for (const m of ["exact", "closeness", "contains"]) expect([m, ticked(m)]).toEqual([m, true]);
     for (const k of [...Object.keys(ParamZ.shape), ...Object.keys(ModelDefZ.shape), ...Object.keys(ModelDefZ.shape.pricing.shape)])
@@ -71,7 +71,7 @@ const cache: RowCache = async (kind, key, q) => {
     : EXAMPLE_MASTERDATA.find((m) => m.name === key)?.sample ?? [];
   return q?.col ? rows.filter((r) => (q.values ?? []).map(String).includes(String(r[q.col!]))) : rows;
 };
-const GRID = { items: [{ itemcode: "PNL-0001", quantity: 1 }] };
+const GRID = { lines: [{ ItemCode: "PANEL-CFG", Quantity: 1, Lengh1: 300, Width1: 200 }] };
 
 describe("the worked example", () => {
   test("passes the save gate with its own masterdata", () => {
@@ -155,12 +155,12 @@ test("the model skill sends the assistant to the guide; the chat has the guide",
 
 // --- The pitfalls are what the engine does --------------------------------------------------------
 
-/** A model the save gate passes, its fields placed in one group beside the items grid. */
+/** A model the save gate passes, its fields placed in one group. */
 function small(parameters: Param[], more: Partial<ModelDef> = {}): ModelDef {
   const m = starterModel("t");
   return {
     ...m, parameters, pricing: { margin: 20, quoteItemCode: "Q", priceList: 1 },
-    structure: { sections: [{ key: "main", title: "", groups: [{ key: "g", title: "", params: [...parameters.map((p) => p.key), "items"] }] }] },
+    structure: { sections: [{ key: "main", title: "", groups: [{ key: "g", title: "", params: parameters.map((p) => p.key) }] }] },
     ...more,
   };
 }
@@ -189,12 +189,11 @@ describe("the pitfalls are true", () => {
     expect(() => computeOutputs(m, lookups, { method: "laser" }, 1)).toThrow(/HAS expects a multi-value/);
   });
 
-  test("a table's column is a sum over every row", () => {
-    const m = small([]);
-    m.tables![0]!.columns.push({ key: "length", label: "L", type: "number", cell: { kind: "input" } });
-    const p = propagate(m, NONE, {}, { items: [{ itemcode: "A", length: 300 }, { itemcode: "B", length: 200 }] });
-    expect(p.values.items_count).toBe(2);
-    expect(p.values.items_length).toBe(500);
+  test("a line field is a sum over every line", () => {
+    const m = small([], { computed: [{ key: "len", expr: "lines_Lengh1" }] });
+    const p = propagate(m, NONE, {}, { lines: [{ ItemCode: "Q", Quantity: 1, Lengh1: 300 }, { ItemCode: "Q", Quantity: 1, Lengh1: 200 }] });
+    expect(p.values.lines_count).toBe(2);
+    expect(p.values.len).toBe(500);
   });
 
   test("an empty multicombo with no default is enumerated one option at a time, and HAS on it then fails", () => {

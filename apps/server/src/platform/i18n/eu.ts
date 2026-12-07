@@ -308,4 +308,5 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   QUOTE_CONFIG_NOT_CALCULATED: "Osatu eta kalkulatu bidali aurretik: {0}",
   QUOTE_CONFIG_UNPRICED: "Ezin izan da konfigurazio honen prezioa orain kalkulatu: saiatu berriro geroago",
   MODEL_QUOTE_ITEM_TAKEN: "'{0}' dagoeneko '{1}' ereduaren eskaintza artikulua da.",
+  CHAT_CUSTOMER: "Eskaintzaren bezeroa, berretsita: {0} ({1}).",
 };
