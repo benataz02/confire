@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { db, configModel, sapConnection } from "@confire/db";
+import { db, configModel } from "@confire/db";
 import { eq } from "drizzle-orm";
 import { groupOrdered, ORDERED_BEFORE_CODE, ORDERED_BEFORE_SQL, orderedBefore } from "./ordered-before.ts";
 import { makeTenant, TEST_MODEL } from "../../test/harness.ts";
@@ -41,7 +41,7 @@ let agent: MockAgent;
 beforeAll(() => {
   agent = startMockAgent({
     Orders: [
-      { DocEntry: 1, CardCode: "C1", DocDate: ago(60), Cancelled: "tNO", DocumentLines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 }, { ItemCode: "GEN", ItemDescription: "New", Quantity: 1 }] },
+      { DocEntry: 1, CardCode: "C1", DocDate: ago(60), Cancelled: "tNO", DocumentLines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 }, { ItemCode: "CFG", ItemDescription: "Configured", Quantity: 1 }] },
       { DocEntry: 2, CardCode: "C2", DocDate: ago(59), Cancelled: "tNO", DocumentLines: [{ ItemCode: "XZ-9", ItemDescription: "Other's", Quantity: 3 }] },
       { DocEntry: 3, CardCode: "C1", DocDate: ago(58), Cancelled: "tYES", DocumentLines: [{ ItemCode: "CX-1", ItemDescription: "Cancelled", Quantity: 3 }] },
       { DocEntry: 4, CardCode: "C1", DocDate: ago(57), Cancelled: "tNO", DocumentLines: [
@@ -62,10 +62,9 @@ beforeAll(() => {
 });
 afterAll(() => agent.stop());
 
-test("orderedBefore: the company's own items, live, without the workspace's generic items", async () => {
+test("orderedBefore: the company's own items, live, without the models' quote items", async () => {
   const t = await makeTenant();
   await connectTenant(t.tenantId, agent);
-  await db.update(sapConnection).set({ newItemCode: "GEN" }).where(eq(sapConnection.tenantId, t.tenantId));
   await db.insert(configModel).values({ tenantId: t.tenantId, name: "M", definition: { ...TEST_MODEL, pricing: { ...TEST_MODEL.pricing, quoteItemCode: "CFG" } } });
   expect(await orderedBefore(t.tenantId, "C1")).toEqual([
     { ItemCode: "PE-1", ItemDescription: "Active this season", lastDate: ago(57), lastQuantity: 4 },

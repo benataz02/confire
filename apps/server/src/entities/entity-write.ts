@@ -6,10 +6,9 @@ import { B1Error, coerceKey, type B1EntitySchema, type B1Field, type B1Transport
 import { entitySchema } from "./entity-meta.ts";
 import { missingRequired, pickEditable, profileOf, type EntityProfile } from "./entity-profiles.ts";
 import {
-  buildCopy, COPY_SELECT, CopyHeaderZ, duplicateItem, findFlow, onItems, partLines, swapLine, uncodedNewItems, type PartLine,
+  buildCopy, COPY_SELECT, CopyHeaderZ, duplicateItem, findFlow, onItems, partLines, swapLine, uncodedConfigured, type PartLine,
 } from "./doc-copy.ts";
 import { viaB1 } from "../sap/b1.ts";
-import { newItemCodeOf } from "../sap/new-item.ts";
 import { bad } from "./entity-read.ts";
 import { t } from "../platform/i18n/index.ts";
 import { quotationsBehind, type ChainEntity } from "../lifecycle/doc-chain.ts";
@@ -66,14 +65,14 @@ type NewItem = { code: string; name: string; from: string };
 /**
  * A copy and what it has to make first (doc-copy.ts, "configured parts"): the sources as they will be
  * once each part line is on its item, those lines, and the items still to create. A code that is an
- * item by now — made by hand, or by a copy that failed after it — is used, not made again. A new-item line
- * with no code has no item to become: refused, naming it, before the draft page is drawn.
+ * item by now — made by hand, or by a copy that failed after it — is used, not made again. A configured line
+ * with no part code has no item to become: refused, naming it, before the draft page is drawn.
  */
-export async function planCopy(tenantId: string, b1: B1Transport, input: z.infer<typeof CopyZ> & { lines?: CopyInput["lines"] }) {
+export async function planCopy(b1: B1Transport, input: z.infer<typeof CopyZ> & { lines?: CopyInput["lines"] }) {
   const { flow, sources } = await copySources(b1, input);
   if (flow.source === "Quotations") {
-    const uncoded = uncodedNewItems(sources, await newItemCodeOf(tenantId), input.lines);
-    if (uncoded.length) throw new ORPCError("BAD_REQUEST", { message: t("NEW_ITEM_NO_CODE", uncoded.join("; ")) });
+    const uncoded = uncodedConfigured(sources, input.lines);
+    if (uncoded.length) throw new ORPCError("BAD_REQUEST", { message: t("CONFIGURED_NO_PART_CODE", uncoded.join("; ")) });
   }
   const lines = flow.source === "Quotations" ? partLines(sources, input.lines) : [];
   const codes = [...new Map(lines.map((l) => [l.code.toUpperCase(), l])).values()];
@@ -207,7 +206,7 @@ export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteReque
   if (w.op === "copy") {
     // A copy keeps its header allowlist (CopyHeaderZ) under either rule: its targets include
     // DeliveryNotes and Invoices, which have no page profile.
-    const { flow, sources, parts, make } = await planCopy(ctx.tenantId, ctx.b1, w.input);
+    const { flow, sources, parts, make } = await planCopy(ctx.b1, w.input);
     let payload: Record<string, unknown>;
     try {
       payload = buildCopy(flow, sources, { header: w.input.header, lines: w.input.lines });

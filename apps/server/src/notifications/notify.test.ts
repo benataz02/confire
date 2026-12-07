@@ -14,8 +14,8 @@ import {
   addComment, addFile, createQuotation, enterFixed, move, submit, withdraw, type Actor,
 } from "../lifecycle/lifecycle.ts";
 import {
-  insertSeat, makeBlock, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, setTestLicense,
-  tenantHeaders, TEST_COMPANY, TEST_ITEMS, TEST_MODEL,
+  insertSeat, makeConfiguration, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, setTestLicense,
+  tenantHeaders, TEST_COMPANY, TEST_MODEL,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
@@ -306,7 +306,7 @@ describe("client: the company's seats", () => {
   test("the quote's mail lists what changed since the customer's submit", async () => {
     const s = await setup();
     const id = await s.portalDraft(5);
-    const { configId } = await makeBlock(s.tenantId, id, s.model.id, { entries: { material: "steel" }, tables: TEST_ITEMS });
+    const { configId } = await makeConfiguration(s.tenantId, s.model.id, { quotationId: id, entries: { material: "steel" } });
     await s.send(id);
     const edit = (entries: Record<string, string>) =>
       db.update(configuration).set({ entries }).where(eq(configuration.id, configId));

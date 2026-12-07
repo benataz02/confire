@@ -215,24 +215,40 @@ export async function createQuotation(tenantId: string, actor: Actor, values: {
  * Confire's side of a quotation made in the SAP client, from the first Confire write that needs one (§5.1):
  * at `quoted` — the walk takes it on from there — with its `created` event, written only by the call that
  * inserted it. Two at once agree on one row (the unique index on tenant, company, DocEntry). `userId`:
- * whoever's write needed it; null for a background read.
+ * whoever's write needed it; null for a background read. `quoted`: Confire posted it, so its new side also gets
+ * the `quoted` move; `also`: written in the same transaction, on the new or found side.
  */
-export async function adoptPosted(tenantId: string, company: string, docEntry: number, list: ListFields, userId: string | null): Promise<string> {
-  return db.transaction(async (tx) => {
+export async function adoptPosted(
+  tenantId: string, company: string, docEntry: number, list: ListFields, userId: string | null,
+  o: { quoted?: Omit<QuotedPayload, "company" | "docEntry">; also?: (tx: Tx, id: string) => Promise<void> } = {},
+): Promise<string> {
+  let notify: string | null = null;
+  const id = await db.transaction(async (tx) => {
     // No conflict target: the index is on an expression (coalesce) with a WHERE, which drizzle cannot name.
     const [ins] = await tx.insert(quotation).values({
-      tenantId, step: "quoted", b1DocEntry: docEntry, b1Company: company, createdBy: userId, ...list,
+      tenantId, step: "quoted", b1DocEntry: docEntry, b1Company: company, createdBy: userId, quotedAt: o.quoted ? new Date() : null, ...list,
     }).onConflictDoNothing().returning({ id: quotation.id });
+    let id = ins?.id;
     if (ins) {
-      await append(tx, { tenantId, quotationId: ins.id, kind: "created", actor: { userId, side: "internal" } });
-      return ins.id;
+      const actor = { userId, side: "internal" as const };
+      await append(tx, { tenantId, quotationId: ins.id, kind: "created", actor });
+      // Posted from Confire's create form (quotations/post.ts): its `quoted` move, as posting a draft writes it.
+      if (o.quoted) notify = await append(tx, {
+        tenantId, quotationId: ins.id, kind: "moved", actor,
+        payload: { to: "quoted", from: "draft", by: "staff", ...o.quoted, docEntry, company } as QuotationEventPayload,
+      });
+    } else {
+      const [had] = await tx.select({ id: quotation.id }).from(quotation).where(and(
+        eq(quotation.tenantId, tenantId), eq(quotation.b1Company, company), eq(quotation.b1DocEntry, docEntry),
+      )).limit(1);
+      if (!had) throw new Error(`adoptPosted: no quotation side for ${company}/${docEntry} after a conflict`);
+      id = had.id;
     }
-    const [had] = await tx.select({ id: quotation.id }).from(quotation).where(and(
-      eq(quotation.tenantId, tenantId), eq(quotation.b1Company, company), eq(quotation.b1DocEntry, docEntry),
-    )).limit(1);
-    if (!had) throw new Error(`adoptPosted: no quotation side for ${company}/${docEntry} after a conflict`);
-    return had.id;
+    await o.also?.(tx, id!);
+    return id!;
   });
+  if (notify) notifyInBackground(tenantId, notify);
+  return id;
 }
 
 /** Confire's sides of these SAP quotations in `companyDb` (a DocEntry means nothing in another), by DocEntry: what

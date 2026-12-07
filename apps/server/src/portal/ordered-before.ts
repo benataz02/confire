@@ -3,7 +3,6 @@ import { eq, sql } from "drizzle-orm";
 import { storedQueryRows } from "@confire/b1";
 import { db, configModel } from "@confire/db";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
-import { newItemCodeOf } from "../sap/new-item.ts";
 import { isoDay } from "../lifecycle/doc-chain.ts";
 
 // What a portal customer may quote as an existing item (quotations spec §5.7): what its own company ordered
@@ -52,15 +51,12 @@ export function groupOrdered(rows: Record<string, unknown>[], generic: Set<strin
   return [...out.values()].sort((a, b) => b.lastDate.localeCompare(a.lastDate) || a.ItemCode.localeCompare(b.ItemCode));
 }
 
-/** Every generic item of the workspace: each model's quote item and the generic new item. Ordering one says
- *  nothing about what the customer may reorder. */
+/** Every model's quote item: a configured line's item. Ordering one says nothing about what the customer may
+ *  reorder (configuring it again is Configure's). */
 async function genericItems(tenantId: string): Promise<Set<string>> {
-  const [models, newItem] = await Promise.all([
-    db.select({ code: sql<string | null>`${configModel.definition}->'pricing'->>'quoteItemCode'` }).from(configModel)
-      .where(eq(configModel.tenantId, tenantId)),
-    newItemCodeOf(tenantId),
-  ]);
-  return new Set([...models.map((m) => m.code), newItem].filter((c): c is string => !!c));
+  const models = await db.select({ code: sql<string | null>`${configModel.definition}->'pricing'->>'quoteItemCode'` }).from(configModel)
+    .where(eq(configModel.tenantId, tenantId));
+  return new Set(models.map((m) => m.code).filter((c): c is string => !!c));
 }
 
 /** The items `cardCode` ordered in the last 24 months, by item, newest first. */

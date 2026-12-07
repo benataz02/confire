@@ -25,15 +25,11 @@ function portalParam(p: Param): Param {
   };
 }
 
-/** A table's display shape: formula expressions blanked (the values arrive evaluated), and the
- *  items grid without its cost basis and its SAP field map. The runtime unitcost/unitprice columns
- *  are not declared columns, so there is nothing of them to drop here. */
+/** A table's display shape: formula expressions blanked (the values arrive evaluated). */
 function portalTable(t: TableDef): TableDef {
   const columns = t.columns.map((c) => (c.cell.kind === "formula" ? { ...c, cell: { kind: "formula" as const, expr: "" } } : c));
-  return t.role === "items"
-    ? { key: t.key, title: t.title, role: "items", columns, basisExpr: "" }
-    : { key: t.key, title: t.title, role: "calc", columns,
-        ...(t.minRows === undefined ? {} : { minRows: t.minRows }), ...(t.maxRows === undefined ? {} : { maxRows: t.maxRows }) };
+  return { key: t.key, title: t.title, role: "calc", columns,
+    ...(t.minRows === undefined ? {} : { minRows: t.minRows }), ...(t.maxRows === undefined ? {} : { maxRows: t.maxRows }) };
 }
 
 /** The structure without its visibility rules: what they hide arrives as toPortalForm's `hidden`.
@@ -142,7 +138,7 @@ export function declaresWhere(model: ModelDef, table: string, where: { col: stri
 
 // --- what a client may write (spec §7.1) ------------------------------------------------------
 // The rules themselves are config-patch.ts' external side: the declared non-formula cells, no
-// read-only parameter, no typed unit price.
+// read-only parameter. A configuration's lines are its draft's (quotations/drafts.ts).
 
 /** A stored table as the client receives it: writable cells only. What staff typed over stays on
  *  the server, and survives every client edit that leaves the table alone. */

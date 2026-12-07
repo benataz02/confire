@@ -2,11 +2,10 @@ import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import {
-  canRead, db, DraftHeaderPatchZ, DraftLineZ, FilterCondZ, ListQueryZ, movesFor, portalCompany, quotation, type ListQuery,
+  canRead, db, FilterCondZ, ListQueryZ, movesFor, portalCompany, quotation, type ListQuery,
 } from "@confire/db";
 import { allows } from "@confire/db/license";
-import { configuratorProcedure, requireSap, userProcedure } from "../orpc/base.ts";
-import { licenseError } from "../platform/license-fence.ts";
+import { requireSap, userProcedure } from "../orpc/base.ts";
 import { compileListSql, compileQuery, type SqlFields } from "../platform/list-sql.ts";
 import { addComment, beasOf, lifecycleFor, move, sidesOf, staffVisible, stateOf, type Actor } from "../lifecycle/lifecycle.ts";
 import { listedIn, stepFields, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
@@ -15,16 +14,17 @@ import { entitySchema } from "../entities/entity-meta.ts";
 import { bad as badQuery, readRows } from "../entities/entity-read.ts";
 import { DEFAULT_PAGE, tenantCompany, tenantConnector, viaB1 } from "../sap/b1.ts";
 import { salesPersonOf, withMine } from "../views/ui-views.ts";
-import { addBlock, createDraft, deleteDraft, duplicateBlock, duplicateQuotation, patchDraft, removeBlock } from "./drafts.ts";
-import { postQuotation } from "./post.ts";
+import { duplicateQuotation } from "./drafts.ts";
+import { PostZ, postQuotation } from "./post.ts";
 import { quotationDocuments, timelineEvents } from "./timeline.ts";
 import { quotationView } from "./view.ts";
 
-// The quotation, staff side (spec 2026-12-06-quotations-design.md §5.8, §5.9): one list over every SAP quotation
-// and Confire's drafts, the draft's form, its writes and its post, a portal customer's answers and the timeline. A
-// posted quotation is SAP's, edited on its SAP document page (entities.*). Quotations are base; a configured block
-// needs the Configurator. Every procedure needs the user's Read on SAP's Quotations (sap-access.ts: Confire is the
-// only fence); post checks Write itself (post.ts).
+// The quotation, staff side (spec 2026-12-07-configure-lines-design.md §5.2, §5.6): one list over every SAP
+// quotation and the portal customers' drafts, SAP's create form's Save (post), Duplicate (the form filled from a SAP
+// quotation), a portal customer's answers and the timeline. Staff store no draft; a posted quotation is SAP's,
+// edited on its SAP document page (entities.*). Quotations are base; a configured line needs the Configurator.
+// Every procedure needs the user's Read on SAP's Quotations (sap-access.ts: Confire is the only fence); post checks
+// Write itself (post.ts).
 
 const staff = (userId: string): Actor => ({ userId, side: "internal" });
 /** The customer has a portal company: only then is there anyone to hold the timeline's conversation with. */
@@ -36,7 +36,6 @@ async function onPortal(tenantId: string, cardCode: string | null | undefined): 
 }
 const readsQuotations = requireSap("read").adaptInput(() => "Quotations");
 const quotationsProcedure = userProcedure.use(readsQuotations);
-const blocksProcedure = configuratorProcedure.use(readsQuotations);
 const IdZ = z.object({ id: z.uuid() });
 
 // --- the list --------------------------------------------------------------------------------------------
@@ -179,7 +178,7 @@ export const quotationsRouter = {
   get: quotationsProcedure
     .meta(openapi({
       summary: "Read a quotation",
-      description: "One quotation as its form shows it, by Confire `id`: header (SAP's field names), lines (item, new item, or a configured block with its lines), step, the answers allowed now (`moves`), and `commandId` / `updatedAt` for the next write. A draft reads from Confire; a posted quotation live from SAP (read and edit it as a SAP Quotations record by its `docEntry`).",
+      description: "One quotation by Confire `id`: header and lines (SAP's field names; a configured line tagged `U_CF_Config`), step, the answers allowed now (`moves`) and `updatedAt`. A portal customer's draft reads from Confire — post it with `quotations.post` and its `quotationId`; a posted quotation live from SAP (read and edit it as a SAP Quotations record by its `docEntry`).",
     }))
     .input(IdZ)
     .handler(async ({ input, context }) => {
@@ -201,56 +200,12 @@ export const quotationsRouter = {
       return { id: side.id, moves: movesFor(await lifecycleFor(db, context.tenantId, state), state, "staff") };
     }),
 
-  create: quotationsProcedure
-    .meta(openapi({
-      summary: "Start a draft quotation",
-      description: "A new draft quotation, dated today and valid 30 days, with the caller's sales employee; `cardCode` sets the customer (an SAP customer's CardCode). `block` starts it with a configured product of a model (see `configs.models`), named: its `configId` is in the answer, to fill with `configs.calculate`. Answers the quotation's `id`.",
-    }))
-    .input(z.object({
-      cardCode: z.string().min(1).max(15).optional().describe("The customer's CardCode"),
-      block: z.object({
-        modelId: z.uuid().describe("The model to configure"),
-        name: z.string().trim().min(1).max(200).describe("The configured product's name on the quotation"),
-      }).optional().describe("A configured product to start with"),
-    }))
-    .handler(({ input, context }) => {
-      if (input.block && !allows(context.license, "configurator")) throw licenseError("configurator");
-      // Who made it, on its `created` event: the context fields no request can fill (orpc/base.ts).
-      const via = context.mcpUserId ? "mcp" : context.assistantThreadId ? "assistant" : undefined;
-      return createDraft(context.tenantId, staff(context.userId), input, via);
-    }),
-
-  patch: quotationsProcedure
-    .meta(openapi({ summary: "Edit a draft quotation", description: "Header fields merged over the draft's (null clears CardCode, DocDate, DocDueDate or SalesPersonCode); `lines` replaces the lines whole, each configured block's `{ kind: \"block\", configId }` line kept once. `expectUpdatedAt` is the `updatedAt` read: a change since is a CONFLICT." }))
-    .input(z.object({
-      id: z.uuid(), header: DraftHeaderPatchZ.optional(), lines: z.array(DraftLineZ).max(500).optional(), expectUpdatedAt: z.coerce.date(),
-    }))
-    .handler(({ input, context }) => patchDraft(context.tenantId, input.id, staff(context.userId), input)),
-
-  addBlock: blocksProcedure
-    .input(z.object({ id: z.uuid(), modelId: z.uuid(), name: z.string().trim().max(200), batches: z.array(z.number().int().min(1)).max(20).optional() }))
-    .handler(({ input, context }) =>
-      addBlock(context.tenantId, input.id, staff(context.userId), { modelId: input.modelId, name: input.name, batches: input.batches })),
-
-  removeBlock: blocksProcedure
-    .input(z.object({ id: z.uuid(), configId: z.uuid() }))
-    .handler(({ input, context }) => removeBlock(context.tenantId, input.id, staff(context.userId), input.configId)),
-
-  duplicateBlock: blocksProcedure
-    .input(z.object({ id: z.uuid(), configId: z.uuid() }))
-    .handler(({ input, context }) => duplicateBlock(context.tenantId, input.id, staff(context.userId), input.configId)),
-
-  remove: quotationsProcedure
-    .input(IdZ)
-    .handler(async ({ input, context }) => {
-      await deleteDraft(context.tenantId, input.id, staff(context.userId));
-      return { id: input.id };
-    }),
-
   duplicate: quotationsProcedure
-    .input(IdZ)
-    // A configured block needs the Configurator (§5.9): without it the copy carries the plain lines only.
-    .handler(({ input, context }) => duplicateQuotation(context.tenantId, input.id, staff(context.userId), { blocks: allows(context.license, "configurator") })),
+    .meta(openapi({ summary: "Copy a quotation into a new one", description: "The SAP quotation's header (newly dated) and lines, to fill a new quotation with: each of its configurations copied as a new one, its lines tagged with the copy. Without the Configurator, its configured lines are left out. Nothing is posted." }))
+    .input(z.object({ docEntry: z.number().int().positive() }))
+    // A configured line needs the Configurator (§5.10): without it the copy carries the plain lines only.
+    .handler(({ input, context }) =>
+      duplicateQuotation(context.tenantId, context.userId, input.docEntry, { configurator: allows(context.license, "configurator") })),
 
   move: quotationsProcedure
     .meta(openapi({ summary: "Record a portal customer's answer", description: "A quotation a portal customer made: once quoted, record its answer — accepted or declined; while it is a draft the customer sent, decline it. Nothing else is moved by hand and nothing goes back to draft: SAP documents move the rest. `get` (or `moves` by DocEntry) lists the allowed `moves`." }))
@@ -261,8 +216,8 @@ export const quotationsRouter = {
     }),
 
   post: quotationsProcedure
-    .meta(openapi({ summary: "Post a draft quotation to SAP", description: "Creates the SAP Sales Quotation from the draft: its header, its plain lines, each configured block's lines. `commandId` is the one `get` answered (a retry with it never makes a second document). `notify` sends it to the customer from the workspace's mailbox." }))
-    .input(z.object({ id: z.uuid(), commandId: z.string().min(1), notify: z.boolean().optional() }))
+    .meta(openapi({ summary: "Post a quotation to SAP", description: "Creates the SAP Sales Quotation from a header and lines (SAP's field names). A configured line is tagged `U_CF_Config` with its configuration (`configs.create`), whose lines it must be: its price, and its alternative lines for the configuration's extra quantities, are set here from the configuration, while a UnitPrice typed over the calculated one (`U_CF_CalcPrice`) stays. Refused, naming the line: a configurable item outside a configuration, a configuration not calculated or with no design picked among several, or another quotation's. `commandId` is the caller's own key for this quotation: a retry with it never makes a second document. `quotationId` posts a portal customer's draft; `dealId` links the quotation to a CRM deal; `notify` sends it to the customer from the workspace's mailbox." }))
+    .input(PostZ)
     .handler(({ input, context }) => postQuotation(context.tenantId, context.userId, input)),
 
   /** How far SAP has taken the board's cards, in one walk: the board refetches when a step moved; `due`: id → when

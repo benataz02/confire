@@ -137,19 +137,7 @@ test("linkQuotation: this tenant's staff-visible ones only, one deal each; delet
   expect(await db.select().from(quotation).where(eq(quotation.id, q2.id))).toHaveLength(1); // the app's row stays
 });
 
-test("newQuotation: a staff draft for the deal's company, linked, named as the CRM knows it when SAP is silent", async () => {
-  const { id: companyId } = await call(router.crm.companies.create, { name: "New Co", cardCode: "C-NEW" }, as(member));
-  const { id: dealId } = await call(router.crm.deals.create, { companyId, name: "N" }, as(member));
-  const { id } = await call(router.crm.deals.newQuotation, { id: dealId }, as(member));
-  const [q] = await db.select().from(quotation).where(eq(quotation.id, id));
-  expect(q).toMatchObject({ tenantId: sales.tenantId, step: "draft", fromPortal: false, clientPrivate: false, createdBy: member.userId });
-  // No agent paired here: SAP never named the partner, so the CRM's name stands in.
-  expect(q!.draft!.header).toMatchObject({ CardCode: "C-NEW", CardName: "New Co" });
-  expect(q).toMatchObject({ cardCode: "C-NEW", cardName: "New Co" });
-  expect((await call(router.crm.deals.get, { id: dealId }, as(member))).quotations.map((r) => r.id)).toEqual([id]);
-});
-
-test("without Read on Quotations a deal lists none, and linking or starting one is refused", async () => {
+test("without Read on Quotations a deal lists none, and linking one is refused", async () => {
   const t = await makeTenant();
   await seedPipeline(t.tenantId);
   const boss = await makeUser("admin", t.tenantId);
@@ -169,7 +157,6 @@ test("without Read on Quotations a deal lists none, and linking or starting one 
   await expect(call(router.crm.deals.link, { id, quotationId: q.id }, on(rep))).rejects.toMatchObject(refused);
   await expect(call(router.crm.deals.unlink, { id, quotationId: q.id }, on(rep))).rejects.toMatchObject(refused);
   await expect(call(router.crm.deals.linkable, { search: "" }, on(rep))).rejects.toMatchObject(refused);
-  await expect(call(router.crm.deals.newQuotation, { id }, on(rep))).rejects.toMatchObject(refused);
   expect(await db.select().from(quotation).where(eq(quotation.tenantId, t.tenantId))).toHaveLength(1);
 });
 

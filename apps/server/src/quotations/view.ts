@@ -2,23 +2,21 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import {
-  db, configuration, movesFor, quotation, SAP_MADE,
-  type BlockLine, type DraftLine, type Quotation, type QuotationHeader, type StepKey, type ViewLine,
+  db, configModel, configuration, movesFor, quotation, SAP_MADE,
+  type DocLine, type Quotation, type QuotationHeader, type StepKey,
 } from "@confire/db";
-import { liveEngine } from "../configurator/config-project.ts";
-import { buildQuoteLines, CONFIG_UDF, type ConfigurationRow } from "../configurator/config-quote.ts";
-import { ITEM_UDF } from "../entities/doc-copy.ts";
+import { priceLines } from "@confire/db/draft-lines";
+import { pricedOf } from "../configurator/config-quote.ts";
 import { fenced, lifecycleFor, listFieldsOf, stateOf, type Actor } from "../lifecycle/lifecycle.ts";
 import { refreshListFields } from "../lifecycle/walk.ts";
 import { stepViewOf, type StepView } from "../lifecycle/lifecycle-sql.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
 import { sapHeader } from "./drafts.ts";
-import { currentCommandId } from "./post.ts";
 import { t } from "../platform/i18n/index.ts";
 
-// The one shape the quotation form reads (spec 2026-12-06-quotations-design.md §5.1, §5.2), for a draft and a
-// posted quotation alike: before posting the Confire draft — Postgres only, so a down agent never breaks drafting —
-// and SAP's document after, its lines grouped back into blocks by their U_CF_Config tag.
+// The one shape a quotation is read in (spec 2026-12-07-configure-lines-design.md §5.2), for a portal draft and a
+// posted quotation alike: before posting the customer's draft — Postgres only, so a down agent never breaks
+// drafting — and SAP's document after. Lines are SAP DocumentLines either way, configured ones tagged U_CF_Config.
 
 /** A quotation by its Confire id, or a SAP quotation by its DocEntry in the agent's company: what every procedure
  *  on one quotation takes, staff's and the portal's. */
@@ -35,12 +33,10 @@ export type QuotationView = {
   docNum: number | null;
   posted: boolean;
   header: QuotationHeader & { DocTotal?: number; DocumentStatus?: string };
-  lines: ViewLine[];
+  lines: DocLine[];
   step: string | null;
   clientPrivate: boolean;
   fromPortal: boolean;
-  /** what post takes (post.ts quotationCommandId): staff's, on a draft */
-  commandId: string | null;
   updatedAt: string | null;
   /** the answers the actor may give now (movesFor) */
   moves: StepKey[];
@@ -50,84 +46,16 @@ export type QuotationView = {
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** A built or SAP line as a block's line. */
-const blockLine = (l: Record<string, unknown>): BlockLine => {
-  const price = num(l.UnitPrice);
-  return {
-    ItemCode: String(l.ItemCode ?? ""), ItemDescription: String(l.ItemDescription ?? ""), Quantity: Number(l.Quantity ?? 0),
-    UnitPrice: price, LineTotal: num(l.LineTotal) ?? (price === null ? null : price * Number(l.Quantity ?? 0)),
-    alternative: l.LineType === "dlt_Alternative",
-  };
-};
-
-const calculated = (b: ConfigurationRow) => b.calculatedAt !== null && b.candidates.length > 0;
-
-const blockView = (b: ConfigurationRow, lines: BlockLine[], issue: string | null = null): ViewLine => ({
-  kind: "block", configId: b.id, name: b.name, modelId: b.modelId, calculated: calculated(b), lines, issue,
-});
-
-/**
- * A block as it would post now, its lines priced through liveEngine from sap_cache alone (never SAP: a draft reads
- * with the agent down, §2). One not calculated shows no lines; one whose lines cannot be built — it does not quote
- * yet, its price list was never read — shows none and says why in `issue`; an unexpected failure is logged too.
- * `parts`: whether to build them at all — one line per part, described by the candidate's choices, priced. Staff's
- * only: a customer reads a block's per-batch figures (portal/projection.ts), never its parts.
- * ponytail: a part whose code is a SAP item shows on the model's generic item here — which codes are SAP items is
- * a SAP read, made at posting; read the items cache if the form ever needs the real code before then.
- */
-async function liveBlock(tenantId: string, b: ConfigurationRow, parts: boolean): Promise<ViewLine> {
-  if (!calculated(b) || !parts) return blockView(b, []);
-  try {
-    const { model, lookups } = await liveEngine(tenantId, b, { cacheOnly: true });
-    return blockView(b, buildQuoteLines(b, model.definition, lookups).lines.map((l) => blockLine(l)));
-  } catch (e) {
-    if (!(e instanceof ORPCError)) console.error(`[quotations] block ${b.id} not priced:`, e);
-    return blockView(b, [], e instanceof ORPCError ? e.message : t("QUOTE_BLOCK_UNPRICED"));
-  }
+/** A customer's draft lines as it reads them: no price but an indicative model's, worked out now from the
+ *  configuration (priceLines), never stored. */
+async function customerLines(quotationId: string, lines: DocLine[]): Promise<DocLine[]> {
+  const configs = await db.select({ c: configuration, pricing: configModel.portalPricing }).from(configuration)
+    .innerJoin(configModel, eq(configModel.id, configuration.modelId)).where(eq(configuration.quotationId, quotationId))
+    .orderBy(asc(configuration.createdAt), asc(configuration.id));
+  const priced = configs.filter((r) => r.pricing === "indicative")
+    .reduce((ls, { c }) => priceLines(ls, pricedOf(c, c.calculatedAt !== null && c.candidates.length > 0)), lines);
+  return priced.map(({ U_CF_CalcPrice: _calc, ...l }) => l);
 }
-
-/** A draft's plain line. A customer reads no price on a draft (§2 non-goals). */
-const draftLine = (l: Exclude<DraftLine, { kind: "block" }>, prices: boolean): ViewLine => {
-  const price = prices ? l.UnitPrice ?? null : null;
-  return {
-    kind: l.kind, lineNum: null, ItemCode: l.kind === "item" ? l.ItemCode : null, ItemDescription: l.ItemDescription,
-    Quantity: l.Quantity, UnitPrice: price, LineTotal: price === null ? null : price * l.Quantity, code: l.kind === "new" ? l.code ?? null : null,
-  };
-};
-
-/** A SAP line not in a block: a new item is one carrying its own code in U_CF_ItemCode (post.ts plainLine). */
-const sapLine = (l: Record<string, unknown>): ViewLine => {
-  const code = typeof l[ITEM_UDF] === "string" && l[ITEM_UDF] !== "" ? (l[ITEM_UDF] as string) : null;
-  return {
-    kind: code ? "new" : "item", lineNum: num(l.LineNum), ItemCode: typeof l.ItemCode === "string" ? l.ItemCode : null,
-    ItemDescription: String(l.ItemDescription ?? ""), Quantity: Number(l.Quantity ?? 0), UnitPrice: num(l.UnitPrice),
-    LineTotal: num(l.LineTotal), code,
-  };
-};
-
-/** SAP's lines in their order, with SAP's prices — the quotation as sent — each block's where its first line
- *  stands; a tag naming no block of this quotation (copied in the SAP client) shows as plain lines. */
-function postedLines(docLines: Record<string, unknown>[], blocks: ConfigurationRow[]): ViewLine[] {
-  const byId = new Map(blocks.map((b) => [b.id, b]));
-  const grouped = new Map<string, BlockLine[]>();
-  const out: (ViewLine | string)[] = [];
-  for (const l of docLines) {
-    const tag = String(l[CONFIG_UDF] ?? "");
-    if (!byId.has(tag)) {
-      out.push(sapLine(l));
-      continue;
-    }
-    if (!grouped.has(tag)) {
-      grouped.set(tag, []);
-      out.push(tag);
-    }
-    grouped.get(tag)!.push(blockLine(l));
-  }
-  return out.map((x) => (typeof x === "string" ? blockView(byId.get(x)!, grouped.get(x)!) : x));
-}
-
-const blocksOf = (quotationId: string) => db.select().from(configuration).where(eq(configuration.quotationId, quotationId))
-  .orderBy(asc(configuration.createdAt), asc(configuration.id));
 
 /** What the actor may answer from here, and where the quotation stands. A SAP-made quotation with no side yet is
  *  judged as one at `quoted`, where its side starts: nobody answers it. */
@@ -138,7 +66,7 @@ async function stepOf(tenantId: string, side: Quotation | undefined, actor: Acto
 }
 
 /**
- * The quotation as the form reads it. A draft: no SAP call. A posted one (by its side's id, or by DocEntry in the
+ * The quotation as it is read. A draft: no SAP call. A posted one (by its side's id, or by DocEntry in the
  * agent's company): one SAP read, the list fields refreshed off it. The fence is lifecycle.ts' `fenced`; a customer
  * proves a posted quotation is theirs by the CardCode this very read returned, and NOT_FOUND precedes any answer.
  */
@@ -146,8 +74,6 @@ export async function quotationView(
   tenantId: string, actor: Actor, ref: QuotationRef, o: { prices?: "all" | "indicative" } = {},
 ): Promise<QuotationView> {
   const prices = o.prices ?? "all";
-  // A block's parts are staff's to read; a customer reads per-batch figures only (portal/projection.ts).
-  const parts = actor.side === "internal";
   let side: Quotation | undefined;
   if ("id" in ref) {
     [side] = await db.select().from(quotation).where(and(eq(quotation.id, ref.id), eq(quotation.tenantId, tenantId))).limit(1);
@@ -155,21 +81,13 @@ export async function quotationView(
   }
   const common = async (s: Quotation) => ({
     id: s.id, step: s.step, clientPrivate: s.clientPrivate, fromPortal: s.fromPortal, updatedAt: s.updatedAt.toISOString(),
-    commandId: actor.side === "internal" ? await currentCommandId(tenantId, s.id) : null,
     ...(await stepOf(tenantId, s, actor)),
   });
 
   if (side?.draft) {
     fenced(side, actor);
-    const blocks = new Map((await blocksOf(side.id)).map((b) => [b.id, b]));
-    // patchDraft keeps every block line naming one of the quotation's blocks; one that does not (a hand edit of
-    // the row) is left out of the view, and posting refuses the draft (DRAFT_BLOCKS).
-    const lines = await Promise.all(side.draft.lines.flatMap((l): (ViewLine | Promise<ViewLine>)[] => {
-      if (l.kind !== "block") return [draftLine(l, prices === "all")];
-      const b = blocks.get(l.configId);
-      if (!b) console.warn(`[quotations] ${side!.id}: block line ${l.configId} names no block`);
-      return b ? [liveBlock(tenantId, b, parts)] : [];
-    }));
+    // A draft stores no price: staff's create form prices its configured lines off each configuration's view.
+    const lines = prices === "all" ? side.draft.lines : await customerLines(side.id, side.draft.lines);
     return { ...(await common(side)), docEntry: null, docNum: null, posted: false, header: side.draft.header, lines };
   }
 
@@ -193,15 +111,14 @@ export async function quotationView(
   else if (actor.side === "external" && (!actor.cardCode || cardCode !== actor.cardCode)) throw new ORPCError("NOT_FOUND");
   if (side) await refreshListFields(side, listFieldsOf(doc));
 
-  const blocks = side ? await blocksOf(side.id) : [];
   const status = typeof doc.DocumentStatus === "string" ? doc.DocumentStatus : undefined;
   return {
     ...(side ? await common(side) : {
-      id: null, step: null, clientPrivate: false, fromPortal: false, updatedAt: null, commandId: null,
+      id: null, step: null, clientPrivate: false, fromPortal: false, updatedAt: null,
       ...(await stepOf(tenantId, undefined, actor)),
     }),
     docEntry, docNum: num(doc.DocNum), posted: true,
     header: { ...sapHeader(doc), ...(num(doc.DocTotal) === null ? {} : { DocTotal: num(doc.DocTotal)! }), ...(status ? { DocumentStatus: status } : {}) },
-    lines: postedLines((doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [], blocks),
+    lines: (doc.DocumentLines as DocLine[] | undefined) ?? [],
   };
 }

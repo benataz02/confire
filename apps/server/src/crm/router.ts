@@ -9,7 +9,7 @@ import {
   companyDetail, completeTask, createCompany, createPerson, dealDetail, deskQueue, linkableQuotations, logActivity, logCall,
   recordNotice, recordObjection, removeCompany, removePerson, setPermission, updateCompany, updatePerson,
 } from "./crm.ts";
-import { createDeal, linkQuotation, moveDeal, newDealQuotation, removeDeal, unlinkQuotation, updateDeal } from "./deals.ts";
+import { createDeal, linkQuotation, moveDeal, removeDeal, unlinkQuotation, updateDeal } from "./deals.ts";
 import { listPipelines, pipelineOf, PipelineInputZ, removePipeline, savePipeline } from "./pipelines.ts";
 import { findPhone, listRuns, researchOne, saveSettings, settingsView, startRun } from "./prospect.ts";
 import { notesContext, reviewCompany } from "./crm.ts";
@@ -298,8 +298,6 @@ export const crmRouter = {
       .handler(async ({ input, context }) => { await unlinkQuotation(context.tenantId, input.id, input.quotationId); return { ok: true }; }),
     linkable: quotationsProcedure.input(z.object({ search: z.string().max(200).default("") }))
       .handler(({ input, context }) => linkableQuotations(context.tenantId, input.search)),
-    newQuotation: quotationsProcedure.input(Id)
-      .handler(({ input, context }) => newDealQuotation(context.tenantId, context.userId, input.id)),
   },
 
   pipelines: {

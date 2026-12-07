@@ -6,7 +6,7 @@ import {
   revisionDiff, stillWritable, submit, withdraw, type Actor,
 } from "./lifecycle.ts";
 import { t } from "../platform/i18n/index.ts";
-import { makeBlock, makeQuotation, makeTenant, TEST_COMPANY } from "../../test/harness.ts";
+import { makeConfiguration, makeQuotation, makeTenant, TEST_COMPANY } from "../../test/harness.ts";
 
 // The quotation's lifecycle (spec 2026-12-06-quotations-design.md §5.4, §5.7): lifecycle.ts locks, fences,
 // checks the pure rules and writes the step, client_private and the timeline in one transaction.
@@ -124,7 +124,7 @@ describe("the quotation lifecycle", () => {
   test("submit refuses a stale page, and freezes every block's inputs", async () => {
     const { tenantId } = await makeTenant();
     const { id } = await portalDraft(tenantId);
-    const { configId } = await makeBlock(tenantId, id, MODEL, { entries: { a: 1 }, batches: [10] });
+    const { configId } = await makeConfiguration(tenantId, MODEL, { quotationId: id, entries: { a: 1 }, batches: [10] });
     const { updatedAt } = await row(id);
     const stale = submit(tenantId, id, client, { expectUpdatedAt: new Date(updatedAt.getTime() - 1000) });
     expect(await messageOf(stale)).toBe(t("QUOTATION_CHANGED_WHILE_CHECKING"));
@@ -132,7 +132,7 @@ describe("the quotation lifecycle", () => {
     const prices = { [configId]: [{ batchQty: 10, unitPrice: 2, total: 20, from: false }] };
     await submit(tenantId, id, client, { expectUpdatedAt: updatedAt, prices });
     expect((await eventsOf(id, "submitted"))[0]!.payload).toEqual({
-      inputs: { [configId]: { entries: { a: 1 }, batches: [10], tables: {} } }, prices,
+      inputs: { [configId]: { entries: { a: 1 }, batches: [10], tables: { lines: [{ ItemCode: "CFG", Quantity: 1 }] } } }, prices,
     });
   });
 
@@ -178,8 +178,8 @@ describe("the quotation lifecycle", () => {
   test("enterFixed(quoted) freezes every block's inputs, clears the draft, and diffs each block", async () => {
     const { tenantId } = await makeTenant();
     const { id } = await portalDraft(tenantId);
-    const a = await makeBlock(tenantId, id, MODEL, { entries: { len: 1 } });
-    const b = await makeBlock(tenantId, id, MODEL, { entries: { len: 2 } });
+    const a = await makeConfiguration(tenantId, MODEL, { quotationId: id, entries: { len: 1 } });
+    const b = await makeConfiguration(tenantId, MODEL, { quotationId: id, entries: { len: 2 } });
     await submitNow(tenantId, id);
     await db.update(configuration).set({ entries: { len: 5 } }).where(eq(configuration.id, a.configId));
     const quotedAt = new Date();

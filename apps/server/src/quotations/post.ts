@@ -1,141 +1,113 @@
-import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
-  canWrite, db, configuration, quotation,
-  type ConfigCandidate, type ConfigSelection, type DraftLine, type Quotation, type QuotationDraft,
+  canWrite, configModel, configuration, db, DocLineZ, quotation, QuotationHeaderZ, type DocLine, type QuotationHeader,
 } from "@confire/db";
-import type { TableRows } from "@confire/config-engine";
+import { engineBatches, engineRows, pickOf, priceLines, regularOf } from "@confire/db/draft-lines";
 import { B1Error, rowsOf, type B1Transport } from "@confire/b1";
-import { DEDUP_UDF, effectiveSelection, quoteBlock, sapItemsOf, type ConfigurationRow } from "../configurator/config-quote.ts";
-import { liveEngine } from "../configurator/config-project.ts";
-import { assertWritable, enterFixed, inputsOf, listFieldsOf, type Actor } from "../lifecycle/lifecycle.ts";
+import { DEDUP_UDF, pricedOf, type ConfigurationRow } from "../configurator/config-quote.ts";
+import { calculateProject, linesOf } from "../configurator/config-project.ts";
+import { adoptPosted, assertWritable, enterFixed, inputsOf, listFieldsOf } from "../lifecycle/lifecycle.ts";
 import { postWrite, prepareWrite, type WriteCtx } from "../entities/entity-write.ts";
-import { ITEM_UDF } from "../entities/doc-copy.ts";
 import { staffAccessOf } from "../access/sap-access.ts";
 import { tenantConnector, tenantCurrency, viaB1 } from "../sap/b1.ts";
-import { newItemCodeOf } from "../sap/new-item.ts";
-import { canonicalJson } from "../platform/canon.ts";
+import { linkQuotation } from "../crm/deals.ts";
 import { afterPost, type MailAnswer } from "../documents/document-mail.ts";
-import { bad } from "./drafts.ts";
-import { t } from "../platform/i18n/index.ts";
+import { t, type TextKey } from "../platform/i18n/index.ts";
 
-// A draft into SAP (spec 2026-12-06-quotations-design.md §5.2, §5.3): the ONLY writer of the SAP quotations
-// Confire posts, through entity-write.ts (the SAP access check, the profile's fields). Posting sends the draft —
-// plain lines as stored, each block expanded in place by buildQuoteLines — with the U_CF_Key check-then-create,
-// then `enterFixed(quoted)` links the quotation and freezes its blocks' inputs. From then on the quotation is
-// SAP's: it is edited on its SAP document page (entities.update), never from here.
+// SAP's create form's Save (spec 2026-12-07-configure-lines-design.md §5.6): the ONLY writer of the SAP quotations
+// Confire posts, through entity-write.ts (the SAP access check, the profile's fields). The form's lines are posted
+// as SAP DocumentLines, every configured line re-priced here from its configuration as stored (`priceLines`: the
+// server is the one source of every figure), with the U_CF_Key check-then-create; then the quotation's Confire side
+// enters `quoted` — a portal draft's own row, else a new side — and its configurations are linked to it, their
+// figures frozen, in one transaction. From then on the quotation is SAP's (entities.update).
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 type Line = Record<string, unknown>;
+const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
 
-// --- keys ------------------------------------------------------------------------------------------------
-
-/** What a block's lines are built from. */
-type BlockState = { configId: string; candidates: ConfigCandidate[]; selection: ConfigSelection[]; tables: TableRows; margin?: number | null };
-const stateOf = (b: ConfigurationRow): BlockState =>
-  ({ configId: b.id, candidates: b.candidates, selection: effectiveSelection(b), tables: b.tables, margin: b.margin });
-
-/** It hashes each pick's *assignment*, not its `candidateIdx`: indices only mean something against the candidate
- *  list that produced them, and a recalculation replaces it. Row data decides how many lines there are and what
- *  is on them; the margin, their prices. */
-const blockPart = (b: BlockState) => ({
-  configId: b.configId,
-  sel: [...b.selection]
-    .sort((x, y) => x.candidateIdx - y.candidateIdx || x.batchQty - y.batchQty)
-    .map((s) => ({ assignment: b.candidates[s.candidateIdx]?.assignment ?? null, batchQty: s.batchQty })),
-  tables: b.tables,
-  margin: b.margin ?? null,
+export const PostZ = z.object({
+  commandId: z.string().min(1).max(64).describe("The create form's key: a retry with it never makes a second SAP document"),
+  header: QuotationHeaderZ.describe("The header, with SAP's field names; CardCode required"),
+  lines: z.array(DocLineZ).min(1).max(500).describe("The lines, with SAP's DocumentLine fields; a configured line is tagged U_CF_Config"),
+  quotationId: z.uuid().optional().describe("The portal customer's draft this posts"),
+  dealId: z.uuid().optional().describe("The CRM deal to link the quotation to"),
+  notify: z.boolean().optional().describe("Send it to the customer from the workspace's mailbox"),
 });
+export type PostInput = z.infer<typeof PostZ>;
+
+/** What SAP derives on a line: never sent on a create. */
+const DERIVED = new Set(["LineNum", "LineTotal", "VisualOrder", "LineStatus", "RemainingOpenQuantity", "Price", "GrossTotal", "OpenAmount", "DocEntry"]);
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A line as SAP takes it: SAP's derived fields and empty values out. */
+const sapLine = (l: DocLine): Line =>
+  Object.fromEntries(Object.entries(l).filter(([k, v]) => !DERIVED.has(k) && v !== undefined && v !== null && v !== ""));
+
+// --- the configurations ----------------------------------------------------------------------------------
+
+/** Every model's quote item of the tenant, upper case: a line on one is a configured line. */
+async function quoteItems(tenantId: string): Promise<Map<string, string>> {
+  const rows = await db.select({ id: configModel.id, code: sql<string | null>`${configModel.definition}->'pricing'->>'quoteItemCode'` })
+    .from(configModel).where(eq(configModel.tenantId, tenantId));
+  return new Map(rows.flatMap((r) => (r.code ? [[r.code.trim().toUpperCase(), r.id] as const] : [])));
+}
+
 /**
- * The command id of posting this draft as it stands, and the U_CF_Key the post writes: the same state retried
- * yields the same id (a retry must never make a second SAP document), a changed one a new id. Keyed on what is
- * quoted, never a counter: the draft (header and lines), every block's state in any order, and the quotation
- * itself (two identical drafts are two quotations).
+ * The configurations the lines name, checked and brought up to date, in order of first appearance: each this
+ * tenant's, of no quotation yet (or of `quotationId`, the portal draft this posts), its lines the copy it holds (the
+ * form sends them first, configs.calculate), calculated, and with a design picked when it has several. A line on a
+ * quote item must be in one, and a configured line on its model's item. Every refusal names the line or the
+ * configuration.
  */
-export function quotationCommandId(input: {
-  tenantId: string; quotationId: string; draft: QuotationDraft | null; blocks: BlockState[];
-}): string {
-  const blocks = [...input.blocks].sort((a, b) => a.configId.localeCompare(b.configId)).map(blockPart);
-  return sha(`${input.tenantId}|${canonicalJson({ quotationId: input.quotationId, draft: input.draft, blocks })}`);
-}
-
-const commandIdFor = (tenantId: string, q: Quotation, blocks: ConfigurationRow[]) =>
-  quotationCommandId({ tenantId, quotationId: q.id, draft: q.draft, blocks: blocks.map(stateOf) });
-
-async function load(tenantId: string, id: string) {
-  const [q] = await db.select().from(quotation).where(and(eq(quotation.id, id), eq(quotation.tenantId, tenantId))).limit(1);
-  if (!q) throw new ORPCError("NOT_FOUND");
-  const blocks = await db.select().from(configuration).where(eq(configuration.quotationId, id))
-    .orderBy(asc(configuration.createdAt), asc(configuration.id));
-  return { q, blocks };
-}
-
-/** The command id the form posts with (QuotationView.commandId). The caller has fenced the quotation. */
-export async function currentCommandId(tenantId: string, id: string): Promise<string> {
-  const { q, blocks } = await load(tenantId, id);
-  return commandIdFor(tenantId, q, blocks);
-}
-
-// --- the payload -----------------------------------------------------------------------------------------
-
-/** A plain line as SAP takes it. An empty description is SAP's (the item's name). A new item posts on the
- *  workspace's generic new item, its own code in U_CF_ItemCode — what the order copy makes the real item of. */
-function plainLine(l: Exclude<DraftLine, { kind: "block" }>, newItemCode: string | null): Line {
-  const common = {
-    ...(l.ItemDescription ? { ItemDescription: l.ItemDescription } : {}), Quantity: l.Quantity,
-    ...(l.UnitPrice === undefined ? {} : { UnitPrice: l.UnitPrice }),
-  };
-  if (l.kind === "item") return { ItemCode: l.ItemCode, ...common };
-  if (!newItemCode) throw bad("NEW_ITEM_NOT_SET");
-  return { ItemCode: newItemCode, ...common, ...(l.code ? { [ITEM_UDF]: l.code } : {}) };
-}
-
-/** A block's lines and engineered totals, priced live; a refusal names the block. */
-async function blockLines(tenantId: string, b1: B1Transport, block: ConfigurationRow) {
-  try {
-    const { model, lookups } = await liveEngine(tenantId, block);
-    const sapItems = await viaB1(() => sapItemsOf(b1, block, model.definition));
-    return quoteBlock(block, model.definition, lookups, sapItems);
-  } catch (e) {
-    if (e instanceof ORPCError) throw new ORPCError(e.code, { message: `${block.name}: ${e.message}`, data: e.data });
-    throw e;
+async function checkedConfigs(tenantId: string, lines: DocLine[], quotationId: string | null): Promise<ConfigurationRow[]> {
+  const items = await quoteItems(tenantId);
+  const ids = [...new Set(lines.flatMap((l) => (l.U_CF_Config ? [l.U_CF_Config] : [])))];
+  const rows = ids.length ? await db.select().from(configuration).where(and(eq(configuration.tenantId, tenantId), inArray(configuration.id, ids))) : [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  lines.forEach((l, i) => {
+    const model = items.get(l.ItemCode.trim().toUpperCase());
+    if (!l.U_CF_Config) {
+      if (model) throw bad("QUOTE_ITEM_NOT_CONFIGURED", i + 1, l.ItemCode);
+      return;
+    }
+    const c = byId.get(l.U_CF_Config);
+    if (!c || c.quotationId !== quotationId) throw bad("QUOTE_CONFIG_FOREIGN", i + 1);
+    if (model !== c.modelId) throw bad("CONFIGURE_NOT_CONFIGURABLE", i + 1, l.ItemCode);
+  });
+  const out: ConfigurationRow[] = [];
+  for (const id of ids) {
+    const at = lines.findIndex((l) => l.U_CF_Config === id) + 1;
+    // A stale calculation (a price sync, a model edit) is brought up to date first, as a read would.
+    const calc = await calculateProject(tenantId, id);
+    const [c] = await db.select().from(configuration).where(eq(configuration.id, id));
+    if (!c || c.quotationId !== quotationId) throw bad("QUOTE_CONFIG_FOREIGN", at);
+    if (JSON.stringify(linesOf(c.tables)) !== JSON.stringify(engineRows(regularOf(lines, id)))) throw bad("QUOTE_CONFIG_STALE", at);
+    if (calc.state !== "current") throw bad("QUOTE_NEEDS_CALCULATION", at);
+    if (pickOf(pricedOf(c)) === null) throw bad("QUOTE_NEEDS_SELECTION", at);
+    out.push(c);
   }
+  return out;
 }
 
-type Totals = Map<string, { value: number; cost: number }>;
-
-/**
- * A draft as a Quotations create body: its header as stored (but CardName: SAP names the partner from CardCode,
- * and the Quotations profile does not take it), its plain lines, and each block's lines where its line stands.
- * `totals`: each block's engineered value and cost. Blocks are priced in the company's local currency, so a
- * quotation with one is in it unless the draft says otherwise; one of plain lines alone keeps SAP's default.
- */
-async function buildPayload(tenantId: string, b1: B1Transport, q: Quotation, blocks: ConfigurationRow[]):
-  Promise<{ body: Record<string, unknown>; totals: Totals }> {
-  if (!q.draft) throw bad("DRAFT_POSTED");
-  const byId = new Map(blocks.map((b) => [b.id, b]));
-  const placed = q.draft.lines.flatMap((l) => (l.kind === "block" ? [byId.get(l.configId)] : []));
-  if (placed.some((b) => !b)) throw bad("DRAFT_BLOCKS");
-  const built = new Map(await Promise.all(placed.map(async (b) => [b!.id, await blockLines(tenantId, b1, b!)] as const)));
-  const newItemCode = q.draft.lines.some((l) => l.kind === "new") ? await newItemCodeOf(tenantId) : null;
-  const lines = q.draft.lines.flatMap((l) => (l.kind === "block" ? built.get(l.configId)!.lines : [plainLine(l, newItemCode)]));
-  const { CardName: _name, ...header } = q.draft.header;
-  const currency = header.DocCurrency ?? (built.size ? await tenantCurrency(tenantId) : null);
-  return {
-    body: { ...header, ...(currency ? { DocCurrency: currency } : {}), DocumentLines: lines },
-    totals: new Map([...built].map(([id, r]) => [id, { value: r.value, cost: r.cost }])),
-  };
+/** What a configuration adds to the quotation as posted: its regular lines' total, and the picked design's cost
+ *  at the regular quantity. */
+function quotedFigures(c: ConfigurationRow, posted: DocLine[]) {
+  const pick = pickOf(pricedOf(c))!;
+  const batch = engineBatches(linesOf(c.tables), c.batches)[0]!;
+  const cost = (c.candidates[pick]?.perBatch.find((b) => b.batchQty === batch)?.outputs.unitCost ?? 0) * batch;
+  const value = regularOf(posted, c.id).reduce((a, l) => a + round2((l.UnitPrice ?? 0) * l.Quantity), 0);
+  return { pick, value, cost };
 }
 
 // --- SAP reads -------------------------------------------------------------------------------------------
 
-/** What `enterFixed`'s list fields and the mail read off a quotation found by its key. */
+/** What the side's list fields and the mail read off a quotation found by its key. */
 const FOUND_SELECT = ["DocEntry", "DocNum", "CardCode", "CardName", "SalesPersonCode", "DocTotal", "DocCurrency"];
 
 /** The quotation an earlier call wrote with `key`: we POSTed, B1 created it, the answer never arrived. */
 async function foundByKey(b1: B1Transport, key: string): Promise<Line | undefined> {
-  const filter = `${DEDUP_UDF} eq '${key}'`;
+  const filter = `${DEDUP_UDF} eq '${key.replace(/'/g, "''")}'`;
   const res = await viaB1(() => b1.readEntitySet("Quotations", { filter, select: FOUND_SELECT, top: 1 }).catch((e) => {
     // Only a 400 means "no such property"; an unreachable agent or a rejected session keeps its own status.
     if (e instanceof B1Error && e.status === 400) throw bad("QUOTE_CHECK_NO_UDF", DEDUP_UDF, e.message);
@@ -144,70 +116,9 @@ async function foundByKey(b1: B1Transport, key: string): Promise<Line | undefine
   return rowsOf(res.data)[0] as Line | undefined;
 }
 
-// --- quoted ----------------------------------------------------------------------------------------------
-
-/** The quotation enters `quoted` linked to `doc` — its draft gone, its list fields SAP's — with every block's
- *  inputs frozen, and the blocks priced for this write freezing their pick and figures in the same transaction.
- *  `wrote`: this call made the SAP write, from the quotation as it stood at `q.updatedAt`. */
-async function enterQuoted(tenantId: string, userId: string, q: Quotation, blocks: ConfigurationRow[], totals: Totals,
-  doc: Line, o: { company: string | null; wrote: boolean }) {
-  const docEntry = Number(doc.DocEntry);
-  if (!Number.isFinite(docEntry)) throw new ORPCError("BAD_GATEWAY", { message: t("QUOTE_NO_DOCENTRY") });
-  const docNum = doc.DocNum === undefined || doc.DocNum === null ? null : Number(doc.DocNum);
-  const value = typeof doc.DocTotal === "number" ? doc.DocTotal : [...totals.values()].reduce((a, x) => a + x.value, 0);
-  await enterFixed(tenantId, q.id, "quoted", {
-    docEntry, docNum, value, company: o.company, inputs: Object.fromEntries(blocks.map((b) => [b.id, inputsOf(b)])),
-  }, userId, { draft: null, b1DocEntry: docEntry, b1Company: o.company, quotedAt: new Date(), ...listFieldsOf(doc) }, async (tx, before) => {
-    // An edit landing between `assertUnchanged` and this lock is not in the SAP document. SAP has the document, so
-    // it is recorded all the same; the edit is reported, never dropped in silence. A customer's Withdraw in that
-    // window is undone the same way: refusing would leave the SAP quotation orphaned and the draft private, out of
-    // staff's reach; instead it is quoted, which the `quoted` event tells the customer.
-    if (o.wrote && before.updatedAt.getTime() !== q.updatedAt.getTime())
-      console.warn(`[quotations] ${q.id} changed while SAP quotation ${docEntry} was written: that change is not in it`);
-    for (const b of blocks) {
-      const total = totals.get(b.id);
-      if (total) await tx.update(configuration).set({
-        selection: effectiveSelection(b), quotedValue: total.value.toFixed(4), quotedCost: total.cost.toFixed(4),
-      }).where(eq(configuration.id, b.id));
-    }
-  });
-  return { docEntry, docNum };
-}
-
-/** The quotation and its blocks still as read (every writer of either bumps `updated_at`): a draft edit or a block
- *  change after the payload was built is refused here, before SAP has anything — the cheap place to catch it. */
-async function assertUnchanged(q: Quotation) {
-  const [r] = await db.select({ updatedAt: quotation.updatedAt }).from(quotation).where(eq(quotation.id, q.id));
-  if (r?.updatedAt.getTime() !== q.updatedAt.getTime()) throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
-}
-
-/** Totals for adopting a document a lost answer left in SAP: the blocks priced if they still price, else none.
- *  The document is what was quoted, and its DocTotal is read off it; a block become unquotable since must not stop
- *  the adoption. */
-const bestEffort = (p: Promise<{ totals: Totals }>): Promise<Totals> => p.then((r) => r.totals, () => new Map());
-
-const stale = () => new ORPCError("CONFLICT", { message: t("QUOTE_STATE_CHANGED"), data: { reason: "STATE_CHANGED" } });
-
-// --- post ------------------------------------------------------------------------------------------------
-
-/** The poster's start: the user's SAP access (fails closed for a customer), a draft still writable
- *  (`assertWritable`), and one connector for the whole write — so a company switch mid-way is the agent's 409,
- *  never a write to another company. */
-async function begin(tenantId: string, userId: string, id: string) {
-  const access = await staffAccessOf(tenantId, userId);
-  // Every post, its recovery included (§5.3): checked before any read, never only in prepareWrite.
-  if (!canWrite(access, "Quotations")) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", "Quotations") });
-  const actor: Actor = { userId, side: "internal" };
-  await assertWritable(tenantId, id, actor);
-  const [{ q, blocks }, conn] = await Promise.all([load(tenantId, id), tenantConnector(tenantId)]);
-  const ctx: WriteCtx = { tenantId, b1: conn.b1, companyDb: conn.companyDb, userId, access };
-  return { q, blocks, ctx };
-}
-
-/** One find-then-create per U_CF_Key at a time, across processes: two posts of one draft at once would both miss
- *  `foundByKey` and both create, leaving a second SAP quotation with the same key. The later one waits here, then
- *  finds the first's document and adopts it. A transaction-scoped advisory lock held over the SAP round trip (and a
- *  pooled connection with it): only posts of the same draft wait on it. */
+/** One find-then-create per U_CF_Key at a time, across processes: two posts of one form at once would both miss
+ *  `foundByKey` and both create. The later one waits here, then finds the first's document and adopts it. A
+ *  transaction-scoped advisory lock held over the SAP round trip: only posts of the same form wait on it. */
 async function oneWriter<T>(key: string, run: () => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
@@ -215,41 +126,85 @@ async function oneWriter<T>(key: string, run: () => Promise<T>): Promise<T> {
   });
 }
 
+// --- post ------------------------------------------------------------------------------------------------
+
 /**
- * Post a staff-visible draft to SAP as a Sales Quotation (§5.3): the customer required, the SAP access checked
- * (`prepareWrite`), the U_CF_Key check-then-create, then `quoted`. `notify`: a quotation of staff's own goes to
- * the customer from the workspace's mailbox, as any posted document; a client's is answered through the portal
- * (the `quoted` event's notification), never from the mailbox.
+ * Post the create form (§5.6): SAP access (Write on Quotations), a portal draft still staff's to post, the
+ * configurations checked and every configured line re-priced, the U_CF_Key check-then-create, then the side at
+ * `quoted` with its configurations linked. A retry with the same `commandId` adopts the document the first wrote.
+ * `notify`: a quotation of staff's own goes to the customer from the workspace's mailbox; a portal customer's is
+ * answered through the portal (the `quoted` event's notification).
  */
-export async function postQuotation(tenantId: string, userId: string, input: { id: string; commandId: string; notify?: boolean }):
-  Promise<{ docEntry: number; docNum: number | null; mail: MailAnswer }> {
-  const { q, blocks, ctx } = await begin(tenantId, userId, input.id);
-  if (!q.draft) throw bad("DRAFT_POSTED");
-  if (!q.draft.header.CardCode) throw bad("QUOTE_NEEDS_CUSTOMER");
-  const commandId = commandIdFor(tenantId, q, blocks);
-  if (commandId !== input.commandId) throw stale();
-  const { prior, doc, posted } = await oneWriter(commandId, async () => {
-    // A lost answer first (or a post of the same draft that won the lock): SAP has the quotation, and adopting it
-    // needs no payload built again.
-    const prior = await foundByKey(ctx.b1, commandId);
-    let doc: Line;
-    let totals: Totals;
+export async function postQuotation(tenantId: string, userId: string, input: PostInput):
+  Promise<{ docEntry: number; docNum: number | null; id: string; mail: MailAnswer }> {
+  const access = await staffAccessOf(tenantId, userId);
+  if (!canWrite(access, "Quotations")) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", "Quotations") });
+  const quotationId = input.quotationId ?? null;
+  let draftHeader: QuotationHeader | undefined;
+  if (quotationId) {
+    const w = await assertWritable(tenantId, quotationId, { userId, side: "internal" });
+    const [q] = await db.select({ draft: quotation.draft }).from(quotation).where(eq(quotation.id, quotationId));
+    if (!w.fromPortal || !q?.draft) throw bad("DRAFT_POSTED");
+    draftHeader = q.draft.header;
+  }
+  const { CardName: _name, ...header } = input.header;
+  if (!header.CardCode) throw bad("QUOTE_NEEDS_CUSTOMER");
+  if (draftHeader && header.CardCode !== draftHeader.CardCode) throw bad("PORTAL_CUSTOMER_IS_CLIENTS");
+  const conn = await tenantConnector(tenantId);
+  const ctx: WriteCtx = { tenantId, b1: conn.b1, companyDb: conn.companyDb, userId, access };
+
+  const { doc, configs, lines, wrote } = await oneWriter(input.commandId, async () => {
+    // A lost answer first (or a post of the same form that won the lock): SAP has the quotation.
+    const prior = await foundByKey(ctx.b1, input.commandId);
     if (prior) {
-      doc = prior;
-      totals = await bestEffort(buildPayload(tenantId, ctx.b1, q, blocks));
-    } else {
-      const built = await buildPayload(tenantId, ctx.b1, q, blocks);
-      const prepared = await prepareWrite(ctx, "profile", { op: "create", entity: "Quotations", data: { ...built.body, [DEDUP_UDF]: commandId } });
-      await assertUnchanged(q);
-      doc = (await postWrite(ctx, prepared)).row;
-      totals = built.totals;
+      // Its configurations, linked by the first call or not yet: those of the lines still free are linked now.
+      const ids = [...new Set(input.lines.flatMap((l) => (l.U_CF_Config ? [l.U_CF_Config] : [])))];
+      const configs = ids.length ? await db.select().from(configuration).where(and(eq(configuration.tenantId, tenantId),
+        inArray(configuration.id, ids), quotationId ? eq(configuration.quotationId, quotationId) : isNull(configuration.quotationId))) : [];
+      return { doc: prior, configs, lines: input.lines, wrote: false };
     }
-    return { prior, doc, posted: await enterQuoted(tenantId, userId, q, blocks, totals, doc, { company: ctx.companyDb, wrote: !prior }) };
+    const configs = await checkedConfigs(tenantId, input.lines, quotationId);
+    const lines = configs.reduce((ls, c) => priceLines(ls, pricedOf(c)), input.lines);
+    // Configured lines are priced in the company's local currency, so a quotation with one is in it unless the
+    // header says otherwise; one of plain lines alone keeps SAP's default.
+    const currency = header.DocCurrency ?? (configs.length ? await tenantCurrency(tenantId) : null);
+    const body = { ...header, ...(currency ? { DocCurrency: currency } : {}), DocumentLines: lines.map(sapLine), [DEDUP_UDF]: input.commandId };
+    const prepared = await prepareWrite(ctx, "profile", { op: "create", entity: "Quotations", data: body });
+    return { doc: (await postWrite(ctx, prepared)).row, configs, lines, wrote: true };
   });
-  const mail: MailAnswer = input.notify && !q.fromPortal ? await afterPost({
+
+  const docEntry = Number(doc.DocEntry);
+  if (!Number.isFinite(docEntry)) throw new ORPCError("BAD_GATEWAY", { message: t("QUOTE_NO_DOCENTRY") });
+  const docNum = doc.DocNum === undefined || doc.DocNum === null ? null : Number(doc.DocNum);
+  const figures = new Map(configs.map((c) => [c.id, wrote ? quotedFigures(c, lines) : null]));
+  const value = typeof doc.DocTotal === "number" ? doc.DocTotal : [...figures.values()].reduce((a, f) => a + (f?.value ?? 0), 0);
+  const inputs = Object.fromEntries(configs.map((c) => [c.id, inputsOf(c)]));
+  // In the side's transaction: the configurations become its own, their figures frozen.
+  const link = async (tx: Parameters<NonNullable<Parameters<typeof enterFixed>[6]>>[0], id: string) => {
+    for (const c of configs) {
+      const f = figures.get(c.id);
+      await tx.update(configuration).set({
+        quotationId: id,
+        ...(f ? { selection: { candidateIdx: f.pick }, quotedValue: f.value.toFixed(4), quotedCost: f.cost.toFixed(4) } : {}),
+      }).where(and(eq(configuration.id, c.id), or(isNull(configuration.quotationId), eq(configuration.quotationId, id))));
+    }
+  };
+  let id: string;
+  const set = { draft: null, b1DocEntry: docEntry, b1Company: ctx.companyDb, quotedAt: new Date(), ...listFieldsOf(doc) };
+  if (quotationId) {
+    await enterFixed(tenantId, quotationId, "quoted", { docEntry, docNum, value, company: ctx.companyDb, inputs }, userId, set, (tx) => link(tx, quotationId));
+    id = quotationId;
+  } else {
+    // Every SAP answer names its company (b1.ts adoptCompany): none here is a broken agent, not a user's mistake.
+    if (!ctx.companyDb) throw new Error("posted to SAP with no company known");
+    id = await adoptPosted(tenantId, ctx.companyDb, docEntry, listFieldsOf(doc), userId, { quoted: { docNum, value, inputs }, also: link });
+  }
+  if (input.dealId) await linkQuotation(tenantId, input.dealId, id);
+  const mail: MailAnswer = input.notify && !quotationId ? await afterPost({
     tenantId, userId, b1: ctx.b1, companyDb: ctx.companyDb, entity: "Quotations",
-    doc: prior ? { DocEntry: posted.docEntry } : doc, // the dedup path read a few fields: afterPost reads it
-    quotations: async () => [q.id],
+    doc: wrote ? doc : { DocEntry: docEntry }, // the dedup path read a few fields: afterPost reads it
+    quotations: async () => [id],
   }) : null;
-  return { ...posted, mail };
+  return { docEntry, docNum, id, mail };
 }
+

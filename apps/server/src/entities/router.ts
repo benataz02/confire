@@ -192,7 +192,7 @@ export const entitiesRouter = {
     .handler(async ({ input, context }) => {
       assertCopyAccess(await context.sapAccess(), input);
       const b1 = await b1Of(context.tenantId);
-      const { flow, sources, make } = await planCopy(context.tenantId, b1, input);
+      const { flow, sources, make } = await planCopy(b1, input);
       const schema = await viaB1(() => entitySchema(context.tenantId, b1, flow.target)).catch(bad);
       let draft;
       try {

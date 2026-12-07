@@ -6,7 +6,7 @@ import { auth } from "./auth.ts";
 import { router } from "../orpc/router.ts";
 import { portalRouter } from "../portal/orpc/router.ts";
 import { serve } from "./serve.ts";
-import { makeBlock, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
+import { makeConfiguration, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
 // The procedures as plain HTTP under /api/openapi (serve.ts): the docs and spec for signed-in users
 // only, and every procedure behind the same builder it has on /rpc.
@@ -53,9 +53,7 @@ test("a block's view is plain JSON: get over /api/openapi is get over RPC", asyn
   const { tenantId, slug } = await makeTenant();
   const { userId, cookie } = await makeUser("admin", tenantId);
   const [m] = await db.insert(configModel).values({ tenantId, name: TEST_MODEL.name, definition: TEST_MODEL }).returning({ id: configModel.id });
-  const { configId } = await makeBlock(tenantId, (await makeQuotation(tenantId, { cardCode: "C1" })).id, m!.id, {
-    name: "Plain", entries: { material: "steel" }, batches: [100, 500], tables: TEST_ITEMS, createdBy: userId,
-  });
+  const { configId } = await makeConfiguration(tenantId, m!.id, { quotationId: (await makeQuotation(tenantId, { cardCode: "C1" })).id, name: "Plain", entries: { material: "steel" }, batches: [100, 500], createdBy: userId });
   const p = { id: configId };
   const headers = tenantHeaders(slug, cookie);
   await call(router.configs.get, { id: p.id }, { context: { headers } }); // the first read calculates

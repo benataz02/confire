@@ -13,7 +13,7 @@ import { proposed, untilAsked } from "../assistant/route.ts";
 import { appendMessages, newThread } from "../assistant/threads.ts";
 import { AUTO_WRITE_KEY, readsClientContent } from "../assistant/auto.ts";
 import { storePreset } from "../access/sap-access.ts";
-import { call, makeBlock, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { addComment } from "../lifecycle/lifecycle.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
@@ -374,9 +374,9 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     // A quotation from the portal taints the chat of any of its blocks, and any run that reads it or a block of it.
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     const theirs = await makeQuotation(w.tenantId, { fromPortal: true, cardCode: "C1" });
-    const { configId: req } = await makeBlock(w.tenantId, theirs.id, m!.id, { name: "Their block" });
+    const { configId: req } = await makeConfiguration(w.tenantId, m!.id, { quotationId: theirs.id, name: "Their block" });
     const ours = await makeQuotation(w.tenantId, { cardCode: "C1", b1DocEntry: 77 });
-    const { configId: own } = await makeBlock(w.tenantId, (await makeQuotation(w.tenantId, { cardCode: "C1" })).id, m!.id, { name: "Ours" });
+    const { configId: own } = await makeConfiguration(w.tenantId, m!.id, { quotationId: (await makeQuotation(w.tenantId, { cardCode: "C1" })).id, name: "Ours" });
     const [rt] = await db.insert(assistantThread).values({ tenantId: w.tenantId, userId: w.u.userId, configurationId: req }).returning({ id: assistantThread.id });
     expect("proposal" in (await write({ context: { headers: w.headers, assistantThreadId: rt!.id } }))).toBe(true);
     expect(await readsClientContent(w.tenantId, "configs_get", { id: req })).toBe(true);

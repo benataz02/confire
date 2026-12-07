@@ -93,7 +93,6 @@ export const en = {
   NOTICE_SYNC_NEVER: "'{0}' has not been synced yet",
   PRICE_LIST_NAME: "Price list {0}",
   PRICE_LIST_NOT_READ: "Price list {0} has not been read from SAP yet: the lines are priced once it is",
-  QUOTE_BLOCK_UNPRICED: "This block could not be priced just now: try again later",
   NOTICE_CAPPED: "Stopped at {0} candidates — set more parameters",
   NOTICE_CAPPED_WIDEST: "Stopped at {0} candidates — set more parameters ({1} has {2} options)",
   NOTICE_UNPRICED_LIST: "No price for {0} in price list {1} — its material is costed at 0",
@@ -104,18 +103,11 @@ export const en = {
 
   // Quotations: posting and blocks (quotations/post.ts, config-quote.ts)
   QUOTE_NEEDS_CUSTOMER: "Customer is required before quoting",
-  QUOTE_NEEDS_CALCULATION: "Calculate the configuration before quoting",
-  NEW_ITEM_NOT_SET: "A new item needs the workspace's generic new item: set it in Settings → SAP",
-  NEW_ITEM_NOT_FOUND: "{0} is not an item in SAP",
-  NEW_ITEM_NO_CODE: "Give the new item a code before ordering it (line {0})",
-  QUOTE_INCOMPLETE: "Complete the configuration before quoting: {0}",
-  QUOTE_NEEDS_SELECTION: "Select at least one candidate before quoting",
-  QUOTE_NO_CANDIDATE: "No candidate at index {0}",
-  QUOTE_NO_ITEMS: "{0}: no row has a quantity above 0 for a batch of {1}, so the quotation would have no lines",
+  QUOTE_NEEDS_CALCULATION: "Line {0}: complete and calculate its configuration before saving",
+  QUOTE_NEEDS_SELECTION: "Line {0}: pick one design in its configuration before saving",
   SELECTION_MISMATCH: "Selection does not match the calculated candidate/batch options",
   CONFIGURE_NOT_CONFIGURABLE: "Line {0}: only lines on the model's quote item {1} can be configured",
   SELECTION_DUPLICATE: "Duplicate candidate/batch pair",
-  QUOTE_STATE_CHANGED: "The selection changed since this quotation was prepared — review it and post again",
   QUOTE_CHECK_NO_UDF: "Cannot check for an existing quotation: {0} is missing from Sales Quotation in SAP. Create it (alphanumeric, length 64) and try again. ({1})",
   QUOTE_NO_DOCENTRY: "SAP created the quotation but returned no DocEntry",
 
@@ -243,7 +235,6 @@ export const en = {
   // The portal's quotations (portal/orpc/quotations.ts)
   QUOTE_EMPTY: "Add at least one line before sending",
   QUOTE_ITEM_NOT_ORDERED: "Your company has not ordered these items before: {0}. Add them as new items",
-  QUOTE_BLOCK_NOT_CALCULATED: "Complete and calculate before sending: {0}",
 
   // Files (files.ts, assistant/files.ts)
   FILE_LOGO_TOO_LARGE: "A logo can be up to 1 MB",
@@ -324,4 +315,12 @@ export const en = {
   NO_GRANT: "Confire is by invitation: ask for a demo at confire.ai.",
   DEMO_REQUEST_IMPERSONATING: "An operator signed in as a member cannot ask for a demo on their behalf.",
   GRANT_OPEN: "{0} already has an open invitation",
+  QUOTE_ITEM_NOT_CONFIGURED: "Line {0}: {1} is a configurable item — configure the line (Configure) before saving",
+  QUOTE_CONFIG_FOREIGN: "Line {0}: its configuration belongs to another quotation",
+  QUOTE_CONFIG_STALE: "Line {0}: its configuration has not caught up with the lines yet — wait for its price and save again",
+  CONFIGURED_NO_PART_CODE: "Give each configured line a part code before ordering it (line {0})",
+  CONFIGURED_ITEM_CHANGED: "A configured line keeps its model's item: {0}",
+  CONFIGURE_REFUSED: "Configure takes lines of one model's item, in at most one configuration",
+  QUOTE_CONFIG_NOT_CALCULATED: "Complete and calculate before sending: {0}",
+  QUOTE_CONFIG_UNPRICED: "This configuration could not be priced just now: try again later",
 };

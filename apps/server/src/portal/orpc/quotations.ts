@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import {
   db, configModel, configuration, quotation, quotationEvent, canEdit, canSubmit, canWithdraw, lifecycleOf,
   DraftLineZ, ListQueryZ, PortalHeaderZ, SAP_MADE,
-  type FrozenInputs, type PortalPrice, type QuotationHeader, type ViewLine,
+  type DocLine, type FrozenInputs, type PortalPrice, type QuotationHeader,
 } from "@confire/db";
 import { escapeLiteral, readPages } from "@confire/b1";
 import { formState, referencedTables } from "@confire/config-engine";
@@ -17,7 +17,7 @@ import {
   declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows,
 } from "../projection.ts";
 import { quotationView, refOf, refZ, type QuotationRef } from "../../quotations/view.ts";
-import { addBlock, bad, createDraft, deleteDraft, patchDraft, removeBlock } from "../../quotations/drafts.ts";
+import { bad, configureDraft, createDraft, deleteDraft, patchDraft } from "../../quotations/drafts.ts";
 import { quotationDocuments, quotationProgress, timelineEvents } from "../../quotations/timeline.ts";
 import {
   addComment, beasOf, fenced, lifecycleFor, move, sidesOf, stateOf, submit, withdraw,
@@ -26,20 +26,21 @@ import { stepViewOf } from "../../lifecycle/lifecycle-sql.ts";
 import { sideFor } from "../../lifecycle/walk.ts";
 import { actorOf, proof, type Seat } from "../proof.ts";
 import {
-  keepsCandidates, liveProject, loadModel, QueryPageZ, queryTablePage, writableBlock, writeBlock,
+  batchesOf, keepsCandidates, linesOf, liveProject, loadModel, QueryPageZ, queryTablePage, writableConfig, writeConfig,
 } from "../../configurator/config-project.ts";
-import { PatchZ, defaultQuantities, patchColumns, patchProblems, touchesEngine } from "../../configurator/config-patch.ts";
+import { PatchZ, patchColumns, patchProblems, touchesEngine } from "../../configurator/config-patch.ts";
 import { readRows } from "../../entities/entity-read.ts";
 import { printDocument } from "../../documents/print.ts";
 import { compileListSql, compileQuery, type SqlFields } from "../../platform/list-sql.ts";
 import { DEFAULT_PAGE, tenantConnector, viaB1 } from "../../sap/b1.ts";
 import { t } from "../../platform/i18n/index.ts";
 
-// The customer's quotations (quotations spec §5.7): its company's drafts, and every SAP quotation of its CardCode
+// The customer's quotations (quotations spec §5.7; configure-lines spec §5.8): its company's drafts, and every SAP
+// quotation of its CardCode
 // whoever made it, on one fence — a draft by the CardCode its creation locked (`draft.header.CardCode`), a posted
 // one by a live SAP read of its CardCode (`proof`), never by Confire's list fields. The session's company is the
 // only CardCode here (portal/orpc/base.ts), never an input. Reads are any seat's, writes a buyer's or owner's;
-// configured blocks need the Configurator besides the Portal. The rules are the staff side's own modules —
+// configured lines need the Configurator besides the Portal. The rules are the staff side's own modules —
 // quotations/ (drafts, the view, the timeline), lifecycle/ (moves, submit, withdraw) — this file fences and shapes.
 
 const configuratorReads = portalMemberProcedure.use(requirePortalConfigurator);
@@ -61,31 +62,22 @@ const ownDrafts = (cardCode: string) => and(
 // --- the view --------------------------------------------------------------------------------------------
 
 
-/** A line as the customer may read it. A block's `issue` is staff's words (a formula's error, a price list's
- *  number) and never leaves: why a block is not ready is blocks.get's `calcError`. A block's lines are SAP's only
- *  (view.ts builds no parts for a customer). The supplier's document fields (Settings → Portal, doc-fields.ts) say
- *  which of ItemCode, UnitPrice and LineTotal show; a hidden ItemCode is "" on every kind of line, and a new item's
- *  own code (U_CF_ItemCode, the item it becomes) is gone with it. */
-function portalLine(l: ViewLine, shows: (field: string) => boolean): ViewLine {
-  const code = (c: string | null) => (shows("ItemCode") ? c : "");
-  if (l.kind === "block") {
-    return {
-      ...l, issue: null,
-      lines: l.lines.map((b) => ({
-        ...b, ItemCode: code(b.ItemCode)!,
-        UnitPrice: shows("UnitPrice") ? b.UnitPrice : null, LineTotal: shows("LineTotal") ? b.LineTotal : null,
-      })),
-    };
-  }
+/** A line as the customer may read it: the supplier's document fields (Settings → Portal, doc-fields.ts) say which
+ *  of ItemCode, UnitPrice and LineTotal show; a hidden ItemCode is "" and the part code (U_CF_ItemCode, the item a
+ *  configured line becomes) goes with it. The calculated price is the supplier's working figure, never shown. */
+function portalLine(l: DocLine, shows: (field: string) => boolean): DocLine {
+  const { U_CF_CalcPrice: _calc, U_CF_ItemCode: part, UnitPrice, LineTotal, ...rest } = l;
   return {
-    ...l, ItemCode: code(l.ItemCode), code: shows("ItemCode") ? l.code : null,
-    UnitPrice: shows("UnitPrice") ? l.UnitPrice : null, LineTotal: shows("LineTotal") ? l.LineTotal : null,
+    ...rest, ItemCode: shows("ItemCode") ? l.ItemCode : "",
+    ...(shows("ItemCode") && part !== undefined ? { U_CF_ItemCode: part } : {}),
+    ...(shows("UnitPrice") && UnitPrice !== undefined ? { UnitPrice } : {}),
+    ...(shows("LineTotal") && LineTotal !== undefined ? { LineTotal } : {}),
   };
 }
 
 /**
- * The quotation form's view (quotations/view.ts), cut for the customer: prices by the portal's rule (a draft's plain
- * lines none, a block's never per part; a posted quotation SAP's), no command id, and the customer's rights. Once the quotation is not the customer's to edit (sent, or posted), its header and lines go
+ * The quotation's view (quotations/view.ts), cut for the customer: prices by the portal's rule (a draft's lines none
+ * but an indicative model's; a posted quotation SAP's), and the customer's rights. Once the quotation is not the customer's to edit (sent, or posted), its header and lines go
  * through the supplier's document fields: staff may have written Comments, and B1's remarks often hold internal
  * notes. While it edits its own draft the customer reads everything it wrote.
  */
@@ -111,7 +103,7 @@ async function portalView(c: Seat, ref: QuotationRef) {
     }
   }
   return {
-    ...v, header, lines: v.lines.map((l) => portalLine(l, shows)), commandId: null,
+    ...v, header, lines: v.lines.map((l) => portalLine(l, shows)),
     canEdit: editable, canSubmit: canSubmit(state, "client"), canWithdraw: canWithdraw(state, "client"),
   };
 }
@@ -216,10 +208,11 @@ const frozenPrices = async (quotationId: string, configId: string): Promise<Port
   (await lastSubmitted(quotationId))?.prices?.[configId] ?? null;
 
 /**
- * The customer sends its private draft (§5.7), checked here, at the trust boundary, on the draft it read
- * (`expectUpdatedAt`; lifecycle.ts' submit re-checks it under the lock): at least one line; every existing item
- * one its own company ordered before (one live read); every block calculated. A refusal names what to fix. The
- * submit freezes each indicative block's figures — what the customer saw.
+ * The customer sends its private draft (configure-lines spec §5.8), checked here, at the trust boundary, on the draft
+ * it read (`expectUpdatedAt`; lifecycle.ts' submit re-checks it under the lock): at least one line; every item one
+ * its own company ordered before (one live read), or a published model's quote item on a configured line; every
+ * configuration calculated. A refusal names what to fix. The submit freezes each indicative configuration's figures
+ * — what the customer saw.
  */
 async function submitDraft(c: Seat, id: string, expectUpdatedAt: Date) {
   const actor = actorOf(c);
@@ -229,30 +222,33 @@ async function submitDraft(c: Seat, id: string, expectUpdatedAt: Date) {
     throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
   const lines = row!.draft.lines;
   if (!lines.length) throw bad("QUOTE_EMPTY");
-  const items = [...new Set(lines.flatMap((l) => (l.kind === "item" ? [l.ItemCode] : [])))];
-  if (items.length) {
-    const known = new Set((await orderedBefore(c.tenantId, c.cardCode)).map((i) => i.ItemCode));
-    const unknown = items.filter((code) => !known.has(code));
-    if (unknown.length) throw bad("QUOTE_ITEM_NOT_ORDERED", unknown.join(", "));
-  }
-  const blocks = await db.select({
+  const configs = await db.select({
     id: configuration.id, name: configuration.name, candidates: configuration.candidates, batches: configuration.batches,
-    calculatedAt: configuration.calculatedAt, portalPricing: configModel.portalPricing,
+    tables: configuration.tables, calculatedAt: configuration.calculatedAt, portalPricing: configModel.portalPricing,
+    portal: configModel.portal, quoteItem: sql<string>`${configModel.definition}->'pricing'->>'quoteItemCode'`,
   }).from(configuration).innerJoin(configModel, eq(configModel.id, configuration.modelId))
     .where(and(eq(configuration.quotationId, id), eq(configuration.tenantId, c.tenantId)));
-  const open = blocks.filter((b) => b.calculatedAt === null || !b.candidates.length);
-  if (open.length) throw bad("QUOTE_BLOCK_NOT_CALCULATED", open.map((b) => b.name.trim() || "—").join(", "));
-  const prices = Object.fromEntries(blocks.filter((b) => b.portalPricing === "indicative")
-    .map((b) => [b.id, toPortalPrices(b.candidates, b.batches)]));
+  // patchDraft keeps every tag on its configuration's quote item; a model unpublished since still quotes.
+  const byId = new Map(configs.map((x) => [x.id, x]));
+  const plain = [...new Set(lines.flatMap((l) => (l.U_CF_Config && byId.has(l.U_CF_Config) ? [] : [l.ItemCode])))];
+  if (plain.length) {
+    const known = new Set((await orderedBefore(c.tenantId, c.cardCode)).map((i) => i.ItemCode));
+    const unknown = plain.filter((code) => !known.has(code));
+    if (unknown.length) throw bad("QUOTE_ITEM_NOT_ORDERED", unknown.join(", "));
+  }
+  const open = configs.filter((b) => b.calculatedAt === null || !b.candidates.length);
+  if (open.length) throw bad("QUOTE_CONFIG_NOT_CALCULATED", open.map((b) => b.name.trim() || "—").join(", "));
+  const prices = Object.fromEntries(configs.filter((b) => b.portalPricing === "indicative")
+    .map((b) => [b.id, toPortalPrices(b.candidates, batchesOf(b))]));
   const { NumAtCard, Comments } = row!.draft.header;
   await submit(c.tenantId, id, actor, { expectUpdatedAt, prices, header: { NumAtCard, Comments } });
   return portalView(c, { id });
 }
 
-// --- blocks ----------------------------------------------------------------------------------------------
+// --- configurations --------------------------------------------------------------------------------------
 
 /**
- * A configured block as the portal configurator draws it (spec §7.1): the projection of its model, form and
+ * A configuration as the portal configurator draws it (spec §7.1): the projection of its model, form and
  * lookups (projection.ts, the fence), never a candidate. Its quotation is fenced first. The read brings a stale
  * calculation up to date while the customer may write it (liveProject). `prices`: an indicative model's figures —
  * live while the customer edits, then those it sent; none once posted (the quotation shows SAP's).
@@ -260,7 +256,8 @@ async function submitDraft(c: Seat, id: string, expectUpdatedAt: Date) {
 async function blockPayload(c: Seat, configId: string) {
   const [b] = await db.select({ quotationId: configuration.quotationId }).from(configuration)
     .where(and(eq(configuration.id, configId), eq(configuration.tenantId, c.tenantId))).limit(1);
-  if (!b) throw new ORPCError("NOT_FOUND");
+  // A configuration with no quotation yet is staff's: never a customer's.
+  if (!b?.quotationId) throw new ORPCError("NOT_FOUND");
   const { proven } = await proof(c, { id: b.quotationId });
   const live = await liveProject(c.tenantId, and(eq(configuration.id, configId), eq(configuration.tenantId, c.tenantId))!, "external");
   const { row, model, lookups, prop, writable } = live;
@@ -274,14 +271,17 @@ async function blockPayload(c: Seat, configId: string) {
       id: row.id, quotationId: b.quotationId, name: row.name, modelId: row.modelId, entries: row.entries, batches: row.batches,
       tables: toPortalRows(def, row.tables), calculatedAt: row.calculatedAt, updatedAt: row.updatedAt,
     },
+    /** the quantities priced: the lines' own, then the extras; one line: quantities, several: multipliers */
+    batches: batchesOf(row),
+    lineCount: linesOf(row.tables).length,
     model: { id: model.id, name: model.name, portalPricing: model.portalPricing, definition: toPortalModelDef(def) },
     canEdit: writable,
     form,
     lookups: toPortalLookups(def, form, lookups),
     missing: live.missing,
     prices: !indicative || proven !== undefined ? null
-      : writable ? toPortalPrices(row.candidates, row.batches) : await frozenPrices(b.quotationId, row.id),
-    calcError: calc.state !== "failed" ? null : calc.noSolution ? calc.message ?? null : t("QUOTE_BLOCK_UNPRICED"),
+      : writable ? toPortalPrices(row.candidates, batchesOf(row)) : await frozenPrices(b.quotationId, row.id),
+    calcError: calc.state !== "failed" ? null : calc.noSolution ? calc.message ?? null : t("QUOTE_CONFIG_UNPRICED"),
   };
 }
 
@@ -290,11 +290,11 @@ const BlockZ = z.object({ id: z.uuid() });
 export const blocksRouter = {
   get: configuratorReads.input(BlockZ).handler(({ input, context }) => blockPayload(context, input.id)),
 
-  /** The block's label on the quotation. */
+  /** The configuration's label. */
   update: configuratorWrites.input(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(200) }))
     .handler(async ({ input, context }) => {
-      const w = await writableBlock(context.tenantId, input.id, actorOf(context));
-      await writeBlock(context.tenantId, input.id, w, { name: input.name });
+      const w = await writableConfig(context.tenantId, input.id, actorOf(context));
+      await writeConfig(context.tenantId, input.id, w, { name: input.name });
       return blockPayload(context, input.id);
     }),
 
@@ -302,7 +302,7 @@ export const blocksRouter = {
    *  the payload — which calculates once the inputs are complete. A broken rule keeps the last calculation. */
   calculate: configuratorWrites.input(z.object({ id: z.uuid(), ...PatchZ })).handler(async ({ input, context }) => {
     const { id, ...patch } = input;
-    const w = await writableBlock(context.tenantId, id, actorOf(context));
+    const w = await writableConfig(context.tenantId, id, actorOf(context));
     if (touchesEngine(patch)) {
       const [stored] = await db.select({
         modelId: configuration.modelId, name: configuration.name, batches: configuration.batches,
@@ -311,9 +311,8 @@ export const blocksRouter = {
       const def = (await loadModel(context.tenantId, stored!.modelId)).definition;
       const problems = patchProblems(def, patch, "external");
       if (problems.length) throw new ORPCError("BAD_REQUEST", { message: t("PATCH_NOT_EDITABLE", problems.join("; ")) });
-      defaultQuantities(def, patch);
       const keep = await keepsCandidates(context.tenantId, stored!, patch);
-      await writeBlock(context.tenantId, id, w, {
+      await writeConfig(context.tenantId, id, w, {
         ...patchColumns(patch), ...(keep ? {} : { candidates: [], selection: null, calculatedAt: null }),
       });
     }
@@ -402,7 +401,8 @@ export const quotationsRouter = {
   /** A new private draft of the company: its header is the server's (createDraft), never the customer's. */
   create: portalBuyerProcedure.handler(({ context }) => createDraft(context.tenantId, actorOf(context))),
 
-  /** The customer's reference and comments, and the lines (existing items, new items, its blocks' places). */
+  /** The customer's reference and comments, and the lines (SAP DocumentLines with the portal's fields; a configured
+   *  line tagged with one of the draft's configurations). */
   patch: portalBuyerProcedure
     .input(z.object({
       id: z.uuid(), header: PortalHeaderZ.strict().optional(), lines: z.array(DraftLineZ).max(500).optional(),
@@ -410,13 +410,14 @@ export const quotationsRouter = {
     }))
     .handler(({ input, context }) => patchDraft(context.tenantId, input.id, actorOf(context), input)),
 
-  addBlock: configuratorWrites
-    .input(z.object({ id: z.uuid(), modelId: z.uuid(), name: z.string().trim().max(200) }))
-    .handler(({ input, context }) => addBlock(context.tenantId, input.id, actorOf(context), { modelId: input.modelId, name: input.name })),
-
-  removeBlock: configuratorWrites
-    .input(z.object({ id: z.uuid(), configId: z.uuid() }))
-    .handler(({ input, context }) => removeBlock(context.tenantId, input.id, actorOf(context), input.configId)),
+  /** Configure (configure-lines spec §5.8): the lines at `lines` (positions) configured together, or with none a
+   *  new line of published model `modelId`'s item. */
+  configure: configuratorWrites
+    .input(z.object({
+      id: z.uuid(), expectUpdatedAt: z.coerce.date(),
+      lines: z.array(z.number().int().min(0)).max(500).optional(), modelId: z.uuid().optional(),
+    }))
+    .handler(({ input, context }) => configureDraft(context.tenantId, input.id, actorOf(context), input)),
 
   /** The private draft only: once sent, it is the supplier's record too. */
   remove: portalBuyerProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {

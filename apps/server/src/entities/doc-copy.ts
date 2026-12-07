@@ -137,13 +137,16 @@ export function buildCopy(
 export const COPY_SELECT = ["DocEntry", "DocNum", "CardCode", "CardName", "DocDate", "DocDueDate", "DocumentLines"];
 
 // --- configured parts ------------------------------------------------------------------------------
-// A part with no SAP item is quoted on the model's generic item with its code in ITEM_UDF
-// (config-quote.ts). An order needs the real item, and B1 will not put another item on a line linked
+// A configured line is quoted on its model's quote item with its part's code in ITEM_UDF (configure-lines spec
+// §5.9). An order needs the real item, and B1 will not put another item on a line linked
 // to its base, so a Quotations→Orders copy first makes each one real: create the item as a duplicate
 // of the generic one, put it on the quotation's line, then copy the quotation as it now is.
 
-/** The line UDF carrying a configured part's code (the items grid's default map, config-engine). */
+/** The line UDF carrying a configured part's code: the item the order copy makes or uses. */
 export const ITEM_UDF = "U_CF_ItemCode";
+/** The line UDF naming a line's configuration (configurator/config-quote.ts CONFIG_UDF, kept apart: entities/
+ *  imports no configurator). */
+const CONFIG_LINE_UDF = "U_CF_Config";
 
 /** A source line quoted on a generic item for a part; `item` is the item it goes on. */
 export type PartLine = { docEntry: number; lineNum: number; code: string; generic: string; name: string };
@@ -166,17 +169,16 @@ export function partLines(sources: SourceDocument[], kept?: CopyLine[]): PartLin
   }));
 }
 
-/** The kept open lines still on the workspace's generic new item (`sap_connection.new_item_code`, quotations spec
- *  §5.2) with no code in ITEM_UDF, as "<line>: <description>": an order needs the real item, and with no code
- *  there is none to make — so the copy is refused, naming them. */
-export function uncodedNewItems(sources: SourceDocument[], newItemCode: string | null, kept?: CopyLine[]): string[] {
-  if (!newItemCode) return [];
+/** The kept open configured lines (tagged U_CF_Config) with no part code in ITEM_UDF, as "<line>: <description>":
+ *  an order needs the real item, and with no code there is none to make — so the copy is refused, naming them
+ *  (configure-lines spec §5.9). */
+export function uncodedConfigured(sources: SourceDocument[], kept?: CopyLine[]): string[] {
   const keep = kept && new Set(kept.map((l) => `${l.baseEntry}:${l.baseLine}`));
   return sources.flatMap((s) => linesOf(s).flatMap((l, i) => {
     const lineNum = Number(l.LineNum ?? i);
-    const onGeneric = typeof l.ItemCode === "string" && l.ItemCode.toUpperCase() === newItemCode.toUpperCase();
+    const configured = typeof l[CONFIG_LINE_UDF] === "string" && l[CONFIG_LINE_UDF] !== "";
     const code = typeof l[ITEM_UDF] === "string" ? (l[ITEM_UDF] as string).trim() : "";
-    if (!onGeneric || code || l.LineStatus === "bost_Close") return [];
+    if (!configured || code || l.LineStatus === "bost_Close") return [];
     if (keep && !keep.has(`${Number(s.DocEntry)}:${lineNum}`)) return [];
     return [`${lineNum + 1}: ${typeof l.ItemDescription === "string" ? l.ItemDescription : ""}`];
   }));

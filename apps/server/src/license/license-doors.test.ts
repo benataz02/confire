@@ -14,7 +14,7 @@ import { runReport } from "../reports/run.ts";
 import { documentMailRoutes } from "../documents/document-mail.ts";
 import { en } from "../platform/i18n/en.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
-import { call, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_MODEL, makeQuotation, makeConfiguration } from "../../test/harness.ts";
 
 // The doors outside the procedures (licensing spec 2026-12-03 §5.2): each refuses before it reads
 // configurator data or calls a model.
@@ -30,7 +30,8 @@ async function lapsed(over: Parameters<typeof setTestLicense>[1] = { configurato
   const headers = tenantHeaders(slug, admin.cookie);
   await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: TEST_MODEL }).returning({ id: configModel.id });
-  const { id: quotationId, configId: id } = await call(router.quotations.create, { block: { modelId: m!.id, name: "Box" } }, { context: { headers } });
+  const { id: quotationId } = await makeQuotation(tenantId, { fromPortal: true, cardCode: "C1" });
+  const { configId: id } = await makeConfiguration(tenantId, m!.id);
   await setTestLicense(tenantId, over);
   return { tenantId, slug, admin, id: id!, quotationId, headers };
 }

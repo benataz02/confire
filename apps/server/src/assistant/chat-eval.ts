@@ -4,7 +4,7 @@
 
 import { chat, toolDefinition, type AnyServerTool, type ModelMessage } from "@tanstack/ai";
 import { ASSISTANT_MODEL, chatAdapter, modelOptions } from "./model.ts";
-import { itemsTable, type FormState, type ModelDef } from "@confire/config-engine";
+import type { FormState, ModelDef } from "@confire/config-engine";
 import { modelBlock } from "./extract.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, SYSTEM } from "./pages.ts";
 import { LOAD_SKILL, SKILLS } from "./skills.ts";
@@ -67,7 +67,7 @@ const ITEMS_DEF: ModelDef = {
     { key: "material", label: "Material", type: "string", ui: "select", mandatory: true, domain: { kind: "options", ref: { source: "manual", options: [{ value: "steel", label: "Steel" }, { value: "alu", label: "Aluminium" }] } } },
     { key: "width", label: "Width", type: "number", ui: "input", unit: "mm", mandatory: true, domain: { kind: "range", min: 10, max: 500 } },
   ],
-  structure: { sections: [] }, computed: [], tables: [itemsTable()], constraints: [], bom: [], routing: [],
+  structure: { sections: [] }, computed: [], tables: [], constraints: [], bom: [], routing: [],
   pricing: { margin: 20, quoteItemCode: "CFG-CABLE" }, batchDefaults: [1, 10, 100],
 };
 const ITEMS_FORM: FormState = {

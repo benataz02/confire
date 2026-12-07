@@ -3,7 +3,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { activity, company, db, deal, dealQuotation, member, person, quotation } from "@confire/db";
 import { staffOf } from "../notifications/notifications.ts";
 import { defaultPipeline, pipelineOf } from "./pipelines.ts";
-import { createDraft } from "../quotations/drafts.ts";
 import { t } from "../platform/i18n/index.ts";
 import { staffVisible, type DbOrTx } from "../lifecycle/lifecycle.ts";
 import type { DealQualification } from "@confire/db/crm";
@@ -11,7 +10,7 @@ import type { DealQualification } from "@confire/db/crm";
 // Deals (CRM spec 2026-11-23 §5.3): the only writer of `deal`, `deal_quotation` and the `move` activities. A
 // deal moves to any step of its pipeline, forward or back — no turns, no fixed steps, and its step never follows
 // its quotations. It reaches them through `deal_quotation`; their tables, lifecycle and pages are the app's and
-// never written here (a new one is quotations/drafts.ts' createDraft, as quotations.create makes it).
+// never written here (a deal's new quotation is SAP's create form, linked as it posts: quotations/post.ts).
 
 export async function assertStaff(tenantId: string, userId: string | null | undefined): Promise<void> {
   if (!userId) return;
@@ -111,15 +110,3 @@ export async function unlinkQuotation(tenantId: string, dealId: string, quotatio
     eq(dealQuotation.tenantId, tenantId), eq(dealQuotation.dealId, dealId), eq(dealQuotation.quotationId, quotationId)));
 }
 
-/** New quotation on a deal's page: a staff draft (createDraft: the caller's sales employee, the deal company's
- *  CardCode once it is a SAP business partner, named as the CRM knows it when SAP does not answer), linked in the
- *  same request. */
-export async function newDealQuotation(tenantId: string, userId: string, dealId: string) {
-  const [d] = await db.select({ cardCode: company.cardCode, cardName: company.name }).from(deal)
-    .innerJoin(company, eq(company.id, deal.companyId))
-    .where(and(eq(deal.id, dealId), eq(deal.tenantId, tenantId))).limit(1);
-  if (!d) throw new ORPCError("NOT_FOUND");
-  const { id } = await createDraft(tenantId, { userId, side: "internal" }, d.cardCode ? { cardCode: d.cardCode, cardName: d.cardName } : {});
-  await linkQuotation(tenantId, dealId, id);
-  return { id };
-}

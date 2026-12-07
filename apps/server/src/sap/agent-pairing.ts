@@ -254,7 +254,7 @@ export function ensureUdfs(tenantId: string, conn: Connector): Promise<void> {
  * (ensureUdfs). The onboarding page polls this instead of trusting that a row exists.
  */
 export async function agentStatus(tenantId: string) {
-  const [row] = await db.select({ lastOkAt: sapConnection.lastOkAt, companyDb: sapConnection.companyDb, printEngine: sapConnection.printEngine, newItemCode: sapConnection.newItemCode })
+  const [row] = await db.select({ lastOkAt: sapConnection.lastOkAt, companyDb: sapConnection.companyDb, printEngine: sapConnection.printEngine })
     .from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
   // A code on screen that no agent has redeemed yet: Settings watches it turn false.
   const [pending] = await db.select({ id: verification.id }).from(verification)
@@ -262,7 +262,7 @@ export async function agentStatus(tenantId: string) {
     .limit(1);
   const base = {
     latestVersion: bundledAgentVersion, version: null as string | null, companyDb: row?.companyDb ?? null,
-    services: null as AgentServices | null, pairingPending: !!pending, printEngine: row?.printEngine ?? "gateway", newItemCode: row?.newItemCode ?? null,
+    services: null as AgentServices | null, pairingPending: !!pending, printEngine: row?.printEngine ?? "gateway",
   };
   if (!row) return { ...base, paired: false, connected: false, updateAvailable: false, lastOkAt: null, error: null };
 

@@ -14,7 +14,7 @@ test("without Configurator: its routers refuse, naming it; SAP-side and home pas
   const a = await makeUser("admin", tenantId);
   await expect(call(router.models.rows, Q, as(a, slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "configurator" }, message: en.LICENSE_CONFIGURATOR });
   await expect(call(router.masterdata.rows, Q, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
-  await expect(call(router.quotations.addBlock, { id: crypto.randomUUID(), modelId: crypto.randomUUID(), name: "x" }, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
+  await expect(call(router.configs.create, { modelId: crypto.randomUUID() }, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
   // Quotations, their step and timeline are base (quotations spec §5.9): past the license, a missing one is NOT_FOUND.
   await expect(call(router.quotations.timeline.list, { id: crypto.randomUUID() }, as(a, slug))).rejects.toMatchObject({ code: "NOT_FOUND" });
   expect(await call(router.home.overview, undefined, as(a, slug))).toBeDefined();

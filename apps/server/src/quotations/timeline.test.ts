@@ -4,7 +4,7 @@ import { configModel, db, quotation, quotationEvent } from "@confire/db";
 import { quotationDocuments, quotationProgress, timelineEvents } from "./timeline.ts";
 import { addComment, type Actor } from "../lifecycle/lifecycle.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { makeBlock, makeQuotation, makeTenant, makeUser, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
+import { makeConfiguration, makeQuotation, makeTenant, makeUser, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // A quotation's timeline (quotations spec §5.6, §5.7): its events, fenced per side, and the SAP documents it became.
@@ -59,7 +59,7 @@ test("events: the portal reads its external ones of a quotation SAP proved its o
   const w = await world();
   const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning();
   const { id } = await makeQuotation(w.tenantId, { b1DocEntry: 9, cardCode: "C1" });
-  const { configId } = await makeBlock(w.tenantId, id, m!.id);
+  const { configId } = await makeConfiguration(w.tenantId, m!.id, { quotationId: id });
   await addComment(w.tenantId, id, w.staff, "between us", true);
   await addComment(w.tenantId, id, w.staff, "for the client", false);
   await db.insert(quotationEvent).values({

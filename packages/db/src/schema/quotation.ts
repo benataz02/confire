@@ -52,11 +52,15 @@ export type QuotationHeader = z.infer<typeof QuotationHeaderZ>;
 export type DraftLine = z.infer<typeof DraftLineZ>;
 /** A quotation line as the create form, SAP or the post hold it: SAP's DocumentLine fields. What else it
  *  carries SAP judges at posting (entity-write.ts); the engine keeps only its scalar fields (engineRows). */
-export const DocLineZ = z.object({ ItemCode: z.string().trim().min(1).max(50), Quantity: z.number().nonnegative() }).loose();
-/** A quotation line as the create form, SAP or the post hold it: SAP's DocumentLine fields. */
-export type DocLine = Record<string, unknown> & {
-  ItemCode: string; Quantity: number; UnitPrice?: number; U_CF_CalcPrice?: number; U_CF_Config?: string; LineType?: string;
-};
+export const DocLineZ = z.object({
+  ItemCode: z.string().trim().min(1).max(50),
+  Quantity: z.number().nonnegative(),
+  UnitPrice: z.number().optional(),
+  U_CF_CalcPrice: z.number().optional(),
+  U_CF_Config: z.uuid().optional(),
+  LineType: z.string().optional(),
+}).loose();
+export type DocLine = z.infer<typeof DocLineZ>;
 
 // --- the record ------------------------------------------------------------------------------------------
 

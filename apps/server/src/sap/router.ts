@@ -10,7 +10,6 @@ import { sapConnectionExists } from "./seed-agent.ts";
 import { isAdmin, oneMembership, ownedTenant } from "./onboarding.ts";
 import { sapOptionalOf } from "./sap-optional.ts";
 import { agentStatus, issuePairingCode } from "./agent-pairing.ts";
-import { setNewItemCode } from "./new-item.ts";
 import { portalSeats } from "../portal/members.ts";
 import { profileOf } from "../billing/invoices.ts";
 import { appTenantUrl, portalTenantUrl } from "../platform/tenant.ts";
@@ -93,10 +92,6 @@ export const sapRouter = {
       await db.update(sapConnection).set({ printEngine: input.engine }).where(eq(sapConnection.tenantId, context.tenantId));
       return { engine: input.engine };
     }),
-  // Settings → SAP's generic new item (quotations spec §5.2): must be an item in SAP.
-  setNewItemCode: adminProcedure
-    .input(z.object({ itemCode: z.string().trim().min(1).max(50).nullable() }))
-    .handler(({ input, context }) => setNewItemCode(context.tenantId, input.itemCode)),
   onboardingPairingCode: sessionProcedure.handler(async ({ context }) => issuePairingCode(await activeOwnedTenant(context.user.id))),
   onboardingAgentStatus: sessionProcedure.handler(async ({ context }) => agentStatus(await activeOwnedTenant(context.user.id))),
 };

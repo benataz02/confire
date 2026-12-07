@@ -8,11 +8,11 @@ import { storePreset } from "../access/sap-access.ts";
 import { quotationView } from "./view.ts";
 import { calculateProject } from "../configurator/config-project.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { call, makeBlock, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
-// The staff API of the quotation (spec 2026-12-06-quotations-design.md §5.8, §5.9): one list over SAP's quotations
-// and Confire's drafts, the one view a draft and a posted quotation share, and the licenses per line kind.
+// The staff API of the quotation (spec 2026-12-07-configure-lines-design.md §5.2, §5.6): one list over SAP's
+// quotations and the portal customers' drafts, the one view a draft and a posted quotation share, the licenses.
 
 const SCHEMA = {
   name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"],
@@ -23,7 +23,9 @@ const SCHEMA = {
   ],
 } as never;
 const Q = { query: { select: [], filter: [], orderby: [] } };
-const ITEM = { kind: "item", ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 } as const;
+const ITEM = { ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 };
+/** A portal customer's draft, submitted (staff's to read and post). */
+const portalDraft = (tenantId: string, o: Parameters<typeof makeQuotation>[1] = {}) => makeQuotation(tenantId, { fromPortal: true, cardCode: "C1", ...o });
 const sapDoc = (DocEntry: number, more: Record<string, unknown> = {}) => ({
   DocEntry, DocNum: DocEntry + 1000, DocDate: "2026-11-01", CardCode: "C1", CardName: "Fagor", DocTotal: 10, DocumentStatus: "bost_Open",
   DocumentLines: [{ LineNum: 0, ItemCode: "BI-120", Quantity: 1 }], U_CF_Key: null, ...more,
@@ -41,21 +43,19 @@ async function world(lic: Parameters<typeof makeTenant>[0] = {}) {
   await seedCache(t.tenantId, "schema", "Quotations", SCHEMA);
   const owner = await makeUser("owner", t.tenantId);
   const ctx = { context: { headers: tenantHeaders(t.slug, owner.cookie) } };
-  /** A calculated block of `quotationId` on a model that does not show the portal indicative prices. */
+  /** A calculated configuration of `quotationId` on a model that does not show the portal indicative prices. */
   const block = async (quotationId: string) => {
     const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "Cable", definition: TEST_MODEL, portalPricing: "request" }).returning();
-    const { configId } = await makeBlock(t.tenantId, quotationId, model!.id, { name: "Fagor", batches: [100], entries: { material: "steel" }, tables: TEST_ITEMS });
+    const { configId } = await makeConfiguration(t.tenantId, model!.id, { quotationId, entries: { material: "steel" } });
     await calculateProject(t.tenantId, configId);
     return { configId, modelId: model!.id };
   };
   return { ...t, owner, ctx, block };
 }
-const blockOf = (lines: { kind: string }[]) => lines.find((l) => l.kind === "block") as
-  { lines: { UnitPrice: number | null }[]; issue: string | null; calculated: boolean } | undefined;
 
 test("rows: drafts first, then SAP's quotations with their step", async () => {
   const w = await world();
-  const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  const draft = await portalDraft(w.tenantId);
   await makeQuotation(w.tenantId, { fromPortal: true, clientPrivate: true, cardCode: "C2" });
   const side = await makeQuotation(w.tenantId, { b1DocEntry: 41, step: "accepted", cardCode: "C1" });
   agent.store.Quotations = [sapDoc(42), sapDoc(41)];
@@ -74,7 +74,7 @@ test("rows: drafts first, then SAP's quotations with their step", async () => {
 
 test("a draft's DocumentStatus is draft; the default Open view keeps drafts and posted sides, on the list and the board", async () => {
   const w = await world();
-  const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  const draft = await portalDraft(w.tenantId);
   const quoted = await makeQuotation(w.tenantId, { b1DocEntry: 43, step: "quoted", cardCode: "C1" });
   const ordered = await makeQuotation(w.tenantId, { b1DocEntry: 44, step: "ordered", cardCode: "C1" });
   agent.store.Quotations = [sapDoc(45)];
@@ -100,8 +100,8 @@ test("a draft's DocumentStatus is draft; the default Open view keeps drafts and 
 
 test("the board takes the list's search", async () => {
   const w = await world();
-  const fagor = await makeQuotation(w.tenantId, { cardCode: "FAG1" });
-  await makeQuotation(w.tenantId, { cardCode: "ORO2" });
+  const fagor = await portalDraft(w.tenantId, { cardCode: "FAG1" });
+  await portalDraft(w.tenantId, { cardCode: "ORO2" });
   expect((await call(quotationsRouter.board, { search: "fag" }, w.ctx)).rows.map((r) => r.QuotationId)).toEqual([fagor.id]);
 });
 
@@ -120,43 +120,29 @@ test("a SAP quotation's page reads its answers by DocEntry, a portal customer's 
 
 test("onPortal: the timeline's flag, a portal draft's or a customer's with a portal company", async () => {
   const w = await world();
-  const staffDraft = await makeQuotation(w.tenantId, { cardCode: "C1" });
-  const portalDraft = await makeQuotation(w.tenantId, { fromPortal: true, cardCode: "C2" });
+  const draft = await portalDraft(w.tenantId, { cardCode: "C2" });
   const posted = await makeQuotation(w.tenantId, { b1DocEntry: 42, cardCode: "C1" });
   agent.store.Quotations = [sapDoc(42)];
-  expect((await call(quotationsRouter.get, { id: staffDraft.id }, w.ctx)).onPortal).toBe(false);
   expect((await call(quotationsRouter.get, { id: posted.id }, w.ctx)).onPortal).toBe(false);
-  expect((await call(quotationsRouter.get, { id: portalDraft.id }, w.ctx)).onPortal).toBe(true);
+  expect((await call(quotationsRouter.get, { id: draft.id }, w.ctx)).onPortal).toBe(true);
   await db.insert(portalCompany).values({ tenantId: w.tenantId, cardCode: "C1", cardName: "Fagor", cardType: "cCustomer" });
-  expect((await call(quotationsRouter.get, { id: staffDraft.id }, w.ctx)).onPortal).toBe(true);
   expect((await call(quotationsRouter.get, { id: posted.id }, w.ctx)).onPortal).toBe(true);
 });
 
-test("blocks need the Configurator, quotations do not", async () => {
+test("configurations need the Configurator, quotations do not", async () => {
   const w = await world({ configuratorSince: null });
-  const { id } = await call(quotationsRouter.create, {}, w.ctx);
-  const first = await call(quotationsRouter.get, { id }, w.ctx);
-  await call(quotationsRouter.patch, { id, header: { CardCode: "C1" }, lines: [ITEM], expectUpdatedAt: new Date(first.updatedAt!) }, w.ctx);
-  const draft = await call(quotationsRouter.get, { id }, w.ctx);
-  expect(draft.lines).toEqual([{ kind: "item", lineNum: null, ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200, UnitPrice: null, LineTotal: null, code: null }]);
-  const posted = await call(quotationsRouter.post, { id, commandId: draft.commandId! }, w.ctx);
+  const posted = await call(quotationsRouter.post, { commandId: crypto.randomUUID(), header: { CardCode: "C1" }, lines: [ITEM] }, w.ctx);
   expect(posted.docEntry).toBeGreaterThan(0);
   const refused = { code: "FORBIDDEN", data: { license: "configurator" } };
-  expect(await failure(call(quotationsRouter.addBlock, { id, modelId: crypto.randomUUID(), name: "Fagor" }, w.ctx))).toEqual(refused);
-  expect(await failure(call(quotationsRouter.removeBlock, { id, configId: crypto.randomUUID() }, w.ctx))).toEqual(refused);
-  expect(await failure(call(quotationsRouter.duplicateBlock, { id, configId: crypto.randomUUID() }, w.ctx))).toEqual(refused);
-  // A draft started with a block is refused whole: no empty draft left behind.
-  const before = (await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length;
-  expect(await failure(call(quotationsRouter.create, { block: { modelId: crypto.randomUUID(), name: "Fagor" } }, w.ctx))).toEqual(refused);
-  expect((await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length).toBe(before);
+  expect(await failure(call(router.configs.create, { modelId: crypto.randomUUID() }, w.ctx))).toEqual(refused);
 });
 
 test("without Read on Quotations a quotation's blocks, files and block chat are refused too (fails closed)", async () => {
   const w = await world();
   const rep = await makeUser("member", w.tenantId);
   const on = { context: { headers: tenantHeaders(w.slug, rep.cookie) } };
-  const { id } = await makeQuotation(w.tenantId, { cardCode: "C1" });
-  const { configId, modelId } = await w.block(id);
+  const { id } = await portalDraft(w.tenantId);
+  const { configId } = await w.block(id);
   const files = fileRoutes("internal");
   const upload = (cookie: string) => files.request(`/files/${w.slug}/${id}?name=a.pdf`, { method: "POST", body: "%PDF", headers: { cookie } });
   const shared = (await (await upload(w.owner.cookie)).json()) as { id: string };
@@ -167,9 +153,8 @@ test("without Read on Quotations a quotation's blocks, files and block chat are 
   const refused = { code: "FORBIDDEN", data: undefined };
   expect(await failure(call(router.configs.get, { id: configId }, on))).toEqual(refused);
   expect(await failure(call(router.configs.calculate, { id: configId, set: { material: "alu" } }, on))).toEqual(refused);
-  expect(await failure(call(router.configs.select, { configId, selection: [] }, on))).toEqual(refused);
+  expect(await failure(call(router.configs.select, { configId, candidateIdx: null }, on))).toEqual(refused);
   expect(await failure(call(router.configs.similar, { id: configId, entries: {} }, on))).toEqual(refused);
-  expect(await failure(call(router.configs.update, { id: configId, modelId }, on))).toEqual(refused);
   expect(await failure(call(router.assistant.thread, { configId }, on))).toEqual(refused);
   expect((await upload(rep.cookie)).status).toBe(403);
   expect((await files.request(`/files/${w.slug}/${shared.id}`, { headers: { cookie: rep.cookie } })).status).toBe(403);
@@ -178,52 +163,32 @@ test("without Read on Quotations a quotation's blocks, files and block chat are 
   expect(b!.entries).toEqual({ material: "steel" });
 });
 
-test("duplicate without the Configurator copies the plain lines only", async () => {
-  const w = await world();
-  const { id } = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM] });
-  await w.block(id);
-  const full = await call(quotationsRouter.duplicate, { id }, w.ctx);
-  expect((await db.select().from(configuration).where(eq(configuration.quotationId, full.id)))).toHaveLength(1);
+test("duplicate is the form filled from SAP; without the Configurator the configured lines stay behind", async () => {
   const off = await world({ configuratorSince: null });
-  const { id: src } = await makeQuotation(off.tenantId, { cardCode: "C1", lines: [ITEM] });
-  await off.block(src);
-  const copy = await call(quotationsRouter.duplicate, { id: src }, off.ctx);
-  const [row] = await db.select().from(quotation).where(eq(quotation.id, copy.id));
-  expect(row!.draft!.lines).toEqual([ITEM]);
-  expect(await db.select().from(configuration).where(eq(configuration.quotationId, copy.id))).toEqual([]);
-});
-
-test("create with a block: the draft's one line is its configuration, made together", async () => {
-  const w = await world();
-  const [model] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning();
-  const { id, configId } = await call(quotationsRouter.create, { block: { modelId: model!.id, name: "Fagor" } }, w.ctx);
-  const [q] = await db.select().from(quotation).where(eq(quotation.id, id));
-  expect(q!.draft!.lines).toEqual([{ kind: "block", configId }]);
-  const [c] = await db.select().from(configuration).where(eq(configuration.id, configId!));
-  expect(c).toMatchObject({ quotationId: id, modelId: model!.id, name: "Fagor", batches: TEST_MODEL.batchDefaults });
-  // an unknown model creates nothing
-  const before = (await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length;
-  expect((await failure(call(quotationsRouter.create, { block: { modelId: crypto.randomUUID(), name: "x" } }, w.ctx)) as { code: string }).code).toBe("NOT_FOUND");
-  expect((await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length).toBe(before);
+  agent.store.Quotations = [sapDoc(60, { DocumentLines: [{ LineNum: 0, ...ITEM }, { LineNum: 1, ItemCode: "CFG", Quantity: 1, U_CF_Config: crypto.randomUUID() }] })];
+  const copy = await call(quotationsRouter.duplicate, { docEntry: 60 }, off.ctx);
+  expect(copy.lines).toEqual([ITEM]);
+  expect(copy.header).toMatchObject({ CardCode: "C1" });
+  // nothing is stored: the form holds it until Save
+  expect(await db.select().from(quotation).where(eq(quotation.tenantId, off.tenantId))).toEqual([]);
 });
 
 test("staff never read a private portal draft; a draft reads without SAP", async () => {
   const w = await world();
   const hidden = await makeQuotation(w.tenantId, { fromPortal: true, clientPrivate: true, cardCode: "C1" });
   expect(await failure(call(quotationsRouter.get, { id: hidden.id }, w.ctx))).toMatchObject({ code: "NOT_FOUND" });
-  const mine = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM] });
+  const mine = await portalDraft(w.tenantId, { lines: [ITEM] });
   const reads = agent.calls.length;
   const view = await call(quotationsRouter.get, { id: mine.id }, w.ctx);
   expect(agent.calls.length).toBe(reads);
-  expect(view).toMatchObject({ id: mine.id, posted: false, step: "draft", docEntry: null });
-  expect(view.moves).toEqual([]); // a staff draft has no answers: it posts, or is deleted
+  expect(view).toMatchObject({ id: mine.id, posted: false, step: "draft", docEntry: null, lines: [ITEM] });
+  expect(view.moves).toEqual(["declined"]); // a customer's sent draft: staff post it, or decline it
 });
 
-test("a posted quotation reads from SAP, its lines grouped into blocks by their tag", async () => {
+test("a posted quotation reads from SAP, its lines SAP's", async () => {
   const w = await world();
   const side = await makeQuotation(w.tenantId, { b1DocEntry: 50, cardCode: "C1" });
-  const [model] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning();
-  const { configId } = await makeBlock(w.tenantId, side.id, model!.id, { name: "Fagor" });
+  const configId = crypto.randomUUID();
   const stranger = crypto.randomUUID();
   agent.store.Quotations = [sapDoc(50, {
     SalesPersonCode: 4, "@odata.etag": 'W/"7"',
@@ -237,38 +202,19 @@ test("a posted quotation reads from SAP, its lines grouped into blocks by their 
   const view = await call(quotationsRouter.get, { id: side.id }, w.ctx);
   expect(view).toMatchObject({ id: side.id, docEntry: 50, docNum: 1050, posted: true, step: "quoted" });
   expect(view.header).toMatchObject({ CardCode: "C1", SalesPersonCode: 4, DocTotal: 10, DocumentStatus: "bost_Open" });
-  expect(view.lines.map((l) => (l.kind === "block" ? [l.kind, l.configId, l.lines.map((x) => [x.Quantity, x.alternative])] : [l.kind, l.lineNum, l.code])))
-    .toEqual([["item", 0, null], ["block", configId, [[1, false], [10, true]]], ["new", 3, "SOP-1"]]);
+  expect(view.lines.map((l) => [l.LineNum, l.Quantity, l.LineType ?? null, l.U_CF_Config ?? null]))
+    .toEqual([[0, 200, null, null], [1, 1, null, configId], [2, 10, "dlt_Alternative", configId], [3, 5, null, stranger]]);
   // The list fields are SAP's after the read.
   expect((await db.select().from(quotation).where(eq(quotation.id, side.id)))[0]!.salesPersonCode).toBe(4);
 });
 
 test("SAP down: page 1 still lists the drafts, and says why SAP's rows are missing", async () => {
   const w = await world();
-  const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  const draft = await portalDraft(w.tenantId);
   await db.update(sapConnection).set({ agentUrl: "http://127.0.0.1:1" }).where(eq(sapConnection.tenantId, w.tenantId)); // nothing listens
   const page = await call(quotationsRouter.rows, Q, w.ctx);
   expect(page.rows.map((r) => r.QuotationId)).toEqual([draft.id]);
   expect(page.sapError).toBeString();
-});
-
-test("a draft's block whose price list was never read says so, without calling SAP", async () => {
-  const w = await world();
-  const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
-  const { modelId } = await w.block(draft.id);
-  // A BOM makes the model priced off price list 1, which sap_cache has never held.
-  await db.update(configModel).set({ definition: { ...TEST_MODEL, bom: [{ itemCode: '"X"', qty: "1" }] } as never }).where(eq(configModel.id, modelId));
-  const reads = agent.calls.length;
-  const b = blockOf((await call(quotationsRouter.get, { id: draft.id }, w.ctx)).lines)!;
-  expect(agent.calls.length).toBe(reads);
-  expect(b).toMatchObject({ calculated: true, lines: [] });
-  expect(b.issue).toContain("Price list 1");
-});
-
-test("a draft line naming no block is left out, not a 500", async () => {
-  const w = await world();
-  const draft = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM, { kind: "block", configId: crypto.randomUUID() }] });
-  expect((await call(quotationsRouter.get, { id: draft.id }, w.ctx)).lines.map((l) => l.kind)).toEqual(["item"]);
 });
 
 test("a quotation in another SAP company: a customer learns nothing, staff are told which company", async () => {
