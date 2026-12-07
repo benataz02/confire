@@ -26,10 +26,9 @@ test("a bare code and a validation failure get a sentence; a written message and
   });
 });
 
-// A step's name is its translated key; an old custom step's key (left in a `moved` event's history when
-// the configurable pipelines went) reads as stored rather than failing.
+// A step's name is its translated key; a key the lifecycle lacks reads as stored rather than failing.
 test("stepText: the step's translation, else the key as stored", () => {
-  expect(stepText("in_review", "es")).not.toBe("in_review");
-  expect(stepText("in_review", "en")).toBe("In review");
+  expect(stepText("in_production", "es")).not.toBe("in_production");
+  expect(stepText("in_production", "en")).toBe("In production");
   expect(stepText("s_yk5vus", "en")).toBe("s_yk5vus");
 });

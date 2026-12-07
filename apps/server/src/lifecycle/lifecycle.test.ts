@@ -127,7 +127,7 @@ describe("the quotation lifecycle", () => {
     const { configId } = await makeBlock(tenantId, id, MODEL, { entries: { a: 1 }, batches: [10] });
     const { updatedAt } = await row(id);
     const stale = submit(tenantId, id, client, { expectUpdatedAt: new Date(updatedAt.getTime() - 1000) });
-    expect(await messageOf(stale)).toBe(t("CONFIG_CHANGED_WHILE_CHECKING"));
+    expect(await messageOf(stale)).toBe(t("QUOTATION_CHANGED_WHILE_CHECKING"));
     expect((await row(id)).clientPrivate).toBe(true);
     const prices = { [configId]: [{ batchQty: 10, unitPrice: 2, total: 20, from: false }] };
     await submit(tenantId, id, client, { expectUpdatedAt: updatedAt, prices });

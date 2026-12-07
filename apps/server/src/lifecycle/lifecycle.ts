@@ -269,7 +269,7 @@ export async function move(tenantId: string, quotationId: string, to: string, ac
     if (!allowedMove(await lifecycleFor(tx, tenantId, row), state, turnOf(actor), to)) {
       // A second answer to a quote from a stale page (accepting is final).
       const answered = actor.side === "external" && state.entered?.by === "client" && state.entered.from === "quoted";
-      throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("PROJECT_MOVED_ON", stepText(row.step)) });
+      throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("QUOTATION_MOVED_ON", stepText(row.step)) });
     }
     await tx.update(quotation).set({ step: to, stepAt: dbNow, clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     const eventId = await append(tx, {
@@ -293,9 +293,9 @@ export async function submit(tenantId: string, quotationId: string, actor: Actor
   const eventId = await db.transaction(async (tx) => {
     const row = fenced(await lockRow(tx, tenantId, quotationId), actor);
     if (!canSubmit(await stateOf(tx, row), turnOf(actor)))
-      throw new ORPCError("CONFLICT", { message: t("PROJECT_MOVED_ON", stepText(row.step)) });
+      throw new ORPCError("CONFLICT", { message: t("QUOTATION_MOVED_ON", stepText(row.step)) });
     if (row.updatedAt.getTime() !== o.expectUpdatedAt.getTime())
-      throw new ORPCError("CONFLICT", { message: t("CONFIG_CHANGED_WHILE_CHECKING") });
+      throw new ORPCError("CONFLICT", { message: t("QUOTATION_CHANGED_WHILE_CHECKING") });
     // Stamped before the event: the submit itself is not "since".
     await tx.update(quotation).set({ clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     return append(tx, {
@@ -313,7 +313,7 @@ export async function withdraw(tenantId: string, quotationId: string, actor: Act
   const eventId = await db.transaction(async (tx) => {
     const row = fenced(await lockRow(tx, tenantId, quotationId), actor);
     if (!canWithdraw(await stateOf(tx, row), turnOf(actor)))
-      throw new ORPCError("CONFLICT", { message: t("PROJECT_MOVED_ON", stepText(row.step)) });
+      throw new ORPCError("CONFLICT", { message: t("QUOTATION_MOVED_ON", stepText(row.step)) });
     await tx.update(quotation).set({ clientPrivate: true, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     return append(tx, { tenantId, quotationId: row.id, kind: "withdrawn", actor });
   });
@@ -384,7 +384,7 @@ export async function assertWritable(tenantId: string, quotationId: string, acto
     .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
   const c = fenced(row, actor);
   if (canEdit(await lifecycleFor(q, tenantId, c), c, turnOf(actor))) return { step: c.step, clientPrivate: c.clientPrivate, posted: c.b1DocEntry !== null, fromPortal: c.fromPortal };
-  throw new ORPCError("CONFLICT", { message: t(actor.side === "external" ? "PROJECT_LOCKED" : "REQUEST_LOCKED", stepText(c.step)) });
+  throw new ORPCError("CONFLICT", { message: t("QUOTATION_LOCKED", stepText(c.step)) });
 }
 
 /** The quotation row, locked inside the writer's transaction, while it is still where `assertWritable` found it

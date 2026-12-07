@@ -6,7 +6,7 @@ import type { Page } from "playwright-core";
 
 export type Demo = {
   slug: string; staff: { email: string; password: string }; portal: { email: string; password: string };
-  modelId: string; configId: string; requestId: string; orderedId: string; reportId: string; threadId: string;
+  modelId: string; quotationId: string; configId: string; quotedId: string; orderedId: string; reportId: string; threadId: string;
 };
 export type Shot = {
   name: string;
@@ -17,7 +17,7 @@ export type Shot = {
   prepare?: (page: Page, d: Demo) => Promise<void>;
   /** a part of the 1280×800 page, in CSS pixels; the whole viewport without one */
   clip?: { x: number; y: number; width: number; height: number };
-  /** live SAP answers, by procedure path (`timeline/documents`): the demo's agent answers nothing */
+  /** live SAP answers, by procedure path (`quotations/timeline/documents`): the demo's agent answers nothing */
   fixtures?: Record<string, unknown>;
 };
 
@@ -70,41 +70,43 @@ const REPORT = {
   ],
 };
 
+// ponytail: a posted quotation's form reads SAP live (`quotations/get`), which the demo's agent does not answer;
+// give the quotedId/orderedId shots a `quotations/get` fixture (a QuotationView) if their form comes up empty.
 export const SHOTS: Shot[] = [
   // AI auto-configuration: the configuration a customer's email filled, ✦ on each value read.
-  { name: "ai-quoting", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}` },
-  { name: "ai-quoting-1", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, clip: { x: 272, y: 220, width: 736, height: 330 } },
-  { name: "ai-quoting-2", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(420), clip: { x: 272, y: 52, width: 744, height: 460 } },
-  { name: "ai-quoting-3", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, clip: { x: 1016, y: 220, width: 264, height: 580 } },
+  { name: "ai-quoting", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}` },
+  { name: "ai-quoting-1", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, clip: { x: 272, y: 220, width: 736, height: 330 } },
+  { name: "ai-quoting-2", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, prepare: scroll(420), clip: { x: 272, y: 52, width: 744, height: 460 } },
+  { name: "ai-quoting-3", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, clip: { x: 1016, y: 220, width: 264, height: 580 } },
   // Configurator: the parameters, the candidates priced per quantity, the model builder.
-  { name: "configurator", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(420) },
-  { name: "configurator-1", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(820), clip: { x: 272, y: 52, width: 1008, height: 460 } },
-  { name: "configurator-2", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(1500), clip: { x: 272, y: 52, width: 1008, height: 560 } },
+  { name: "configurator", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, prepare: scroll(420) },
+  { name: "configurator-1", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, prepare: scroll(820), clip: { x: 272, y: 52, width: 1008, height: 460 } },
+  { name: "configurator-2", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, prepare: scroll(1500), clip: { x: 272, y: 52, width: 1008, height: 560 } },
   { name: "configurator-3", app: "staff", path: (d) => `/${d.slug}/models/${d.modelId}`, fixtures: { "entities/rows": { columns: [], rows: [] } } },
-  // Quotations in SAP: the picks that become one quotation, the quoted request, its lines.
-  { name: "sap-quotations", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(1500) },
-  { name: "sap-quotations-1", app: "staff", path: (d) => `/${d.slug}/configurations/${d.configId}`, prepare: scroll(1150), clip: { x: 272, y: 52, width: 1008, height: 460 } },
-  { name: "sap-quotations-2", app: "staff", path: (d) => `/${d.slug}/configurations/${d.requestId}`, fixtures: { "timeline/documents": { quotations: [] }, "configs/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
-  { name: "sap-quotations-3", app: "staff", path: (d) => `/${d.slug}/configurations/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "configs/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
-  // Customer portal: the client's home, a request's form, their projects; staff's request inbox.
+  // Quotations in SAP: the picks that become one quotation's lines, a quoted quotation, an ordered one.
+  { name: "sap-quotations", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, prepare: scroll(1500) },
+  { name: "sap-quotations-1", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotationId}/configurations/${d.configId}`, prepare: scroll(1150), clip: { x: 272, y: 52, width: 1008, height: 460 } },
+  { name: "sap-quotations-2", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotedId}`, fixtures: { "quotations/timeline/documents": { quotations: [] }, "quotations/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
+  { name: "sap-quotations-3", app: "staff", path: (d) => `/${d.slug}/quotations/${d.orderedId}`, fixtures: { "quotations/timeline/documents": chain(), "quotations/progress": { changed: false } }, clip: { x: 272, y: 52, width: 1008, height: 420 } },
+  // Customer portal: the client's home, a quotation, their quotations; staff's Quotations list.
   { name: "customer-portal", app: "portal", path: (d) => `/${d.slug}/`, fixtures: PORTAL_HOME },
-  { name: "customer-portal-1", app: "portal", path: (d) => `/${d.slug}/projects/${d.requestId}/configuration`, fixtures: { "projects/quotation": null } },
-  { name: "customer-portal-2", app: "portal", path: (d) => `/${d.slug}/projects` },
-  { name: "customer-portal-3", app: "staff", path: (d) => `/${d.slug}/requests` },
-  // Project follow-up: one timeline from request to invoice, the same in the portal.
-  { name: "project-tracking", app: "staff", path: (d) => `/${d.slug}/configurations/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "configs/progress": { changed: false } } },
-  { name: "project-tracking-1", app: "portal", path: (d) => `/${d.slug}/projects/${d.orderedId}`, fixtures: { "timeline/documents": chain(), "projects/progress": { changed: false } } },
-  { name: "project-tracking-2", app: "staff", path: (d) => `/${d.slug}/requests`, clip: { x: 272, y: 52, width: 1008, height: 420 } },
-  { name: "project-tracking-3", app: "staff", path: (d) => `/${d.slug}/configurations/${d.requestId}`, fixtures: { "timeline/documents": { quotations: [] }, "configs/progress": { changed: false } } },
+  { name: "customer-portal-1", app: "portal", path: (d) => `/${d.slug}/quotations/${d.quotedId}` },
+  { name: "customer-portal-2", app: "portal", path: (d) => `/${d.slug}/quotations` },
+  { name: "customer-portal-3", app: "staff", path: (d) => `/${d.slug}/quotations` },
+  // Project follow-up: one timeline from quotation to invoice, the same in the portal.
+  { name: "project-tracking", app: "staff", path: (d) => `/${d.slug}/quotations/${d.orderedId}`, fixtures: { "quotations/timeline/documents": chain(), "quotations/progress": { changed: false } } },
+  { name: "project-tracking-1", app: "portal", path: (d) => `/${d.slug}/quotations/${d.orderedId}`, fixtures: { "quotations/timeline/documents": chain(), "quotations/progress": { changed: false } } },
+  { name: "project-tracking-2", app: "staff", path: (d) => `/${d.slug}/quotations`, clip: { x: 272, y: 52, width: 1008, height: 420 } },
+  { name: "project-tracking-3", app: "staff", path: (d) => `/${d.slug}/quotations/${d.quotedId}`, fixtures: { "quotations/timeline/documents": { quotations: [] }, "quotations/progress": { changed: false } } },
   // Reports: the report, its figures, the chat that made it.
   { name: "reports", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT } },
   { name: "reports-1", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, clip: { x: 272, y: 52, width: 1008, height: 260 } },
   { name: "reports-2", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, clip: { x: 272, y: 300, width: 1008, height: 500 } },
   { name: "reports-3", app: "staff", path: (d) => `/${d.slug}/reports/${d.reportId}`, fixtures: { "reports/run": REPORT }, prepare: assistant },
   // Ask your SAP: the chat with a total computed by SAP and a proposed change; External AI.
-  { name: "ask-your-sap", app: "staff", path: (d) => `/${d.slug}/requests`, prepare: assistant },
-  { name: "ask-your-sap-1", app: "staff", path: (d) => `/${d.slug}/requests`, prepare: assistant, clip: { x: 860, y: 52, width: 420, height: 420 } },
-  { name: "ask-your-sap-2", app: "staff", path: (d) => `/${d.slug}/requests`, prepare: assistant, clip: { x: 860, y: 380, width: 420, height: 420 } },
+  { name: "ask-your-sap", app: "staff", path: (d) => `/${d.slug}/quotations`, prepare: assistant },
+  { name: "ask-your-sap-1", app: "staff", path: (d) => `/${d.slug}/quotations`, prepare: assistant, clip: { x: 860, y: 52, width: 420, height: 420 } },
+  { name: "ask-your-sap-2", app: "staff", path: (d) => `/${d.slug}/quotations`, prepare: assistant, clip: { x: 860, y: 380, width: 420, height: 420 } },
   { name: "ask-your-sap-3", app: "staff", path: (d) => `/${d.slug}/settings`, prepare: tab("Assistant") },
   // Security: the SAP agent, paired.
   { name: "security-1", app: "staff", path: (d) => `/${d.slug}/settings`, fixtures: { "sap/agentStatus": AGENT }, clip: { x: 272, y: 52, width: 1008, height: 560 } },

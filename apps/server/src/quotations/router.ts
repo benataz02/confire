@@ -39,7 +39,7 @@ const steps = stepFields();
 /** Confire's sides with SAP's field names, so one list query reads drafts, sides and SAP alike. A posted side's
  *  dates and reference are not mirrored (§5.1). Its DocumentStatus is read off its step, so the default Open view
  *  keeps posted sides beside the drafts: open until a document descends from it (SAP closes a quotation it copies
- *  to an order). shortcut: a quotation closed by hand in SAP reads open here until its step moves; mirror
+ *  to an order). ponytail: a quotation closed by hand in SAP reads open here until its step moves; mirror
  *  DocumentStatus in the list fields if that ever misleads. */
 const SIDE_FIELDS: SqlFields = {
   DocEntry: { col: quotation.b1DocEntry, kind: "number" },

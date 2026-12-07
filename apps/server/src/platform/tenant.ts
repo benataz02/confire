@@ -93,6 +93,6 @@ if (import.meta.main) {
   assert.equal(tenantSlug(null), null);
   assert.equal(appTenantUrl("acme"), `${authUrl}/acme/`);
   assert.equal(portalTenantUrl("acme", "/accept/x"), `${portalUrl}/acme/accept/x`);
-  assert.equal(portalTenantUrl("acme", "projects"), `${portalUrl}/acme/projects`);
+  assert.equal(portalTenantUrl("acme", "quotations"), `${portalUrl}/acme/quotations`);
   console.log("tenant.ts ok");
 }

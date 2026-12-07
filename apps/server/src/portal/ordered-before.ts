@@ -16,7 +16,7 @@ import { isoDay } from "../lifecycle/doc-chain.ts";
 // their cancellation twins ('C'). The item must be sold (SellItem), not frozen (frozenFor 'N'), and active today:
 // B1's ordinary active item has validFor 'N' ("active" with no period); validFor 'Y' is active only between
 // validFrom and validTo, an open end being null. Each parameter appears once (`:from` and `:to` are both today).
-// shortcut: an item frozen only for a period (frozenFor 'Y' with frozenFrom/frozenTo) counts as frozen all the
+// ponytail: an item frozen only for a period (frozenFor 'Y' with frozenFrom/frozenTo) counts as frozen all the
 // time; read those dates too if customers miss such items.
 // ponytail: unverified live (no SQLQueries create on a real company without the founder's OK): that OITM passes
 // b1s_sqltable.conf and that a date parameter sent as 'YYYYMMDD' compares as a date on MSSQL and HANA.
@@ -29,7 +29,7 @@ export const ORDERED_BEFORE_SQL =
   "ORDER BY H.DocDate DESC, H.DocEntry DESC";
 export const ORDERED_BEFORE_CODE = `CF_OB_${createHash("sha1").update(ORDERED_BEFORE_SQL).digest("hex").slice(0, 8)}`;
 
-// shortcut: the newest 1,000 order lines of the window (2 pages of 500); a company ordering more lines than that
+// ponytail: the newest 1,000 order lines of the window (2 pages of 500); a company ordering more lines than that
 // in 24 months loses its oldest items from the list — group in SQL (GROUP BY ItemCode) once one does.
 const PAGE = 500;
 const PAGES = 2;

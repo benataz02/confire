@@ -26,7 +26,7 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 // `updated_at` in the same statement as its own change.
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-/** A new draft's dates: today, valid 30 days. shortcut: UTC days; the tenant's time zone if a draft made
+/** A new draft's dates: today, valid 30 days. ponytail: UTC days; the tenant's time zone if a draft made
  *  past midnight in Spain dated yesterday ever matters. */
 export const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoDay(new Date(Date.now() + 30 * 86_400_000)) });
 
@@ -135,7 +135,7 @@ export async function patchDraft(tenantId: string, id: string, actor: Actor, pat
     // A null clears the field: it leaves the stored header.
     const header = Object.fromEntries(Object.entries({ ...row.draft.header, ...patchHeader }).filter(([, v]) => v !== null)) as QuotationHeader;
     if (patchHeader?.CardCode !== undefined && patchHeader.CardCode !== (row.draft.header.CardCode ?? null)) {
-      if (row.fromPortal) throw bad("REQUEST_CUSTOMER_IS_CLIENTS");
+      if (row.fromPortal) throw bad("PORTAL_CUSTOMER_IS_CLIENTS");
       // The old customer's name is not the new one's (nor a cleared customer's).
       if (patchHeader.CardName === undefined || patchHeader.CardCode === null) delete header.CardName;
     }
@@ -238,7 +238,7 @@ export async function duplicateBlock(tenantId: string, id: string, actor: Actor,
 export async function deleteDraft(tenantId: string, id: string, actor: Actor): Promise<void> {
   const w = await assertWritable(tenantId, id, actor);
   if (w.posted) throw bad("QUOTATION_POSTED_DELETE");
-  if (actor.side === "internal" && w.fromPortal) throw bad("REQUEST_DELETE_DECLINE");
+  if (actor.side === "internal" && w.fromPortal) throw bad("PORTAL_DELETE_DECLINE");
   const gone = await db.delete(quotation)
     .where(and(eq(quotation.id, id), eq(quotation.tenantId, tenantId), stillWritable(w), isNull(quotation.b1DocEntry)))
     .returning({ id: quotation.id });
@@ -257,7 +257,7 @@ export const sapHeader = (doc: Record<string, unknown>): QuotationHeader => Obje
 
 /** A posted quotation as a draft: SAP's header fields and plain lines, one read, each block's line where its
  *  first SAP line was (`blockIds`: source block → copy). A block whose lines SAP lacks (added after a reopen)
- *  goes last. shortcut: a SAP line the draft cannot hold (a text line, a description over 100) is left out;
+ *  goes last. ponytail: a SAP line the draft cannot hold (a text line, a description over 100) is left out;
  *  keep it once drafts carry text lines. */
 async function draftOfPosted(tenantId: string, docEntry: number, company: string | null, blockIds: Map<string, string>) {
   const conn = await tenantConnector(tenantId);

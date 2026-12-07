@@ -357,7 +357,6 @@ const withStep = <T extends { step: string }>(rows: T[]) => rows.map((r) => ({ .
 export async function dealDetail(tenantId: string, id: string, quotations: boolean, now = new Date()) {
   const [d] = await db.select().from(deal).where(and(eq(deal.id, id), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
-  const company = quotations ? await tenantCompany(tenantId) : null;
   const [p, c, people, activities, linked, assignee] = await Promise.all([
     db.select().from(pipeline).where(eq(pipeline.id, d.pipelineId)).limit(1).then((r) => r[0]!),
     companyOf(tenantId, d.companyId),
@@ -370,10 +369,10 @@ export async function dealDetail(tenantId: string, id: string, quotations: boole
       .where(or(eq(activity.dealId, id), and(eq(activity.companyId, d.companyId), isNull(activity.dealId))))
       .orderBy(desc(activity.createdAt)).limit(100),
     quotations
-      ? db.select(quotationCols).from(dealQuotation)
+      ? tenantCompany(tenantId).then((sapCompany) => db.select(quotationCols).from(dealQuotation)
         .innerJoin(quotation, eq(quotation.id, dealQuotation.quotationId))
-        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), staffVisible, listedIn(company)))
-        .orderBy(desc(quotation.updatedAt))
+        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), staffVisible, listedIn(sapCompany)))
+        .orderBy(desc(quotation.updatedAt)))
       : Promise.resolve([]),
     d.assigneeId ? db.select({ name: user.name }).from(user).where(eq(user.id, d.assigneeId)).limit(1) : Promise.resolve([]),
   ]);

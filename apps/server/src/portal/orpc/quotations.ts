@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import {
   db, configModel, configuration, quotation, quotationEvent, canEdit, canSubmit, canWithdraw, journeyOf, lifecycleOf,
   DraftLineZ, ListQueryZ, PortalHeaderZ,
-  type FrozenInputs, type PortalPrice, type Quotation, type QuotationHeader, type QuotationState, type ViewLine,
+  type FrozenInputs, type PortalPrice, type QuotationHeader, type QuotationState, type ViewLine,
 } from "@confire/db";
 import { escapeLiteral, readPages } from "@confire/b1";
 import { formState, referencedTables } from "@confire/config-engine";
@@ -21,7 +21,7 @@ import { quotationView, refOf, refZ, type QuotationRef } from "../../quotations/
 import { addBlock, bad, createDraft, deleteDraft, patchDraft, removeBlock } from "../../quotations/drafts.ts";
 import { quotationDocuments, quotationProgress, timelineEvents } from "../../quotations/timeline.ts";
 import {
-  addComment, beasOf, fenced, lifecycleFor, move, sidesOf, stateOf, submit, withdraw, type Actor,
+  addComment, beasOf, fenced, lifecycleFor, move, sidesOf, stateOf, submit, withdraw,
 } from "../../lifecycle/lifecycle.ts";
 import { stepViewOf } from "../../lifecycle/lifecycle-sql.ts";
 import { sideFor } from "../../lifecycle/walk.ts";
@@ -140,7 +140,7 @@ const sideFields = (userId: string): SqlFields => ({
 const CONFIRE_ONLY = new Set(["Step", "next", "mine"]);
 /** ponytail: the board's and the home's cap, and page 1's drafts; page them once a company keeps more open. */
 const SIDE_CAP = 500;
-/** shortcut: a posted side is proven among its company's newest 500 SAP quotations (one read); an older one leaves
+/** ponytail: a posted side is proven among its company's newest 500 SAP quotations (one read); an older one leaves
  *  the board and the home, never the list — read more pages if a company keeps quoting past that. */
 const PROOF_CAP = 500;
 
@@ -489,7 +489,7 @@ export const quotationsRouter = {
     /** Live SAP, apart from `list`, so a down agent costs these rows only. */
     documents: portalMemberProcedure.input(refZ({})).handler(async ({ input, context }) => {
       const { side } = await proof(context, refOf(input));
-      // shortcut: a SAP-made quotation without a side lists no documents until something gives it one; walk its
+      // ponytail: a SAP-made quotation without a side lists no documents until something gives it one; walk its
       // DocEntry directly if customers miss them.
       return side ? quotationDocuments(context.tenantId, side.id, actorOf(context)) : { quotations: [] };
     }),

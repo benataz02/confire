@@ -80,17 +80,20 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
 ## Layout (a folder is a module)
 
 - **Server** (`apps/server/src/`): one folder per feature. Its procedures are `router.ts` (or `<name>-router.ts`: `entities/b1-router.ts`,
-  `portal/staff-router.ts`, `access/invitations-router.ts`, `configurator/requests-router.ts`); its mail
-  templates and its tests (`*.test.ts`) sit beside it; `test/` keeps the harness, mock agent and
-  fixtures. `platform/` is what every feature stands on (auth, serve, tenant, i18n, mail transport,
-  crypto, list SQL). `orpc/base.ts` holds the builders; `orpc/router.ts`, `portal/orpc/router.ts` and
-  `admin/orpc/router.ts` compose the three APIs.
+  `portal/staff-router.ts`, `access/invitations-router.ts`); its mail templates and its tests
+  (`*.test.ts`) sit beside it; `test/` keeps the harness, mock agent and fixtures. Sales work:
+  `quotations/` (drafts, post, the view, timeline reads, the procedures), `lifecycle/` (step, events,
+  files, the SAP walk), `configurator/` (a block's configuration). `platform/` is what every feature
+  stands on (auth, serve, tenant, i18n, mail transport, crypto, list SQL). `orpc/base.ts` holds the
+  builders; `orpc/router.ts`, `portal/orpc/router.ts` and `admin/orpc/router.ts` compose the three APIs.
 - **Frontends**: `src/routes/` (file routes; paths are URLs, never imported), `src/shell/` (the
   frame), `src/features/<feature>/` (pages, declared configs, and in the staff app the feature's i18n
   part `<area>.<locale>.properties`; nav/shell/notifications/admin parts stay in `i18n/parts/`).
+  `features/quotations/` in both apps: the Quotations list, board and page.
 - **`@confire/ui`**: `shell/`, `feedback/` (toast, confirm, PageMessages), `format/`, `views/`,
-  `home/`, `list-report/`, `object-page/`, `timeline/`, `cfl/`, `configurator/` …; the root keeps
-  host, i18n, source, client (the apps' QueryClient and RPC link), types.
+  `home/`, `list-report/`, `object-page/`, `timeline/`, `cfl/`, `configurator/`, `quotation/` (the
+  lines table), `journey/` …; the root keeps host, i18n, source, client (the apps' QueryClient and RPC
+  link), types.
 - **Boundaries** (`scripts/architecture.test.ts`, runtime imports, part of `bun test`): packages
   never import an app; nothing imports a route file; `platform/` imports no feature except auth.ts'
   org-creation hook; no feature imports another's router (the assistant's tools are the
@@ -107,7 +110,7 @@ Staff on `app.<DOMAIN>/<slug>/…`, portal on
   request. **The membership join (`orpc/base.ts`) is the tenant boundary.** Builders:
   `sessionProcedure` (signed in) → `pendingProcedure` (staff, any non-external role; the license read in
   the same join, no check: billing) → `userProcedure` (active license or demo) → `adminProcedure`
-  (admin/owner); add-ons: `configurator*`, `portalStaff*`, `requestsProcedure` (`requireLicense`).
+  (admin/owner); add-ons: `configurator*`, `portalStaff*`, `crm*` (`requireLicense`).
 - One Better Auth instance, one session cookie on `<DOMAIN>` for both hosts. **Never point a
   `*.confire.ai` name at a service this stack doesn't control** (subdomain takeover = stolen
   sessions). Agents live on `confire.app`, where nothing sets cookies.
@@ -123,7 +126,8 @@ Staff on `app.<DOMAIN>/<slug>/…`, portal on
   login, so **Confire is the only fence**. Pure rule in `@confire/db/sap-access`; `sap-access.ts`
   reads and writes it (fails closed); procedures use `requireSap` / `assertSap`; every write is
   checked once in `prepareWrite`. Background reads are exempt.
-- Portal reads are fenced by CardCode (`portal/orpc/docs.ts`); `portal/doc-fields.ts` filters fields
+- Portal reads are fenced by CardCode (`portal/orpc/docs.ts`; quotations `portal/proof.ts`: a draft by its
+  locked `CardCode`, a posted one by a live SAP read); `portal/doc-fields.ts` filters fields
   on read. The portal never receives a `ModelDef`: `portal/projection.ts` is the fence.
 
 ## Single writers
@@ -134,7 +138,9 @@ Write these only through their module; both processes import them.
 |---|---|
 | external member rows, portal invitations, company domains | `portal/members.ts` |
 | staff invitations and accepted staff members | `staff-invitations.tsx` |
-| `configuration.step`, `configuration_event` | `lifecycle.ts` (`move`, `enterFixed`, `assertWritable`; pure rules in `@confire/db/lifecycle`, SQL mirror `lifecycle-sql.ts`) |
+| `quotation.step`, `client_private`, `quotation_event`, timeline `quotation_file`; a new `quotation` row (`createQuotation`, `adoptPosted`) | `lifecycle/lifecycle.ts` (`move`, `enterFixed`, `submit`, `withdraw`, `assertWritable`; pure rules in `@confire/db/lifecycle`, SQL mirror `lifecycle-sql.ts`) |
+| a draft (`quotation.draft`) and its deletion, block create/remove/duplicate | `quotations/drafts.ts` |
+| SAP quotation posts and updates | `quotations/post.ts` (through `entity-write.ts`) |
 | `notification`, `notification_optout` | `notifications.ts` (who is eligible: `notify.ts`) |
 | `sap_cache` | `sap-cache.ts` |
 | SAP access tables | `sap-access.ts` |
@@ -146,19 +152,30 @@ Write these only through their module; both processes import them.
 
 ## Domain map
 
-- **Lifecycle** (`2026-11-23-sales-lifecycle-crm-design.md` §5.2): each configuration has a step on one of two
-  lifecycles fixed in code (a client's request, or internal); nothing is configurable — editable
-  pipelines return with the CRM, for deals. Custom steps are moved by people; fixed steps (`quoted`, `ordered`, `delivered`, `invoiced`, Beas
-  `in_production`/`reclamation`) only by SAP documents, followed per quotation line (`doc-chain.ts`
-  `lineChain`, one stored SQL query).
+- **Quotations** (`2026-12-06-quotations-design.md`): the one record for sales work, staff and portal. A
+  draft lives in Confire (`quotation.draft`: SAP's field names, lines `item` | `new` | `block`); posting
+  creates the SAP quotation, which owns header and lines from then on. A configured block is a
+  `configuration` of the quotation, its lines rebuilt from it on every read (`buildQuoteLines`, tagged
+  `U_CF_Config`). The list is every SAP quotation plus the drafts; Confire's side of a SAP-made one is made on
+  the first write that needs it (`sideFor`, `walk.ts`). The assignee is SAP's `SalesPersonCode`
+  (notifications route by it). Quotations, step and timeline are base; blocks need the Configurator, the
+  portal's quotations the Portal.
+- **Lifecycle** (`2026-12-06-quotations-design.md` §5.4): every quotation has a step on one lifecycle fixed
+  in code (`draft` · `quoted` · `accepted` · the fixed steps · `declined`); nothing is configurable —
+  editable pipelines are the CRM's, for deals. A customer's unsent draft is `client_private` (Submit /
+  Withdraw flip it). Custom steps are moved by people; fixed steps (`quoted`, `ordered`, `delivered`,
+  `invoiced`, Beas `in_production`/`reclamation`) only by SAP documents: `lifecycle/walk.ts` follows every
+  line of the quotation's SAP document (`doc-chain.ts` `quotationChain`, one stored SQL query).
 - **CRM** (`2026-11-23-sales-lifecycle-crm-design.md` §5.3–5.4): an add-on like Configurator and Portal
   (`crmProcedure`). Leads (site form, in-app demo requests) land in the one workspace an operator marks
   as Confire's sales workspace (`license.sales`, `salesTenant`). Writers: `crm.ts` (companies, people, activities), `deals.ts`, `pipelines.ts`,
   `prospect.ts` (runs, `crm_settings`). AI research (`research.ts`) keeps a web fact only if its quote is
   in a page fetched in that call; outside requests go through `prospect.ts`' `net` (refused in tests).
   Nothing sends: `tel:` / `mailto:` only.
-- **Portal**: client requests are configurations with
-  `portalCardCode`; the engine runs server-side. Files are `configuration_file` rows behind
+- **Portal**: customers draft quotations from what their company ordered before
+  (`portal/ordered-before.ts`, one stored SQL query), new items and configured products; submit is
+  validated at the trust boundary and staff post. The engine runs server-side. Documents lists orders,
+  deliveries and invoices; quotations live under Quotations. Files are `quotation_file` rows behind
   `files.ts`. Onboarding: `portal/onboarding-form.ts`.
 - **Mail** (`platform/mail/`; each template beside its feature, e.g. `documents/letter.tsx`): `sendMail` is Resend or console; fire-and-forget, never throws,
   except the demo form, which awaits. Client mail uses the company's SAP language. Business documents

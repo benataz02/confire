@@ -61,6 +61,13 @@ followed until the add-on is on.
 | **CRM** | Companies, people, the calling desk, deals and pipelines, AI prospecting (CRM spec 2026-11-23). |
 | Configurator **and** Portal | Clients' requests (configurations from the portal) and the portal's configurable catalog. |
 
+> **2026-12-07** (quotations spec `2026-12-06-quotations-design.md` §5.9): the quotation is the one record
+> for sales work, and the table now reads: base opens the staff Quotations (list, drafts, item and new-item
+> lines, posting, step, timeline), which moved from Configurator; **Configurator** opens models, masterdata
+> and configured blocks on a quotation (intake into one included); **Portal** adds the portal's quotations
+> (list, drafts, item and new-item lines, answers); Configurator **and** Portal is configured products on
+> portal quotations. `requireLicense("requests")` is gone.
+
 - **Bands** (my call; numbers are placeholders the founder can change in one constant): **S** up to 5
   staff users, **M** up to 15, **L** unlimited. Staff = members outside `EXTERNAL_ROLES`, as the admin
   panel already counts them. Portal customers never count.

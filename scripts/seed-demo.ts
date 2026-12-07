@@ -247,7 +247,7 @@ async function main(): Promise<void> {
   await notificationsSettled();
   const out = {
     slug: SLUG, staff: { email: STAFF.email, password: STAFF.password }, portal: { email: PORTAL.email, password: PORTAL.password },
-    modelId, quotationId: draft.id, configId: draft.configId, requestId: ids["Line 3 conveyors"]!, orderedId: ids["Spare drives 2027"]!,
+    modelId, quotationId: draft.id, configId: draft.configId, quotedId: ids["Line 3 conveyors"]!, orderedId: ids["Spare drives 2027"]!,
     reportId: report!.id, threadId,
   };
   await Bun.write(OUT, JSON.stringify(out, null, 2) + "\n");

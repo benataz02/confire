@@ -132,7 +132,7 @@ export const configsRouter = {
     .input(z.object({ id: z.uuid().describe("The configuration's id"), modelId: z.uuid().describe("The model to switch to") }))
     .handler(async ({ input, context }) => {
       const w = await writableBlock(context.tenantId, input.id, staff(context.userId));
-      if (w.fromPortal) throw new ORPCError("BAD_REQUEST", { message: t("REQUEST_MODEL_IS_CLIENTS") });
+      if (w.fromPortal) throw new ORPCError("BAD_REQUEST", { message: t("PORTAL_MODEL_IS_CLIENTS") });
       const [cur] = await db
         .select({ modelId: configuration.modelId })
         .from(configuration)

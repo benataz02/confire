@@ -76,7 +76,7 @@ const blockView = (b: ConfigurationRow, lines: BlockLine[], issue: string | null
  * yet, its price list was never read — shows none and says why in `issue`; an unexpected failure is logged too.
  * `parts`: whether to build them at all — one line per part, described by the candidate's choices, priced. Staff's
  * only: a customer reads a block's per-batch figures (portal/projection.ts), never its parts.
- * shortcut: a part whose code is a SAP item shows on the model's generic item here — which codes are SAP items is
+ * ponytail: a part whose code is a SAP item shows on the model's generic item here — which codes are SAP items is
  * a SAP read, made at posting; read the items cache if the form ever needs the real code before then.
  */
 async function liveBlock(tenantId: string, b: ConfigurationRow, parts: boolean): Promise<ViewLine> {
@@ -111,7 +111,7 @@ const sapLine = (l: Record<string, unknown>): ViewLine => {
 
 /** SAP's lines in their order, each block's where its first line stands; a tag naming no block of this quotation
  *  (copied in the SAP client) shows as plain lines. A block SAP has no lines of (added after a reopen) goes
- *  last, with its live lines. shortcut: a block changed since the last quote shows SAP's lines until Update. */
+ *  last, with its live lines. ponytail: a block changed since the last quote shows SAP's lines until Update. */
 async function postedLines(tenantId: string, docLines: Record<string, unknown>[], blocks: ConfigurationRow[], parts: boolean): Promise<ViewLine[]> {
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const grouped = new Map<string, BlockLine[]>();

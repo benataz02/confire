@@ -35,7 +35,7 @@ export const withLang = <T>(lang: Lang, fn: () => T): T => current.run(lang, fn)
 export const lang = (): Lang => current.getStore() ?? "en";
 
 /** A step's name: its translation (`l`: the request's language unless a mail names its own), else the
- *  key as stored (an old custom step's, in a `moved` event's history). */
+ *  key as stored (one the lifecycle lacks). */
 export function stepText(key: string, l: Lang = lang()): string {
   const k = `STEP_${key.toUpperCase()}` as TextKey;
   return TEXTS[l][k] ?? (en[k] as string | undefined) ?? key;

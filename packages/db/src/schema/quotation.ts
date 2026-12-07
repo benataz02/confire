@@ -71,7 +71,7 @@ export const quotation = pgTable(
     clientPrivate: boolean("client_private").notNull().default(false),
     // Staff-side list fields: from `draft` in the same UPDATE before posting, from Confire's every SAP read or
     // write of the document after. Board, home figures and notification routing; never the portal fence.
-    // shortcut: an edit made in the SAP client shows on the board after Confire next reads that quotation;
+    // ponytail: an edit made in the SAP client shows on the board after Confire next reads that quotation;
     //           read the fields from sap_cache if that lag hurts.
     cardCode: text("card_code"),
     cardName: text("card_name"),
