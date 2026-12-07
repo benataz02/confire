@@ -3,7 +3,7 @@ import {
   account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf, quotation,
   session, user, type CacheKind, type DraftLine, type PortalRole,
 } from "@confire/db";
-import type { ModelDef } from "@confire/config-engine";
+import type { LineRow, ModelDef } from "@confire/config-engine";
 import { auth, OPERATOR } from "../src/platform/auth.ts";
 import { authUrl, TENANT_HEADER } from "../src/platform/tenant.ts";
 import { tenantCompany } from "../src/sap/b1.ts";
@@ -57,16 +57,16 @@ export async function makeQuotation(tenantId: string, o: {
   return q!;
 }
 
-/** A configured block of `quotationId`, appended to its draft's lines (a posted quotation has no draft). */
-export async function makeBlock(
-  tenantId: string, quotationId: string, modelId: string, o: Partial<typeof configuration.$inferInsert> = {},
+/** A configuration of `modelId`: with no quotation unless `quotationId`, over `lines` (engine rows, in
+ *  `tables.lines`; default one line of TEST_MODEL's quote item). */
+export async function makeConfiguration(
+  tenantId: string, modelId: string,
+  o: Partial<typeof configuration.$inferInsert> & { quotationId?: string; lines?: LineRow[] } = {},
 ): Promise<{ configId: string }> {
-  const [c] = await db.insert(configuration).values({ name: "Block", createdBy: "test", ...o, tenantId, quotationId, modelId })
-    .returning({ id: configuration.id });
-  const line: DraftLine = { kind: "block", configId: c!.id };
-  await db.update(quotation)
-    .set({ draft: sql`jsonb_set(${quotation.draft}, '{lines}', (${quotation.draft}->'lines') || ${JSON.stringify([line])}::jsonb)` })
-    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId), isNotNull(quotation.draft)));
+  const { lines = [{ ItemCode: "CFG", Quantity: 1 }], tables, ...rest } = o;
+  const [c] = await db.insert(configuration).values({
+    name: "Configuration", createdBy: "test", ...rest, tables: { ...tables, lines }, tenantId, modelId,
+  }).returning({ id: configuration.id });
   return { configId: c!.id };
 }
 

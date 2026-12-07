@@ -126,14 +126,12 @@ function settle(
         }
       }
     }
-    // table aggregates: <table>_<col> and <table>_count. Inside the loop, like derived columns,
-    // because a row formula can read a computed value and a computed value can read an aggregate.
-    if (model.tables?.length) {
-      for (const [k, v] of Object.entries(tableAggregates(model, rows, values, lookups))) {
-        if (values[k] !== v) {
-          values[k] = v;
-          changed = true;
-        }
+    // table aggregates: <table>_<col> and <table>_count, and the lines' lines_<Field>. Inside the loop, like
+    // derived columns, because a row formula can read a computed value and a computed value an aggregate.
+    for (const [k, v] of Object.entries(tableAggregates(model, rows, values, lookups))) {
+      if (values[k] !== v) {
+        values[k] = v;
+        changed = true;
       }
     }
     // tenant visuals: their outputs are values like a computed value's, whatever their group's

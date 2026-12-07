@@ -106,6 +106,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   QUOTE_NO_CANDIDATE: "No hay ningún candidato en la posición {0}",
   QUOTE_NO_ITEMS: "{0}: ninguna fila tiene una cantidad mayor que 0 para un lote de {1}, así que la oferta no tendría líneas",
   SELECTION_MISMATCH: "La selección no coincide con los candidatos y lotes calculados",
+  CONFIGURE_NOT_CONFIGURABLE: "Línea {0}: solo se configuran las líneas del artículo de oferta del modelo, {1}",
   SELECTION_DUPLICATE: "Par candidato/lote duplicado",
   QUOTE_STATE_CHANGED: "La selección ha cambiado desde que se preparó esta oferta — revísela y vuelva a crearla",
   QUOTE_CHECK_NO_UDF: "No se puede comprobar si ya existe una oferta: falta {0} en Oferta de ventas en SAP. Créelo (alfanumérico, longitud 64) e inténtelo de nuevo. ({1})",

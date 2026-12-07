@@ -254,6 +254,10 @@ describe("the lines", () => {
     const pm = pairMoney({ unitPrice: 1 / 3, unitCost: 0.1 }, 3, [{ Quantity: 1 }, { Quantity: 2 }]);
     expect(pm.value).toBe(pm.lines.reduce((a, l) => a + Math.round(l.unitPrice * l.quantity * 100) / 100, 0));
   });
+  test("a model with no tables still reads its lines", () => {
+    const m: ModelDef = { ...base, computed: [...base.computed, { key: "n", expr: "lines_count" }] };
+    expect(bindings(m, lookups, entries, { lines: [{ Quantity: 1 }, { Quantity: 1 }] }).values.n).toBe(2);
+  });
   test("a formula reads the lines through the bindings", () => {
     const m: ModelDef = { ...model, computed: [...model.computed, { key: "len", expr: "lines_Lengh1 * lines_count" }] };
     expect(bindings(m, lookups, entries, { ...rows, lines: [{ Quantity: 2, Lengh1: 10 }, { Quantity: 1, Lengh1: 5 }] }).values.len).toBe(30);

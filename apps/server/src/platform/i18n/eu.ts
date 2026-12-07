@@ -106,6 +106,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   QUOTE_NO_CANDIDATE: "Ez dago hautagairik {0} posizioan",
   QUOTE_NO_ITEMS: "{0}: {1} unitateko lotean ez dago 0 baino kantitate handiagoko errenkadarik, eta eskaintzak ez luke lerrorik izango",
   SELECTION_MISMATCH: "Hautapena ez dator bat kalkulatutako hautagai eta loteekin",
+  CONFIGURE_NOT_CONFIGURABLE: "{0}. lerroa: ereduaren eskaintza artikuluko lerroak bakarrik konfiguratzen dira ({1})",
   SELECTION_DUPLICATE: "Hautagai/lote bikote bikoiztua",
   QUOTE_STATE_CHANGED: "Hautapena aldatu egin da eskaintza hau prestatu zenetik — berrikusi eta sortu berriro",
   QUOTE_CHECK_NO_UDF: "Ezin da egiaztatu eskaintza bat badagoen: {0} falta da SAPeko Salmenta eskaintzan. Sortu ezazu (alfanumerikoa, 64 luzera) eta saiatu berriro. ({1})",

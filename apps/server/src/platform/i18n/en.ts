@@ -113,6 +113,7 @@ export const en = {
   QUOTE_NO_CANDIDATE: "No candidate at index {0}",
   QUOTE_NO_ITEMS: "{0}: no row has a quantity above 0 for a batch of {1}, so the quotation would have no lines",
   SELECTION_MISMATCH: "Selection does not match the calculated candidate/batch options",
+  CONFIGURE_NOT_CONFIGURABLE: "Line {0}: only lines on the model's quote item {1} can be configured",
   SELECTION_DUPLICATE: "Duplicate candidate/batch pair",
   QUOTE_STATE_CHANGED: "The selection changed since this quotation was prepared — review it and post again",
   QUOTE_CHECK_NO_UDF: "Cannot check for an existing quotation: {0} is missing from Sales Quotation in SAP. Create it (alphanumeric, length 64) and try again. ({1})",

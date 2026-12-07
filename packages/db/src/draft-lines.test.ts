@@ -80,6 +80,7 @@ test("engine batches: one line's quantity, else multipliers", () => {
   expect(engineBatches([{ Quantity: 50 }], [10])).toEqual([50, 10]);
   expect(engineBatches([{ Quantity: 3 }, { Quantity: 1 }], [5])).toEqual([1, 5]);
   expect(engineBatches([], [5])).toEqual([5]);
+  expect(engineBatches([{ Quantity: 10 }], [10, 100])).toEqual([10, 100]);
 });
 
 test("regularOf keeps a configuration's own regular lines in order", () => {

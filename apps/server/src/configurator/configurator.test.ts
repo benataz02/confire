@@ -3,10 +3,11 @@ import { eq } from "drizzle-orm";
 import { db, configMasterdata, configModel, configuration, quotation } from "@confire/db";
 import { fill, forget } from "../sap/sap-cache.ts";
 import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine";
-import { cachedLookups, calculateProject, liveEngine, liveProject, loadModel, recalculate } from "./config-project.ts";
-import { applySelection, buildQuoteLines, CONFIG_UDF, effectiveSelection } from "./config-quote.ts";
+import { priceLines } from "@confire/db/draft-lines";
+import { cachedLookups, calculateProject, loadModel, writableConfig } from "./config-project.ts";
+import { pricedOf } from "./config-quote.ts";
 import { configsRouter } from "./router.ts";
-import { call, makeBlock, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, TEST_MODEL, tenantHeaders } from "../../test/harness.ts";
 import type { RowCache } from "./lookups.ts";
 
 const tenantId = `test-cfg-${crypto.randomUUID()}`;
@@ -32,9 +33,11 @@ const model: ModelDef = {
   batchDefaults: [10],
 };
 
-/** A block of a new draft quotation. */
-const block = async (tid: string, modelId: string, o: Partial<typeof configuration.$inferInsert>) =>
-  (await makeBlock(tid, (await makeQuotation(tid)).id, modelId, o)).configId;
+/** A configuration with no quotation yet, over one line whose quantity is the first batch. */
+const block = async (tid: string, modelId: string, o: Partial<typeof configuration.$inferInsert>) => {
+  const [first = 1, ...extras] = o.batches ?? [];
+  return (await makeConfiguration(tid, modelId, { ...o, batches: extras, lines: [{ ItemCode: "BOX", Quantity: first }] })).configId;
+};
 
 // The masterdata ids the fakes dispatch on, filled by seedQueryTable.
 const ids: Record<string, string> = {};
@@ -86,22 +89,6 @@ const seed = async (name: string, def: ModelDef, entries: Entries, batches: numb
 const load = async (id: string) =>
   (await db.select().from(configuration).where(eq(configuration.id, id)).limit(1))[0]!;
 
-describe("effectiveSelection", () => {
-  const cand = (batches: number[]) => ({ assignment: {}, perBatch: batches.map((batchQty) => ({ batchQty, outputs: {} as never })) });
-  test("the stored picks when there are any", () => {
-    const selection = [{ candidateIdx: 1, batchQty: 10 }];
-    expect(effectiveSelection({ selection, candidates: [cand([10]), cand([10])] })).toEqual(selection);
-  });
-  test("a lone candidate with no picks is picked at every batch quantity", () => {
-    expect(effectiveSelection({ selection: null, candidates: [cand([100, 500])] }))
-      .toEqual([{ candidateIdx: 0, batchQty: 100 }, { candidateIdx: 0, batchQty: 500 }]);
-    expect(effectiveSelection({ selection: [], candidates: [cand([100])] })).toEqual([{ candidateIdx: 0, batchQty: 100 }]);
-  });
-  test("several candidates and no picks: nothing", () => {
-    expect(effectiveSelection({ selection: null, candidates: [cand([10]), cand([10])] })).toEqual([]);
-  });
-});
-
 describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () => {
   afterAll(async () => {
     await db.delete(quotation).where(eq(quotation.tenantId, tenantId));
@@ -109,7 +96,7 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, tenantId));
   });
 
-  test("candidates land on the configuration; applySelection recomputes them", async () => {
+  test("candidates land on the configuration", async () => {
     await seedQueryTable("items", ["ItemCode"]);
     const id = await seed("proj", model, {}, [10]);
 
@@ -129,14 +116,6 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
     expect(outputs.unitCost).toBeCloseTo(5);
     expect(outputs.unitPrice).toBeCloseTo(10);
     expect(outputs.batchTotal).toBeCloseTo(100);
-
-    // select recomputes against the live lookups and lands on the same numbers the calculation stored.
-    const selections = applySelection(model, lookups, project.candidates, [{ candidateIdx: idx, batchQty: 10 }]);
-    expect(selections[0]!.outputs.unitCost).toBeCloseTo(5);
-    expect(selections[0]!.outputs.unitPrice).toBeCloseTo(10);
-
-    // out-of-range candidate index is rejected
-    expect(() => applySelection(model, lookups, project.candidates, [{ candidateIdx: 99, batchQty: 10 }])).toThrow();
   });
 
   test("a persisted off-page selection is bound, and lands in its domain as well as its price", async () => {
@@ -241,11 +220,11 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
     await seedQueryTable("items", ["ItemCode"]);
     const id = await seed("reselect", model, {}, [10]);
     await calculateProject(tenantId, id, fakeFetch);
-    await db.update(configuration).set({ selection: [{ candidateIdx: 0, batchQty: 10 }] })
+    await db.update(configuration).set({ selection: { candidateIdx: 0 } })
       .where(eq(configuration.id, id));
     // A current calculation replaces nothing, so the pick survives a read.
     await calculateProject(tenantId, id, fakeFetch);
-    expect((await load(id)).selection).toHaveLength(1);
+    expect((await load(id)).selection).toEqual({ candidateIdx: 0 });
 
     const { modelId } = await load(id);
     await db.update(configModel).set({ updatedAt: new Date(Date.now() + 1000) })
@@ -255,9 +234,9 @@ describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () 
   });
 });
 
-// The merge-production path end to end: rows persist, feed the model's formulas, and become n
-// reconciling quotation lines. This is where the money invariant lives.
-describe("config tables (integration)", () => {
+// Merge production end to end: a calc table and the lines feed the model's formulas, and priceLines splits the
+// configuration's price across its lines by quantity. This is where the money invariant lives.
+describe("tables and lines (integration)", () => {
   const tableModel: ModelDef = {
     name: "Merged sheet",
     parameters: [
@@ -266,7 +245,7 @@ describe("config tables (integration)", () => {
         domain: { kind: "options", ref: { source: "manual", options: [{ value: 2 }, { value: 3 }] } },
       },
     ],
-    structure: { sections: [{ key: "main", title: "Main", groups: [{ key: "g", title: "G", params: ["thickness", "holes", "parts"] }] }] },
+    structure: { sections: [{ key: "main", title: "Main", groups: [{ key: "g", title: "G", params: ["thickness", "holes"] }] }] },
     computed: [],
     tables: [
       {
@@ -276,136 +255,37 @@ describe("config tables (integration)", () => {
           { key: "minutes", label: "Minutes", type: "number", cell: { kind: "formula", expr: "size * thickness / 10" } },
         ],
       },
-      {
-        role: "items", key: "parts", title: "Parts", basisExpr: "area",
-        map: { code: "U_CF_ItemCode" },
-        columns: [
-          { key: "code", label: "Code", type: "string", cell: { kind: "input" } },
-          { key: "quantity", label: "Pieces", type: "number", cell: { kind: "input" } },
-          { key: "area", label: "Area", type: "number", cell: { kind: "input" } },
-        ],
-      },
     ],
     constraints: [],
-    bom: [{ itemCode: '"SHEET"', qty: "1" }],
+    bom: [{ itemCode: '"SHEET"', qty: "lines_count" }],
     // the table's sum is the whole point: drilling time comes from the rows, not from a parameter
     routing: [{ resource: "CNC", setupMin: "5", runMinPerUnit: "holes_minutes", ratePerHour: "60" }],
     pricing: { margin: 50, quoteItemCode: "SHEET-CFG", priceList: 1 },
     batchDefaults: [3],
   };
+  const lines = [{ ItemCode: "SHEET-CFG", Quantity: 2 }, { ItemCode: "SHEET-CFG", Quantity: 1 }];
+  const rows = { holes: [{ size: 10 }, { size: 20 }] };
 
-  // What the price-list read hands the engine for this model's one BOM line.
-  const SHEET_LOOKUPS = { domains: {}, tables: {}, prices: { SHEET: 10 } };
-
-  const rows = {
-    holes: [{ size: 10 }, { size: 20 }],
-    parts: [
-      { code: "PART-A", quantity: 1, area: 2 },
-      { code: "PART-B", quantity: 1, area: 1 },
-    ],
-  };
-
-  test("rows reach the routing, and the split lines sum to the quoted total", async () => {
-    const configId = await seed("merged", tableModel, { thickness: 3 }, [3]);
-    await db.update(configuration).set({ tables: rows }).where(eq(configuration.id, configId));
+  test("rows and lines reach the formulas, and the priced lines sum to the batch total", async () => {
+    const [m] = await db.insert(configModel).values({ tenantId, name: tableModel.name, definition: tableModel }).returning({ id: configModel.id });
+    const { configId } = await makeConfiguration(tenantId, m!.id, { entries: { thickness: 3 }, tables: rows, lines, batches: [] });
 
     await calculateProject(tenantId, configId, noFetch);
-    const { candidates } = await load(configId);
-    expect(candidates).toHaveLength(1);
-    const out = candidates[0]!.perBatch[0]!.outputs;
-    // holes_minutes = (10*3 + 20*3)/10 = 9 -> total 5 + 9*3 = 32 min at 60/h = 32 EUR labour
-    expect(out.ops[0]!.totalMin).toBe(32);
+    const project = await load(configId);
+    expect(project.candidates).toHaveLength(1);
+    // several lines: the regular batch is 1 set
+    const out = project.candidates[0]!.perBatch[0]!.outputs;
+    expect(project.candidates[0]!.perBatch.map((b) => b.batchQty)).toEqual([1]);
+    // holes_minutes = (10*3 + 20*3)/10 = 9 -> total 5 + 9 = 14 min
+    expect(out.ops[0]!.totalMin).toBe(14);
+    // lines_count feeds the BOM: two sheets per set
+    expect(out.bom[0]!.qtyPerUnit).toBe(2);
 
-    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
-    const withPick = {
-      ...project!,
-      selection: [{ candidateIdx: 0, batchQty: 3 }],
-    };
-    const { lines, value } = buildQuoteLines(withPick, tableModel, SHEET_LOOKUPS);
-
-    expect(lines).toHaveLength(2);
-    expect(lines.map((l) => l.U_CF_ItemCode)).toEqual(["PART-A", "PART-B"]);
-    // Quantity is row pieces x batch qty, and the generic configurator item stays the B1 ItemCode
-    expect(lines.map((l) => l.Quantity)).toEqual([3, 3]);
-    expect(new Set(lines.map((l) => l.ItemCode))).toEqual(new Set(["SHEET-CFG"]));
-
-    // The invariant: what SAP will total has to equal the stored quoted value. Work in cents —
-    // that is the unit the split reconciles in, and the unit B1 rounds each line to.
-    const cents = (l: Record<string, unknown>) => Math.round(Number(l.Quantity) * Number(l.UnitPrice) * 100);
-    const total = Math.round(out.unitPrice * 3 * 100);
-    expect(Math.round(value * 100)).toBe(total);
-    expect(lines.reduce((a, l) => a + cents(l), 0)).toBe(total);
-    // 2:1 by cost basis — exact up to the one cent largest-remainder has to move to make it add up
-    expect(Math.abs(cents(lines[0]!) - (total * 2) / 3)).toBeLessThanOrEqual(1);
-    expect(Math.abs(cents(lines[1]!) - total / 3)).toBeLessThanOrEqual(1);
-  });
-
-  test("a code that is a SAP item is the line's item; a new part rides on the generic item", async () => {
-    const items: ModelDef = {
-      ...tableModel,
-      tables: tableModel.tables!.map((t) => (t.role === "items"
-        ? { ...t, map: { itemcode: "U_CF_ItemCode" }, columns: t.columns.map((c) => (c.key === "code" ? { ...c, key: "itemcode" } : c)) }
-        : t)),
-    };
-    const configId = await seed("sap-items", items, { thickness: 3 }, [3]);
-    await db.update(configuration).set({ tables: { holes: rows.holes, parts: rows.parts.map(({ code, ...r }) => ({ ...r, itemcode: code })) } })
-      .where(eq(configuration.id, configId));
-    await calculateProject(tenantId, configId, noFetch);
-    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
-    const { lines } = buildQuoteLines(
-      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
-      items, SHEET_LOOKUPS, new Map([["PART-A", "PART-A"]]),
-    );
-    expect(lines.map((l) => [l.ItemCode, l.U_CF_ItemCode])).toEqual([["PART-A", undefined], ["SHEET-CFG", "PART-B"]]);
-  });
-
-  // An empty grid is missing (the calculation waits for a row), and a sole row ships the batch, so
-  // the case left is several rows that ship nothing: no generic line stands in for them.
-  test("an item matrix that ships nothing can't be quoted, and the refusal says why", async () => {
-    const configId = await seed("unmerged", tableModel, { thickness: 3 }, [3]);
-    const parts = [{ code: "PART-A", quantity: 0, area: 1 }, { code: "PART-B", quantity: 0, area: 1 }];
-    await db.update(configuration).set({ tables: { holes: rows.holes, parts } }).where(eq(configuration.id, configId));
-    await calculateProject(tenantId, configId, noFetch);
-    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
-    expect(project!.candidates).toHaveLength(1);
-    expect(() => buildQuoteLines(
-      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
-      tableModel, SHEET_LOOKUPS,
-    )).toThrow("Parts: no row has a quantity above 0 for a batch of 3");
-  });
-
-  test("every line names its configuration, so one quotation can carry several", async () => {
-    const configId = await seed("tagged", tableModel, { thickness: 3 }, [3]);
-    await db.update(configuration).set({ tables: rows }).where(eq(configuration.id, configId));
-    await calculateProject(tenantId, configId, noFetch);
-    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
-    const { lines } = buildQuoteLines(
-      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
-      tableModel, SHEET_LOOKUPS,
-    );
-    expect(lines.length).toBeGreaterThan(0);
-    expect(lines.map((l) => l[CONFIG_UDF])).toEqual(lines.map(() => configId));
-  });
-
-  test("a hand-typed unit price wins over the split and moves the quoted value", async () => {
-    const configId = await seed("priced", tableModel, { thickness: 3 }, [3]);
-    const priced = { ...rows, parts: [{ ...rows.parts[0]!, unitprice: 99 }, rows.parts[1]!] };
-    await db.update(configuration).set({ tables: priced }).where(eq(configuration.id, configId));
-    await calculateProject(tenantId, configId, noFetch);
-
-    const [project] = await db.select().from(configuration).where(eq(configuration.id, configId));
-    const { lines, value } = buildQuoteLines(
-      { ...project!, selection: [{ candidateIdx: 0, batchQty: 3 }] },
-      tableModel, SHEET_LOOKUPS,
-    );
-
-    expect(lines[0]!.UnitPrice).toBe(99);
-    // the untouched row still carries its share of the split, so one override does not reprice the other
-    expect(lines[1]!.UnitPrice).not.toBe(99);
-    // value follows the lines, the way B1 will total them
-    const cents = (l: Record<string, unknown>) => Math.round(Number(l.Quantity) * Number(l.UnitPrice) * 100);
-    expect(Math.round(value * 100)).toBe(lines.reduce((a, l) => a + cents(l), 0));
-    expect(cents(lines[0]!)).toBe(99 * 3 * 100);
+    const priced = priceLines(lines.map((l) => ({ ...l, U_CF_Config: configId })), pricedOf(project));
+    expect(priced.map((l) => l.Quantity)).toEqual([2, 1]);
+    // The invariant: what SAP will total equals the set's price, in cents, the unit B1 rounds each line to.
+    const cents = (l: { Quantity: number; UnitPrice?: number }) => Math.round(l.Quantity * l.UnitPrice! * 100);
+    expect(Math.abs(priced.reduce((a, l) => a + cents(l), 0) - Math.round(out.unitPrice * 100))).toBeLessThanOrEqual(1);
   });
 
   // The invariant, now that no status flag restates it: writing the calculation's inputs empties
@@ -429,20 +309,124 @@ describe("config tables (integration)", () => {
     expect(before.calculatedAt).not.toBeNull();
     expect(before.candidates.length).toBeGreaterThan(0);
 
-    // One call does the write and the recompute. The returned payload is what `get` returns, so
-    // the client never needs a follow-up read.
-    const res = await call(
-      configsRouter.calculate, { id: configId, tables: { ...rows, holes: [{ size: 99 }] } }, ctx,
-    );
-    expect(res.project.tables).toEqual({ ...rows, holes: [{ size: 99 }] });
+    const res = await call(configsRouter.calculate, { id: configId, tables: { holes: [{ size: 99 }] } }, ctx);
+    expect(res.project.tables.holes).toEqual([{ size: 99 }]);
     expect(res.candidates.rows.length).toBeGreaterThan(0);
 
-    // The edit nulled calculatedAt, so this is a fresh calculation.
     const after = await stored();
     expect(after.calculatedAt!.getTime()).toBeGreaterThan(before.calculatedAt!.getTime());
 
-    await db.delete(quotation).where(eq(quotation.tenantId, tid));
+    await db.delete(configuration).where(eq(configuration.tenantId, tid));
     await db.delete(configModel).where(eq(configModel.tenantId, tid));
+  });
+});
+
+// configs.create / calculate's lines / select (spec 2026-12-07-configure-lines-design.md §5.4–§5.5), on
+// TEST_MODEL: quote item CFG, batch defaults 100 and 500, no BOM.
+describe("configurations on their lines", () => {
+  const setup = async (def: ModelDef = TEST_MODEL) => {
+    const { tenantId: tid, slug } = await makeTenant();
+    const admin = await makeUser("admin", tid);
+    const ctx = { context: { headers: tenantHeaders(slug, admin.cookie) } };
+    const [m] = await db.insert(configModel).values({ tenantId: tid, name: def.name, definition: def }).returning({ id: configModel.id });
+    return { tid, ctx, modelId: m!.id };
+  };
+
+  test("create makes a configuration with no quotation over its line", async () => {
+    const { tid, ctx, modelId } = await setup();
+    const res = await call(configsRouter.create, { modelId }, ctx);
+    expect(res.line).toEqual({ ItemCode: "CFG", Quantity: 1 });
+    const row = await load(res.configId);
+    expect(row.quotationId).toBeNull();
+    expect(row.tables.lines).toEqual([{ ItemCode: "CFG", Quantity: 1 }]);
+    expect(row.batches).toEqual([100, 500]);
+    expect(res.batches).toEqual([1, 100, 500]);
+    expect(res.lineCount).toBe(1);
+    await db.delete(configuration).where(eq(configuration.tenantId, tid));
+  });
+
+  test("create refuses a line on another item", async () => {
+    const { ctx, modelId } = await setup();
+    await expect(call(configsRouter.create, { modelId, lines: [{ ItemCode: "CFG", Quantity: 1 }, { ItemCode: "X", Quantity: 1 }] }, ctx))
+      .rejects.toThrow("Line 2");
+  });
+
+  test("lines sent recalculate: a new quantity is a new regular batch", async () => {
+    const { ctx, modelId } = await setup();
+    const { configId } = await call(configsRouter.create, { modelId }, ctx);
+    const res = await call(configsRouter.calculate, { id: configId, lines: [{ ItemCode: "CFG", Quantity: 7, UnitPrice: 3 }] }, ctx);
+    expect(res.batches[0]).toBe(7);
+    expect(res.priced.candidates[0]!.perBatch.map((b) => b.batchQty)).toEqual([7, 100, 500]);
+    // the price is not an engine field: the copy holds what the engine reads
+    expect((await load(configId)).tables.lines).toEqual([{ ItemCode: "CFG", Quantity: 7 }]);
+  });
+
+  test("two lines to one resets the extras", async () => {
+    const { ctx, modelId } = await setup();
+    const { configId } = await call(configsRouter.create, { modelId }, ctx);
+    await call(configsRouter.calculate, { id: configId, batches: [2] }, ctx);
+    const two = await call(configsRouter.calculate, { id: configId, lines: [{ ItemCode: "CFG", Quantity: 3 }, { ItemCode: "cfg", Quantity: 1 }] }, ctx);
+    expect(two.project.batches).toEqual([100, 500]);
+    expect(two.batches).toEqual([1, 100, 500]);
+    const one = await call(configsRouter.calculate, { id: configId, lines: [{ ItemCode: "CFG", Quantity: 100 }] }, ctx);
+    expect(one.batches).toEqual([100, 500]);
+  });
+
+  test("select picks one design", async () => {
+    const two: ModelDef = { ...TEST_MODEL, parameters: TEST_MODEL.parameters.map((p) => ({ ...p, defaultExpr: undefined })) };
+    const { ctx, modelId } = await setup(two);
+    const { configId } = await call(configsRouter.create, { modelId }, ctx);
+    const view = await call(configsRouter.get, { id: configId }, ctx);
+    expect(view.candidates.rows.length).toBeGreaterThan(1);
+    expect(view.selection.pick).toBeNull();
+    const res = await call(configsRouter.select, { configId, candidateIdx: 1 }, ctx);
+    expect(res.selection.pick).toBe(1);
+    expect(res.priced.pick).toBe(1);
+    await expect(call(configsRouter.select, { configId, candidateIdx: 99 }, ctx)).rejects.toThrow();
+  });
+
+  test("a customer never reaches a configuration with no quotation", async () => {
+    const { tid, modelId } = await setup();
+    const { configId } = await makeConfiguration(tid, modelId);
+    await expect(writableConfig(tid, configId, { userId: "x", side: "external", cardCode: "C1" })).rejects.toThrow();
+    expect(await writableConfig(tid, configId, { userId: "x", side: "internal" })).toEqual({ quotationId: null });
+  });
+
+  test("an unposted configuration older than 7 days goes when another is created", async () => {
+    const { tid, ctx, modelId } = await setup();
+    const { configId: old } = await makeConfiguration(tid, modelId, { updatedAt: new Date(Date.now() - 8 * 86_400_000) });
+    const { configId: recent } = await makeConfiguration(tid, modelId, { updatedAt: new Date(Date.now() - 6 * 86_400_000) });
+    const q = await makeQuotation(tid, { b1DocEntry: 5 });
+    const { configId: posted } = await makeConfiguration(tid, modelId, { quotationId: q.id, updatedAt: new Date(Date.now() - 30 * 86_400_000) });
+    await call(configsRouter.create, { modelId }, ctx);
+    const left = (await db.select({ id: configuration.id }).from(configuration).where(eq(configuration.tenantId, tid))).map((r) => r.id);
+    expect(left).not.toContain(old);
+    expect(left).toContain(recent);
+    expect(left).toContain(posted);
+  });
+
+  test("a formula reads lines_count", async () => {
+    const def: ModelDef = { ...TEST_MODEL, parameters: [...TEST_MODEL.parameters, { key: "n", label: "N", type: "number", ui: "input", defaultExpr: "lines_count" }] };
+    def.structure = { sections: [{ ...def.structure.sections[0]!, groups: [{ ...def.structure.sections[0]!.groups[0]!, params: ["material", "coated", "n"] }] }] };
+    def.computed = [];
+    const { ctx, modelId } = await setup(def);
+    const { configId } = await call(configsRouter.create, { modelId, lines: [{ ItemCode: "CFG", Quantity: 2 }, { ItemCode: "CFG", Quantity: 1 }] }, ctx);
+    const view = await call(configsRouter.get, { id: configId }, ctx);
+    expect(view.form.fields.n?.value).toBe(2);
+  });
+
+  test("similar matches one probe per line", async () => {
+    const { tid, ctx, modelId } = await setup();
+    const [md] = await db.insert(configMasterdata).values({
+      tenantId: tid, name: "past", kind: "query", query: { target: "b1", query: { entitySet: "Items" }, columns: ["part", "mat"] },
+    }).returning({ id: configMasterdata.id });
+    await fill(tid, "masterdata", md!.id, null, (async function* () { yield [{ part: "P-2", mat: "alu" }, { part: "Z", mat: "x" }]; })());
+    const def: ModelDef = { ...TEST_MODEL, history: { table: "past", display: ["part"], mappings: [{ table: "lines", param: "U_CF_ItemCode", column: "part", match: "exact", weight: 1 }] } };
+    await db.update(configModel).set({ definition: def }).where(eq(configModel.id, modelId));
+    const { configId } = await call(configsRouter.create, { modelId, lines: [{ ItemCode: "CFG", Quantity: 1, U_CF_ItemCode: "P-1" }, { ItemCode: "CFG", Quantity: 1, U_CF_ItemCode: "P-2" }] }, ctx);
+    const res = await call(configsRouter.similar, { id: configId, entries: {} }, ctx);
+    expect(res.results.map((r) => [r.display.part, r.line])).toEqual([["P-2", 1]]);
+    await forget(tid);
   });
 });
 

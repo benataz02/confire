@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ModelDef } from "@confire/config-engine";
-import { defaultQuantities, patchColumns, patchProblems, touchesEngine } from "./config-patch.ts";
+import { patchColumns, patchProblems, touchesEngine } from "./config-patch.ts";
 
 // The patch validator, both sides (pure). The external rules are what acceptPortalInputs enforced.
 
@@ -17,7 +17,7 @@ const model: ModelDef = {
   computed: [{ key: "margin", expr: "0.4" }],
   constraints: [], bom: [], routing: [],
   tables: [{
-    key: "items", title: "Items", role: "items", basisExpr: "1",
+    key: "items", title: "Items", role: "calc",
     columns: [
       { key: "itemcode", label: "Code", type: "string", cell: { kind: "input" } },
       { key: "quantity", label: "Qty", type: "number", cell: { kind: "input" } },
@@ -48,22 +48,20 @@ describe("patchProblems", () => {
     ]);
   });
 
-  test("tables: an undeclared table or column, a mistyped cell; a typed price needs 0 or more", () => {
+  test("tables: an undeclared table or column, a mistyped cell; the lines are not a table", () => {
     expect(check({ tables: { other: [] } })).toEqual(["other: not a table of this model"]);
     expect(check({ tables: { items: [{ itemcode: "A", quantity: "two", junk: 1 }, { junk: 2 }] } })).toEqual([
       "Items → quantity: expects a number",
       "Items → junk: not a column of this table",
     ]);
-    expect(check({ tables: { items: [{ itemcode: "A", quantity: 1, double: 9, unitprice: 5 }] } })).toEqual([]);
-    expect(check({ tables: { items: [{ unitprice: -1 }] } })).toEqual(["Items → unitprice: expects a price of 0 or more"]);
-    expect(check({ tables: { items: [{ unitcost: 1 }] } })).toEqual(["Items → unitcost: not a column of this table"]);
+    expect(check({ tables: { items: [{ itemcode: "A", quantity: 1, double: 9 }] } })).toEqual([]);
+    expect(check({ tables: { lines: [{ Quantity: 1 }] } })).toEqual(["lines: not a table of this model"]);
   });
 
-  test("external: a client types declared input cells only — no formula override, no price", () => {
+  test("external: a client types declared input cells only — no formula override", () => {
     expect(check({ set: { grade: "A" }, tables: { items: [{ itemcode: "X1", quantity: 3 }] } }, "external")).toEqual([]);
     expect(check({ set: { locked: 7 } }, "external")).toEqual(["locked: read-only"]);
     expect(check({ set: { margin: 0.9 } }, "external")).toEqual(["margin: not a field of this model"]);
-    expect(check({ tables: { items: [{ itemcode: "X1", quantity: 3, unitprice: 1 }] } }, "external")).toEqual(["Items → unitprice: set by the supplier"]);
     expect(check({ tables: { items: [{ itemcode: "X1", double: 1 }] } }, "external")).toEqual(["Items → double: computed, not editable here"]);
     expect(check({ tables: { other: [] } }, "external")).toEqual(["other: not a table of this model"]);
   });
@@ -73,13 +71,8 @@ describe("patchProblems", () => {
     expect(touchesEngine({ set: {}, unset: [], tables: {} })).toBe(false);
     expect(touchesEngine({ unset: ["width"] })).toBe(true);
     expect(touchesEngine({ batches: [1] })).toBe(true);
+    expect(touchesEngine({ lines: [] })).toBe(true);
   });
-});
-
-test("an items row without a quantity gets 1; a typed one, 0 included, stays", () => {
-  const patch = { tables: { items: [{}, { itemcode: "A", quantity: null }, { quantity: 0 }, { quantity: 5 }] } };
-  defaultQuantities(model, patch);
-  expect(patch.tables.items.map((r) => r.quantity)).toEqual([1, 1, 0, 5]);
 });
 
 describe("patchColumns: sources", () => {

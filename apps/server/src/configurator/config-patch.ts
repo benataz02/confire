@@ -2,8 +2,8 @@ import { z } from "zod";
 import { sql, type SQL } from "drizzle-orm";
 import { configuration, type ValueSource } from "@confire/db";
 import {
-  EntriesZ, PRICE_COL, QTY_COL, TableRowsZ,
-  type Entries, type ModelDef, type Param, type TableDef, type TableRows, type Val,
+  EntriesZ, LINES, TableRowsZ,
+  type Entries, type LineRow, type ModelDef, type Param, type TableDef, type TableRows, type Val,
 } from "@confire/config-engine";
 import type { Side } from "../lifecycle/lifecycle.ts";
 import { t } from "../platform/i18n/index.ts";
@@ -18,9 +18,9 @@ export const PatchZ = {
   unset: z.array(z.string()).optional()
     .describe("Parameter keys to clear, so the field is open again (null is a value, so clearing needs its own list)."),
   batches: z.array(z.number().int().min(1)).max(50).optional()
-    .describe("The batch quantities to price, as the whole list."),
+    .describe("The extra quantities to price besides the lines' own, as the whole list: each becomes alternative lines. One configured line: absolute quantities; several: multipliers of each line's quantity."),
   tables: TableRowsZ.optional()
-    .describe("Each changed table's full rows, by table key. A table not named is left alone."),
+    .describe("Each changed calculation table's full rows, by table key. A table not named is left alone. The quotation lines are not a table here."),
 };
 
 /** Where a written value came from (assistant spec §4.7): the exact text read off a file, or the
@@ -35,12 +35,13 @@ const SourceZ = z.union([
 ]);
 export const SourcesZ = z.record(z.string(), SourceZ);
 
-export type InputPatch = { set?: Entries; unset?: string[]; batches?: number[]; tables?: TableRows };
+/** `lines`: the configuration's new copy of its quotation lines, as engine rows (draft-lines.ts engineRows). */
+export type InputPatch = { set?: Entries; unset?: string[]; batches?: number[]; tables?: TableRows; lines?: LineRow[] };
 
 /** Does the patch touch what the engine reads? Then it empties the calculation in the same write. */
 export const touchesEngine = (p: InputPatch): boolean =>
   Object.keys(p.set ?? {}).length > 0 || (p.unset?.length ?? 0) > 0 || p.batches !== undefined
-  || Object.keys(p.tables ?? {}).length > 0;
+  || Object.keys(p.tables ?? {}).length > 0 || p.lines !== undefined;
 
 const scalar = (v: unknown) => v === null || ["string", "number", "boolean"].includes(typeof v);
 const strings = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -60,13 +61,8 @@ function paramProblem(p: Param, v: Val | undefined): string | null {
 }
 
 /** Why a table cell refuses this value, or null. External: the client types the declared input and
- *  option cells — a formula typed over is a salesperson's override, and a typed unit price is a
- *  salesperson's price. */
+ *  option cells — a formula typed over is a salesperson's override. */
 function cellProblem(def: TableDef, key: string, v: Val, side: Side): string | null {
-  if (key === PRICE_COL && def.role === "items") {
-    if (side === "external") return t("PATCH_SET_BY_SUPPLIER");
-    return v === null || (typeof v === "number" && v >= 0) ? null : t("PATCH_EXPECTS_PRICE");
-  }
   const c = def.columns.find((x) => x.key === key);
   if (!c) return t("PATCH_NOT_A_COLUMN");
   if (c.cell.kind === "formula" && side === "external") return t("PATCH_COMPUTED");
@@ -105,13 +101,6 @@ export function patchProblems(model: ModelDef, patch: InputPatch, side: Side): s
   return out;
 }
 
-/** An items row's quantity is 1 until someone types another: a new line, a pasted one, one the
- *  assistant writes without it. Fills the patch's rows in place, before the write. */
-export function defaultQuantities(model: ModelDef, patch: InputPatch): void {
-  for (const t of model.tables ?? [])
-    if (t.role === "items") for (const r of patch.tables?.[t.key] ?? []) r[QTY_COL] ??= 1;
-}
-
 /**
  * The patch as UPDATE columns that merge in SQL: `entries = (entries || set) - unset…`,
  * `tables = tables || tables`. A key in both `set` and `unset` ends up cleared.
@@ -128,7 +117,8 @@ export function patchColumns(
     // not survive as one parameter.
     out.entries = sql`(${configuration.entries} || ${JSON.stringify(p.set ?? {})}::jsonb)${sql.join((p.unset ?? []).map((k) => sql` - ${k}::text`))}`;
   }
-  if (Object.keys(p.tables ?? {}).length) out.tables = sql`${configuration.tables} || ${JSON.stringify(p.tables)}::jsonb`;
+  const tables = { ...p.tables, ...(p.lines ? { [LINES]: p.lines } : {}) };
+  if (Object.keys(tables).length) out.tables = sql`${configuration.tables} || ${JSON.stringify(tables)}::jsonb`;
   if (p.batches !== undefined) out.batches = p.batches;
   // Provenance moves with the values in the same statement: a written key with a source stores
   // { value, source }, and one without (a human edit, the portal's included) drops its marker.

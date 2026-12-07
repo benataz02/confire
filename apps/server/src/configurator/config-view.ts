@@ -4,12 +4,14 @@ import {
   type ModelDef, type Notice, type Propagation, type Val,
 } from "@confire/config-engine";
 import type { ConfigCandidate } from "@confire/db";
-import { blocksCalculation, liveProject, type LiveProject } from "./config-project.ts";
+import { pickOf } from "@confire/db/draft-lines";
+import { batchesOf, blocksCalculation, linesOf, liveProject, type LiveProject } from "./config-project.ts";
+import { pricedOf } from "./config-quote.ts";
 import { priceListOf, type PriceState } from "./price-list.ts";
 import type { RowCache } from "./lookups.ts";
 import { t } from "../platform/i18n/index.ts";
 
-// What the staff process page — and an MCP client — is shown of a configured block: everything
+// What the staff configurator page — and an MCP client — is shown of a configuration: everything
 // the screen draws, worked out here, plain JSON, without the engine's raw output (no candidate's
 // BOM or routing, no prices). The browser formats it and sorts it, and computes nothing from it.
 
@@ -103,7 +105,10 @@ function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" |
   const { row, lookups, prop } = live;
   const model = live.model.definition;
   const stored = row.candidates;
-  const selection = row.selection ?? [];
+  const batches = batchesOf(row);
+  const lines = linesOf(row.tables);
+  const priced = pricedOf(row, live.calculation.state === "current");
+  const pick = pickOf(priced);
 
   const keys = openKeys(model, row.entries, stored);
   // Lowest unit price per batch quantity -> candidate index, first wins on ties.
@@ -122,6 +127,15 @@ function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" |
       entries: row.entries, batches: row.batches, tables: row.tables, sources: row.sources, selection: row.selection,
       calculatedAt: row.calculatedAt, updatedAt: row.updatedAt,
     },
+    /** The quantities priced: the regular one the lines set, then the extras (`project.batches`). */
+    batches,
+    /** The configuration's lines, as it is calculated on them; one line: the extras are quantities, several:
+     *  multipliers. */
+    lineCount: lines.length,
+    lines,
+    /** What the create form hands to `priceLines` to price its configured lines. Empty candidates while the
+     *  calculation is not current. */
+    priced,
     form: formState(model, lookups, prop, row.tables),
     missing: live.missing,
     /** What `missing` still holds once a candidate is picked: the quote waits on these alone. */
@@ -142,14 +156,14 @@ function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" |
       capped,
       ...(capped ? { widest: widestOf(prop) } : {}),
     },
-    costs: costBreakdown(model, lookups, row.tables, stored, selection, row.batches),
+    costs: costBreakdown(stored, pick, batches, lines),
     // The margin the candidates are priced at: the configuration's own, else the model's.
     margin: model.pricing.margin,
-    // What the picked cells price at, before a hand-typed price in the items grid moves it — the
-    // grid and the quotation, not this figure, are what the customer is charged.
+    // The picked design (or the only one) and what it totals at the regular quantity, before a price typed on a
+    // line moves it.
     selection: {
-      picks: selection,
-      total: selection.reduce((n, s) => n + (stored[s.candidateIdx]?.perBatch.find((b) => b.batchQty === s.batchQty)?.outputs.batchTotal ?? 0), 0),
+      pick,
+      total: pick === null ? 0 : (stored[pick]?.perBatch.find((b) => b.batchQty === batches[0])?.outputs.batchTotal ?? 0),
     },
     issues: issuesOf(live, capped),
   };

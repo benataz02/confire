@@ -2,16 +2,16 @@ import { historyKey, type Entries, type ModelDef, type Val } from "@confire/conf
 
 // Weighted per-param similarity over cached historic rows. Pure — no DB, no agent — so it has
 // a network-free test. Score = Σ(weight × match) / Σ(weight of params the user filled).
-// Each probe is one set of values to match: the parameters plus one items-grid row's cells. A past
-// row scores against every probe and keeps its best, so a line matches one grid row whole — never
-// the item of one row and the width of another.
+// Each probe is one set of values to match: the parameters plus one quotation line's fields. A past
+// row scores against every probe and keeps its best, so it matches one line whole — never the part
+// code of one line and the width of another.
 
 export type HistoryDef = NonNullable<ModelDef["history"]>;
 type ParamMatch = {
   param: string; column: string; match: "exact" | "closeness" | "contains";
   weight: number; score: number; value: Val;
 };
-/** `probe`: the index of the probe that scored best — the items-grid row the past row matched. */
+/** `probe`: the index of the probe that scored best — the line the past row matched. */
 export type Scored = { row: Record<string, Val>; score: number; matches: ParamMatch[]; probe: number };
 
 const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
@@ -22,8 +22,8 @@ export function scoreRows(history: HistoryDef, probes: Entries[], rows: Record<s
   const all = probes
     .map((entries, i) => ({ i, entries, active: history.mappings.filter((m) => filled(entries[historyKey(m)])) }))
     .filter((p) => p.active.length);
-  // An empty grid row leaves the parameters alone, a smaller denominator: it would outrank every
-  // row whose line differs. Once any grid row has a cell, only those count.
+  // A line with no mapped field leaves the parameters alone, a smaller denominator: it would outrank
+  // every row whose line differs. Once any line has one, only those count.
   const withCells = all.filter((p) => p.active.some((m) => m.table));
   const live = withCells.length ? withCells : all;
   if (!live.length || !rows.length) return [];
@@ -63,7 +63,7 @@ export function scoreRows(history: HistoryDef, probes: Entries[], rows: Record<s
     const totalWeight = active.reduce((s, m) => s + m.weight, 0);
     return { row, score: matches.reduce((s, x) => s + x.weight * x.score, 0) / totalWeight, matches, probe: i };
   };
-  // ponytail: history rows × grid rows; fine for a cached table and a quotation's lines, a prefilter
+  // ponytail: history rows × lines; fine for a cached table and a quotation's lines, a prefilter
   // on the exact mappings if a history table grows past a few thousand rows.
   const scored = rows.map((row) =>
     live.reduce<Scored | null>((best, p) => {

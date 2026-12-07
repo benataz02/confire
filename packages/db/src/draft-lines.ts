@@ -29,11 +29,12 @@ export const engineRows = (lines: DocLine[]): LineRow[] =>
   lines.map((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => !ENGINE_EXCLUDED.has(k) && isVal(v))) as LineRow);
 
 /** The engine's batch quantities: one line's Quantity is the regular batch (absolute extras); several lines
- *  take multipliers, the regular one 1. */
+ *  take multipliers, the regular one 1. An extra equal to the regular batch is not an alternative. */
 export function engineBatches(rows: LineRow[], extras: number[]): number[] {
   if (!rows.length) return extras;
   const q = rows[0]!.Quantity;
-  return [rows.length === 1 ? (typeof q === "number" && q > 0 ? q : 1) : 1, ...extras];
+  const regular = rows.length === 1 ? (typeof q === "number" && q > 0 ? q : 1) : 1;
+  return [regular, ...extras.filter((b) => b !== regular)];
 }
 
 /** A configuration's extras seeded from its model's batch defaults. */
