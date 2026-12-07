@@ -41,8 +41,9 @@ export type SaveInput =
   | { op: "patch"; input: { id: string; header?: Row; lines?: ReturnType<typeof editableLines>; expectUpdatedAt: Date } }
   | { op: "update"; input: { id: string; commandId: string; etag?: string; header?: Row } & Partial<ReturnType<typeof lineEdits>> };
 
-/** `baseline` is the record as read when editing started: its `updatedAt`, `etag` and `lines`. */
-export function saveInput(q: { id: string; commandId: string | null; posted: boolean }, diff: Row, formData: Row, baseline: Row): SaveInput {
+/** `baseline` is the record as read when editing started: its `updatedAt`, `etag`, `commandId` and `lines` — what the
+ *  edits were made on, never a newer read's. */
+export function saveInput(q: { id: string; posted: boolean }, diff: Row, formData: Row, baseline: Row): SaveInput {
   const header = headerPatch(diff, formData, q.posted);
   const h = Object.keys(header).length ? { header } : {};
   const lines = formData.lines as ViewLine[];
@@ -59,7 +60,7 @@ export function saveInput(q: { id: string; commandId: string | null; posted: boo
   return {
     op: "update",
     input: {
-      id: q.id, commandId: q.commandId!, ...(typeof baseline.etag === "string" ? { etag: baseline.etag } : {}), ...h,
+      id: q.id, commandId: String(baseline.commandId), ...(typeof baseline.etag === "string" ? { etag: baseline.etag } : {}), ...h,
       ...(e.lines.length ? { lines: e.lines } : {}), ...(e.add.length ? { add: e.add } : {}),
     },
   };

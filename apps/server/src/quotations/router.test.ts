@@ -150,6 +150,33 @@ test("without Read on Quotations a quotation's blocks, files and block chat are 
   expect(b!.entries).toEqual({ material: "steel" });
 });
 
+test("a write by docEntry that is refused anyway leaves no side behind", async () => {
+  const w = await world();
+  agent.store.Quotations = [sapDoc(43)];
+  const { modelId } = await w.block((await makeQuotation(w.tenantId)).id);
+  expect((await failure(call(quotationsRouter.addBlock, { docEntry: 43, modelId, name: "Fagor" }, w.ctx))).code).toBe("CONFLICT");
+  expect((await failure(call(quotationsRouter.move, { docEntry: 43, to: "quoted" }, w.ctx))).code).toBe("CONFLICT");
+  expect(await db.select().from(quotation).where(and(eq(quotation.tenantId, w.tenantId), eq(quotation.b1DocEntry, 43)))).toEqual([]);
+  // An allowed one makes it.
+  await call(quotationsRouter.move, { docEntry: 43, to: "accepted" }, w.ctx);
+  expect(await db.select().from(quotation).where(and(eq(quotation.tenantId, w.tenantId), eq(quotation.b1DocEntry, 43)))).toHaveLength(1);
+});
+
+test("duplicate without the Configurator copies the plain lines only", async () => {
+  const w = await world();
+  const { id } = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM] });
+  await w.block(id);
+  const full = await call(quotationsRouter.duplicate, { id }, w.ctx);
+  expect((await db.select().from(configuration).where(eq(configuration.quotationId, full.id)))).toHaveLength(1);
+  const off = await world({ configuratorSince: null });
+  const { id: src } = await makeQuotation(off.tenantId, { cardCode: "C1", lines: [ITEM] });
+  await off.block(src);
+  const copy = await call(quotationsRouter.duplicate, { id: src }, off.ctx);
+  const [row] = await db.select().from(quotation).where(eq(quotation.id, copy.id));
+  expect(row!.draft!.lines).toEqual([ITEM]);
+  expect(await db.select().from(configuration).where(eq(configuration.quotationId, copy.id))).toEqual([]);
+});
+
 test("create with a block: the draft's one line is its configuration, made together", async () => {
   const w = await world();
   const [model] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning();

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configuration, member, portalCompany, quotation, quotationEvent, sapConnection, type PortalRole } from "@confire/db";
+import { db, configModel, configuration, DEFAULT_PRESETS, member, portalCompany, quotation, quotationEvent, sapConnection, type PortalRole } from "@confire/db";
+import { storePreset } from "../access/sap-access.ts";
 import { call } from "@orpc/server";
 import { devOutbox, mailDomain } from "../platform/mail/mailer.ts";
 import { quotationLabel } from "../portal/portal-mail.tsx";
@@ -127,6 +128,18 @@ describe("staff: by the quotation's sales employee", () => {
       expect(staffOf(s).map((u) => to(u.email).length)).toEqual([1, 1, 1]);
     }
     expect(await s.bell(s.owner)).toHaveLength(2);
+  });
+
+  test("only staff with Read on Quotations hear of one: the sales employee's, else every reader", async () => {
+    const s = await setup();
+    await storePreset(s.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
+    // Sales employee 5 is rep's, but rep may not read Quotations: the readers hear of it instead.
+    const id = await s.portalDraft(5);
+    const m = await mark();
+    await s.send(id);
+    const to = await mailSince(m);
+    expect(staffOf(s).map((u) => to(u.email).length)).toEqual([1, 1, 0]);
+    expect(await s.bell(s.rep)).toHaveLength(0);
   });
 
   test("a private draft tells nobody; a withdraw tells nobody; a sales employee who has left counts as none", async () => {

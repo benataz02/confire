@@ -91,7 +91,7 @@ test("a mailed order is one entry at the send's time; a send with no document of
 });
 
 test("a revision is not shown", () => {
-  expect(mergeEntries(seq("in_review", "revised", "quoted"), undefined).map(kindOf)).toEqual(["→in_review", "→quoted"]);
+  expect(mergeEntries(seq("accepted", "revised", "quoted"), undefined).map(kindOf)).toEqual(["→accepted", "→quoted"]);
 });
 
 test("oneToOne: one person per side", () => {

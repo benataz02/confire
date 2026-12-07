@@ -3,8 +3,8 @@ import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import {
   db, configModel, configuration, quotation, quotationEvent, canEdit, canSubmit, canWithdraw, journeyOf, lifecycleOf,
-  DraftLineZ, ListQueryZ, PortalHeaderZ,
-  type FrozenInputs, type PortalPrice, type QuotationHeader, type QuotationState, type ViewLine,
+  DraftLineZ, ListQueryZ, PortalHeaderZ, SAP_MADE,
+  type FrozenInputs, type PortalPrice, type QuotationHeader, type ViewLine,
 } from "@confire/db";
 import { escapeLiteral, readPages } from "@confire/b1";
 import { formState, referencedTables } from "@confire/config-engine";
@@ -61,13 +61,12 @@ const ownDrafts = (cardCode: string) => and(
 
 // --- the view --------------------------------------------------------------------------------------------
 
-/** A SAP-made quotation without a side is judged as one at `quoted` (view.ts stepOf). */
-const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
 
 /** A line as the customer may read it. A block's `issue` is staff's words (a formula's error, a price list's
  *  number) and never leaves: why a block is not ready is blocks.get's `calcError`. A block's lines are SAP's only
  *  (view.ts builds no parts for a customer). The supplier's document fields (Settings → Portal, doc-fields.ts) say
- *  which of ItemCode, UnitPrice and LineTotal show; a hidden ItemCode is "" on every kind of line. */
+ *  which of ItemCode, UnitPrice and LineTotal show; a hidden ItemCode is "" on every kind of line, and a new item's
+ *  own code (U_CF_ItemCode, the item it becomes) is gone with it. */
 function portalLine(l: ViewLine, shows: (field: string) => boolean): ViewLine {
   const code = (c: string | null) => (shows("ItemCode") ? c : "");
   if (l.kind === "block") {
@@ -80,7 +79,7 @@ function portalLine(l: ViewLine, shows: (field: string) => boolean): ViewLine {
     };
   }
   return {
-    ...l, ItemCode: code(l.ItemCode),
+    ...l, ItemCode: code(l.ItemCode), code: shows("ItemCode") ? l.code : null,
     UnitPrice: shows("UnitPrice") ? l.UnitPrice : null, LineTotal: shows("LineTotal") ? l.LineTotal : null,
   };
 }

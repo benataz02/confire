@@ -92,6 +92,9 @@ export type QuotationState = {
   submitted: { since: boolean } | null;
 };
 
+/** A SAP quotation Confire has no side of yet, as the rules judge it: at `quoted`, where its side starts. */
+export const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
+
 /** Every move `actor` may make, in the table's order (staff's targets in lifecycle order; the customer's
  *  forward, back): the transitions out of the current step whose target is active. */
 export const movesFor = (lc: Lifecycle, s: QuotationState, actor: Turn): { to: StepKey; kind: MoveKind }[] => {

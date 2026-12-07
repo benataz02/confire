@@ -1,7 +1,7 @@
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
-  db, configModel, configuration, quotation, quotationEvent, EXTERNAL_ROLES, member, portalCompany, uiUserState, user,
+  canRead, db, configModel, configuration, quotation, quotationEvent, EXTERNAL_ROLES, member, portalCompany, uiUserState, user,
   type MovedPayload, type NotificationParams, type QuotationEventKind, type QuotedPayload, type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import { licenseOf } from "@confire/db/license";
@@ -14,6 +14,7 @@ import {
 import type { Mail } from "../platform/mail/mailer.ts";
 import { englishDocName, mailFailedMail } from "../documents/letter.tsx";
 import { deliver, staffOf, type NotificationType, type Person } from "./notifications.ts";
+import { staffAccessOf } from "../access/sap-access.ts";
 import { tenantBrand } from "../portal/settings.ts";
 import { SALES_PERSON_KEY } from "../views/ui-views.ts";
 import { appTenantUrl, portalTenantUrl } from "../platform/tenant.ts";
@@ -81,16 +82,24 @@ const seatsOf = (tenantId: string, cardCode: string): Promise<Person[]> => db
 
 /** The staff side (§5.5): the members whose own sales employee (the user menu's pick) is the quotation's. With
  *  none — no sales employee on it, or nobody on staff who picked it — every staff member, of whom
- *  notifications.ts keeps those who have the type on, so a quotation is never silent. */
+ *  notifications.ts keeps those who have the type on, so a quotation is never silent. Only those with Read on SAP's
+ *  Quotations (Settings → Users): a quotation's bell and mail name its customer, number and note. */
 export async function salesStaff(tenantId: string, salesPersonCode: number | null): Promise<Person[]> {
   if (salesPersonCode !== null) {
-    const r = await staffOf(tenantId, inArray(member.userId, db.select({ userId: uiUserState.userId }).from(uiUserState).where(and(
+    const r = await readers(tenantId, await staffOf(tenantId, inArray(member.userId, db.select({ userId: uiUserState.userId }).from(uiUserState).where(and(
       eq(uiUserState.tenantId, tenantId), eq(uiUserState.key, SALES_PERSON_KEY),
       sql`${uiUserState.value}->'code' = to_jsonb(${salesPersonCode}::int)`,
-    ))));
+    )))));
     if (r.length) return r;
   }
-  return staffOf(tenantId);
+  return readers(tenantId, await staffOf(tenantId));
+}
+
+/** `people` who may read SAP's Quotations. ponytail: two queries a person per notification; read the presets once
+ *  for the tenant if a large staff makes it show. A member gone since counts as none (fails closed). */
+async function readers(tenantId: string, people: Person[]): Promise<Person[]> {
+  const ok = await Promise.all(people.map((p) => staffAccessOf(tenantId, p.userId).then((a) => canRead(a, "Quotations"), () => false)));
+  return people.filter((_, i) => ok[i]);
 }
 
 /** The words a revision line is built from, in the client mail's language. */

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   canWrite, db, configuration, quotation, quotationEvent, DraftLineZ, QuotationHeaderZ,
@@ -186,7 +186,9 @@ async function enterQuoted(tenantId: string, userId: string, q: Quotation, block
     blockKeys: Object.fromEntries(blocks.map((b) => [b.id, blockKey(stateOf(b))])),
   }, userId, { draft: null, b1DocEntry: docEntry, b1Company: o.company, quotedAt: new Date(), ...listFieldsOf(doc) }, async (tx, before) => {
     // An edit landing between `assertUnchanged` and this lock is not in the SAP document. SAP has the document, so
-    // it is recorded all the same; the edit is reported, never dropped in silence.
+    // it is recorded all the same; the edit is reported, never dropped in silence. A customer's Withdraw in that
+    // window is undone the same way: refusing would leave the SAP quotation orphaned and the draft private, out of
+    // staff's reach; instead it is quoted, which the `quoted` event tells the customer.
     if (o.wrote && before.updatedAt.getTime() !== q.updatedAt.getTime())
       console.warn(`[quotations] ${q.id} changed while SAP quotation ${docEntry} was written: that change is not in it`);
     for (const b of blocks) {
@@ -229,6 +231,17 @@ async function begin(tenantId: string, userId: string, id: string) {
 
 // --- post ------------------------------------------------------------------------------------------------
 
+/** One find-then-create per U_CF_Key at a time, across processes: two posts of one draft at once would both miss
+ *  `foundByKey` and both create, leaving a second SAP quotation with the same key. The later one waits here, then
+ *  finds the first's document and adopts it. A transaction-scoped advisory lock held over the SAP round trip (and a
+ *  pooled connection with it): only posts of the same draft wait on it. */
+async function oneWriter<T>(key: string, run: () => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+    return run();
+  });
+}
+
 /**
  * Post a staff-visible draft to SAP as a Sales Quotation (§5.3): the customer required, the SAP access checked
  * (`prepareWrite`), the U_CF_Key check-then-create, then `quoted`. `notify`: a quotation of staff's own goes to
@@ -242,21 +255,24 @@ export async function postQuotation(tenantId: string, userId: string, input: { i
   if (!q.draft.header.CardCode) throw bad("QUOTE_NEEDS_CUSTOMER");
   const commandId = commandIdFor(tenantId, q, blocks);
   if (commandId !== input.commandId) throw stale();
-  // A lost answer first: SAP has the quotation, and adopting it needs no payload built again.
-  const prior = await foundByKey(ctx.b1, commandId);
-  let doc: Line;
-  let totals: Totals;
-  if (prior) {
-    doc = prior;
-    totals = await bestEffort(buildPayload(tenantId, ctx.b1, q, blocks));
-  } else {
-    const built = await buildPayload(tenantId, ctx.b1, q, blocks);
-    const prepared = await prepareWrite(ctx, "profile", { op: "create", entity: "Quotations", data: { ...built.body, [DEDUP_UDF]: commandId } });
-    await assertUnchanged(q);
-    doc = (await postWrite(ctx, prepared)).row;
-    totals = built.totals;
-  }
-  const posted = await enterQuoted(tenantId, userId, q, blocks, totals, doc, { mode: "created", company: ctx.companyDb, wrote: !prior });
+  const { prior, doc, posted } = await oneWriter(commandId, async () => {
+    // A lost answer first (or a post of the same draft that won the lock): SAP has the quotation, and adopting it
+    // needs no payload built again.
+    const prior = await foundByKey(ctx.b1, commandId);
+    let doc: Line;
+    let totals: Totals;
+    if (prior) {
+      doc = prior;
+      totals = await bestEffort(buildPayload(tenantId, ctx.b1, q, blocks));
+    } else {
+      const built = await buildPayload(tenantId, ctx.b1, q, blocks);
+      const prepared = await prepareWrite(ctx, "profile", { op: "create", entity: "Quotations", data: { ...built.body, [DEDUP_UDF]: commandId } });
+      await assertUnchanged(q);
+      doc = (await postWrite(ctx, prepared)).row;
+      totals = built.totals;
+    }
+    return { prior, doc, posted: await enterQuoted(tenantId, userId, q, blocks, totals, doc, { mode: "created", company: ctx.companyDb, wrote: !prior }) };
+  });
   const mail: MailAnswer = input.notify && !q.fromPortal ? await afterPost({
     tenantId, userId, b1: ctx.b1, companyDb: ctx.companyDb, entity: "Quotations",
     doc: prior ? { DocEntry: posted.docEntry } : doc, // the dedup path read a few fields: afterPost reads it
@@ -318,6 +334,9 @@ export async function updateQuotation(tenantId: string, userId: string, input: {
   if (commandId !== input.commandId) throw stale();
   // The edits are part of what is written: a retry with other edits is another write, not this one done.
   const edited = Object.keys(edits.header ?? {}).length || patches.size || added.length;
+  // Edits are made on a read: without its ETag an edit made in SAP since would be overwritten, and a line patched by
+  // LineNum could land on another line. An update with no edits (a changed block re-quoted) writes from a fresh read.
+  if (edited && !input.etag) throw bad("PATCH_NOT_ACCEPTED", "etag");
   const key = edited ? sha(`${commandId}|${canonicalJson(edits)}`) : commandId;
   if (ctx.companyDb !== q.b1Company) throw new ORPCError("CONFLICT", { message: t("QUOTATION_OTHER_COMPANY", q.b1Company ?? "?") });
 

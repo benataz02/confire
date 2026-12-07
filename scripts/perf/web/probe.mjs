@@ -34,9 +34,9 @@ const seed = JSON.parse(readFileSync(join(REPO, ".perf/seed.json"), "utf8"));
 const S = `/${seed.slug}`;
 const PAGES = {
   home: `${S}/`,
-  configs: `${S}/configurations`,
-  board: `${S}/configurations?view=board`,
-  config: `${S}/configurations/${seed.configId}`,
+  configs: `${S}/quotations`,
+  board: `${S}/quotations?view=board`,
+  config: `${S}/quotations/${seed.quotationId}/configurations/${seed.configId}`,
   model: `${S}/models/${seed.models.fixture}`,
   b1list: `${S}/b1/Quotations`,
   settings: `${S}/settings?tab=users`,

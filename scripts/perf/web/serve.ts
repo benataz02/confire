@@ -35,7 +35,7 @@ const { connectTenant, startMockAgent } = await import("../../../apps/server/tes
 const { model: FIXTURE } = await import("../../../packages/config-engine/test/fixture.ts");
 const { put, fill } = await import("../../../apps/server/src/sap/sap-cache.ts");
 
-type Seed = { tenantId: string; slug: string; userId: string; email: string; cookie: string; models: { test: string; fixture: string }; configId: string; configs: number };
+type Seed = { tenantId: string; slug: string; userId: string; email: string; cookie: string; models: { test: string; fixture: string }; quotationId: string; configId: string; configs: number };
 
 const N_CONFIGS = 2000;
 const STEPS = ["draft", "draft", "draft", "quoted", "quoted", "ordered", "delivered", "invoiced", "declined"];
@@ -94,7 +94,7 @@ if (alive) {
     tenantId, userId: u.userId, type: "quotation.comment", params: { quotationNum: 10_001 + i, actorName: "Erik Lund", note: "Can you check the coating?" },
     path: `/quotations/${quotations[i]!.id}`, createdAt: new Date(Date.now() - i * 600_000), ...(i % 2 ? { readAt: new Date() } : {}),
   })));
-  seed = { tenantId, slug, userId: u.userId, email: u.email, cookie: u.cookie, models: { test: test!.id, fixture: fixture!.id }, configId: blocks[0]!.id!, configs: N_CONFIGS };
+  seed = { tenantId, slug, userId: u.userId, email: u.email, cookie: u.cookie, models: { test: test!.id, fixture: fixture!.id }, quotationId: quotations[0]!.id!, configId: blocks[0]!.id!, configs: N_CONFIGS };
   console.log(`seeded tenant ${slug}: ${N_CONFIGS} quotations, 100 from the portal, 40 notifications`);
 }
 await Bun.write(SEED, JSON.stringify(seed, null, 2));

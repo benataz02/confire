@@ -104,7 +104,7 @@ export async function refreshListFields(q: ListFields & { id: string }, now: Lis
  * first writes at once agree on one side (adoptPosted). Unfenced: the caller has already decided the actor may
  * see the quotation. `userId`: whoever's write needs it; null for a background one.
  */
-export async function sideFor(tenantId: string, docEntry: number, userId: string | null): Promise<string> {
+export async function sideFor(tenantId: string, docEntry: number, userId: string | null, adoptable?: () => Promise<void>): Promise<string> {
   const { b1, companyDb } = await tenantConnector(tenantId);
   // An agent that has not yet said which company it serves cannot name the quotation.
   if (!companyDb) throw new ORPCError("SERVICE_UNAVAILABLE", { message: t("SAP_UNREACHABLE") });
@@ -116,6 +116,8 @@ export async function sideFor(tenantId: string, docEntry: number, userId: string
       .catch((e) => console.warn(`[walk] side ${had.id} not walked again:`, e instanceof Error ? e.message : e));
     return had.id;
   }
+  // A write that would be refused on the side about to be made makes none (it throws here).
+  await adoptable?.();
   const head = (await viaB1(() => b1.readEntity("Quotations", docEntry, {
     select: ["DocEntry", "DocNum", "CardCode", "CardName", "SalesPersonCode", "DocTotal", "DocCurrency"],
   }))).data as Record<string, unknown>;

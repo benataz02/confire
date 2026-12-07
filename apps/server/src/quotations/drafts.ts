@@ -146,6 +146,16 @@ export async function patchDraft(tenantId: string, id: string, actor: Actor, pat
       const named = lines.flatMap((l) => (l.kind === "block" ? [l.configId] : []));
       if (named.length !== have.size || new Set(named).size !== named.length || named.some((c) => !have.has(c)))
         throw bad("DRAFT_BLOCKS");
+      if (external) {
+        // A customer names no item code: it posts as U_CF_ItemCode, and the order copy makes or uses that item. A code
+        // staff wrote rides along untouched (the form sends its lines back whole); any other is dropped.
+        const staffCodes = new Set(row.draft.lines.flatMap((l) => (l.kind === "new" && l.code ? [l.code] : [])));
+        lines = lines.map((l) => {
+          if (l.kind !== "new" || l.code === undefined || staffCodes.has(l.code)) return l;
+          const { code: _code, ...rest } = l;
+          return rest;
+        });
+      }
     }
     const [u] = await tx.update(quotation)
       .set({ draft: { header, lines: lines ?? row.draft.lines }, ...listFieldsOf(header), updatedAt: dbNow })
@@ -285,9 +295,10 @@ async function draftOfPosted(tenantId: string, docEntry: number, company: string
 
 /**
  * A new staff draft like this quotation: its header, newly dated, and its lines, each block a copy of the
- * source's. A draft is copied as stored; a posted quotation from SAP's own header and lines (one read).
+ * source's — or, `blocks: false` (no Configurator), its plain lines only. A draft is copied as stored; a posted
+ * quotation from SAP's own header and lines (one read).
  */
-export async function duplicateQuotation(tenantId: string, id: string, actor: Actor): Promise<{ id: string }> {
+export async function duplicateQuotation(tenantId: string, id: string, actor: Actor, o: { blocks: boolean }): Promise<{ id: string }> {
   if (actor.side !== "internal") throw new ORPCError("FORBIDDEN");
   const [src] = await db.select().from(quotation)
     .where(and(eq(quotation.id, id), eq(quotation.tenantId, tenantId), staffVisible)).limit(1);
@@ -297,9 +308,10 @@ export async function duplicateQuotation(tenantId: string, id: string, actor: Ac
   const draft: QuotationDraft = src.draft
     ? { header: src.draft.header, lines: src.draft.lines.map((l) => (l.kind === "block" ? { ...l, configId: ids.get(l.configId)! } : l)) }
     : await draftOfPosted(tenantId, src.b1DocEntry!, src.b1Company, ids);
+  const lines = o.blocks ? draft.lines : draft.lines.filter((l) => l.kind !== "block");
   return db.transaction(async (tx) => {
-    const r = await createQuotation(tenantId, actor, { draft: { ...draft, header: { ...draft.header, ...freshDates() } } }, undefined, tx);
-    if (blocks.length) await tx.insert(configuration).values(blocks.map((b) => copyOf(b, {
+    const r = await createQuotation(tenantId, actor, { draft: { lines, header: { ...draft.header, ...freshDates() } } }, undefined, tx);
+    if (o.blocks && blocks.length) await tx.insert(configuration).values(blocks.map((b) => copyOf(b, {
       id: ids.get(b.id)!, quotationId: r.id, name: b.name, createdBy: actor.userId,
     })));
     return r;

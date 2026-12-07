@@ -1,12 +1,16 @@
 import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { canRead, db, DraftHeaderPatchZ, DraftLineZ, FilterCondZ, ListQueryZ, quotation, QuotationHeaderZ, type ListQuery } from "@confire/db";
+import { ORPCError } from "@orpc/server";
+import {
+  allowedMove, canRead, db, DraftHeaderPatchZ, DraftLineZ, FilterCondZ, ListQueryZ, quotation, QuotationHeaderZ, SAP_MADE, type ListQuery,
+} from "@confire/db";
 import { allows } from "@confire/db/license";
 import { configuratorProcedure, requireSap, userProcedure } from "../orpc/base.ts";
 import { licenseError } from "../platform/license-fence.ts";
 import { compileListSql, compileQuery, type SqlFields } from "../platform/list-sql.ts";
-import { addComment, beasOf, move, sidesOf, staffVisible, type Actor } from "../lifecycle/lifecycle.ts";
+import { addComment, beasOf, lifecycleFor, move, sidesOf, staffVisible, type Actor } from "../lifecycle/lifecycle.ts";
+import { stepText, t } from "../platform/i18n/index.ts";
 import { listedIn, stepFields, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
 import { advanceSapSteps, sideFor } from "../lifecycle/walk.ts";
 import { entitySchema } from "../entities/entity-meta.ts";
@@ -28,9 +32,10 @@ const readsQuotations = requireSap("read").adaptInput(() => "Quotations");
 const quotationsProcedure = userProcedure.use(readsQuotations);
 const blocksProcedure = configuratorProcedure.use(readsQuotations);
 
-/** The side a write needs: a SAP-made quotation gets one now (sideFor), the first time anything needs it. */
-const sideOf = (c: { tenantId: string; userId: string }, r: { id?: string; docEntry?: number }) =>
-  r.id ?? sideFor(c.tenantId, r.docEntry!, c.userId);
+/** The side a write needs: a SAP-made quotation gets one now (sideFor), the first time anything needs it — unless
+ *  `adoptable` refuses the write on a SAP-made quotation's state (SAP_MADE) first, so a refused write leaves none. */
+const sideOf = (c: { tenantId: string; userId: string }, r: { id?: string; docEntry?: number }, adoptable?: () => Promise<void>) =>
+  r.id ?? sideFor(c.tenantId, r.docEntry!, c.userId, adoptable);
 
 // --- the list --------------------------------------------------------------------------------------------
 
@@ -188,7 +193,10 @@ export const quotationsRouter = {
   addBlock: blocksProcedure
     .input(refZ({ modelId: z.uuid(), name: z.string().trim().max(200), batches: z.array(z.number().int().min(1)).max(20).optional() }))
     .handler(async ({ input, context }) =>
-      addBlock(context.tenantId, await sideOf(context, input), staff(context.userId), { modelId: input.modelId, name: input.name, batches: input.batches })),
+      addBlock(context.tenantId, await sideOf(context, input, async () => {
+        // At `quoted` nobody edits (canEdit): a block goes onto a reopened quotation, which has a side.
+        throw new ORPCError("CONFLICT", { message: t("QUOTATION_LOCKED", stepText(SAP_MADE.step)) });
+      }), staff(context.userId), { modelId: input.modelId, name: input.name, batches: input.batches })),
 
   removeBlock: blocksProcedure
     .input(z.object({ id: z.uuid(), configId: z.uuid() }))
@@ -207,13 +215,18 @@ export const quotationsRouter = {
 
   duplicate: quotationsProcedure
     .input(z.object({ id: z.uuid() }))
-    .handler(({ input, context }) => duplicateQuotation(context.tenantId, input.id, staff(context.userId))),
+    // A configured block needs the Configurator (§5.9): without it the copy carries the plain lines only.
+    .handler(({ input, context }) => duplicateQuotation(context.tenantId, input.id, staff(context.userId), { blocks: allows(context.license, "configurator") })),
 
   move: quotationsProcedure
     .meta(openapi({ summary: "Move a quotation to another step", description: "Move a quotation to another custom step: accepted (the customer said yes), declined, or back to draft from quoted (a reopen: Update then sends the change to SAP). Steps tied to SAP documents are never moved by hand; `get` lists the allowed `moves`." }))
     .input(refZ({ to: z.string().min(1), note: z.string().trim().max(2000).optional() }))
     .handler(async ({ input, context }) => {
-      const r = await move(context.tenantId, await sideOf(context, input), input.to, staff(context.userId), { note: input.note });
+      const id = await sideOf(context, input, async () => {
+        if (!allowedMove(await lifecycleFor(db, context.tenantId, SAP_MADE), SAP_MADE, "staff", input.to))
+          throw new ORPCError("CONFLICT", { message: t("QUOTATION_MOVED_ON", stepText(SAP_MADE.step)) });
+      });
+      const r = await move(context.tenantId, id, input.to, staff(context.userId), { note: input.note });
       return { step: r.to };
     }),
 
@@ -225,7 +238,8 @@ export const quotationsRouter = {
   update: quotationsProcedure
     .input(z.object({
       id: z.uuid(), commandId: z.string().min(1), header: QuotationHeaderZ.partial().optional(),
-      // The ETag `get` answered: a change made in SAP since that read is a CONFLICT, never overwritten.
+      // The ETag `get` answered: a change made in SAP since that read is a CONFLICT, never overwritten. Required
+      // with any edit (header, lines, add); a bare re-quote of changed blocks needs none.
       etag: z.string().min(1).optional(),
       lines: z.array(z.object({ lineNum: z.number().int().nonnegative(), Quantity: z.number().positive().optional(), UnitPrice: z.number().nonnegative().optional(), ItemDescription: z.string().max(100).optional() })).max(500).optional(),
       add: z.array(DraftLineZ).max(500).optional(),

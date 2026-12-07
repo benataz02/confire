@@ -25,7 +25,8 @@ import { stepText, t } from "../platform/i18n/index.ts";
 // - checks `assertWritable` first and repeats its answer in the UPDATE's WHERE with `stillWritable` — the step
 //   AND `client_private`, since `submit` / `withdraw` flip who may edit without moving the step;
 // - bumps `quotation.updated_at` (`clock_timestamp()`, the events' clock) in the same transaction: `submit`'s
-//   stale-page check and `withdraw`'s "nothing since" read it.
+//   stale-page check and `withdraw`'s "nothing since" read it. One exception: a recalculation on read
+//   (config-project.ts `recalculate`) on staff's turn is not an edit and stamps nothing; on the customer's it does.
 
 export type Side = "internal" | "external";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];

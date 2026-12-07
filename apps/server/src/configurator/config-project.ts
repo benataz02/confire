@@ -281,21 +281,25 @@ export type ProjectRow = NonNullable<Awaited<ReturnType<typeof projectRow>>>;
  * The write is the calculation only (candidates, selection, calculatedAt), and only if the row is
  * still at the version it was read at, and its quotation still where it was read (`stillWritable`): a
  * patch that landed meanwhile wins, and a submit or a quote freezes the block as it was. `lost` says the
- * result was dropped; the newer writer's own call calculates. It touches neither `updatedAt` — a refresh
- * on read is not an edit, so lists do not reorder under it and an open form does not go stale.
+ * result was dropped; the newer writer's own call calculates. On staff's turn it touches neither `updatedAt` — a
+ * refresh on read is not an edit, so lists do not reorder under it, an open form does not go stale, and a staff
+ * open never takes the customer's Withdraw away ("nothing since"). On the customer's turn (its private draft) it
+ * stamps the quotation's, in the same transaction: the customer's figures moved, so a Submit from a page that
+ * showed the old ones is refused (`expectUpdatedAt`) rather than freezing prices it never saw.
  */
 export async function recalculate(
   tenantId: string, row: ProjectRow, model: LoadedModel, lookups: ResolvedLookups,
   gate: { missing: Notice[]; conflicts: unknown[] },
 ): Promise<Calculation & { lost: boolean }> {
-  const write = async (set: Partial<typeof configuration.$inferInsert>) => {
-    const done = await db.update(configuration).set(set)
+  const write = (set: Partial<typeof configuration.$inferInsert>) => db.transaction(async (tx) => {
+    const done = await tx.update(configuration).set(set)
       .where(and(eq(configuration.id, row.id), eq(configuration.tenantId, tenantId),
         sql`${configuration.updatedAt} = ${row.version}::timestamptz`,
         sql`exists (select 1 from ${quotation} where ${quotation.id} = ${configuration.quotationId} and ${stillWritable(row)})`))
       .returning({ id: configuration.id });
+    if (done.length && row.clientPrivate) await tx.update(quotation).set({ updatedAt: dbNow }).where(eq(quotation.id, row.quotationId));
     return done.length === 0;
-  };
+  });
   // A missing input or a failure drops the candidates: nothing replaces them. A broken rule does
   // not — the last calculation stays, and the rule is the message.
   const clear = () => (row.candidates.length ? write({ candidates: [], selection: null, calculatedAt: null }) : Promise.resolve(false));

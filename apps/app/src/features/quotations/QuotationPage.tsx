@@ -91,11 +91,11 @@ function QuotationForm({ v, quotation, feature, meta, editable, text }: {
   const invalidate = () => qc.invalidateQueries({ queryKey: orpc.quotations.key() });
   const lifecycle = useMemo(() => lifecycleOf({ beas: true }), []);
 
-  // `updatedAt`, `etag` and the lines ride on the record: Save reads them off its baseline (save.ts), the read the
-  // edits were made on, since a refetch keeps unsaved edits.
+  // `updatedAt`, `etag`, `commandId` and the lines ride on the record: Save reads them off its baseline (save.ts), the
+  // read the edits were made on, since a refetch keeps unsaved edits.
   const rowOf = (x: View): Row => ({
     ...x.header, DocEntry: x.docEntry, DocNum: x.docNum, Step: x.step ?? "quoted", lines: x.lines, updatedAt: x.updatedAt, etag: x.etag,
-    Title: quotationName(text, { DocNum: x.docNum, DocDate: x.header.DocDate }),
+    commandId: x.commandId, Title: quotationName(text, { DocNum: x.docNum, DocDate: x.header.DocDate }),
   });
   const data = useMemo<Row>(() => rowOf(v), [v]); // eslint-disable-line react-hooks/exhaustive-deps
   // The header writes what quotations.patch / update take, whatever the user's SAP Write says (a draft needs
@@ -120,7 +120,7 @@ function QuotationForm({ v, quotation, feature, meta, editable, text }: {
       ? { other: [{ id: "lines", text: text("QUOTATION_LINES_INVALID"), detail: text("QUOTATION_LINES_INVALID_DETAIL"), section: "lines" }] }
       : {}),
     onSave: async (diff, { formData, baseline }) => {
-      const s = saveInput({ id: v.id!, commandId: v.commandId, posted: v.posted }, diff, formData, baseline);
+      const s = saveInput({ id: v.id!, posted: v.posted }, diff, formData, baseline);
       if (s.op === "patch") {
         await client.quotations.patch(s.input as Parameters<typeof client.quotations.patch>[0]);
         toast(text("QUOTATION_SAVED"));

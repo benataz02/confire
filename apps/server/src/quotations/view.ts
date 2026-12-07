@@ -2,8 +2,8 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import {
-  db, configuration, journeyOf, movesFor, quotation,
-  type BlockLine, type DraftLine, type MoveKind, type Next, type Quotation, type QuotationHeader, type QuotationState, type Step,
+  db, configuration, journeyOf, movesFor, quotation, SAP_MADE,
+  type BlockLine, type DraftLine, type MoveKind, type Next, type Quotation, type QuotationHeader, type Step,
   type StepKey, type ViewLine,
 } from "@confire/db";
 import { liveEngine } from "../configurator/config-project.ts";
@@ -139,7 +139,6 @@ const blocksOf = (quotationId: string) => db.select().from(configuration).where(
 /** What the actor may do from here, and where the quotation stands. A SAP-made quotation with no side yet is
  *  judged as one at `quoted`, where its side starts unless its documents took it further (then the move is
  *  refused, naming the step). */
-const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
 async function stepOf(tenantId: string, side: Quotation | undefined, actor: Actor) {
   const turn = actor.side === "external" ? "client" : "staff";
   const state = side ? await stateOf(db, side) : SAP_MADE;

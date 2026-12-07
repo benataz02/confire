@@ -235,16 +235,16 @@ describe("drafts", () => {
     const { id } = await createDraft(tenantId, client);
     const { configId } = await addBlock(tenantId, id, client, { modelId: await testModel(tenantId, true), name: "A" });
     await patchDraft(tenantId, id, client, { lines: [ITEM, { kind: "block", configId }], header: { NumAtCard: "PO-1" }, expectUpdatedAt: (await quotationRow(id)).updatedAt });
-    expect(await codeOf(duplicateQuotation(tenantId, id, staff))).toBe("NOT_FOUND"); // still private
+    expect(await codeOf(duplicateQuotation(tenantId, id, staff, { blocks: true }))).toBe("NOT_FOUND"); // still private
     await submit(tenantId, id, client, { expectUpdatedAt: (await quotationRow(id)).updatedAt });
 
-    const copy = await quotationRow((await duplicateQuotation(tenantId, id, staff)).id);
+    const copy = await quotationRow((await duplicateQuotation(tenantId, id, staff, { blocks: true })).id);
     const [block] = await blocksOf(copy.id);
     expect([copy.fromPortal, copy.clientPrivate, copy.step, copy.cardCode, copy.createdBy]).toEqual([false, false, "draft", "C1", staff.userId]);
     expect(copy.draft!.header).toMatchObject({ CardCode: "C1", NumAtCard: "PO-1", DocDate: today() });
     expect(copy.draft!.lines).toEqual([ITEM, { kind: "block", configId: block!.id }]);
     expect(block!.name).toBe("A");
-    expect(await codeOf(duplicateQuotation(tenantId, id, client))).toBe("FORBIDDEN");
+    expect(await codeOf(duplicateQuotation(tenantId, id, client, { blocks: true }))).toBe("FORBIDDEN");
   });
 
   test("a posted quotation duplicates from SAP's header and plain lines, its blocks where their lines were", async () => {
@@ -264,7 +264,7 @@ describe("drafts", () => {
         { LineNum: 2, ItemCode: "CFG", ItemDescription: "Cable", Quantity: 500, UnitPrice: 4, U_CF_Config: cfg!.id },
       ],
     }];
-    const copy = await quotationRow((await duplicateQuotation(tenantId, posted.id, staff)).id);
+    const copy = await quotationRow((await duplicateQuotation(tenantId, posted.id, staff, { blocks: true })).id);
     const [block] = await blocksOf(copy.id);
     expect(copy.draft!.header).toMatchObject({ CardCode: "C1", CardName: "Acme", Comments: "hi", DocCurrency: "EUR", DocDate: today() });
     expect(copy.draft!.header.SalesPersonCode).toBeUndefined();

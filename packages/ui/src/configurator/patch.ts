@@ -2,7 +2,7 @@ import { useReducer, useRef, useState } from "react";
 import type { Entries, FormState, TableRows } from "@confire/config-engine";
 
 // What a configuration page sends: the fields that changed, nothing else — the same shape the
-// staff `configs.calculate` and the portal's `projects.calculate` take. Both pages queue it here.
+// staff `configs.calculate` and the portal's `blocks.calculate` take. Both pages queue it here.
 
 export type InputPatch = {
   name?: string;

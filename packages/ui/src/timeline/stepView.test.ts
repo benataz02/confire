@@ -4,11 +4,11 @@ import { stepCountLabel, stepIcon, stepLabel, stepOptions } from "./stepView.ts"
 
 const t = (k: string) => ({ UI_STEP_DRAFT: "Draft", UI_STEP_DRAFT_PLURAL: "Drafts", UI_STEP_QUOTED: "Quoted" })[k] ?? k;
 
-// An old step's key (left in a `moved` event's history: `submitted`, `in_review`, `lost`) draws as stored, with
-// a neutral icon, rather than failing the timeline.
+// An old step's key (left in a `moved` event's history) draws as stored, with a neutral icon, rather than failing
+// the timeline.
 test("an unknown step reads as its key, with the staff-step icon", () => {
-  expect(stepLabel({ key: "in_review" }, t)).toBe("in_review");
-  expect(stepIcon({ key: "in_review" })).toBe("inspection");
+  expect(stepLabel({ key: "retired_step" }, t)).toBe("retired_step");
+  expect(stepIcon({ key: "retired_step" })).toBe("inspection");
 });
 
 test("a known step: its words and its document's icon", () => {

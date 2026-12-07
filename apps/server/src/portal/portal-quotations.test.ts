@@ -4,6 +4,7 @@ import { db, configModel, configuration, journeyOf, lifecycleOf, quotation, quot
 import type { B1EntitySchema, B1Field } from "@confire/b1";
 import { portalRouter } from "./orpc/router.ts";
 import { quotationsRouter } from "../quotations/router.ts";
+import { router } from "../orpc/router.ts";
 import { figuresOf, nextSql } from "./journey.ts";
 import { savePortalSettings } from "./settings.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
@@ -192,6 +193,48 @@ describe("drafting and submitting", () => {
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Deliver by March");
     await savePortalSettings(w.tenantId, { docFields: { Quotations: { header: ["Comments"], lines: [] } } });
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Margin is thin");
+  });
+
+  test("a new item's code is staff's: a customer's is dropped, and it hides with ItemCode", async () => {
+    const w = await world();
+    const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
+    const v = await call(portalRouter.quotations.get, { id }, w.portal);
+    const { updatedAt } = await call(portalRouter.quotations.patch, {
+      id, lines: [{ kind: "new", ItemDescription: "Soporte", Quantity: 5, code: "MINE" }], expectUpdatedAt: new Date(v.updatedAt!),
+    }, w.portal);
+    const stored = async () => (await db.select({ draft: quotation.draft }).from(quotation).where(eq(quotation.id, id)))[0]!.draft!.lines;
+    expect(await stored()).toEqual([{ kind: "new", ItemDescription: "Soporte", Quantity: 5 }]);
+    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, w.portal);
+    const sv = await call(quotationsRouter.get, { id }, w.staff);
+    await call(quotationsRouter.patch, {
+      id, lines: [{ kind: "new", ItemDescription: "Soporte", Quantity: 5, code: "SOP-1" }], expectUpdatedAt: new Date(sv.updatedAt!),
+    }, w.staff);
+    expect((await call(portalRouter.quotations.get, { id }, w.portal)).lines[0]).toMatchObject({ kind: "new", code: "SOP-1" });
+    await savePortalSettings(w.tenantId, { docFields: { Quotations: { header: [], lines: ["ItemDescription", "Quantity"] } } });
+    expect((await call(portalRouter.quotations.get, { id }, w.portal)).lines[0]).toMatchObject({ kind: "new", ItemCode: "", code: null });
+  });
+
+  test("a recalculation on the customer's turn moves the draft's stamp, so a submit from the old page is refused; staff's does not", async () => {
+    const w = await world();
+    const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
+    const { configId } = await call(portalRouter.quotations.addBlock, { id, modelId: w.model.id, name: "Kabel 1" }, w.portal);
+    await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" }, tables: TEST_ITEMS }, w.portal);
+    const page = new Date((await call(portalRouter.quotations.get, { id }, w.portal)).updatedAt!);
+    const stale = () => db.update(configuration).set({ candidates: [], selection: null, calculatedAt: null }).where(eq(configuration.id, configId));
+    const stamp = async () => (await db.select({ at: quotation.updatedAt }).from(quotation).where(eq(quotation.id, id)))[0]!.at.getTime();
+    await stale();
+    await call(portalRouter.blocks.get, { id: configId }, w.portal); // recalculates: the prices may have moved
+    expect(await stamp()).not.toBe(page.getTime());
+    expect(await codeOf(call(portalRouter.quotations.submit, { id, expectUpdatedAt: page }, w.portal))).toBe("CONFLICT");
+    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: new Date((await call(portalRouter.quotations.get, { id }, w.portal)).updatedAt!) }, w.portal);
+    // Staff's turn: a staff open recalculates without stamping, and the customer may still take it back.
+    const sent = await stamp();
+    await stale();
+    await call(quotationsRouter.get, { id }, w.staff);
+    await call(router.configs.get, { id: configId }, w.staff);
+    expect((await db.select({ at: configuration.calculatedAt }).from(configuration).where(eq(configuration.id, configId)))[0]!.at).not.toBeNull();
+    expect(await stamp()).toBe(sent);
+    await call(portalRouter.quotations.withdraw, { id }, w.portal);
   });
 
   test("a list query SAP cannot run is the caller's error, not an outage", async () => {

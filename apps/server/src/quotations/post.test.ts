@@ -65,6 +65,16 @@ const creates = (key: string) => agent.calls.filter((c) => c.route === "/create"
 const lastUpdate = () => agent.calls.filter((c) => c.route === "/update" && c.body.entitySet === "Quotations").at(-1)!.body;
 
 describe("posting a draft", () => {
+  test("two posts of one draft at once make one SAP quotation: the later finds the first's and adopts it", async () => {
+    const s = await setup();
+    const id = await s.draft([ITEM]);
+    const key = await currentCommandId(s.tenantId, id);
+    const [a, b] = await Promise.all([s.post(id), s.post(id)]);
+    expect(creates(key)).toHaveLength(1);
+    expect(a.docEntry).toBe(b.docEntry);
+    expect((await s.row(id)).b1DocEntry).toBe(a.docEntry);
+  });
+
   test("post expands blocks in place and tags them", async () => {
     const s = await setup();
     const id = await s.draft([ITEM]);
@@ -218,7 +228,15 @@ describe("updating a reopened quotation", () => {
     (s.doc(s.docEntry).DocumentLines as Line[]).push({ LineNum: 7, ItemCode: "X", Quantity: 1, [CONFIG_UDF]: stranger });
     await s.reopen(s.id);
     await removeBlock(s.tenantId, s.id, s.staff, s.b);
+    const edits = {
+      header: { Comments: "rev 2" },
+      lines: [{ lineNum: 0, Quantity: 300 }],
+      add: [{ kind: "item" as const, ItemCode: "BI-200", ItemDescription: "Bisagra", Quantity: 5, UnitPrice: 2 }],
+    };
+    // Edits are made on a read: without its ETag they are refused, before SAP is asked anything.
+    expect(await failure(s.update(s.id, edits))).toBe("BAD_REQUEST: Not accepted: etag");
     await s.update(s.id, {
+      etag: s.doc(s.docEntry)["@odata.etag"] as string,
       header: { Comments: "rev 2" },
       lines: [{ lineNum: 0, Quantity: 300 }],
       add: [{ kind: "item", ItemCode: "BI-200", ItemDescription: "Bisagra", Quantity: 5, UnitPrice: 2 }],
@@ -307,7 +325,7 @@ describe("updating a reopened quotation", () => {
     const s = await posted();
     await s.reopen(s.id);
     s.doc(s.docEntry).DocumentStatus = "bost_Close";
-    const r = await s.update(s.id, { header: { NumAtCard: "PO-2" } });
+    const r = await s.update(s.id, { etag: s.doc(s.docEntry)["@odata.etag"] as string, header: { NumAtCard: "PO-2" } });
     expect(r.mode).toBe("created");
     expect(r.docEntry).not.toBe(s.docEntry);
     const fresh = s.doc(r.docEntry);
