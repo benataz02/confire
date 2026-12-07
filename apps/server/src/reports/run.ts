@@ -98,13 +98,21 @@ function filterBar(def: ReportDef, schemas: Map<string, B1EntitySchema | null>, 
 
 /** `values`: the filter bar's, by field; none = each filter's default (a tile, the chat's set). */
 /** The SAP entity sets a definition reads: its datasets' sources and their lookups. */
-export function sapEntitiesOf(def: ReportDef): Set<string> {
+function sapEntitiesOf(def: ReportDef): Set<string> {
   const entities = new Set<string>();
   for (const ds of Object.values(def.datasets)) {
     for (const s of ds.from) if (s.source === "b1") entities.add(s.entity);
     for (const l of ds.lookups) entities.add(l.entity);
   }
   return entities;
+}
+
+/** Every set whose Read a user needs to see this report run, live or stored: its SAP sets, and Quotations for
+ *  Confire's own source, which mirrors SAP's quotations (confire.ts). The one list every access check derives. */
+export function readsOf(def: ReportDef): Set<string> {
+  const reads = sapEntitiesOf(def);
+  if (Object.values(def.datasets).some((ds) => ds.from.some((s) => s.source === "confire"))) reads.add("Quotations");
+  return reads;
 }
 
 export async function runWith(src: Sources, def: ReportDef, canRead: (entity: string) => boolean, today: Date, values?: Record<string, FilterValue>): Promise<ReportResult> {

@@ -161,8 +161,7 @@ describe("document mail", () => {
     ]);
     expect(await s.step(id)).toBe("invoiced");
     const notice = since(devOutbox, m.mails).filter((x) => x.to === s.buyer.email);
-    expect(notice).toHaveLength(1);
-    expect(notice[0]!.subject).toContain(String(invoice.docNum));
+    expect(notice.map((x) => x.subject)).toEqual([`Invoice ${invoice.docNum} for Quotation ${posted.docNum}`]);
     expect(notice[0]!.text).toContain(`/quotations/${id}`);
   });
 
@@ -218,6 +217,21 @@ describe("document mail", () => {
     expect(side).toMatchObject({ step: "ordered", fromPortal: false, cardCode: s.company.cardCode });
     expect((await s.timeline(side!.id, "staff")).find((e) => e.kind === "document_sent")?.payload)
       .toMatchObject({ entity: "Orders", docEntry: order.docEntry, to: ["ap@kunde.example"] });
+  });
+
+  test("a quotation created on its SAP page with notify on lands on its own side's timeline", async () => {
+    const s = await setup();
+    await s.connect();
+    const { row, mail } = await call(router.entities.create, {
+      entity: "Quotations", notify: true,
+      data: { CardCode: s.company.cardCode, DocumentLines: [{ ItemCode: "CABLE", Quantity: 1, UnitPrice: 5 }] },
+    }, s.staff);
+    expect(mail).toEqual({ to: ["ap@kunde.example"] });
+    await notificationsSettled();
+    const [side] = await db.select().from(quotation).where(and(eq(quotation.tenantId, s.tenantId), eq(quotation.b1DocEntry, Number(row.DocEntry))));
+    expect(side).toMatchObject({ step: "quoted", cardCode: s.company.cardCode });
+    expect((await s.timeline(side!.id, "staff")).find((e) => e.kind === "document_sent")?.payload)
+      .toMatchObject({ entity: "Quotations", docEntry: Number(row.DocEntry), to: ["ap@kunde.example"] });
   });
 
   test("no email in SAP: said at once, and the quotation side still runs — the reason for staff only", async () => {

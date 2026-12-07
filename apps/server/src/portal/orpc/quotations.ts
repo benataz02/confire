@@ -25,6 +25,7 @@ import {
 } from "../../lifecycle/lifecycle.ts";
 import { stepViewOf } from "../../lifecycle/lifecycle-sql.ts";
 import { sideFor } from "../../lifecycle/walk.ts";
+import { actorOf, proof, type Seat } from "../proof.ts";
 import {
   keepsCandidates, liveProject, loadModel, QueryPageZ, queryTablePage, writableBlock, writeBlock,
 } from "../../configurator/config-project.ts";
@@ -42,39 +43,10 @@ import { t } from "../../platform/i18n/index.ts";
 // configured blocks need the Configurator besides the Portal. The rules are the staff side's own modules —
 // quotations/ (drafts, the view, the timeline), lifecycle/ (moves, submit, withdraw) — this file fences and shapes.
 
-type Seat = { tenantId: string; cardCode: string; user: { id: string } };
-const actorOf = (c: Seat): Actor => ({ userId: c.user.id, side: "external", cardCode: c.cardCode });
-
 const configuratorReads = portalMemberProcedure.use(requirePortalConfigurator);
 const configuratorWrites = portalBuyerProcedure.use(requirePortalConfigurator);
 
-// --- the fence -------------------------------------------------------------------------------------------
-
-/**
- * A quotation the customer may see, and `proven`: SAP's CardCode for a posted one, read now — what lifecycle.ts
- * takes as the customer's proof. A draft: fenced on its locked CardCode, no SAP call. A posted one (by its side or
- * by DocEntry): one SAP read in the agent's company; another company's, a DocEntry SAP lacks, or a side posted in
- * another SAP company is NOT_FOUND alike. `side`: undefined for a SAP quotation Confire has no side of yet.
- */
-async function proof(c: Seat, ref: QuotationRef): Promise<{ side: Quotation | undefined; proven: string | undefined }> {
-  const actor = actorOf(c);
-  let side: Quotation | undefined;
-  if ("id" in ref) {
-    [side] = await db.select().from(quotation).where(and(eq(quotation.id, ref.id), eq(quotation.tenantId, c.tenantId))).limit(1);
-    if (!side || side.b1DocEntry === null) return { side: fenced(side, actor), proven: undefined };
-  }
-  const conn = await tenantConnector(c.tenantId);
-  if (side && side.b1Company !== conn.companyDb) throw new ORPCError("NOT_FOUND");
-  const docEntry = side ? side.b1DocEntry! : (ref as { docEntry: number }).docEntry;
-  const doc = (await viaB1(() => conn.b1.readEntity("Quotations", docEntry, { select: ["CardCode"] }))).data as Record<string, unknown>;
-  if (doc.CardCode !== c.cardCode) throw new ORPCError("NOT_FOUND");
-  if (!side && conn.companyDb) {
-    [side] = await db.select().from(quotation).where(and(
-      eq(quotation.tenantId, c.tenantId), eq(quotation.b1Company, conn.companyDb), eq(quotation.b1DocEntry, docEntry),
-    )).limit(1);
-  }
-  return { side: side && fenced(side, actor, c.cardCode), proven: c.cardCode };
-}
+// --- the fence (`proof`: ../proof.ts) -----------------------------------------------------------------------
 
 /** The side a customer's write needs: a SAP-made quotation gets one now (sideFor) — only after `proof`. */
 async function writableSide(c: Seat, ref: QuotationRef) {
@@ -243,8 +215,6 @@ export async function provenPosted(c: Seat): Promise<string[]> {
   return rows.map((r) => r.QuotationId);
 }
 
-/** Whether `id` is one of the company's quotations: its draft, or a side SAP proves (proof). */
-export const assertOwn = (c: Seat, id: string) => proof(c, { id });
 
 // --- submit ----------------------------------------------------------------------------------------------
 

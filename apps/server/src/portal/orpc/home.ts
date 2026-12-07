@@ -9,7 +9,8 @@ import { DOCS, refused } from "../../home/open-counts.ts";
 import { advanceSapSteps } from "../../lifecycle/walk.ts";
 import { getUserState, setUserState } from "../../views/ui-views.ts";
 import { figuresOf, FINISHED, type Next } from "../journey.ts";
-import { assertOwn, companyJourneys, provenPosted } from "./quotations.ts";
+import { companyJourneys, provenPosted } from "./quotations.ts";
+import { assertOwn } from "../proof.ts";
 
 // The portal home (spec 2026-11-06-portal-home; quotations spec §5.7): the company's quotations Confire has a side
 // of, and its latest documents, in separate calls, so an agent that is down costs the SAP parts — posted quotations

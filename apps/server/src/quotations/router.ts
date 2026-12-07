@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { openapi } from "@orpc/openapi";
-import { and, desc, eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { canRead, db, DraftLineZ, FilterCondZ, ListQueryZ, quotation, QuotationHeaderZ, type ListQuery } from "@confire/db";
 import { allows } from "@confire/db/license";
 import { configuratorProcedure, requireSap, userProcedure } from "../orpc/base.ts";
 import { licenseError } from "../platform/license-fence.ts";
 import { compileListSql, compileQuery, type SqlFields } from "../platform/list-sql.ts";
 import { addComment, beasOf, move, sidesOf, staffVisible, type Actor } from "../lifecycle/lifecycle.ts";
-import { stepFields, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
+import { listedIn, stepFields, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
 import { advanceSapSteps, sideFor } from "../lifecycle/walk.ts";
 import { entitySchema } from "../entities/entity-meta.ts";
 import { bad as badQuery, readRows } from "../entities/entity-read.ts";
@@ -70,7 +70,7 @@ async function sideRows(tenantId: string, where: SQL | undefined, orderBy: SQL[]
     NumAtCard: header("NumAtCard"), DocDate: header("DocDate"), DocDueDate: header("DocDueDate"), updatedAt: quotation.updatedAt,
   }).from(quotation).where(and(
     eq(quotation.tenantId, tenantId), staffVisible,
-    posted === false || posted === null ? isNotNull(quotation.draft) : or(isNotNull(quotation.draft), eq(quotation.b1Company, posted)),
+    listedIn(posted === false ? null : posted),
     where,
   )).orderBy(...orderBy, desc(quotation.updatedAt), quotation.id).limit(SIDE_CAP);
   return rows.map((r) => ({ ...r, Key: keyOf(r), stepView: stepViewOf({ step: r.Step }) }));

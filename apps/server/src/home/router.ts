@@ -1,5 +1,5 @@
 import { openapi } from "@orpc/openapi";
-import { and, count, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { canRead, db, configMasterdata, configModel, invitation, quotation } from "@confire/db";
 import { userProcedure } from "../orpc/base.ts";
 import { openInvitation, portalInvitationOf } from "../portal/members.ts";
@@ -7,6 +7,7 @@ import { tenantCompany, viaB1 } from "../sap/b1.ts";
 import { openCounts } from "./open-counts.ts";
 import { header } from "../sap/sap-cache.ts";
 import { staffVisible } from "../lifecycle/lifecycle.ts";
+import { listedIn } from "../lifecycle/lifecycle-sql.ts";
 import { salesPersonOf } from "../views/ui-views.ts";
 
 // The workspace home: the caller's own figures (its Quick actions), and one to-do count per tile.
@@ -28,8 +29,6 @@ export const homeRouter = {
     const step = (s: string) => sql`${quotation.step} = ${s}`;
     // ponytail: the month is the database's (UTC), not the user's; a user's time zone if it ever matters.
     const thisMonth = sql`${quotation.quotedAt} >= date_trunc('month', now())`;
-    // As the board lists them: drafts, and sides posted in the agent's company (a DocEntry means nothing in another).
-    const listed = company ? or(isNotNull(quotation.draft), eq(quotation.b1Company, company)) : isNotNull(quotation.draft);
 
     const [[q], [models], [md], [inv]] = await Promise.all([
       db.select({
@@ -40,7 +39,7 @@ export const homeRouter = {
         myQuoted: n(sql`${mine} and ${thisMonth}`),
         myQuotedValue: sql<number>`coalesce(sum(${quotation.docTotal}) filter (where ${mine} and ${thisMonth}), 0)::float8`,
         drafts: n(step("draft")),
-      }).from(quotation).where(and(eq(quotation.tenantId, tenantId), staffVisible, listed)),
+      }).from(quotation).where(and(eq(quotation.tenantId, tenantId), staffVisible, listedIn(company))),
       db.select({ n: count() }).from(configModel).where(eq(configModel.tenantId, tenantId)),
       db.select({ syncErrors: count(header(tenantId, "masterdata", sql`${configMasterdata.id}::text`).error) }).from(configMasterdata)
         .where(eq(configMasterdata.tenantId, tenantId)),

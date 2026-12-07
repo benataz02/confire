@@ -10,7 +10,8 @@ import {
 import { assertStaff, createDeal } from "./deals.ts";
 import { t } from "../platform/i18n/index.ts";
 import { staffVisible } from "../lifecycle/lifecycle.ts";
-import { stepViewOf } from "../lifecycle/lifecycle-sql.ts";
+import { listedIn, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
+import { tenantCompany } from "../sap/b1.ts";
 
 // The CRM's companies, people, activities and channel permissions (spec 2026-11-23 §5.3) — their only
 // writer, and the reads the desk and the company page draw from. Deals and pipelines are deals.ts' and
@@ -354,6 +355,7 @@ const withStep = <T extends { step: string }>(rows: T[]) => rows.map((r) => ({ .
 export async function dealDetail(tenantId: string, id: string, quotations: boolean, now = new Date()) {
   const [d] = await db.select().from(deal).where(and(eq(deal.id, id), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
+  const company = quotations ? await tenantCompany(tenantId) : null;
   const [p, c, people, activities, linked, assignee] = await Promise.all([
     db.select().from(pipeline).where(eq(pipeline.id, d.pipelineId)).limit(1).then((r) => r[0]!),
     companyOf(tenantId, d.companyId),
@@ -368,7 +370,7 @@ export async function dealDetail(tenantId: string, id: string, quotations: boole
     quotations
       ? db.select(quotationCols).from(dealQuotation)
         .innerJoin(quotation, eq(quotation.id, dealQuotation.quotationId))
-        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), staffVisible))
+        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), staffVisible, listedIn(company)))
         .orderBy(desc(quotation.updatedAt))
       : Promise.resolve([]),
     d.assigneeId ? db.select({ name: user.name }).from(user).where(eq(user.id, d.assigneeId)).limit(1) : Promise.resolve([]),
@@ -391,7 +393,7 @@ export async function linkableQuotations(tenantId: string, search: string) {
   const like = `%${q}%`;
   return withStep(await db.select(quotationCols).from(quotation)
     .leftJoin(dealQuotation, eq(dealQuotation.quotationId, quotation.id))
-    .where(and(eq(quotation.tenantId, tenantId), staffVisible, isNull(dealQuotation.dealId),
+    .where(and(eq(quotation.tenantId, tenantId), staffVisible, listedIn(await tenantCompany(tenantId)), isNull(dealQuotation.dealId),
       q ? or(sql`${quotation.cardName} ilike ${like}`, sql`${quotation.cardCode} ilike ${like}`, sql`${quotation.docNum}::text = ${q}`,
         sql`${quotation.draft}->'header'->>'NumAtCard' ilike ${like}`) : undefined))
     .orderBy(desc(quotation.updatedAt)).limit(50));

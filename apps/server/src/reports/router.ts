@@ -6,7 +6,7 @@ import { userProcedure } from "../orpc/base.ts";
 import { viaB1 } from "../sap/b1.ts";
 import { ownThread, withThread } from "../assistant/threads.ts";
 import { summarize } from "./aggregate.ts";
-import { ReportInvalid, runReport, sapEntitiesOf } from "./run.ts";
+import { readsOf, ReportInvalid, runReport } from "./run.ts";
 import { assertSap } from "../access/sap-access.ts";
 import { adoptReport, deleteReport, getReport, reportRows, savedReports, setReport, storeResult, storeRun } from "./store.ts";
 import { ListPageZ } from "../platform/list-sql.ts";
@@ -28,9 +28,10 @@ async function run(ctx: { tenantId: string; sapAccess: () => Promise<SapAccess> 
 
 const Id = z.object({ id: z.uuid() });
 
-/** Every SAP set the definition reads is open to the user: what a stored run (a tile, `get`'s lastResult) needs. */
+/** Every set the definition reads is open to the user (readsOf: Confire's Quotations too): what a stored run (a
+ *  tile, `get`'s lastResult) needs. */
 const readable = (access: SapAccess, def: ReportDef | null): boolean =>
-  !def || [...sapEntitiesOf(def)].every((e) => canRead(access, e));
+  !def || [...readsOf(def)].every((e) => canRead(access, e));
 
 export const reportsRouter = {
   set: userProcedure
@@ -64,7 +65,7 @@ export const reportsRouter = {
     const r = await getReport(context.tenantId, context.userId, input.id);
     if (!r.definition) throw new ORPCError("BAD_REQUEST", { message: t("REPORT_NOT_DRAFTED") });
     // A page's run of a report over a set the user lost: refused as every other SAP read is.
-    await assertSap(context, "read", ...sapEntitiesOf(r.definition));
+    await assertSap(context, "read", ...readsOf(r.definition));
     const result = await run(context, r.definition, input.filters);
     if (!input.filters) await storeResult(context.tenantId, r.id, result, r.definition);
     return result;

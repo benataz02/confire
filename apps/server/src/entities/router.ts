@@ -166,7 +166,8 @@ export const entitiesRouter = {
 
   /** Create. `prefer: representation` means the created document comes back in one call.
    *  `notify`: email the document to the customer (document-mail spec §5.3) — a sales document only;
-   *  absent is no. A created document descends from no quotation. */
+   *  absent is no. A created document descends from no quotation; a created quotation is itself one (its side,
+   *  as post.ts lands its own). */
   create: userProcedure
     .input(z.object({ entity: EntityZ, data: z.record(z.string(), z.unknown()), notify: z.boolean().optional() }))
     .handler(async ({ input, context }) => {
@@ -177,7 +178,7 @@ export const entitiesRouter = {
       const { row, etag } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "create", entity: input.entity, data: input.data }));
       const mail = input.notify ? await afterPost({
         tenantId: context.tenantId, userId: context.userId, b1, companyDb, entity: input.entity as DocumentMailType, doc: row,
-        quotations: async () => [],
+        quotations: async () => (input.entity === "Quotations" ? quotationsOf(context.tenantId, context.userId, [Number(row.DocEntry)]) : []),
       }) : null;
       return { row, etag, mail };
     }),

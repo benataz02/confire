@@ -7,7 +7,7 @@ import { auth } from "../platform/auth.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { isInternalMember, seatOf } from "../portal/members.ts";
 import { tenantOf } from "../portal/orpc/base.ts";
-import { assertOwn } from "../portal/orpc/quotations.ts";
+import { assertOwn } from "../portal/proof.ts";
 import { addFile, quotationFileFor, type Actor, type Side } from "../lifecycle/lifecycle.ts";
 import { errorStatus } from "../platform/serve.ts";
 import { tenantInvoicePdf } from "../billing/invoices.ts";

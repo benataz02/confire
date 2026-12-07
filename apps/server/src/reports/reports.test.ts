@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, assistantReport, configModel, quotation, sapCache, sapConnection } from "@confire/db";
+import { db, assistantReport, configModel, DEFAULT_PRESETS, quotation, sapCache, sapConnection } from "@confire/db";
+import { storePreset } from "../access/sap-access.ts";
 import { router } from "../orpc/router.ts";
 import { auth } from "../platform/auth.ts";
 import { serve } from "../platform/serve.ts";
@@ -51,6 +52,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     return { tenantId, slug, u, headers, staff, chat, r };
   }
   const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code ?? String(e));
+  const message = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string; message?: string }) => `${e.code}: ${e.message}`);
 
   // The panel's delete confirm says the report goes too, then goes home (Joule spec §5.4).
   test("deleting a report's chat deletes its report", async () => {
@@ -149,7 +151,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     expect(row).toMatchObject({ reportId: w.r.id, reportTitle: "Open quotations", configId: null });
   });
 
-  test("a Confire report reads this workspace's quotations, a client's unsent draft never", async () => {
+  test("a Confire report reads this workspace's quotations as the board lists them, a client's unsent draft never", async () => {
     const w = await world();
     const q = async (o: Parameters<typeof makeQuotation>[1], docTotal: string) => {
       const { id } = await makeQuotation(w.tenantId, o);
@@ -158,6 +160,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     await q({ b1DocEntry: 1, salesPersonCode: 3 }, "100");
     await q({ b1DocEntry: 2, salesPersonCode: 4 }, "50");
     await q({ fromPortal: true, clientPrivate: true, cardCode: "C1" }, "1000");
+    await q({ b1DocEntry: 3, b1Company: "OTHERDB" }, "7"); // posted in another SAP company: its DocEntry means nothing here
     await makeQuotation((await makeTenant()).tenantId, { b1DocEntry: 1 }); // another workspace's
     const def = { ...DEF, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } },
       widgets: [{ kind: "kpi", title: "Quoted", value: { dataset: "c", agg: "sum", field: "DocTotal", label: "q" } },
@@ -166,7 +169,17 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     expect(out.widgets).toEqual([{ kpi: "Quoted", value: 150, compare: null }, { kpi: "All", value: 2, compare: null }]);
     // Blocks are no source: the old dataset is refused by name.
     const old = { ...def, datasets: { c: { from: [{ source: "confire", entity: "Configurations" }] } } };
-    expect(await code(call(router.reports.set, { definition: old }, w.chat))).not.toBe("ok");
+    expect(await message(call(router.reports.set, { definition: old }, w.chat))).toContain("Configurations is not a Confire source");
+
+    // Confire's Quotations mirror SAP's: a user without Read on them sees neither a live run nor a stored one.
+    await call(router.reports.save, { id: w.r.id, saved: true }, w.staff);
+    expect((await call(router.reports.tiles, undefined, w.staff)).map((x) => x.id)).toContain(w.r.id);
+    expect((await call(router.reports.get, { id: w.r.id }, w.staff)).lastResult).not.toBeNull();
+    await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
+    expect((await call(router.reports.get, { id: w.r.id }, w.staff)).lastResult).toBeNull();
+    expect((await call(router.reports.tiles, undefined, w.staff)).map((x) => x.id)).not.toContain(w.r.id);
+    expect(await code(call(router.reports.run, { id: w.r.id }, w.staff))).toBe("FORBIDDEN");
+    expect(await message(call(router.reports.set, { definition: def }, w.chat))).toContain("Confire's Quotations are not open to you");
   });
 
   test("a live run gets two minutes before Bun's idle timeout; other calls the agent's 75 s", async () => {

@@ -65,12 +65,13 @@ async function partnerOf(tenantId: string, cardCode: string): Promise<{ CardName
  * A new draft (§5.5): dated today, valid 30 days. A customer's is its seat's company's (lifecycle.ts'
  * createQuotation fences it), named as the portal knows the company, with the customer's default sales
  * employee from SAP. Staff's starts with the creator's own sales employee, and the customer's SAP name when
- * one is given. Which side it is comes from the actor, never from the caller. `block`: its first line, a
+ * one is given (else `cardName`, the caller's own name for it, e.g. the CRM's). Which side it is comes from the
+ * actor, never from the caller. `block`: its first line, a
  * configured block of that model, made in the same transaction (the assistant's and MCP's start: never a draft
  * left empty by a block that failed). The caller has checked the Configurator.
  */
 export async function createDraft(
-  tenantId: string, actor: Actor, o: { cardCode?: string; block?: { modelId: string; name: string } } = {}, via?: "assistant" | "mcp",
+  tenantId: string, actor: Actor, o: { cardCode?: string; cardName?: string; block?: { modelId: string; name: string } } = {}, via?: "assistant" | "mcp",
 ): Promise<{ id: string; configId?: string }> {
   const header: QuotationHeader = { ...freshDates() };
   if (actor.side === "external") {
@@ -83,7 +84,7 @@ export async function createDraft(
     const [sp, bp] = await Promise.all([
       salesPersonOf(tenantId, actor.userId), o.cardCode ? partnerOf(tenantId, o.cardCode) : Promise.resolve({ CardName: undefined }),
     ]);
-    Object.assign(header, { CardCode: o.cardCode, CardName: bp.CardName, SalesPersonCode: sp });
+    Object.assign(header, { CardCode: o.cardCode, CardName: bp.CardName ?? (o.cardCode ? o.cardName : undefined), SalesPersonCode: sp });
   }
   if (!o.block) return createQuotation(tenantId, actor, { draft: { header, lines: [] } }, via);
   const block = o.block;

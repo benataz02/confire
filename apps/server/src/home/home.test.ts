@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel, invitation, quotation, sapConnection } from "@confire/db";
+import { db, configMasterdata, configModel, DEFAULT_PRESETS, invitation, quotation, sapConnection } from "@confire/db";
+import { storePreset } from "../access/sap-access.ts";
 import { fail } from "../sap/sap-cache.ts";
 import { router } from "../orpc/router.ts";
 import { SALES_PERSON_KEY, setUserState } from "../views/ui-views.ts";
@@ -50,6 +51,16 @@ test("home.overview counts the caller's own quotations and the workspace's to-do
     myDrafts: 1, newFromPortal: 1, awaitingCustomer: 2, accepted: 1, myQuoted: 2, myQuotedValue: 2000.5,
     drafts: 3, models: 1, syncErrors: 1, openInvitations: 1,
   });
+
+  // Quotations mirror SAP's: without Read on them, every quotation figure is 0, the workspace's counts included.
+  const fenced = await makeUser("member", t.tenantId);
+  await setUserState(t.tenantId, fenced.userId, SALES_PERSON_KEY, { code: 7 });
+  await storePreset(t.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
+  expect(await call(router.home.overview, undefined, as(fenced.cookie))).toEqual({
+    myDrafts: 0, newFromPortal: 0, awaitingCustomer: 0, accepted: 0, myQuoted: 0, myQuotedValue: 0,
+    drafts: 0, models: 1, syncErrors: 1, openInvitations: 1,
+  });
+  await storePreset(t.tenantId, "member", DEFAULT_PRESETS.member);
 
   // No sales employee picked: nothing is mine.
   const nobody = await makeUser("member", t.tenantId);

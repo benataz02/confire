@@ -112,13 +112,14 @@ export async function unlinkQuotation(tenantId: string, dealId: string, quotatio
 }
 
 /** New quotation on a deal's page: a staff draft (createDraft: the caller's sales employee, the deal company's
- *  CardCode once it is a SAP business partner), linked in the same request. */
+ *  CardCode once it is a SAP business partner, named as the CRM knows it when SAP does not answer), linked in the
+ *  same request. */
 export async function newDealQuotation(tenantId: string, userId: string, dealId: string) {
-  const [d] = await db.select({ cardCode: company.cardCode }).from(deal)
+  const [d] = await db.select({ cardCode: company.cardCode, cardName: company.name }).from(deal)
     .innerJoin(company, eq(company.id, deal.companyId))
     .where(and(eq(deal.id, dealId), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
-  const { id } = await createDraft(tenantId, { userId, side: "internal" }, d.cardCode ? { cardCode: d.cardCode } : {});
+  const { id } = await createDraft(tenantId, { userId, side: "internal" }, d.cardCode ? { cardCode: d.cardCode, cardName: d.cardName } : {});
   await linkQuotation(tenantId, dealId, id);
   return { id };
 }

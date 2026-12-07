@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { activity, company, db, deal, dealQuotation, license, person, pipeline, quotation } from "@confire/db";
+import { activity, company, db, deal, dealQuotation, DEFAULT_PRESETS, license, person, pipeline, quotation } from "@confire/db";
+import { storePreset } from "../access/sap-access.ts";
 import { salesTenant } from "@confire/db/license";
 import { setLicense } from "../license/license.ts";
 import { router } from "../orpc/router.ts";
@@ -136,13 +137,40 @@ test("linkQuotation: this tenant's staff-visible ones only, one deal each; delet
   expect(await db.select().from(quotation).where(eq(quotation.id, q2.id))).toHaveLength(1); // the app's row stays
 });
 
-test("newQuotation: a staff draft for the deal's company, linked", async () => {
-  const { id: companyId } = await call(router.crm.companies.create, { name: "New Co" }, as(member));
+test("newQuotation: a staff draft for the deal's company, linked, named as the CRM knows it when SAP is silent", async () => {
+  const { id: companyId } = await call(router.crm.companies.create, { name: "New Co", cardCode: "C-NEW" }, as(member));
   const { id: dealId } = await call(router.crm.deals.create, { companyId, name: "N" }, as(member));
   const { id } = await call(router.crm.deals.newQuotation, { id: dealId }, as(member));
   const [q] = await db.select().from(quotation).where(eq(quotation.id, id));
   expect(q).toMatchObject({ tenantId: sales.tenantId, step: "draft", fromPortal: false, clientPrivate: false, createdBy: member.userId });
+  // No agent paired here: SAP never named the partner, so the CRM's name stands in.
+  expect(q!.draft!.header).toMatchObject({ CardCode: "C-NEW", CardName: "New Co" });
+  expect(q).toMatchObject({ cardCode: "C-NEW", cardName: "New Co" });
   expect((await call(router.crm.deals.get, { id: dealId }, as(member))).quotations.map((r) => r.id)).toEqual([id]);
+});
+
+test("without Read on Quotations a deal lists none, and linking or starting one is refused", async () => {
+  const t = await makeTenant();
+  await seedPipeline(t.tenantId);
+  const boss = await makeUser("admin", t.tenantId);
+  const rep = await makeUser("member", t.tenantId);
+  const on = (u: { cookie: string }) => as(u, t.slug);
+  const { id: companyId } = await call(router.crm.companies.create, { name: "Fenced Co" }, on(boss));
+  const { id } = await call(router.crm.deals.create, { companyId, name: "F" }, on(boss));
+  const q = await makeQuotation(t.tenantId);
+  await call(router.crm.deals.link, { id, quotationId: q.id }, on(boss));
+  await storePreset(t.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
+
+  expect((await call(router.crm.deals.get, { id }, on(boss))).quotations.map((r) => r.id)).toEqual([q.id]);
+  const page = await call(router.crm.deals.get, { id }, on(rep));
+  expect(page.deal.id).toBe(id); // the deal itself is the CRM's
+  expect(page.quotations).toEqual([]);
+  const refused = { code: "FORBIDDEN" };
+  await expect(call(router.crm.deals.link, { id, quotationId: q.id }, on(rep))).rejects.toMatchObject(refused);
+  await expect(call(router.crm.deals.unlink, { id, quotationId: q.id }, on(rep))).rejects.toMatchObject(refused);
+  await expect(call(router.crm.deals.linkable, { search: "" }, on(rep))).rejects.toMatchObject(refused);
+  await expect(call(router.crm.deals.newQuotation, { id }, on(rep))).rejects.toMatchObject(refused);
+  expect(await db.select().from(quotation).where(eq(quotation.tenantId, t.tenantId))).toHaveLength(1);
 });
 
 test("pipelines: one refusal naming every problem; a step deals sit on cannot go; the default moves", async () => {
