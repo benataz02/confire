@@ -1,4 +1,4 @@
-import { checkModel, REQUIRED_ITEM_COLS, type ModelDef, type TableColumn, type TableDef } from "@confire/config-engine";
+import { checkModel, type ModelDef, type TableColumn, type TableDef } from "@confire/config-engine";
 import type { RecordIssues, RecordMessage } from "@confire/ui/object-page/useObjectRecord.ts";
 import type { Row, Section } from "@confire/ui/types.ts";
 import { copy } from "./builderMessages.ts";
@@ -16,26 +16,15 @@ export const keyProblem = (key: string, t: Translate) =>
   : !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key) ? t("MODEL_KEY_CHARS")
   : undefined;
 
-/** Columns the table's own definition leans on: renaming or deleting one would break the price
- *  split, silently stop writing a mapped SAP field, or leave the document history with nothing to
- *  match on. Mapped columns are derived, not hardcoded, so the set follows the author if they remap. */
-export const lockedColumns = (t: TableDef): Set<string> =>
-  t.role === "items" ? new Set([...REQUIRED_ITEM_COLS, ...Object.keys(t.map ?? {})]) : new Set<string>();
-
-/** The role is fixed (the items grid is seeded and undeletable), so the page's declaration is too. */
-export const tableSections = (t: Translate, role: TableDef["role"]): Section[] => [
+/** A calculation table's page. */
+export const tableSections = (t: Translate): Section[] => [
   {
     id: "definition", label: t("MODEL_DEFINITION"),
     fields: [
       { key: "key", label: t("MODEL_KEY"), help: t("MODEL_KEY_HELP"), required: true, controlType: "text" },
       { key: "title", label: t("MODEL_TITLE"), help: t("MODEL_TITLE_HELP"), controlType: "text" },
-      ...(role === "calc" ? [
-        { key: "minRows", label: t("MODEL_MIN_ROWS"), help: t("MODEL_MIN_ROWS_HELP"), controlType: "count" },
-        { key: "maxRows", label: t("MODEL_MAX_ROWS"), help: t("MODEL_MAX_ROWS_HELP"), controlType: "count" },
-      ] : [
-        // How the configuration's price is divided between the rows — not a field of the grid.
-        { key: "basisExpr", label: t("MODEL_COST_BASIS"), help: t("MODEL_COST_BASIS_HELP"), required: true, controlType: "rowExpr" },
-      ]),
+      { key: "minRows", label: t("MODEL_MIN_ROWS"), help: t("MODEL_MIN_ROWS_HELP"), controlType: "count" },
+      { key: "maxRows", label: t("MODEL_MAX_ROWS"), help: t("MODEL_MAX_ROWS_HELP"), controlType: "count" },
     ],
   },
   { id: "fields", label: t("MODEL_FIELDS") },
@@ -109,8 +98,7 @@ export function commitTable(d: ModelDef, openedAs: string, tb: TableDef): ModelD
   };
 }
 
-/** A new calculation table. The role is not a choice: a model has exactly one items table, seeded
- *  by starterModel and undeletable, and every table added in the builder is a calc table. */
+/** A new calculation table. */
 export function newCalcTable(taken: string[], t: Translate): TableDef {
   let n = taken.length + 1;
   while (taken.includes(`table${n}`)) n++;

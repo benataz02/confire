@@ -1,3 +1,4 @@
+import { quotationLink } from "../../../features/docs/quotations/open.ts";
 import { useMemo, useState } from "react";
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -67,35 +68,13 @@ function Quotations() {
     getNextPageParam: (last) => last.nextCursor,
   });
   const list = useListView({ ...options, enabled: !!query && !!meta.data && !board },
-    { route: "/quotations", keyOf: () => undefined, create: "/quotations/new" });
+    { route: "/quotations", keyOf: () => undefined, create: "/Quotations#create" });
   // SAP did not answer page 1: its drafts are listed, and the list says why the rest is missing.
   const sapError = list.pending || board ? undefined : qc.getQueryData(options.queryKey)?.pages[0]?.sapError;
-  // A draft opens on its page by its id, a SAP quotation on its SAP record by its DocEntry.
+  // A portal customer's draft opens in SAP's create form, filled from it; a SAP quotation on its SAP record.
   const data = {
     ...list,
-    onRowClick: (r: Row) => void (isDraft(r)
-      ? navigate({ to: "/$slug/quotations/drafts/$id", params: { id: String(r.QuotationId) } })
-      : navigate({ to: "/$slug/$entity/$key", params: { entity: "Quotations", key: String(r.DocEntry) } })),
-  };
-  const remove = useMutation({
-    mutationFn: async (ids: string[]) => { for (const id of ids) await client.quotations.remove({ id }); },
-    onSettled: () => void qc.invalidateQueries({ queryKey: orpc.quotations.key() }),
-  });
-
-  const del = async (sel: Row[], clear: () => void) => {
-    const one = sel.length === 1;
-    if (!await confirm({
-      title: text(one ? "QUOTATION_DELETE_TITLE" : "QUOTATION_DELETE_MANY_TITLE"),
-      message: one ? text("QUOTATION_DELETE_MESSAGE", quotationName(text, sel[0]!)) : text("QUOTATION_DELETE_MANY", sel.length),
-      actionText: text("QUOTATION_DELETE"), destructive: true,
-    })) return;
-    try {
-      await remove.mutateAsync(sel.map((r) => String(r.QuotationId)));
-    } catch {
-      return; // remove.error is on screen; the selection stays to narrow down
-    }
-    clear();
-    toast(one ? text("QUOTATION_DELETED") : text("QUOTATION_DELETED_MANY", sel.length));
+    onRowClick: (r: Row) => void navigate(quotationLink({ id: String(r.QuotationId), docEntry: isDraft(r) ? null : Number(r.DocEntry) })),
   };
 
   if (meta.error) return <PageError error={meta.error} />;
@@ -110,22 +89,16 @@ function Quotations() {
       keyOf={(r) => String(r.Key)}
       viewSwitch={<ViewToggle />}
       content={board ? <Board title={feature.list.title} query={query} toggle={<ViewToggle />} /> : undefined}
-      error={remove.error ?? (sapError ? new Error(`${text("QUOTATION_SAP_UNREAD")} (${sapError})`) : null)}
+      error={sapError ? new Error(`${text("QUOTATION_SAP_UNREAD")} (${sapError})`) : null}
       toolbarActions={({ rows, clear }) => {
         const sel = rows as Row[];
         const posted = sel.length > 0 && !sel.some(isDraft);
-        const drafts = sel.length > 0 && sel.every(isDraft);
         const docEntry = sel.length === 1 && posted ? Number(sel[0]!.DocEntry) : NaN;
         return (
           <>
             {meta.data.printable ? <PrintActions key={docEntry} entity="Quotations" docEntry={docEntry} /> : null}
             <CopyTo entity="Quotations" flows={meta.data.flows} rows={sel} disabled={!posted} />
             {meta.data.writable && posted ? <CloseQuotations rows={sel} onClosed={clear} /> : null}
-            <Button icon="delete" design="Transparent" disabled={!drafts || remove.isPending}
-              tooltip={sel.length && !drafts ? text("QUOTATION_DELETE_ONLY_DRAFTS") : undefined}
-              onClick={() => void del(sel, clear)}>
-              {text("QUOTATION_DELETE")}
-            </Button>
           </>
         );
       }}

@@ -15,7 +15,7 @@ function base(): ModelRow {
     { key: "width", label: "Width", type: "number", ui: "input", defaultExpr: "100" },
     { key: "height", label: "Height", type: "number", ui: "input" },
   ];
-  d.structure.sections[0]!.groups[0]!.params = ["width", "height", "items"];
+  d.structure.sections[0]!.groups = [{ key: "group", title: "", params: ["width", "height"] }];
   d.bom = [{ itemCode: '"A-01"', qty: "1" }, { itemCode: '"B-01"', qty: "1" }];
   return { definition: d, portal: false, portalPricing: "request" };
 }

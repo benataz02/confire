@@ -21,6 +21,7 @@ import { useNotifyClient } from "../../shell/NotifyClient.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
 import { CopyTo } from "../../features/docs/documents.tsx";
+import { QuotationCreate } from "../../features/docs/quotations/QuotationCreate.tsx";
 import { InviteNewClientDialog } from "../../features/docs/BpPortal.tsx";
 import { t, title } from "../../head.ts";
 import type { EntityFeature, ListQuery, Row } from "@confire/ui/types.ts";
@@ -62,6 +63,8 @@ function EntityPage() {
     () => localizedB1Feature(entity, (key, ...args) => i18n.getText(key, ...args))!,
     [entity, i18n],
   );
+  // A quotation is made in its own create form: Configure on its lines, the configurator's round trip (§5.2).
+  if (hash === "create" && entity === "Quotations") return <QuotationCreate feature={feature} search={Route.useSearch()} />;
   if (hash === "create") return <EntityCreate key={entity} feature={feature} />;
   if (hash === "copy") return <EntityCopy key={entity} feature={feature} />;
   return <EntityList key={entity} feature={feature} />;

@@ -8,7 +8,7 @@ import {
   ToolbarButton, ToolbarItem,
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
-import { historyKey, itemsTableOf, type Val } from "@confire/config-engine";
+import { historyKey, type Val } from "@confire/config-engine";
 import { orpc, useCurrency } from "../../orpc.ts";
 import { lifecycleOf, stepInfo } from "@confire/db/lifecycle";
 import { toast } from "@confire/ui/feedback/toast.ts";
@@ -25,7 +25,7 @@ import { ProcessFooter } from "./ProcessFooter.tsx";
 import { useConfigProcess } from "./useConfigProcess.ts";
 import { quotationName } from "../docs/quotations/name.ts";
 import { PageMessages, useRefusals } from "@confire/ui/feedback/PageMessages.tsx";
-import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
+import { PageBreadcrumbs, type Crumb } from "@confire/ui/shell/PageBreadcrumbs.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { useAssistantShell } from "../assistant/shell.ts";
 import { fieldMarks, sourceTip, type Sources } from "../assistant/marks.ts";
@@ -34,12 +34,12 @@ import type { Source } from "../assistant/cards/registry.tsx";
 // The General fields the configurator waits for: the form shows once none is missing.
 const GENERAL = new Set(["name_required", "batches_required"]);
 
-// A configured block of a quotation (quotations spec §5.2): one scrolling page — General, the model's sections,
-// Candidates and Similar configurations — with the cost rail beside every section. The server computes
-// everything on the page (configs.get's view); this draws it, sends what the user changed, and waits for the
-// answer. Its quotation's step decides whether it is edited (configs.get's canEdit): only a draft is. Done goes
-// back to the quotation, whose lines are this block's.
-export function ConfigProcessPage({ id }: { id: string }) {
+// A configuration (configure-lines spec §5.7): one scrolling page — General, the model's sections, Candidates and
+// Similar configurations — with the cost rail beside every section. The server computes everything on the page
+// (configs.get's view); this draws it, sends what the user changed, and waits for the answer. It is edited while it
+// has no quotation, or while its portal draft is staff's (configs.get's canEdit). Done goes back to the create form
+// it came from (`form`, its session key), whose configured lines take this configuration's prices.
+export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: string }) {
   const i18n = useI18n();
   // getText reads `this`; a bare pass into the pure helpers would lose it.
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
@@ -49,11 +49,18 @@ export function ConfigProcessPage({ id }: { id: string }) {
   const [page, setPage] = useState<HTMLElement | null>(null);
   const proc = useConfigProcess(id);
   const { q, view, project, form, selection, queue } = proc;
-  // The quotation the block is of (the view's, never the URL's): the trail's name, and the step that says why a
-  // block is read-only. A draft's read is Postgres.
+  // The quotation it is linked to, once posted (the view's, never the URL's): the trail's name, and the step that
+  // says why it is read-only.
   const quotationId = view?.project.quotationId ?? "";
-  const quotation = useQuery({ ...orpc.quotations.get.queryOptions({ input: { id: quotationId } }), enabled: !!quotationId }).data;
-  const toQuotation = () => void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: quotationId } });
+  const quotation = useQuery({ ...orpc.quotations.get.queryOptions({ input: { id: quotationId } }), enabled: !!quotationId && !formKey }).data;
+  // Where Done and the trail go: the create form it came from, else the posted quotation, else the list.
+  const back: Crumb | null = formKey ? { text: t("QUOTATION_NEW"), to: "/Quotations", hash: "create", search: { form: formKey } }
+    : quotation?.posted && quotation.docEntry
+      ? { text: quotationName(t, { DocNum: quotation.docNum, DocDate: quotation.header.DocDate }), to: `/Quotations/${quotation.docEntry}` }
+      : null;
+  const goBack = () => void navigate(back
+    ? { to: `/$slug${back.to}` as string, ...(back.search ? { search: back.search } : {}), ...(back.hash ? { hash: back.hash } : {}) }
+    : { to: "/$slug/quotations" });
   // What opens the messages by itself: an edit the server refused, a calculation that failed. Never an edit on
   // its way, never a warning.
   const refused = useRefusals(
@@ -61,8 +68,8 @@ export function ConfigProcessPage({ id }: { id: string }) {
     view?.canEdit && view.calculation.state === "failed" ? `calc:${view.calculation.message ?? ""}` : null,
   );
 
-  // The batch quantity the items grid and the rail are priced at. Read through `batches` below, so
-  // a deleted quantity falls back to the first rather than pricing at one that no longer exists.
+  // The quantity the rail is priced at. Read through the view's quantities below, so a deleted one falls back
+  // to the first rather than pricing at one that no longer exists.
   const [viewQty, setViewQty] = useState<number | null>(null);
   const [railOpen, setRailOpen] = useState(true);
   // Whether the footer is mounted. It outlives `showFooter` by its out animation, which is what
@@ -70,23 +77,14 @@ export function ConfigProcessPage({ id }: { id: string }) {
   const [footerUp, setFooterUp] = useState(false);
 
   const model = view?.model;
+  // The extras; the view's `batches` are every quantity priced, the lines' own first.
   const batches = project?.batches ?? [];
   const tables = project?.tables ?? {};
   const entries = project?.entries ?? {};
-  // The server's lock (assertWritable fences every write): only a draft's blocks are edited. The page goes
-  // read-only rather than letting every edit walk into that error.
+  // The server's lock (every write is fenced): the page goes read-only rather than letting every edit walk into
+  // that error.
   const locked = !!view && !view.canEdit;
-  // A portal quotation's model was the customer's pick (the server refuses a switch).
-  const clients = !!quotation?.fromPortal;
   const cur = quotation?.step ? stepInfo(lifecycleOf({ beas: true }), quotation.step) : null;
-  // Anything a model switch would throw away, the pending edit included, so the field locks on the
-  // first change rather than when its answer lands.
-  const modelLocked = Object.keys(entries).length > 0 || Object.values(tables).some((rows) => rows.length > 0) || queue.busy;
-  // Only the Model select reads the list; once it is read-only, the payload's own model names itself.
-  const models = useQuery({
-    ...orpc.configs.models.queryOptions(),
-    enabled: !modelLocked && !!project && !locked && !clients,
-  });
   // The assistant (spec §4.1): the page tells the panel when an edit is still on its way, and draws
   // which values the assistant wrote and which wait on a question in the panel.
   const assistant = useAssistantShell();
@@ -103,11 +101,10 @@ export function ConfigProcessPage({ id }: { id: string }) {
 
   const name = project.name.trim() || t("CONFIG_NEW");
   const general = (
-    <GeneralForm locked={locked} clients={clients} head={project} batches={batches}
-      modelName={model.name} models={models.data ?? []}
-      saving={proc.update.isPending} modelLocked={modelLocked}
-      onSave={(patch) => proc.commit(patch)} onModel={(modelId) => proc.update.mutate({ id, modelId })}
-      onBatches={(next) => proc.commit({ batches: next })} />
+    <GeneralForm locked={locked} head={project} batches={batches}
+      batchesLabel={t(view.lineCount === 1 ? "CONFIG_EXTRA_QUANTITIES" : "CONFIG_EXTRA_MULTIPLIERS")}
+      modelName={model.name} saving={queue.busy}
+      onSave={(patch) => proc.commit(patch)} onBatches={(next) => proc.commit({ batches: next })} />
   );
 
   const sources = (view.project.sources ?? {}) as Sources;
@@ -126,19 +123,15 @@ export function ConfigProcessPage({ id }: { id: string }) {
   // Nothing missing that a picked candidate does not fill, and not locked. The quote itself waits for
   // a current calculation and a pick (below).
   const ready = !locked && view.blocking.length === 0;
-  // The items grid and the rail price one batch quantity at a time — every quantity is in the view.
-  const itemsDef = itemsTableOf(model.definition);
-  const itemQty = batches.find((b) => b === viewQty) ?? batches[0];
-  const cost = view.costs.find((c) => c.batchQty === itemQty) ?? view.costs[0];
-  const itemRows: Record<string, Val>[] = itemsDef ? form.tables[itemsDef.key] ?? [] : [];
+  // The rail prices one quantity at a time — every quantity is in the view.
+  const cost = view.costs.find((c) => c.batchQty === viewQty) ?? view.costs[0];
   // What the candidates are priced at: the typed one while it is on its way, else the view's.
   const margin = queue.pending?.margin ?? view.margin;
 
-  // Which row to quote is chosen in the Candidates section. A single candidate leaves nothing to
-  // pick: the server quotes every batch quantity of it (effectiveSelection). The bar stays down
-  // until that quote can actually be created — messages already say why it can't — then slides in.
-  // An edit in flight does not drop it: the button waits, the bar does not bounce.
-  const needsPick = candidates.rows.length > 1 && !view.selection.picks.length;
+  // Which design to quote is chosen in the Candidates section. A single candidate leaves nothing to
+  // pick. The bar stays down until the lines can be priced — messages already say why they can't —
+  // then slides in. An edit in flight does not drop it: the button waits, the bar does not bounce.
+  const needsPick = candidates.rows.length > 1 && view.selection.pick === null;
   const showFooter = ready && view.calculation.state === "current" && candidates.rows.length > 0 && !needsPick && !queue.error;
   if (showFooter && !footerUp) setFooterUp(true);
   // Focus first: focus entering the content is what sets the ObjectPage's scroll padding (the sticky
@@ -149,26 +142,18 @@ export function ConfigProcessPage({ id }: { id: string }) {
     el?.scrollIntoView({ block: "start" });
   };
 
-  // Fills only empty params, never a read-only one, and an items-grid column (`<table>.<column>`)
-  // in the grid row the past row matched (the first, or a new one, when none did); the server takes
-  // it from there. Nothing to fill is not an edit.
-  const copyValues = (values: Record<string, Val>, item: number | null) => {
+  // Fills only empty params, never a read-only one; the server takes it from there. A line field the past row
+  // matched on is the quotation's to change, not this page's. Nothing to fill is not an edit.
+  const copyValues = (values: Record<string, Val>) => {
     const empty = (v: unknown) => v === undefined || v === null || v === "";
     const set: Record<string, Val> = {};
-    const rows = itemsDef ? tables[itemsDef.key] ?? [] : [];
-    // A row deleted since the answer came back: the first, as before there was an index.
-    const at = item !== null && item < rows.length ? item : 0;
-    const row = { ...rows[at] };
-    let cells = 0;
     for (const m of model.definition.history?.mappings ?? []) {
       const v = values[historyKey(m)];
-      if (v === null || v === undefined) continue;
-      if (m.table) {
-        if (m.table === itemsDef?.key && empty(row[m.param])) { row[m.param] = v; cells++; }
-      } else if (empty(entries[m.param]) && model.definition.parameters.some((p) => p.key === m.param && !p.readonly)) set[m.param] = v;
+      if (v === null || v === undefined || m.table) continue;
+      if (empty(entries[m.param]) && model.definition.parameters.some((p) => p.key === m.param && !p.readonly)) set[m.param] = v;
     }
-    const n = Object.keys(set).length + cells;
-    if (n) proc.commit({ set, ...(cells ? { tables: { [itemsDef!.key]: rows.length ? rows.with(at, row) : [row] } } : {}) });
+    const n = Object.keys(set).length;
+    if (n) proc.commit({ set });
     toast(n === 0 ? t("CONFIG_TOAST_FILLED_NONE") : n === 1 ? t("CONFIG_TOAST_FILLED_ONE") : t("CONFIG_TOAST_FILLED_MANY", String(n)));
   };
 
@@ -181,7 +166,7 @@ export function ConfigProcessPage({ id }: { id: string }) {
     t, model: model.definition,
     missing: view.missing, issues: view.issues, form, calculation: view.calculation,
     writeError: queue.error,
-    configErrors: [proc.update.error] as (Error | null)[],
+    configErrors: [],
     locked: locked && cur ? { step: cur } : false,
   });
 
@@ -202,7 +187,7 @@ export function ConfigProcessPage({ id }: { id: string }) {
   );
 
   const rail = railShown
-    ? <CostRail page={page} cost={cost} rows={itemRows} cur={currency} busy={queue.busy} footerUp={footerUp} />
+    ? <CostRail page={page} cost={cost} lines={view.lines} cur={currency} busy={queue.busy} footerUp={footerUp} />
     : null;
 
   // Read-only has no edit to lose, so a locked page shows its configuration regardless.
@@ -227,7 +212,7 @@ export function ConfigProcessPage({ id }: { id: string }) {
 
   const footer = (
     <ProcessFooter shown={showFooter} onGone={() => setFooterUp(false)}
-      done={{ text: t("QUOTATION_TO_QUOTATION"), pending: queue.busy, onClick: toQuotation }} />
+      done={{ text: t("QUOTATION_TO_QUOTATION"), pending: queue.busy, onClick: goBack }} />
   );
 
   return (
@@ -239,7 +224,7 @@ export function ConfigProcessPage({ id }: { id: string }) {
         <ObjectPageTitle
           breadcrumbs={<PageBreadcrumbs current={name} items={[
             { text: t("NAV_QUOTATIONS"), to: "/quotations" },
-            { text: quotation ? quotationName(t, { DocNum: quotation.docNum, DocDate: quotation.header.DocDate }) : "…", to: `/quotations/drafts/${quotationId}` },
+            ...(back ? [back] : []),
           ]} />}
           header={<Title>{name}</Title>}
           subHeader={model.name ? <Text>{model.name}</Text> : undefined}
@@ -278,8 +263,6 @@ export function ConfigProcessPage({ id }: { id: string }) {
           rows: tables, readOnly: locked, querySource: { modelId: project.modelId }, formulaOverride: true,
           onChange: (key, v) => proc.commit(v === undefined ? { unset: [key] } : { set: { [key]: v } }),
           onRowsChange: (key, rows) => proc.commit({ tables: { [key]: rows } }),
-          itemMoney: cost && itemQty !== undefined ? { batchQty: cost.batchQty, rows: cost.items } : null,
-          batches, itemBatch: itemQty, onItemBatchChange: setViewQty,
         }) : []),
         // The count rides in the anchor, like the model builder's issue counts — the Fiori
         // anchor-bar counter.
@@ -304,7 +287,7 @@ export function ConfigProcessPage({ id }: { id: string }) {
         // just noise. Copy is an edit, so it waits for General and is gone once the page is locked.
         headReady && !locked && !!model.definition.history?.mappings.length && (
           <ObjectPageSection key="similar" id="similar" titleText={t("CONFIG_SIMILAR")}>
-            <SimilarConfigs configId={id} model={model.definition} entries={entries} tables={tables} onCopy={copyValues} />
+            <SimilarConfigs configId={id} model={model.definition} entries={entries} onCopy={copyValues} />
           </ObjectPageSection>
         ),
       ]}

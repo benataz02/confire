@@ -5,7 +5,7 @@ import { confirm } from "../feedback/confirm.ts";
 import { exists, notFoundMessage } from "../cfl/existence.ts";
 import { useUiI18n } from "../i18n.ts";
 import { useUiSource } from "../source.tsx";
-import { validateCflCells } from "../list-report/EditGrid.tsx";
+import { validateCflCells } from "../list-report/cellChecks.ts";
 import { isFieldEditable, resolveSections, sectionFields, sectionTables, udfSection, type EntityConstraints } from "../views/metadata.ts";
 import { evalDyn, getFieldValidationError, isEmptyValue, matchErrorFields } from "../views/validation.ts";
 import { checkFields, hasIssues, initialRecord, recordReducer, sameRecord, type CreateAction, type RecordIssues } from "./recordState.ts";

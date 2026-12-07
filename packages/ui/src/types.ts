@@ -54,6 +54,8 @@ export type ListColumn = {
   required?: boolean;
   /** the cell's value help — a dialog config, not the `{dialogConfig}` wrapper (§8) */
   cflConfig?: CflDialogConfig;
+  /** false: a value the help lacks is kept, never marked (a new part's code) */
+  cflMustExist?: false;
   /** a picked value-help row patches the line, e.g. ItemCode fills ItemDescription */
   onRowSelect?: (row: Row) => Row;
   /** the cell's editor: a key of the page's `controls` (one entry serves every cell of its kind) */

@@ -1,18 +1,23 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Bar, Button, BusyIndicator, MessageStrip, Title, type ButtonDomRef } from "@ui5/webcomponents-react";
-import { formState, propagate, type Entries, type ModelDef, type ResolvedLookups, type TableRows } from "@confire/config-engine";
+import { formState, LINES, linesRead, propagate, type Entries, type LineFields, type ModelDef, type ResolvedLookups, type TableRows } from "@confire/config-engine";
 import { configuratorForms } from "@confire/ui/configurator/ConfiguratorForm.tsx";
 import { setEntry } from "@confire/ui/configurator/formHelpers.ts";
+import { EditGrid } from "@confire/ui/list-report/EditGrid.tsx";
+import { GridForm } from "@confire/ui/list-report/Grid.tsx";
+import type { ListColumn, Row } from "@confire/ui/types.ts";
 import { useI18n } from "../../i18n.ts";
 
 const SLIDE: Keyframe[] = [{ transform: "translateX(100%)" }, { transform: "none" }];
 
 /** The live preview: the model's form, sliding in over the Object Page's right half. The page opens it only
  *  while the form half of the model is valid, so it always draws the draft as it is. */
-export function PreviewOverlay({ modelId, draft, lookups, lookupsError, onRetry, onClose }: {
+export function PreviewOverlay({ modelId, draft, lineFields, lookups, lookupsError, onRetry, onClose }: {
   /** empty while the model itself is unsaved */
   modelId: string;
   draft: ModelDef;
+  /** SAP's quotation line fields: the sample lines' labels */
+  lineFields?: LineFields;
   lookups?: ResolvedLookups;
   lookupsError: Error | null;
   onRetry: () => void;
@@ -25,6 +30,11 @@ export function PreviewOverlay({ modelId, draft, lookups, lookupsError, onRetry,
   const [box, setBox] = useState<DOMRect>();
   const [entries, setEntries] = useState<Entries>({});
   const [tables, setTables] = useState<TableRows>({});
+  // Sample quotation lines, preview only, never saved: Quantity and the numeric line fields the model reads.
+  const [lines, setLines] = useState<Row[]>([{ Quantity: 1 }]);
+  const lineColumns: ListColumn[] = ["Quantity", ...linesRead(draft).filter((f) => f !== "Quantity")].map((f) => ({
+    key: f, label: lineFields?.get(f)?.label ?? f, type: "number", metaEditable: true,
+  }));
   const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250;
 
   const close = () =>
@@ -56,7 +66,8 @@ export function PreviewOverlay({ modelId, draft, lookups, lookupsError, onRetry,
   // and nothing previewed here is stored or quoted. Same form state the server builds, so the form
   // has one input shape. ponytail: a value picked off a query field's first page binds no derived
   // columns here (the server binds them from the stored entry); a preview has none stored.
-  const form = lookups ? formState(draft, lookups, propagate(draft, lookups, entries, tables), tables) : null;
+  const rows = { ...tables, [LINES]: lines as TableRows[string] };
+  const form = lookups ? formState(draft, lookups, propagate(draft, lookups, entries, rows), rows) : null;
 
   return (
     <section ref={root} aria-label={i18n.getText("MODEL_PREVIEW")} style={{
@@ -79,6 +90,10 @@ export function PreviewOverlay({ modelId, draft, lookups, lookupsError, onRetry,
             <Button icon="refresh" style={{ alignSelf: "flex-start" }} onClick={onRetry}>{i18n.getText("MODEL_RETRY_OPTIONS")}</Button>
           </>
         ) : null}
+        <GridForm name={i18n.getText("MODEL_SAMPLE_LINES")}>
+          <EditGrid title={i18n.getText("MODEL_SAMPLE_LINES")} table={LINES} noExport columns={lineColumns} rows={lines}
+            newRow={() => ({ Quantity: 1 })} onChange={setLines} />
+        </GridForm>
         {/* Forms only: the configuration page's anchor bar is its ObjectPage, and this preview has none. */}
         {lookups && form ? configuratorForms({
           model: draft, form, tables: lookups.tables, formulaOverride: true,

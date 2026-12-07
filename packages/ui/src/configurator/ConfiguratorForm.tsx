@@ -1,11 +1,11 @@
 import { useState } from "react";
 import {
   CheckBox, Form, FormGroup, FormItem, Icon, Input, Label, MultiComboBox, MultiComboBoxItem, MultiInput,
-  ObjectPageSection, ObjectStatus, Option, RadioButton, SegmentedButton, SegmentedButtonItem, Select, Slider, Text, TextArea, Token,
+  ObjectPageSection, ObjectStatus, Option, RadioButton, Select, Slider, Text, TextArea, Token,
 } from "@ui5/webcomponents-react";
 import {
   placedTables, structureId,
-  type FieldOption, type FormState, type Group, type LookupRef, type ModelDef, type ResolvedTable, type RowMoney, type TableRows, type Val,
+  type FieldOption, type FormState, type Group, type LookupRef, type ModelDef, type ResolvedTable, type TableRows, type Val,
   type Visual,
 } from "@confire/config-engine";
 import { CflField } from "../cfl/CflField.tsx";
@@ -24,9 +24,6 @@ import { useUiI18n } from "../i18n.ts";
 // visibility, requiredness, broken rules) and reports each change; it computes nothing.
 // The ObjectPage, its other sections, footers and consistency stay with the caller.
 
-/** The items grid's money at the quantity the section shows. */
-export type ItemMoney = { batchQty: number; rows: (RowMoney | null)[] };
-
 /** The signature answer to "is this consistent and how big is it?" — one component so the
  *  string stays identical in the page footer and the preview. */
 export function ConsistencyStatus({ form }: { form: Pick<FormState, "conflicts" | "open"> }) {
@@ -44,8 +41,7 @@ export function ConsistencyStatus({ form }: { form: Pick<FormState, "conflicts" 
 export const UNPLACED_TABLES_SECTION = "__tables";
 
 /** The sections the form renders: the model's own, plus a trailing one holding any table the
- *  author forgot to place. A table nobody can reach is a table whose sums are permanently zero —
- *  and for an items table it would be the quotation's lines going missing. */
+ *  author forgot to place. A table nobody can reach is a table whose sums are permanently zero. */
 function formSections(model: ModelDef, form: FormState): { key: string; title: string; groups: Group[] }[] {
   const hidden = new Set(form.hidden ?? []);
   // Whatever a section's or group's rule hides is dropped.
@@ -92,14 +88,6 @@ export type ConfiguratorProps = {
   /** the staff app's assistant marks, by parameter key; the portal and the preview pass none */
   marks?: Record<string, FieldMark>;
   onMarkPress?: (key: string, opener: HTMLElement) => void;
-  /** batch quantities, for the items grid's batch picker */
-  batches?: number[];
-  /** cost/price per items row at `itemBatch`; omit and the grid shows no money columns at all —
-   *  which is how the builder preview and the portal stay free of cost data */
-  itemMoney?: ItemMoney | null;
-  /** the batch quantity `itemMoney` is priced at; omit onItemBatchChange and there is no picker */
-  itemBatch?: number;
-  onItemBatchChange?: (qty: number) => void;
   /** staff may type over a formula cell (a manual override); a client may not */
   formulaOverride?: boolean;
 };
@@ -131,7 +119,7 @@ export function configuratorForms(props: ConfiguratorProps) {
 // A group lists parameters and tables alike. A table renders as a full-width FormGroup of its own,
 // headed only when it opens its group — the Grid's toolbar titles it from its TableDef (so a rename
 // on the table's page cannot leave a stale heading).
-function SectionForm({ model, form, tables, rows, onChange, onRowsChange, disabled, readOnly, querySource, batches, itemMoney, itemBatch, onItemBatchChange, formulaOverride, marks, onMarkPress, title, groups, headerText }: ConfiguratorProps & {
+function SectionForm({ model, form, tables, rows, onChange, onRowsChange, disabled, readOnly, querySource, formulaOverride, marks, onMarkPress, title, groups, headerText }: ConfiguratorProps & {
   title: string;
   groups: Group[];
   /** Set when this form is the section, not a child of one. A heading and an accessible name
@@ -299,21 +287,6 @@ function SectionForm({ model, form, tables, rows, onChange, onRowsChange, disabl
   const defOf = (k: string) => (model.tables ?? []).find((t) => t.key === k);
   const tableRows = rows ?? {};
   const head = (t: string) => (groups.length === 1 ? undefined : t);
-  // The items grid prices one batch quantity at a time (one cost and one price column), so its
-  // toolbar says which, and lets the user switch. One quantity has nothing to pick.
-  const bs = batches ?? [];
-  const batchPick = onItemBatchChange && bs.length > 1 ? (
-    <SegmentedButton accessibleName={i18n.getText("UI_BATCH_PRICED_AT")} itemsFitContent
-      onSelectionChange={(e) => {
-        const q = Number((e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.qty);
-        if (q) onItemBatchChange(q);
-      }}>
-      {bs.map((b) => (
-        <SegmentedButtonItem key={b} data-qty={b} selected={b === itemBatch}>{i18n.getText("UI_QTY", String(b))}</SegmentedButtonItem>
-      ))}
-    </SegmentedButton>
-  ) : undefined;
-
   const fieldItem = (k: string) => {
     const p = model.parameters.find((x) => x.key === k);
     if (!p) return null;
@@ -364,8 +337,6 @@ function SectionForm({ model, form, tables, rows, onChange, onRowsChange, disabl
         <ConfigTable def={def} rows={tableRows[key] ?? []} evaluated={form.tables[key] ?? []}
           tables={tables} querySource={querySource}
           disabled={disabled || !onRowsChange} readOnly={readOnly} formulaOverride={formulaOverride}
-          money={def.role === "items" ? itemMoney : undefined}
-          actions={def.role === "items" ? batchPick : undefined}
           cellMark={(ri, col) => marks?.[`${key}:${ri}:${col}`]}
           onChange={(next) => onRowsChange?.(key, next)} />
       </FormItem>
@@ -423,11 +394,14 @@ function SectionForm({ model, form, tables, rows, onChange, onRowsChange, disabl
 }
 
 /** The batch quantities, as a FormItem in a page's General. Omit onChange to show them read-only. */
-export function BatchField({ batches, onChange }: { batches: number[]; onChange?: (batches: number[]) => void }) {
+/** A configuration's extra quantities, beside its lines' own: each prices alternative lines. Quantities when it
+ *  configures one line, multipliers of each line's quantity when several (`label` says which). None is fine. */
+export function BatchField({ batches, onChange, label }: { batches: number[]; onChange?: (batches: number[]) => void; label?: string }) {
   const i18n = useUiI18n();
+  const text = label ?? i18n.getText("UI_BATCHES");
   return (
-    <FormItem labelContent={<Label showColon required={!!onChange}>{i18n.getText("UI_BATCHES")}</Label>}>
-      <BatchInput batches={batches} onChange={onChange} />
+    <FormItem labelContent={<Label showColon>{text}</Label>}>
+      <BatchInput batches={batches} onChange={onChange} label={text} valueState="None" />
     </FormItem>
   );
 }

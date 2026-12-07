@@ -62,7 +62,11 @@ test("the starter's one issue is the price list, a Settings field", () => {
 });
 
 test("an issue's row is the tree row that opens its parameter, table, formula or heading", () => {
-  const draft = { ...named(), parameters: [{ key: "width", label: "Width", type: "number", ui: "input" }] } as ModelDef;
+  const draft = {
+    ...named(), parameters: [{ key: "width", label: "Width", type: "number", ui: "input" }],
+    tables: [{ key: "items", title: "Items", role: "calc", columns: [{ key: "n", label: "N", type: "number", cell: { kind: "input" } }] }],
+    structure: { sections: [{ key: "main", title: "General", groups: [{ key: "g", title: "", params: ["width", "items"] }] }] },
+  } as ModelDef;
   expect(rowOf("parameters[0].defaultExpr", draft)).toBe("p:width");
   expect(rowOf("tables[0].columns[1]", draft)).toBe("t:items");
   expect(rowOf("computed[2].expr", draft)).toBe("c:2");

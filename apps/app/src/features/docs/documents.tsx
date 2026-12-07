@@ -18,7 +18,7 @@ import type { EntityFeature, FilterField, HeaderActionContext, Row } from "@conf
 // writable, DeliveryNotes and Invoices read-only — which is the server's word (entities.metadata
 // `writable`/`Editable`), not a flag here. Labels, types and options come from metadata; this file
 // says which fields, in what layout, with which value helps and links. A posted quotation is SAP's and
-// opens here like any document; a draft is the Quotations page's (quotations/).
+// opens here like any document; a new one is SAP's create form with Configure (quotations/QuotationCreate.tsx).
 
 /** Close open quotations in SAP (spec §7.3): the Quotations page's header action and the list's
  *  selection action. A refusal is a message box, as PrintActions' is: the button has no field to put
@@ -132,21 +132,29 @@ export function useMoveTo() {
     let note: string | null | undefined;
     if (to === "declined") {
       note = await promptNote({ title: i18n.getText("QUOTATION_DECLINE_TITLE", label), actionText: label, message: i18n.getText("QUOTATION_DECLINE_MESSAGE") });
-      if (note === null) return;
+      if (note === null) return false;
     }
     await mutation.mutateAsync({ id, to, ...(note ? { note } : {}) });
     toast(i18n.getText("QUOTATION_TOAST_MOVED", label));
+    return true;
   };
-  return { run: (id: string, to: string) => void run(id, to).catch(() => {}), pending: mutation.isPending };
+  /** Resolves whether it moved: a declined note's Cancel, or a refusal (its message box), did not. */
+  return { run: (id: string, to: string) => run(id, to).catch(() => false), pending: mutation.isPending };
 }
 
 /** A SAP quotation's Copy to, the answers staff may record on a portal customer's quotation in the same menu
- *  (quotations.moves, by DocEntry), and Close. */
+ *  (quotations.moves, by DocEntry), Duplicate (the create form filled from it) and Close. */
 function QuotationCopyTo({ ctx, docEntry, disabled }: { ctx: HeaderActionContext; docEntry: number; disabled: boolean }) {
+  const i18n = useI18n();
+  const navigate = useNavigate({ from: "/$slug" });
   const side = useQuery(orpc.quotations.moves.queryOptions({ input: { docEntry } })).data;
   const mover = useMoveTo();
   return (
     <>
+      <Button design="Transparent" icon="copy" disabled={disabled}
+        onClick={() => void navigate({ to: "/$slug/$entity", params: { entity: "Quotations" }, hash: "create", search: { duplicate: String(docEntry) } })}>
+        {i18n.getText("QUOTATION_DUPLICATE")}
+      </Button>
       <CopyTo entity="Quotations" flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={disabled || mover.pending}
         steps={side?.moves} onStep={(to) => mover.run(side!.id!, to)} />
       {ctx.constraints?.writable ? <CloseQuotations rows={[ctx.formData]} disabled={disabled} /> : null}
@@ -299,6 +307,24 @@ export function documentFeature(entity: string, o: {
               { key: "OpenAmount", width: 130, hidden: true, readonly: true },
               { key: "ProjectCode", width: 120, hidden: true },
               { key: "FreeText", hidden: true },
+              // Configured lines (configure-lines spec §5.3): the line's own dimensions, which a model's formulas
+              // read (lines_Width1…); the part a configured line becomes on the order copy, whose value help fills
+              // the line from a sales item but keeps a code SAP lacks (a new part); its configuration and the
+              // price it gave. A UDF column shows where SAP has the field.
+              { key: "Width1", width: 110, hidden: true },
+              { key: "Lengh1", width: 110, hidden: true },
+              {
+                key: "U_CF_ItemCode", width: 160, hidden: true, cflMustExist: false,
+                cflConfig: cfl.salesItems({ columns: [
+                  { key: "ItemCode", width: 160 }, { key: "ItemName" },
+                  { key: "SalesUnitLength", hidden: true }, { key: "SalesUnitWidth", hidden: true },
+                ] }),
+                onRowSelect: (row) => ({
+                  ItemDescription: row.ItemName ?? null, Lengh1: row.SalesUnitLength ?? null, Width1: row.SalesUnitWidth ?? null,
+                }),
+              },
+              { key: "U_CF_Config", width: 120, hidden: true, readonly: true },
+              { key: "U_CF_CalcPrice", width: 130, hidden: true, readonly: true },
             ],
           },
         },

@@ -127,7 +127,7 @@ export function ModelBuilderPage() {
           ),
         }} />
       {preview ? (
-        <PreviewOverlay modelId={id ?? ""} draft={m.def} lookups={lookups.data} lookupsError={lookups.error as Error | null}
+        <PreviewOverlay modelId={id ?? ""} draft={m.def} lineFields={m.lineFields} lookups={lookups.data} lookupsError={lookups.error as Error | null}
           onRetry={() => void lookups.refetch()} onClose={() => { setPreview(false); previewButton.current?.focus(); }} />
       ) : null}
     </>

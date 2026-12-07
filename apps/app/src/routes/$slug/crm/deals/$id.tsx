@@ -1,3 +1,4 @@
+import { newQuotationLink, quotationLink } from "../../../../features/docs/quotations/open.ts";
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -71,10 +72,6 @@ function DealPage({ d }: { d: Detail }) {
   const move = useMoveDeal();
   // The quotations section's writes: their refusals are this page's messages.
   const unlink = useMutation(orpc.crm.deals.unlink.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_UNLINKED")); } }));
-  // A draft for the deal's company (its CardCode when the company has one), opened at once.
-  const newQuotation = useMutation(orpc.crm.deals.newQuotation.mutationOptions({
-    onSuccess: (r) => { invalidate(); void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: r.id } }); },
-  }));
   const remove = useMutation(orpc.crm.deals.remove.mutationOptions({
     onSuccess: () => { invalidate(); toast(t("CRM_DEAL_DELETED")); void navigate({ to: "/$slug/crm/deals", ignoreBlocker: true }); },
   }));
@@ -112,7 +109,7 @@ function DealPage({ d }: { d: Detail }) {
       breadcrumbs={[{ text: t("CRM_DEALS"), to: "/crm/deals" }, { text: d.company.name, to: `/crm/companies/${d.company.id}` }]}
       messages={[
         ...[move.error, remove.error].flatMap((e, i) => (e ? [{ id: `action:${i}`, type: "Negative" as const, text: e.message, group: t("CRM_STEP") }] : [])),
-        ...[unlink.error, newQuotation.error].flatMap((e, i) => (e ? [{
+        ...[unlink.error].flatMap((e, i) => (e ? [{
           id: `quotations:${i}`, type: "Negative" as const, text: e.message, group: t("CRM_QUOTATIONS"), section: "quotations",
         }] : [])),
       ]}
@@ -149,7 +146,7 @@ function DealPage({ d }: { d: Detail }) {
             ) : null}
           </div>
         ),
-        quotations: () => <DealQuotations d={d} unlink={unlink} create={newQuotation} />,
+        quotations: () => <DealQuotations d={d} unlink={unlink} />,
         activities: () => (
           <>
             <ActivityComposer companyId={d.company.id} dealId={d.deal.id} people={d.people} />
@@ -163,10 +160,10 @@ function DealPage({ d }: { d: Detail }) {
 
 type Write<I> = { mutate: (input: I) => void; isPending: boolean };
 
-/** The quotations made for this deal, their steps and documents; New quotation and Link existing. The writes are
- *  the page's (their refusals are its messages). */
-function DealQuotations({ d, unlink, create }: {
-  d: Detail; unlink: Write<{ id: string; quotationId: string }>; create: Write<{ id: string }>;
+/** The quotations made for this deal, their steps and documents; New quotation (SAP's create form for the deal's
+ *  company, linked to the deal as it posts) and Link existing. Unlink's refusal is the page's message. */
+function DealQuotations({ d, unlink }: {
+  d: Detail; unlink: Write<{ id: string; quotationId: string }>;
 }) {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
@@ -179,7 +176,7 @@ function DealQuotations({ d, unlink, create }: {
         <article key={c.id} className="confire-crm-person">
           <header>
             <div>
-              <Link onClick={() => void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: c.id } })}>
+              <Link onClick={() => void navigate(quotationLink(c))}>
                 {quotationName(t, { DocNum: c.docNum, DocDate: c.docDate })}
               </Link>
               <Text className="confire-crm-muted">{[c.cardName, c.numAtCard].filter(Boolean).join(" · ")}</Text>
@@ -193,7 +190,7 @@ function DealQuotations({ d, unlink, create }: {
       ))}
       <div className="confire-crm-tags">
         {me.data?.sapOptional ? null : (
-          <Button icon="add" design="Transparent" disabled={create.isPending} onClick={() => create.mutate({ id: d.deal.id })}>{t("CRM_NEW_QUOTATION")}</Button>
+          <Button icon="add" design="Transparent" onClick={() => void navigate(newQuotationLink({ cardCode: d.company.cardCode, deal: d.deal.id }))}>{t("CRM_NEW_QUOTATION")}</Button>
         )}
         <Button icon="chain-link" design="Transparent" onClick={() => setLinking(true)}>{t("CRM_LINK_QUOTATION")}</Button>
       </div>

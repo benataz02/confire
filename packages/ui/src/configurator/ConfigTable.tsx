@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Button, CheckBox, Input, Option, Select } from "@ui5/webcomponents-react";
 import {
-  cellDefault, columnOptions, requiredColumn, COST_COL, ITEM_COL, PRICE_COL, QTY_COL,
-  type ResolvedTable, type RowMoney, type TableColumn, type TableDef, type Val,
+  cellDefault, columnOptions, requiredColumn,
+  type ResolvedTable, type TableColumn, type TableDef, type Val,
 } from "@confire/config-engine";
 import { CflField } from "../cfl/CflField.tsx";
 import { cfl, type QueryScope } from "../cfl/cfl-configs.ts";
@@ -11,9 +11,7 @@ import type { ListColumn } from "../types.ts";
 import type { FieldMark } from "./ConfiguratorForm.tsx";
 import { displayValue } from "./formHelpers.ts";
 import { addRow, pasteRows, removeRows, setCell, type Row } from "./configTableOps.ts";
-import { money as fmtMoney } from "../format/money.ts";
 import { useUiI18n } from "../i18n.ts";
-import { useUiSource } from "../source.tsx";
 
 /** The stored row's position, carried on the grid row: Grid hands back row objects (a cell, the
  *  selection), and both have to name the stored row they mean. Not an identifier, so no column
@@ -41,9 +39,7 @@ const floor = (label: string, control: number) => Math.max(control, label.length
 const CellText = ({ text }: { text: string }) => <span className={CELL_TEXT} title={text}>{text}</span>;
 
 /**
- * The one table component for both roles. An `items` table becomes n quotation lines; a `calc`
- * table only feeds sums into the model's formulas — the difference is entirely in what the server
- * does with the rows, so the editing surface is identical.
+ * A model's calculation table: its rows feed sums into the model's formulas (`<table>_<col>`).
  *
  * Controlled, like ConfiguratorForm: rows in, rows out. Every computed cell is the server's — a
  * formula cell shows `evaluated`, the rows the last answer evaluated. Each cell commits on change
@@ -51,7 +47,7 @@ const CellText = ({ text }: { text: string }) => <span className={CELL_TEXT} tit
  * ConfiguratorForm.control()'s branch order so a column and a parameter of the same type look and
  * behave the same.
  */
-export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, readOnly, querySource, money, formulaOverride, actions, cellMark }: {
+export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, readOnly, querySource, formulaOverride, actions, cellMark }: {
   def: TableDef;
   /** the stored rows — what the user typed, a pending edit included */
   rows: Row[];
@@ -64,58 +60,17 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
   /** quoted/locked: cells are Text, add/delete are gone. See ConfiguratorForm. */
   readOnly?: boolean;
   querySource: QueryScope;
-  /** Cost/price per row for an `items` grid; null = the columns with nothing in them yet. Absent =
-   *  no money columns at all, which is how the builder preview and the portal stay free of cost. */
-  money?: { batchQty: number; rows: (RowMoney | null)[] } | null;
   /** a formula cell can be typed over (a salesperson's override); off, it is read-only (a client) */
   formulaOverride?: boolean;
-  /** toolbar controls before Add/Delete, kept when read-only: the items grid's batch picker */
+  /** toolbar controls before Add/Delete, kept when read-only */
   actions?: ReactNode;
   /** the staff app's assistant mark on a cell (ConfiguratorForm's `marks`, by `<table>:<row>:<column>`) */
   cellMark?: (row: number, col: string) => FieldMark | undefined;
 }) {
-  // Off `me`, not off a prop: the currency is the tenant's, identical for every table on the page,
-  // so threading it down from the model was carrying a constant through four components.
   const i18n = useUiI18n();
-  const currency = useUiSource().useCurrency();
-  // An items grid is never capped and never empty: its rows are the quotation's lines.
-  const maxRows = def.role === "calc" ? def.maxRows : undefined;
+  const maxRows = def.maxRows;
   const atMax = maxRows !== undefined && rows.length >= maxRows;
-  const minRows = def.role === "calc" ? (def.minRows ?? 0) : 1;
-
-  // Two runtime columns on an items grid: what the row costs and what it sells for, per unit, so
-  // margin is readable without arithmetic. Neither is a declared column — the cost is never stored
-  // and the price is stored only once someone types over it. Shown while `money` is null too (as
-  // "—"): a column appearing when the first calculation lands would rebuild every Grid cell, and
-  // take the focus out of whatever input the salesperson is typing in.
-  const showMoney = def.role === "items" && money !== undefined;
-  // The quantity the two figures were priced at — see qtyLabel.
-  const at = money?.batchQty ? ` (${i18n.getText("UI_QUANTITY", String(money.batchQty))})` : "";
-  const costHeader = `${i18n.getText("UI_UNIT_COST")}${at}`;
-  const priceHeader = `${i18n.getText("UI_UNIT_PRICE")}${at}`;
-  const moneyText = (n: number | undefined) => (n === undefined ? "—" : fmtMoney(n, currency));
-
-  const priceCell = (ri: number) => {
-    // Same contract a formula cell's override follows: the split until someone types, and the
-    // clear icon hands it back. The stored cell is what the user typed (the server refuses anything
-    // but a price of 0 or more), so it shows as typed until the answer prices it.
-    const stored = rows[ri]?.[PRICE_COL];
-    const overridden = typeof stored === "number";
-    const value = overridden ? stored : money?.rows[ri]?.unitPrice;
-    if (readOnly) return <CellText text={moneyText(value)} />;
-    return (
-      <Input style={{ width: "100%" }} type="Number" accessibleName={priceHeader}
-        value={value === undefined ? "" : show(value)}
-        showClearIcon={overridden} valueState={overridden ? "Information" : "None"}
-        valueStateMessage={<div>{i18n.getText("UI_HAND_PRICE")}</div>}
-        disabled={disabled}
-        onChange={(e) => {
-          const raw = e.target.value ?? "";
-          const next = raw === "" ? null : Number(raw);
-          if (next !== (stored ?? null)) onChange(setCell(rows, ri, PRICE_COL, next));
-        }} />
-    );
-  };
+  const minRows = def.minRows ?? 0;
 
   const cell = (ri: number, c: TableColumn) => {
     const stored = rows[ri]?.[c.key];
@@ -132,7 +87,7 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
     const value = computed ? (overridden ? stored : evaluated[ri]?.[c.key] ?? null)
       : select ? stored ?? cellDefault(c, tables) : stored;
     // The column's own flag and the cell's emptiness: the asterisk and the red, as on a field.
-    const req = requiredColumn(def, c);
+    const req = requiredColumn(c);
     const blank = req && (value === undefined || value === null || value === "");
     const mark = cellMark?.(ri, c.key);
     const ai = mark?.kind === "assistant" ? mark : undefined;
@@ -141,11 +96,7 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
       if (computed) return <CellText text={show(value ?? null)} />;
       if (c.type === "boolean")
         return <CellText text={displayValue(stored, [{ value: true, label: i18n.getText("UI_YES") }, { value: false, label: i18n.getText("UI_NO") }])} />;
-      if (c.cell.kind === "options") {
-        // Items grid: the stored code is what rides to SAP; don't swap it for the lookup label.
-        const opts = def.role === "items" ? [] : columnOptions(c, tables);
-        return <CellText text={displayValue(value, opts)} />;
-      }
+      if (c.cell.kind === "options") return <CellText text={displayValue(value, columnOptions(c, tables))} />;
       return <CellText text={displayValue(stored, [])} />;
     }
 
@@ -160,14 +111,10 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
     if (c.cell.kind === "options" && c.cell.ref.source === "query") {
       const ref = c.cell.ref;
       const canonical = tables[ref.table];
-      // An items grid shows the code (plain mode): the stored code is what rides to SAP. The server
-      // binds the picked row's other columns from the stored cell, even off the first page. Its item
-      // code may be a part with no SAP item yet (quoted on the model's quote item, config-quote.ts),
-      // so a code the list lacks is not an error there.
+      // The server binds the picked row's other columns from the stored cell, even off the first page.
       return (
         <CflField
-          config={{ dialogConfig: cfl.masterdataQuery(querySource, ref, canonical, { title: header(c), showValue: def.role === "items" }) }}
-          mustExist={!(def.role === "items" && c.key === ITEM_COL)}
+          config={{ dialogConfig: cfl.masterdataQuery(querySource, ref, canonical, { title: header(c) }) }}
           value={stored ?? null} disabled={disabled} required={req} accessibleName={header(c)} commitOnly
           onValueChange={(nv) => {
             const next = nv === undefined || nv === "" ? null : (nv as Val);
@@ -211,25 +158,16 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
     );
   };
 
-  // The declared columns, then the two money ones. Not sortable: row order is the quotation's line
-  // order, and Grid's sort is a server's job it would only ask the view to do.
+  // The declared columns. Not sortable: Grid's sort is a server's job it would only ask the view to do.
   // Columns share the width out but never below a floor: past every floor the grid scrolls sideways
   // and a cell cuts what does not fit with an ellipsis, rather than squeezing to the table's 60px.
   // The floor is static (the header and the control), never the cell text, which would change per
   // commit and rebuild every cell.
-  // A sole items row ships the batch quantity itself (evalTableRows), so its quantity has nothing to say.
-  const soleItem = def.role === "items" && rows.length === 1;
-  const columns = useMemo<ListColumn[]>(() => [
-    ...def.columns.filter((c) => !(soleItem && c.key === QTY_COL)).map((c) => ({
-      key: c.key, label: header(c), type: c.type, sortable: false, required: !readOnly && requiredColumn(def, c),
-      // a value help carries two icons beside its code
-      minWidth: floor(header(c), !readOnly && c.cell.kind === "options" && c.cell.ref.source === "query" ? 200 : 140),
-    })),
-    ...(showMoney ? [
-      { key: COST_COL, label: costHeader, type: "number" as const, sortable: false, minWidth: floor(costHeader, 140) },
-      { key: PRICE_COL, label: priceHeader, type: "number" as const, sortable: false, minWidth: floor(priceHeader, 140) },
-    ] : []),
-  ], [def, readOnly, showMoney, costHeader, priceHeader, soleItem]);
+  const columns = useMemo<ListColumn[]>(() => def.columns.map((c) => ({
+    key: c.key, label: header(c), type: c.type, sortable: false, required: !readOnly && requiredColumn(c),
+    // a value help carries two icons beside its code
+    minWidth: floor(header(c), !readOnly && c.cell.kind === "options" && c.cell.ref.source === "query" ? 200 : 140),
+  })), [def, readOnly]);
   const state = useMemo<GridState>(() => ({ columns: columns.map((c) => c.key), sortBy: [], groupBy: [] }), [columns]);
   const data = useMemo(() => rows.map((r, i) => ({ ...r, [IDX]: i })), [rows]);
 
@@ -237,10 +175,7 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
   // component type to React and remounts the input under the cursor. The templates therefore live
   // as long as the column set does and read this render's cells through the ref.
   const render = useRef<(ri: number, key: string) => ReactNode>(null);
-  render.current = (ri, key) =>
-    key === COST_COL ? <CellText text={moneyText(money?.rows[ri]?.unitCost)} />
-    : key === PRICE_COL ? priceCell(ri)
-    : cell(ri, def.columns.find((c) => c.key === key)!);
+  render.current = (ri, key) => cell(ri, def.columns.find((c) => c.key === key)!);
   const cellTemplates = useMemo(
     () => Object.fromEntries(columns.map((c): [string, CellTemplate] => [c.key, (row) => (
       <div style={{ width: "100%" }} onKeyDown={ownKeys}>{render.current?.(row[IDX] as number, c.key)}</div>

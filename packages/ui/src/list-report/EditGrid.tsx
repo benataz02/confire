@@ -1,11 +1,9 @@
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
-import type { QueryClient } from "@tanstack/react-query";
 import { Button, ObjectStatus } from "@ui5/webcomponents-react";
 import { formatValue } from "../format/format.ts";
 import { useUiI18n } from "../i18n.ts";
 import { FormField } from "../object-page/FormField.tsx";
-import { allExist, notFoundMessage } from "../cfl/existence.ts";
-import type { UiSource } from "../source.tsx";
+import { cellEditable, cellKey } from "./cellChecks.ts";
 import { Grid, type CellTemplate, type GridState, type Selection } from "./Grid.tsx";
 import type { Control, FormField as Field, ListColumn, Row } from "../types.ts";
 
@@ -18,9 +16,6 @@ import type { Control, FormField as Field, ListColumn, Row } from "../types.ts";
 // edit — ConfigTable's pattern: templates built once per column set, reading this render's lines
 // through a ref.
 
-/** Cell errors are keyed `<row index>:<column key>`. */
-export const cellKey = (i: number, col: string) => `${i}:${col}`;
-
 /** A column as the form field its editor is. */
 const asField = (c: ListColumn): Field => ({
   key: c.key,
@@ -31,35 +26,11 @@ const asField = (c: ListColumn): Field => ({
   ...(c.placeholder ? { placeholder: c.placeholder } : {}),
   ...(c.options ? { options: c.options } : {}),
   ...(c.maxLength ? { validators: { maxLength: c.maxLength } } : {}),
-  ...(c.cflConfig ? { cfl: { dialogConfig: c.cflConfig } } : {}),
+  ...(c.cflConfig ? { cfl: { dialogConfig: c.cflConfig, ...(c.cflMustExist === false ? { mustExist: false } : {}) } } : {}),
   ...(c.linkConfig ? { link: c.linkConfig } : {}),
   ...(c.yesNo ? { yesNo: true } : {}),
   ...(c.integer ? { integer: true } : {}),
 });
-
-/** A cell is editable when the collection is writable and the column itself is (metadata Editable,
- *  not declared readonly). */
-const cellEditable = (c: ListColumn) => !!c.metaEditable && !c.readonly;
-
-/**
- * validateCflCells(): every value-help column's distinct values probed once, every cell holding a
- * missing one marked. A failed probe counts as existing, as everywhere else.
- */
-export async function validateCflCells(
-  qc: QueryClient, client: UiSource["client"], columns: ListColumn[], rows: Row[],
-  t?: (key: string, ...params: Array<string | number>) => string,
-): Promise<Record<string, string>> {
-  const errors: Record<string, string> = {};
-  for (const c of columns) {
-    if (!c.cflConfig || !cellEditable(c)) continue;
-    const cfg = { dialogConfig: c.cflConfig };
-    const missing = await allExist(qc, client, cfg, rows.map((r) => r[c.key]));
-    rows.forEach((r, i) => {
-      if (missing.has(String(r[c.key] ?? "").trim())) errors[cellKey(i, c.key)] = notFoundMessage(cfg, t);
-    });
-  }
-  return errors;
-}
 
 /** An editor owns its keys: AnalyticalTable's keyboard navigation takes Arrow/Home/End off any
  *  focused cell — caret moves and the value help's type-ahead included — and Enter selects the row.

@@ -1,3 +1,4 @@
+import { quotationLink } from "../open.ts";
 import { useEffect, useMemo, type ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -138,9 +139,7 @@ export function Board({ title, query, toggle }: {
                           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
                               <button type="button" className="confire-board-card-open"
-                                onClick={() => void (c.docEntry === null
-                                  ? navigate({ to: "/$slug/quotations/drafts/$id", params: { id: c.id } })
-                                  : navigate({ to: "/$slug/$entity/$key", params: { entity: "Quotations", key: String(c.docEntry) } }))}>
+                                onClick={() => void navigate(quotationLink(c))}>
                                 {c.name}
                               </button>
                               {c.value != null ? <span className="confire-board-small" style={{ flex: "none" }}>{money(c.value, currency)}</span> : null}

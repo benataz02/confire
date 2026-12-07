@@ -1,19 +1,17 @@
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  Bar, Button, CheckBox, ComboBox, ComboBoxItem, Dialog, Icon, Input, Option, Select, Text,
+  Bar, Button, Dialog, Icon, Input, Option, Select, Text,
 } from "@ui5/webcomponents-react";
-import {
-  QTY_COL, REQUIRED_ITEM_COLS, RESERVED_LINE_FIELDS, type LookupRef, type ModelDef, type TableColumn, type TableDef,
-} from "@confire/config-engine";
+import type { LookupRef, ModelDef, TableColumn, TableDef } from "@confire/config-engine";
 import { EditGrid } from "@confire/ui/list-report/EditGrid.tsx";
 import { GridForm } from "@confire/ui/list-report/Grid.tsx";
-import { ownColumns, useFieldConstraints, type EntityConstraints } from "@confire/ui/views/metadata.ts";
+import { ownColumns } from "@confire/ui/views/metadata.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import type { Control, ListColumn, Row } from "@confire/ui/types.ts";
 import {
-  checkTable, columnErrors, commitTable, lockedColumns, newColumn, tableIssues, tableSections,
+  checkTable, columnErrors, commitTable, newColumn, tableIssues, tableSections,
 } from "./table.ts";
 import { useI18n } from "../../i18n.ts";
 import { copy, type Translate } from "./builderMessages.ts";
@@ -34,7 +32,7 @@ export function TablePage({ search }: { search: TableSearch }) {
   // Read once: a new object resets the record, and a Save renames the table in the model.
   const [initial] = useState(() => (m.def.tables ?? []).find((x) => x.key === search.key));
   const [data] = useState<Row | undefined>(() => initial && structuredClone(initial));
-  const sections = useMemo(() => tableSections(tr, initial?.role ?? "calc"), [i18n, initial]);
+  const sections = useMemo(() => tableSections(tr), [i18n]);
   // One check per record object: the page's validate and the Fields grid's cells share it.
   const checked = useMemo(() => {
     const seen = new WeakMap<Row, ReturnType<typeof checkTable>>();
@@ -55,7 +53,7 @@ export function TablePage({ search }: { search: TableSearch }) {
     <ObjectPage entity="ModelTable" localViews data={data} sections={sections} validate={validate} alwaysEdit
       header={{
         titleField: "title",
-        createTitle: tr("MODEL_DETAIL_TABLE", initial.role === "items" ? tr("MODEL_ITEM_GRID") : tr("MODEL_CALC_TABLE"), initial.title || initial.key),
+        createTitle: tr("MODEL_DETAIL_TABLE", tr("MODEL_CALC_TABLE"), initial.title || initial.key),
       }}
       breadcrumbs={[
         { text: tr("NAV_MODELS"), to: "/models" },
@@ -91,18 +89,9 @@ function TableFields({ tb, tables, checked, edit }: {
     const c = checked(deferred as unknown as Row);
     return columnErrors(deferred, c.mine, c.at, tr);
   }, [deferred, checked, i18n]);
-  const locked = lockedColumns(tb);
-  const items = tb.role === "items";
   // The column whose formula is open in FormulaCellDialog.
   const [formulaAt, setFormulaAt] = useState<number>();
   const formulaCol = formulaAt === undefined ? undefined : tb.columns[formulaAt];
-
-  // Only the column mapping depends on SAP. It failing must not block model authoring, so the map
-  // cell falls back to a free-text field rather than this page refusing to render. The same cached
-  // Quotations metadata the B1 pages read: served from sap_cache, re-read from $metadata only on an
-  // explicit Refresh, so a UDF added in B1 shows up as soon as that schema is refreshed.
-  const schema = useFieldConstraints(items ? "Quotations" : undefined);
-  const lineFields = useMemo(() => (schema.data ? lineFieldsOf(schema.data) : null), [schema.data]);
 
   // Memoized: EditGrid keeps a cell mounted while its column stays the same.
   const columns = useMemo<ListColumn[]>(() => ownColumns([
@@ -112,16 +101,12 @@ function TableFields({ tb, tables, checked, edit }: {
     { key: "unit", label: tr("MODEL_COL_UNIT"), width: 96, controlType: "optionalText" },
     { key: "cell", label: tr("MODEL_COL_CELL"), width: 160, controlType: "cellKind" },
     { key: "value", label: tr("MODEL_COL_OPTIONS"), controlType: "cellValue" },
-    ...(items ? [
-      { key: "required", label: tr("MODEL_MANDATORY"), width: 112, controlType: "columnRequired" },
-      { key: "map", label: tr("MODEL_B1_FIELD"), width: 240, controlType: "lineField" },
-    ] : []),
-  ]), [i18n, items]);
+  ]), [i18n]);
 
   const exprs = builderControls({ scope: () => checked(tb as unknown as Row).scope, tables });
   const controls: Record<string, Control> = {
     ...exprs,
-    columnKey: (c) => locked.has(String(c.value)) ? <Text>{String(c.value)}</Text> : exprs.text!(c),
+    columnKey: (c) => exprs.text!(c),
     cellKind: (c) => (
       <Select style={W} value={(c.value as TableColumn["cell"]).kind} accessibleName={c.field.label}
         onChange={(e) => {
@@ -152,24 +137,8 @@ function TableFields({ tb, tables, checked, edit }: {
           onChange={(ref) => c.patch({ cell: { kind: "options", ref } })} />;
       return <Text>{tr("MODEL_CELL_INPUT_HINT")}</Text>;
     },
-    // Code, name and quantity are what make a row a quotation line: ticked, and not the author's to untick.
-    columnRequired: (c) => {
-      const key = String(c.formData.key);
-      return REQUIRED_ITEM_COLS.has(key) ? <Text>{tr("MODEL_YES")}</Text> : (
-        <CheckBox accessibleName={tr("MODEL_IS_MANDATORY", String(c.formData.label || key))}
-          checked={!!c.value} onChange={(e) => c.onChange(e.target.checked || undefined)} />
-      );
-    },
-    // Quantity is not the author's to map: config-quote.ts writes DocumentLine.Quantity itself (row
-    // quantity x batch), and RESERVED_LINE_FIELDS rejects a mapping to it — so show where it lands.
-    lineField: (c) => c.formData.key === QTY_COL ? <Text>Quantity</Text> : (
-      <LineFieldHelp value={String(c.value ?? "")} fields={lineFields} loading={schema.isPending} error={c.error}
-        onChange={(field) => c.onChange(field || undefined)} />
-    ),
   };
-  // A line is a column, its SAP field (the table's `map`) riding along so the grid redraws it.
-  const map = (tb as { map?: Record<string, string> }).map;
-  const rows = useMemo<Row[]>(() => tb.columns.map((c) => ({ ...c, map: map?.[c.key] })), [tb.columns, map]);
+  const rows = useMemo<Row[]>(() => tb.columns.map((c) => ({ ...c })), [tb.columns]);
 
   return (
     // A Form of its own for the card padding the definition gets, as the shared table sections do.
@@ -178,15 +147,7 @@ function TableFields({ tb, tables, checked, edit }: {
         <EditGrid title={tr("MODEL_FIELDS")} table="columns" noExport columns={columns} rows={rows} errors={errors}
           controls={controls}
           newRow={(all) => newColumn(all.map((r) => String(r.key)), copy(tr, "MODEL_DEFAULT_FIELD", "Field")) as unknown as Row}
-          onChange={(next) => {
-            // Locked fields stay put — their key is read-only for the same reason.
-            const kept = next.length < rows.length ? rows.filter((r) => next.includes(r) || locked.has(String(r.key))) : next;
-            const map = Object.fromEntries(kept.flatMap((r) => (r.map ? [[String(r.key), String(r.map)]] : [])));
-            edit({
-              columns: kept.map(({ map: _map, ...c }) => c as TableColumn),
-              map: Object.keys(map).length ? map : undefined,
-            } as Partial<TableDef>);
-          }} />
+          onChange={(next) => edit({ columns: next.map((c) => c as unknown as TableColumn) })} />
       </GridForm>
       {/* Outside the grid, as ParamsTab's FormulaDialog: inside a cell, the table's row handlers get
           the dialog's clicks (React events bubble through the component tree) and the cell can
@@ -276,55 +237,3 @@ function OptionsCell({ lookup, type, tables, error, onChange }: {
   );
 }
 
-type LineField = { name: string; label?: string; type: string; udf: boolean };
-
-/** Every DocumentLine field the tenant's own B1 exposes and a user may set, from the cached
- *  Quotations metadata. Not a curated list: the only ones held back are the collections (a cell is
- *  one value) and the four the price split owns — everything else on that customer's line, UDF or
- *  standard, is theirs to map. UDFs first. */
-const lineFieldsOf = (c: EntityConstraints): LineField[] =>
-  Object.entries(c.fields.DocumentLines?.Fields ?? {})
-    .filter(([name, f]) => f.Type !== "collection" && !RESERVED_LINE_FIELDS.has(name))
-    .map(([name, f]) => ({ name, label: f.Label, type: f.Type, udf: !!f.Udf }))
-    .sort((a, b) => Number(b.udf) - Number(a.udf) || a.name.localeCompare(b.name));
-
-/** The tenant's own DocumentLine fields as a ComboBox — a local list, not an entity, so no value
- *  help: typing filters it, the description and type ride along as additional text. A free-text
- *  field when SAP is unreachable. */
-function LineFieldHelp({ value, fields, loading, error, onChange }: {
-  value: string;
-  fields: LineField[] | null;
-  loading: boolean;
-  /** checkModel's verdict on this mapping; outranks the existence warning below */
-  error?: string;
-  onChange: (field: string) => void;
-}) {
-  // The items mount on first focus, not with the grid: a tenant's DocumentLine has ~260 fields, and
-  // one ComboBoxItem per field per row was ~530ms of the table editor's ~920ms open. Typing and the
-  // picker both need focus first, so nothing waits on them.
-  const i18n = useI18n();
-  const [used, setUsed] = useState(false);
-  if (loading) return <Text>{value || i18n.getText("MODEL_READING_SAP")}</Text>;
-  if (!fields)
-    return (
-      <Input style={W} value={value} placeholder={i18n.getText("MODEL_SAP_UNREACHABLE")}
-        valueState={error ? "Negative" : "None"} valueStateMessage={<div>{error}</div>}
-        onInput={(e) => onChange(e.target.value)} />
-    );
-  // A seeded mapping (U_CF_ItemCode) only resolves if the tenant actually created the UDF. Keep
-  // the value and say so, rather than dropping the mapping silently: the alternative surfaces as
-  // a 400 from B1 at the moment the quote is posted.
-  const missing = !!value && !fields.some((f) => f.name === value);
-  return (
-    <ComboBox style={W} value={value} filter="Contains" accessibleName={i18n.getText("MODEL_DOCLINE_FIELD")}
-      valueState={error ? "Negative" : missing ? "Critical" : "None"}
-      valueStateMessage={<div>{error ?? (missing ? i18n.getText("MODEL_FIELD_MISSING", value) : "")}</div>}
-      onFocus={() => setUsed(true)}
-      onChange={(e) => onChange((e.target.value ?? "").trim())}>
-      {used && fields.map((f) => (
-        <ComboBoxItem key={f.name} text={f.name}
-          additionalText={[f.label && f.label !== f.name ? f.label : "", f.udf ? `${f.type} · UDF` : f.type].filter(Boolean).join(" · ")} />
-      ))}
-    </ComboBox>
-  );
-}

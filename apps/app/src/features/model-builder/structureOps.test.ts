@@ -11,16 +11,17 @@ const PRICE_LIST_ONLY = [{
   message: "a model needs a price list — it is what prices the BOM materials",
 }];
 import {
-  applyMove, canDrop, copyKeyIssues, copyKeys, deleteNodes, duplicateNodes, isItemsRow, outermost, parseRowKey,
+  applyMove, canDrop, copyKeyIssues, copyKeys, deleteNodes, duplicateNodes, outermost, parseRowKey,
   placeParam, renameIdents, rowKeyOf,
 } from "./structureOps.ts";
 
-/** Two sections: [group "g": width, items] and [group "g2": empty]. */
+/** Two sections: [group "g": width, items (a calculation table)] and [group "g2": empty]. */
 function model(): ModelDef {
   const m = starterModel("T");
   return {
     ...m,
     parameters: [{ key: "width", label: "Width", type: "number", ui: "input" }],
+    tables: [{ key: "items", title: "Items", role: "calc", columns: [{ key: "n", label: "N", type: "number", cell: { kind: "input" } }] }],
     structure: {
       sections: [
         { key: "main", title: "Main", groups: [{ key: "g", title: "G", params: ["width", "items"] }] },
@@ -142,11 +143,6 @@ test("a formula drags onto a parameter, which ties it, or beside a formula, whos
   expect(ties(applyMove(m, "c:0", "c:2", "After"))).toEqual(["b:depth", "c:-", "a:-"]);
 });
 
-test("the items grid is the one row that is neither deleted nor copied", () => {
-  expect(isItemsRow(model(), { kind: "table", key: "items" })).toBe(true);
-  expect(isItemsRow(model(), { kind: "group", s: 0, g: 0 })).toBe(false);
-});
-
 test("a copied section takes its content, renamed, and lands after the last section", () => {
   const m = model();
   m.parameters.push({ key: "height", label: "Height", type: "number", ui: "input", visibleWhen: 'width > 2 && height != "width"' });
@@ -154,11 +150,10 @@ test("a copied section takes its content, renamed, and lands after the last sect
   m.structure.sections[2] = { key: "rest", title: "Rest", groups: [{ key: "r", title: "R", params: [], visibleWhen: "width > 1" }], visibleWhen: "height > 0" };
   const refs = [{ kind: "section", s: 0 } as const, { kind: "section", s: 2 } as const];
   const keys = copyKeys(m, refs);
-  // the items grid stays out: a model holds exactly one
-  expect(keys.map((k) => `${k.kind}:${k.from}→${k.key}`)).toEqual(["section:main→main2", "param:width→width2", "param:height→height2", "section:rest→rest2"]);
+  expect(keys.map((k) => `${k.kind}:${k.from}→${k.key}`)).toEqual(["section:main→main2", "param:width→width2", "table:items→items2", "param:height→height2", "section:rest→rest2"]);
   const out = duplicateNodes(m, refs, keys);
   expect(out.structure.sections.map((s) => s.key)).toEqual(["main", "other", "rest", "main2", "rest2"]);
-  expect(out.structure.sections[3]!.groups).toEqual([{ key: "g", title: "G", params: ["width2", "height2"] }]);
+  expect(out.structure.sections[3]!.groups).toEqual([{ key: "g", title: "G", params: ["width2", "items2", "height2"] }]);
   // a calculation table goes along like a parameter, renamed in the one key namespace
   const calc = { ...model().tables![0]!, key: "holes", role: "calc" as const };
   m.tables = [...m.tables!, calc];

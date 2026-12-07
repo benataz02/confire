@@ -2,9 +2,10 @@ import { createContext, useCallback, useContext, useDeferredValue, useEffect, us
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator } from "@ui5/webcomponents-react";
-import { applyModelPatch, checkModel, diffModel, type Issue, type ModelDef } from "@confire/config-engine";
+import { applyModelPatch, checkModel, diffModel, type Issue, type LineFields, type ModelDef } from "@confire/config-engine";
 import { useObjectRecord, type ObjectRecord } from "@confire/ui/object-page/useObjectRecord.ts";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
+import { useFieldConstraints } from "@confire/ui/views/metadata.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import type { Row, Section } from "@confire/ui/types.ts";
 import { orpc } from "../../orpc.ts";
@@ -31,6 +32,8 @@ type Scope = {
   /** writes `def` into the record and saves the model — a parameter or table page's Save */
   saveModel: (def: ModelDef) => void;
   tableCols: TableCols[];
+  /** SAP's quotation line fields (the cached Quotations schema), what `lines_<Field>` may name; absent until read */
+  lineFields?: LineFields;
   /** checkModel's issues for the record, lagging fast typing as the record's own check does */
   issues: Issue[];
   /** loads a stored version as unsaved edits, unless `restoreBlock` refuses it (the answer); the
@@ -106,15 +109,24 @@ function Loaded({ id, row, masterdata }: {
     }),
     [masterdata],
   );
+  // SAP's quotation line fields, from sap_cache (Postgres): until they load, any `lines_<Field>` passes, and the
+  // save checks it again.
+  const quotationMeta = useFieldConstraints("Quotations");
+  const lineFields = useMemo<LineFields | undefined>(() => {
+    const fs = quotationMeta.data?.fields.DocumentLines?.Fields;
+    return fs && new Map(Object.entries(fs).map(([name, f]) => [name, {
+      type: f.Type === "number" ? "number" as const : f.Type === "boolean" ? "boolean" as const : "string" as const, label: f.Label ?? name,
+    }]));
+  }, [quotationMeta.data]);
   // One check per record object: the record's validate and the page's own reads share it.
   const issuesOf = useMemo(() => {
     const seen = new WeakMap<Row, Issue[]>();
     return (r: Row) => {
       let out = seen.get(r);
-      if (!out) seen.set(r, (out = checkModel(defOf(r), tableCols)));
+      if (!out) seen.set(r, (out = checkModel(defOf(r), tableCols, undefined, lineFields)));
       return out;
     };
-  }, [tableCols]);
+  }, [tableCols, lineFields]);
   const validate = useCallback((r: Row) => modelIssues(r, issuesOf(r), t), [issuesOf, i18n]);
 
   const lists = () => void qc.invalidateQueries({ queryKey: orpc.models.rows.key() });
@@ -176,7 +188,7 @@ function Loaded({ id, row, masterdata }: {
 
   const deferred = useDeferredValue(record.formData);
   const scope: Scope = {
-    id, record, sections, tableCols,
+    id, record, sections, tableCols, lineFields,
     def: defOf(record.formData),
     editModel: (fn) => record.update(withDef(fn)),
     saveModel: (def) => void record.save(withDef(() => def)(record.formData)),

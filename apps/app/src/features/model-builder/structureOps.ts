@@ -220,12 +220,6 @@ export function placeParam(def: ModelDef, key: string, s: number, g: number): Mo
   return editGroup(strip(def, key), s, g, (ps) => [...ps, key]);
 }
 
-const isItemsTable = (def: ModelDef, key: string) => (def.tables ?? []).some((t) => t.key === key && t.role === "items");
-
-/** The items grid is the one row that can be neither deleted nor copied: checkModel requires
- *  exactly one. (A section that holds it still can — its copy simply leaves the grid out.) */
-export const isItemsRow = (def: ModelDef, r: RowRef) => r.kind === "table" && isItemsTable(def, r.key);
-
 /** One key a duplicate creates: proposed unique, and the author's to change before it applies.
  *  `id` names the copied node; `from` is the key it copies. A copied section's groups keep their
  *  keys — group keys are unique per section, and the copy is a section of its own. */
@@ -256,7 +250,7 @@ function takenIn(def: ModelDef, pool: string): string[] {
 
 const isTable = (def: ModelDef, key: string) => (def.tables ?? []).some((t) => t.key === key);
 
-/** Every key duplicating `refs` (outermost, no items row) creates, each proposed unique. */
+/** Every key duplicating `refs` (outermost) creates, each proposed unique. */
 export function copyKeys(def: ModelDef, refs: RowRef[]): CopyKey[] {
   const out: CopyKey[] = [];
   const pools = new Map<string, string[]>();
@@ -269,12 +263,12 @@ export function copyKeys(def: ModelDef, refs: RowRef[]): CopyKey[] {
     taken.push(k.key);
     out.push(k);
   };
-  // A copy leaves a visual out, as it leaves the items grid out: one per group, and tenant code.
+  // A copy leaves a visual out: one per group, and tenant code.
   const isVisual = (k: string) => (def.visuals ?? []).some((v) => v.key === k);
   const leaf = (k: string) => {
     if (isVisual(k)) return;
     if (!isTable(def, k)) add(`p:${k}`, "param", k);
-    else if (!isItemsTable(def, k)) add(`t:${k}`, "table", k);
+    else add(`t:${k}`, "table", k);
   };
   const contents = (groups: Group[]) => groups.forEach((g) => g.params.forEach(leaf));
   for (const r of refs) {

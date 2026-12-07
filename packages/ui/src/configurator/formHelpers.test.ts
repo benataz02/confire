@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { itemsTable, type ModelDef, type Visual } from "@confire/config-engine";
+import type { ModelDef, Visual } from "@confire/config-engine";
 import { addBatch, displayValue, groupVisual, multiItem } from "./formHelpers.ts";
 
 const yn = [
@@ -44,10 +44,10 @@ const withSheet = (over: Partial<Visual> = {}): ModelDef => ({
   parameters: [{ key: "width", label: "Width", type: "number", ui: "input" }],
   structure: { sections: [{ key: "s", title: "S", groups: [
     { key: "g", title: "G", params: ["width", "hoja"] },
-    { key: "it", title: "Items", params: ["items"] },
+    { key: "it", title: "Holes", params: ["holes"] },
   ] }] },
   computed: [{ key: "perSheet", expr: "hoja_piezas" }],
-  tables: [itemsTable()], constraints: [], bom: [], routing: [],
+  tables: [{ key: "holes", title: "Holes", role: "calc", columns: [{ key: "d", label: "D", type: "number", cell: { kind: "input" } }] }], constraints: [], bom: [], routing: [],
   pricing: { margin: 20, quoteItemCode: "Q", priceList: 1 },
   batchDefaults: [1],
   visuals: [{ key: "hoja", kind: "hera.sheetLayout", inputs: SHEET_INPUTS, ...over }],
@@ -55,5 +55,5 @@ const withSheet = (over: Partial<Visual> = {}): ModelDef => ({
 
 test("groupVisual finds the visual a group lists, not a parameter or table", () => {
   expect(groupVisual(withSheet(), { key: "g", title: "", params: ["width", "hoja"] })?.key).toBe("hoja");
-  expect(groupVisual(withSheet(), { key: "it", title: "", params: ["items"] })).toBeUndefined();
+  expect(groupVisual(withSheet(), { key: "it", title: "", params: ["holes"] })).toBeUndefined();
 });

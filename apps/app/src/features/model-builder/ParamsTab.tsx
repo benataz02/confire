@@ -7,18 +7,17 @@ import {
   type SplitButtonDomRef,
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/AddColumn.js";
-import { itemsTable, VISUALS, visualOutputKey, visualsFor } from "@confire/config-engine";
+import { VISUALS, visualOutputKey, visualsFor } from "@confire/config-engine";
 import type { Issue, ModelDef, Param, TableDef } from "@confire/config-engine";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
 import type { ParamSearch } from "./paramRoute.ts";
 import { newCalcTable } from "./table.ts";
-import { localizeItems } from "./starterModel.ts";
 import { TitleDialog } from "./TitleDialog.tsx";
 import { DuplicateDialog } from "./DuplicateDialog.tsx";
 import { FormulaDialog } from "./FormulaDialog.tsx";
 import type { TableCols } from "./exprHelpers.ts";
 import {
-  applyMove, canDrop, copyKeys, deleteNodes, duplicateNodes, isItemsRow, outermost, parseRowKey, placeParam, rowKeyOf,
+  applyMove, canDrop, copyKeys, deleteNodes, duplicateNodes, outermost, parseRowKey, placeParam, rowKeyOf,
   setHeading, uniqueKey, type CopyKey, type Heading, type Placement, type RowRef,
 } from "./structureOps.ts";
 import { useI18n } from "../../i18n.ts";
@@ -83,22 +82,21 @@ if (typeof document !== "undefined" && !document.getElementById("confire-params-
 /** A row with an issue: red, and the issue its tooltip. */
 const issueAttrs = (error?: string) => (error ? { "data-error": "", title: error } : {});
 
-type AddKind = "section" | "group" | "param" | "formula" | "calc" | "items" | "visual";
+type AddKind = "section" | "group" | "param" | "formula" | "calc" | "visual";
 const ADD_LABEL: Record<AddKind, string> = {
   section: "MODEL_SECTION", group: "MODEL_GROUP", param: "MODEL_PARAM",
-  formula: "MODEL_FORMULA", calc: "MODEL_CALC_TABLE", items: "MODEL_ITEM_GRID", visual: "MODEL_VISUAL",
+  formula: "MODEL_FORMULA", calc: "MODEL_CALC_TABLE", visual: "MODEL_VISUAL",
 };
 // Same glyph on the row and on Add, so the kind is recognisable without the word that used to
 // lead Details ("section · key"). `group` is three people, so a form group uses the list glyph.
 const ADD_ICON: Record<AddKind, string> = {
   section: "folder-blank", group: "list", param: "form",
-  formula: "fx", calc: "table-view", items: "product", visual: "picture",
+  formula: "fx", calc: "table-view", visual: "picture",
 };
 
-/** A table's glyph follows its role (item grid or calculation table). */
-function rowKind(ref: RowRef, draft: ModelDef): AddKind {
-  if (ref.kind !== "table") return ref.kind;
-  return (draft.tables ?? []).find((tb) => tb.key === ref.key)?.role === "items" ? "items" : "calc";
+/** A table's glyph: a calculation table's. */
+function rowKind(ref: RowRef, _draft: ModelDef): AddKind {
+  return ref.kind === "table" ? "calc" : ref.kind;
 }
 
 /** Kind glyph. Image mode keeps the kind in the accessible name: Details no longer spells it. */
@@ -304,7 +302,7 @@ export function ParamsTab({ modelId, draft, update, issues, tables }: {
   // Only what is on screen counts: a row hidden by a collapse, or a key outliving its row, is
   // never deleted or copied unseen.
   const picked = rows.filter((r) => selected.has(r.key));
-  const acted = outermost(draft, picked.map((r) => r.ref)).filter((r) => !isItemsRow(draft, r));
+  const acted = outermost(draft, picked.map((r) => r.ref));
 
   // Confirm only when a delete is destructive: a section/group with children (cascades), a
   // parameter or table (drops its whole definition), or several rows at once. Empty sections and
@@ -386,9 +384,9 @@ export function ParamsTab({ modelId, draft, update, issues, tables }: {
     ...d, computed: at === undefined ? [...d.computed, f] : d.computed.map((x, j) => (j === at ? f : x)),
   }));
   // A table goes into a group, like a parameter. Its key is taken from the whole expression scope.
-  const addTable = (role: "calc" | "items", at: { s: number; g: number }) => update((d) => {
+  const addTable = (at: { s: number; g: number }) => update((d) => {
     const taken = [...(d.tables ?? []).map((x) => x.key), ...d.parameters.map((p) => p.key), ...d.computed.map((c) => c.key)];
-    const table = role === "items" ? localizeItems(itemsTable(), t) : newCalcTable(taken, t);
+    const table = newCalcTable(taken, t);
     return placeParam({ ...d, tables: [...(d.tables ?? []), table] }, table.key, at.s, at.g);
   });
   // A visual goes into a group like a table, of the workspace's first kind (its page switches kind).
@@ -398,8 +396,6 @@ export function ParamsTab({ modelId, draft, update, issues, tables }: {
     update((d) => placeParam({ ...d, visuals: [...(d.visuals ?? []), { key, kind: kinds[0]!.kind, inputs: {} }] }, key, at.s, at.g));
     openVisual(key);
   };
-  // checkModel allows at most one items table, and requires exactly one.
-  const hasItems = (draft.tables ?? []).some((t) => t.role === "items");
 
   // An Add always lands at the bottom: of the one picked row's section or group, else of the last
   // one. A section is top-level, so it only ever appends. A formula goes under the picked parameter
@@ -419,7 +415,7 @@ export function ParamsTab({ modelId, draft, update, issues, tables }: {
       .map((s) => ({ s, g: fieldGroups(s).at(-1) }))
       .find((x): x is { s: number; g: number } => x.g !== undefined);
   const addable: Record<AddKind, boolean> = {
-    section: true, group: intoS >= 0, param: !!intoG, formula: !!formulaParam, calc: !!intoG, items: !!intoG && !hasItems,
+    section: true, group: intoS >= 0, param: !!intoG, formula: !!formulaParam, calc: !!intoG,
     visual: !!intoG && kinds.length > 0,
   };
   const add = (what: AddKind) => {
@@ -429,7 +425,7 @@ export function ParamsTab({ modelId, draft, update, issues, tables }: {
     else if (what === "param") openParam(intoG!);
     else if (what === "group") addGroup(intoS);
     else if (what === "visual") addVisual(intoG!);
-    else addTable(what, intoG!);
+    else addTable(intoG!);
   };
 
   return (

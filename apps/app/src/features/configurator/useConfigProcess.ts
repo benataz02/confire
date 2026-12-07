@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { overlay, overlayForm, usePatchQueue, type InputPatch, type QueueOp } from "@confire/ui/configurator/patch.ts";
 import { client, orpc } from "../../orpc.ts";
 import type { Sel } from "./runView.ts";
@@ -8,12 +8,15 @@ import type { Sel } from "./runView.ts";
 export type ConfigView = Awaited<ReturnType<typeof client.configs.get>>;
 type EditAnswer = Awaited<ReturnType<typeof client.configs.calculate>>;
 
+/** One design picked, as the price grid's pairs: that candidate at every quantity priced. */
+const asSels = (pick: number | null, batches: number[]): Sel[] => (pick === null ? [] : batches.map((batchQty) => ({ candidateIdx: pick, batchQty })));
+
 /**
- * A configured block's page, its server half: the view, and every `configs.*` write. Edits and picks go
- * through one queue (usePatchQueue): one call in flight, commits merged meanwhile, picks behind edits. While
+ * A configuration's page, its server half: the view, and every `configs.*` write. Edits and the pick go
+ * through one queue (usePatchQueue): one call in flight, commits merged meanwhile, the pick behind edits. While
  * a call is out the page shows what the user entered laid over the last answer — `project` and `form` here —
- * and every derived figure stays the last answer's until the next one lands. A block is made, duplicated and
- * removed on its quotation (quotations.addBlock / duplicateBlock / removeBlock), never here.
+ * and every derived figure stays the last answer's until the next one lands. A configuration is made from its
+ * quotation's lines (configs.create), never here.
  */
 export function useConfigProcess(id: string) {
   const qc = useQueryClient();
@@ -25,23 +28,24 @@ export function useConfigProcess(id: string) {
   const queue = usePatchQueue<EditAnswer>(
     (op: QueueOp) => ("patch" in op
       ? client.configs.calculate({ id, ...op.patch })
-      : client.configs.select({ configId: id, selection: op.select })),
-    // The quotation's lines are built from the block: its page reads them again when next drawn (marked stale
-    // only: a posted quotation's read is SAP's, once per edit would be too many).
-    { answer: (v) => { patchView(v); void qc.invalidateQueries({ queryKey: orpc.quotations.get.key(), refetchType: "none" }); }, refused: refetch },
+      : client.configs.select({ configId: id, candidateIdx: op.select[0]?.candidateIdx ?? null })),
+    { answer: patchView, refused: refetch },
   );
 
-  // A model switch answers the whole view, model included: it replaces the cache.
-  const update = useMutation(orpc.configs.update.mutationOptions({ onSuccess: (v) => qc.setQueryData(getKey, v) }));
-
   const view = q.data;
+  const selection = queue.picks ?? asSels(view?.selection.pick ?? null, view?.batches ?? []);
   return {
-    q, view, queue, update, refetch,
+    q, view, queue, refetch,
     /** the project as the user sees it: their pending edit over the last answer */
     project: view ? overlay(view.project, queue.pending) : undefined,
     form: view ? overlayForm(view.form, queue.pending) : undefined,
-    selection: queue.picks ?? view?.selection.picks ?? [],
+    selection,
     commit: (p: InputPatch) => queue.commit(p),
-    pick: (s: Sel[]) => queue.pick(s),
+    /** The price grid's picks as one design: the one just added, or none when it was cleared. */
+    pick: (s: Sel[]) => {
+      const cur = selection[0]?.candidateIdx ?? null;
+      const next = (s.find((x) => x.candidateIdx !== cur) ?? s[0])?.candidateIdx ?? null;
+      queue.pick(asSels(next, view?.batches ?? []));
+    },
   };
 }

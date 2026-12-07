@@ -46,12 +46,11 @@ const empty = (name: string, title: string, subtitle: string) => (
   <IllustratedMessage name={name} design="Small" titleText={title} subtitleText={subtitle} />
 );
 
-export function SimilarConfigs({ configId, model, entries, tables, onCopy }: {
+export function SimilarConfigs({ configId, model, entries, onCopy }: {
   configId: string;
   model: ModelDef;
   entries: Entries;
-  tables: TableRows;
-  onCopy: (v: Record<string, Val>, item: number | null) => void;
+  onCopy: (v: Record<string, Val>) => void;
 }) {
   const i18n = useI18n();
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
@@ -59,20 +58,15 @@ export function SimilarConfigs({ configId, model, entries, tables, onCopy }: {
   // Debounce the page's own object (its identity only changes on an edit), then narrow: a subset
   // rebuilt every render would restart the timer on every render.
   const debounced = useDebounced(entries, 500);
-  const rows = useDebounced(tables, 500);
-  // Only the mapped values go over the wire — the parameters, and each items-grid row's mapped
-  // cells keyed `<table>.<column>` (every row, empty ones too: the answer's `item` is a row index).
-  // They are all scoreRows reads, and the query key is hashed structurally, so an edit to any other
-  // field no longer re-ranks.
+  // Only the mapped parameters go over the wire: the server probes the configuration's own lines (each one a
+  // probe, keyed `lines.<Field>`). They are all scoreRows reads, and the query key is hashed structurally, so an
+  // edit to any other field never re-ranks.
   const mapped: Entries = {};
-  const cols = (h?.mappings ?? []).filter((m) => m.table);
   for (const m of h?.mappings ?? []) if (!m.table && filled(debounced[m.param])) mapped[m.param] = debounced[m.param]!;
-  // historyFields allows the items grid alone, so every column mapping names the same table.
-  const items = cols.length ? (rows[cols[0]!.table!] ?? []).map((r) =>
-    Object.fromEntries(cols.filter((m) => filled(r[m.param])).map((m) => [historyKey(m), r[m.param]!]))) : [];
-  const anyFilled = Object.keys(mapped).length > 0 || items.some((r) => Object.keys(r).length > 0);
+  // A line field mapped: the lines alone are worth asking about.
+  const anyFilled = Object.keys(mapped).length > 0 || (h?.mappings ?? []).some((m) => m.table);
   const q = useQuery({
-    ...orpc.configs.similar.queryOptions({ input: { id: configId, entries: mapped, ...(items.length ? { items } : {}) } }),
+    ...orpc.configs.similar.queryOptions({ input: { id: configId, entries: mapped } }),
     enabled: anyFilled,
     placeholderData: keepPreviousData, // re-rank without flashing while typing
     staleTime: 30_000,
@@ -111,7 +105,7 @@ export function SimilarConfigs({ configId, model, entries, tables, onCopy }: {
       [COPY]: (r) => {
         const res = r[RESULT] as Result;
         return <Button design="Transparent" icon="copy" tooltip={copyText} accessibleName={copyText}
-          onClick={() => copy.current(res.values, res.item)} />;
+          onClick={() => copy.current(res.values)} />;
       },
     };
   }, [model, copyText]);

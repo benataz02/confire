@@ -28,7 +28,7 @@ export function diffLabels(t: Translate): Labels {
   const model = modelSections(t);
   walk("", model);
   walk("parameters[].", paramSections(t));
-  walk("tables[].", [...tableSections(t, "calc"), ...tableSections(t, "items")]);
+  walk("tables[].", tableSections(t));
   // The line tables' columns live in their component; these are the same words.
   Object.assign(fields, {
     "bom[].itemCode": t("MODEL_ITEM"), "bom[].condition": t("MODEL_CONDITION"), "bom[].qty": t("MODEL_QTY_PER"),

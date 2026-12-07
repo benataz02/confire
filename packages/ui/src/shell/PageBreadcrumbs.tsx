@@ -4,7 +4,7 @@ import { Breadcrumbs, BreadcrumbsItem } from "@ui5/webcomponents-react";
 
 /** One step up: `to` is tenant-relative (`/quotations`). `search` is that page's query, when the
  *  trail has to reopen a tab rather than the page's first section. */
-export type Crumb = { text: string; to: string; search?: Record<string, unknown> };
+export type Crumb = { text: string; to: string; search?: Record<string, unknown>; hash?: string };
 
 /**
  * A page's trail, for `ObjectPageTitle`'s or `DynamicPageTitle`'s `breadcrumbs` slot: the pages above as links, then
@@ -37,6 +37,7 @@ export function PageBreadcrumbs({ slot, style, items, current }: {
         void navigate({
           to: `/$slug${crumb.to}` as string,
           ...(crumb.search ? { search: crumb.search } : {}),
+          ...(crumb.hash ? { hash: crumb.hash } : {}),
         });
       }}>
       {items.map((c, i) => (
@@ -44,6 +45,7 @@ export function PageBreadcrumbs({ slot, style, items, current }: {
           href={router.buildLocation({
             to: `/$slug${c.to}` as string,
             ...(c.search ? { search: c.search } : {}),
+            ...(c.hash ? { hash: c.hash } : {}),
           }).href}>
           {c.text}
         </BreadcrumbsItem>
