@@ -56,7 +56,7 @@ async function perSet(b1: B1Transport, cardCode: string) {
 /** One of the company's quotations on its home: a draft (no DocEntry) or a posted one, `labels` its progress
  *  bar, the lifecycle's steps (journeyOf's), each by key. */
 export type HomeInquiry = {
-  id: string; docEntry: number | null; docNum: number | null; numAtCard: string | null; pinned: boolean; step: number; next: Next;
+  id: string; docEntry: number | null; docNum: number | null; docDate: string | null; numAtCard: string | null; pinned: boolean; step: number; next: Next;
   at: string; total: number | null; currency: string | null; labels: { key: string }[];
 };
 
@@ -84,7 +84,7 @@ export const homeRouter = {
     return {
       figures: figuresOf(rows.filter((r) => !FINISHED.includes(r.journey.next)).map((r) => r.journey.next)),
       inquiries: shown.map((r): HomeInquiry => ({
-        id: r.QuotationId, docEntry: r.DocEntry, docNum: r.DocNum, numAtCard: r.NumAtCard, pinned: pinned.has(r.QuotationId),
+        id: r.QuotationId, docEntry: r.DocEntry, docNum: r.DocNum, docDate: r.DocDate, numAtCard: r.NumAtCard, pinned: pinned.has(r.QuotationId),
         step: r.journey.step, next: r.journey.next, labels: r.journey.labels.map((s) => ({ key: s.key })),
         // its latest step's date: its SAP document's, else when it moved
         at: r.sapStepAt ?? r.stepAt.toISOString(), total: r.DocTotal, currency: r.DocCurrency,

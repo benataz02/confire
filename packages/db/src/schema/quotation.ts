@@ -122,7 +122,11 @@ export type RevisionDiff = {
 };
 /** Every block's inputs, by configuration id, frozen when the quotation reaches staff (`submitted`, a
  *  client's move) or is quoted, with the figures the client saw. What `revised` diffs against. */
-export type FrozenInputs = { inputs?: Record<string, ProjectInputs>; prices?: Record<string, PortalPrice[]> };
+/** `header`: on a `submitted` event, the reference and comments the customer sent — its own words, which it keeps
+ *  reading while staff work on the draft (portal/orpc/quotations.ts portalView). */
+export type FrozenInputs = {
+  inputs?: Record<string, ProjectInputs>; prices?: Record<string, PortalPrice[]>; header?: Pick<QuotationHeader, "NumAtCard" | "Comments">;
+};
 /** A `moved` event's own part: where to, from where, and who moved it — staff, the client, or a SAP or Beas
  *  document (`sap`). The rest of its payload is what the step needs. */
 export type MoveRef = { to: string; from: string; by: "staff" | "client" | "sap" };

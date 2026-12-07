@@ -23,7 +23,8 @@ export const portalRouter = {
     const { id, name, givenName, familyName, email, image, emailVerified, preferences } = context.user;
     const internal = await isInternalMember(tenant.id, id);
     // A supplier without the Portal license has no portal: the shell shows its "not available" page.
-    const available = (await licenseOf(tenant.id)).effective.portal;
+    const license = (await licenseOf(tenant.id)).effective;
+    const available = license.portal;
     const company = internal ? null : ((await seatOf(tenant.id, id)) ?? null);
     if (company && available) await rememberActiveOrganization(context.session, tenant.id);
     return {
@@ -35,6 +36,8 @@ export const portalRouter = {
       internalAppUrl: internal ? appTenantUrl(tenant.slug) : null,
       company,
       available,
+      // Configured products (Add configured product) need the Configurator besides the Portal.
+      configurator: available && license.configurator,
       // What every money figure is in (the internal `me` carries it too). Never throws: a down agent
       // costs the symbol, not the shell.
       currency: company && available ? await tenantCurrency(tenant.id) : null,

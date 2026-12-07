@@ -106,6 +106,12 @@ async function portalView(c: Seat, ref: QuotationRef) {
     const keep = new Set([...ALWAYS, ...fields.header, "CardCode", "CardName"].filter((k) => !isDenied(k)));
     header = Object.fromEntries(Object.entries(v.header).filter(([k]) => keep.has(k)));
     shows = (f) => fields.lines.includes(f);
+    // Until it is posted, its own draft keeps the reference and comments the customer sent: its words, as sent
+    // (staff's later edits to them stay home unless the fields show).
+    if (v.id && !v.posted && v.fromPortal) {
+      const sent = (await lastSubmitted(v.id))?.header ?? {};
+      header = { ...Object.fromEntries(Object.entries(sent).filter(([k]) => !keep.has(k))), ...header };
+    }
   }
   return {
     ...v, header, lines: v.lines.map((l) => portalLine(l, shows)), etag: null, commandId: null,
@@ -218,13 +224,17 @@ export async function provenPosted(c: Seat): Promise<string[]> {
 
 // --- submit ----------------------------------------------------------------------------------------------
 
-/** The latest figures the customer sent for a block (its `submitted` event), or null. */
-async function frozenPrices(quotationId: string, configId: string): Promise<PortalPrice[] | null> {
+/** What the customer last sent (its latest `submitted` event's payload), or null. */
+async function lastSubmitted(quotationId: string): Promise<FrozenInputs | null> {
   const [e] = await db.select({ payload: quotationEvent.payload }).from(quotationEvent)
     .where(and(eq(quotationEvent.quotationId, quotationId), eq(quotationEvent.kind, "submitted")))
     .orderBy(desc(quotationEvent.at)).limit(1);
-  return (e?.payload as FrozenInputs | null | undefined)?.prices?.[configId] ?? null;
+  return (e?.payload as FrozenInputs | null | undefined) ?? null;
 }
+
+/** The latest figures the customer sent for a block, or null. */
+const frozenPrices = async (quotationId: string, configId: string): Promise<PortalPrice[] | null> =>
+  (await lastSubmitted(quotationId))?.prices?.[configId] ?? null;
 
 /**
  * The customer sends its private draft (§5.7), checked here, at the trust boundary, on the draft it read
@@ -255,7 +265,8 @@ async function submitDraft(c: Seat, id: string, expectUpdatedAt: Date) {
   if (open.length) throw bad("QUOTE_BLOCK_NOT_CALCULATED", open.map((b) => b.name.trim() || "—").join(", "));
   const prices = Object.fromEntries(blocks.filter((b) => b.portalPricing === "indicative")
     .map((b) => [b.id, toPortalPrices(b.candidates, b.batches)]));
-  await submit(c.tenantId, id, actor, { expectUpdatedAt, prices });
+  const { NumAtCard, Comments } = row!.draft.header;
+  await submit(c.tenantId, id, actor, { expectUpdatedAt, prices, header: { NumAtCard, Comments } });
   return portalView(c, { id });
 }
 

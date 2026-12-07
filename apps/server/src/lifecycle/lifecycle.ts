@@ -288,7 +288,7 @@ export async function move(tenantId: string, quotationId: string, to: string, ac
  * to the quotation the caller validated (every write bumps it), so a change in between is refused.
  */
 export async function submit(tenantId: string, quotationId: string, actor: Actor, o: {
-  expectUpdatedAt: Date; prices?: Record<string, PortalPrice[]>;
+  expectUpdatedAt: Date; prices?: Record<string, PortalPrice[]>; header?: FrozenInputs["header"];
 }): Promise<{ eventId: string }> {
   const eventId = await db.transaction(async (tx) => {
     const row = fenced(await lockRow(tx, tenantId, quotationId), actor);
@@ -300,7 +300,7 @@ export async function submit(tenantId: string, quotationId: string, actor: Actor
     await tx.update(quotation).set({ clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     return append(tx, {
       tenantId, quotationId: row.id, kind: "submitted", actor,
-      payload: { inputs: await blockInputs(tx, row.id), ...(o.prices ? { prices: o.prices } : {}) },
+      payload: { inputs: await blockInputs(tx, row.id), ...(o.prices ? { prices: o.prices } : {}), ...(o.header ? { header: o.header } : {}) },
     });
   });
   notifyInBackground(tenantId, eventId);

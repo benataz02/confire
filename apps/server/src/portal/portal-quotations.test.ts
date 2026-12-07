@@ -175,7 +175,7 @@ describe("drafting and submitting", () => {
     expect((await call(portalRouter.orderedBefore, undefined, w.strangerCtx)).map((i) => i.ItemCode)).toEqual(["XZ-9"]);
   });
 
-  test("its own draft shows the customer all it wrote; once sent, the supplier's document fields decide", async () => {
+  test("its own draft shows the customer all it wrote; once sent it keeps its own words, staff's stay home unless shown", async () => {
     const w = await world();
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
     const v = await call(portalRouter.quotations.get, { id }, w.portal);
@@ -184,10 +184,12 @@ describe("drafting and submitting", () => {
     }, w.portal);
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Deliver by March");
     await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, w.portal);
+    // Sent, not the customer's to edit: still its own comments (Settings → Portal does not show Comments).
+    expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Deliver by March");
     const staffView = await call(quotationsRouter.get, { id }, w.staff);
     await call(quotationsRouter.patch, { id, header: { Comments: "Margin is thin" }, expectUpdatedAt: new Date(staffView.updatedAt!) }, w.staff);
-    // Staff's words in the remarks stay home unless the supplier shows Comments.
-    expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBeUndefined();
+    // Staff's words in the remarks stay home unless the supplier shows Comments: the customer reads what it sent.
+    expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Deliver by March");
     await savePortalSettings(w.tenantId, { docFields: { Quotations: { header: ["Comments"], lines: [] } } });
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Margin is thin");
   });

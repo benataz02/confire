@@ -35,13 +35,14 @@ describe("portal license", () => {
     expect(await refusal(call(portalRouter.home.overview, undefined, s.on))).toBe("FORBIDDEN:portal");
     expect(await refusal(call(portalRouter.docs.metadata, { entity: "Orders" }, s.on))).toBe("FORBIDDEN:portal");
     expect(await refusal(call(portalRouter.quotations.create, undefined, s.on))).toBe("FORBIDDEN:portal");
-    expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: false });
+    expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: false, configurator: false });
     expect(await refusal(call(portalRouter.onboarding.invitee, { id: ID }, s.on))).toBe("FORBIDDEN:portal");
   });
 
   test("Portal without Configurator: configured products and models refuse; quotations and documents pass", async () => {
     const s = await setup({ configuratorSince: null });
-    expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: true });
+    expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: true, configurator: false });
+    expect(await call(portalRouter.me, undefined, (await setup()).on)).toMatchObject({ available: true, configurator: true });
     expect(await refusal(call(portalRouter.quotations.addBlock, { id: ID, modelId: ID, name: "x" }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.blocks.get, { id: ID }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.models.list, undefined, s.on))).toBe("FORBIDDEN:configurator");
