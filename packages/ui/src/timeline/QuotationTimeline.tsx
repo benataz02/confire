@@ -10,7 +10,7 @@ import { money } from "../format/money.ts";
 import { formatDate, formatDateTime, parseIsoDate } from "../format/format.ts";
 import { PrintActions } from "../feedback/PrintActions.tsx";
 import { FILE_MAX_MB, fileSize, fileUrl } from "../files.ts";
-import { Composer, type ComposerLook } from "./Composer.tsx";
+import { Composer } from "./Composer.tsx";
 import type { PageMessage } from "../feedback/PageMessages.tsx";
 import { stepInfo, stepState, type Lifecycle, type Step, type StepState } from "@confire/db/lifecycle";
 import { chaptersOf, isDocMove, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
@@ -272,9 +272,8 @@ export function QuotationTimeline({
 
 export type QuotationTimelineProps = Parameters<typeof QuotationTimeline>[0];
 
-/** A quotation's comment box: a note, staff's internal-only toggle, and a file. QuotationOverview keeps it in
- *  the page's floating footer, so it stays in view however far the timeline scrolls. */
-export function TimelineComposer({ side, onComment, onUpload, onError, look }: {
+/** A quotation's comment box: a note, staff's internal-only toggle, and a file, under the timeline. */
+export function TimelineComposer({ side, onComment, onUpload, onError }: {
   /** who is writing — the internal side gets the internal-only toggle */
   side: "internal" | "external";
   onComment: (note: string, internalOnly: boolean) => Promise<unknown>;
@@ -283,8 +282,6 @@ export function TimelineComposer({ side, onComment, onUpload, onError, look }: {
   onUpload?: (file: File, internalOnly: boolean) => Promise<unknown>;
   /** a refused comment or file (null when the next one starts): the page's message, never a strip here */
   onError: (message: string | null) => void;
-  /** the box's colours; the theme's field look if absent */
-  look?: ComposerLook;
 }) {
   const i18n = useUiI18n();
   const [note, setNote] = useState("");
@@ -320,7 +317,7 @@ export function TimelineComposer({ side, onComment, onUpload, onError, look }: {
   // Leading: attach, then staff's internal-only switch; trailing: send.
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-      <Composer value={note} onInput={setNote} onSend={() => void post()} maxlength={4000} disabled={posting} look={look}
+      <Composer value={note} onInput={setNote} onSend={() => void post()} maxlength={4000} disabled={posting}
         placeholder={i18n.getText(side === "internal" ? "UI_COMMENT_STAFF" : "UI_COMMENT_CLIENT")} accessibleName={i18n.getText("UI_COMMENT")}
         leading={<>
           {onUpload ? (

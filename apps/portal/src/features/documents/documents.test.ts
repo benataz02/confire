@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { EntityConstraints } from "@confire/ui/views/metadata.ts";
-import { docFeature } from "./documents.ts";
+import { DOC_PAGES, docFeature, isDocEntity } from "./documents.ts";
 
 // The portal's document pages are built from the field list the server sends (spec §13.1): the
 // admin's order decides the columns and the form.
@@ -40,13 +40,17 @@ test("no line fields, no Lines section", () => {
   expect(docFeature("Orders", { ...c, fields }, t).detail.sections.map((s) => s.id)).toEqual(["general"]);
 });
 
-test("a sales employee shows by name; a quotation's project follows its number, as a link", () => {
+test("a sales employee shows by name", () => {
   const fields = { ...c.fields, SalesPersonCode: { Type: "number", EdmType: "Edm.Int32", Label: "Sales Employee" } } as EntityConstraints["fields"];
-  const f = docFeature("Quotations", { ...c, fields }, t);
-  expect(f.list.columns.map((x) => x.key)).toEqual(["DocNum", "ConfigName", "DocDate", "NumAtCard", "SalesPersonName"]);
+  const f = docFeature("Orders", { ...c, fields }, t);
+  expect(f.list.columns.map((x) => x.key)).toEqual(["DocNum", "DocDate", "NumAtCard", "SalesPersonName"]);
   const sales = f.list.columns.find((x) => x.key === "SalesPersonName")!;
   expect(sales).toMatchObject({ label: "Sales Employee", sortable: false, filterable: false });
-  expect(f.list.columns[1]).toMatchObject({ label: "PORTAL_PROJECT", linkConfig: { route: "/requests", idField: "ConfigId" } });
   expect(f.detail.sections[0]!.groups![0]!.fields.map((x) => x.key)).toEqual(["DocNum", "DocDate", "NumAtCard", "SalesPersonName"]);
-  expect(docFeature("Orders", { ...c, fields }, t).list.columns.some((x) => x.key === "ConfigName")).toBe(false);
+});
+
+test("Documents has no Quotations: they live under Quotations", () => {
+  expect(Object.keys(DOC_PAGES)).toEqual(["Orders", "DeliveryNotes", "Invoices"]);
+  expect(isDocEntity("Quotations")).toBe(false);
+  expect(isDocEntity("Orders")).toBe(true);
 });

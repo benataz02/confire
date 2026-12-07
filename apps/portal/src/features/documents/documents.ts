@@ -8,19 +8,18 @@ import type { TextFn } from "./labels.ts";
 // cut by the denylist. That list — not B1 metadata — decides the page, so "metadata never generates
 // a page" still holds. Labels, types and options still merge from the same constraints.
 
-/** The four entities the portal shows; the server refuses any other (restated: the portal imports
- *  only types from the server). */
-export type DocEntity = "Quotations" | "Orders" | "DeliveryNotes" | "Invoices";
+/** The entities Documents shows; the server refuses any other (restated: the portal imports only types from the
+ *  server). Quotations live under Quotations (quotations spec §5.7). */
+export type DocEntity = "Orders" | "DeliveryNotes" | "Invoices";
 
 /** `labelKey` is the list title and the shell item. `numKey` is "{type} {docNum}" on the home page. */
 export const DOC_PAGES: Record<DocEntity, { labelKey: string; numKey: string; icon: string }> = {
-  Quotations: { labelKey: "PORTAL_DOC_QUOTATIONS", numKey: "PORTAL_DOC_QUOTATION_NUM", icon: "sales-quote" },
   Orders: { labelKey: "PORTAL_DOC_ORDERS", numKey: "PORTAL_DOC_ORDER_NUM", icon: "sales-order" },
   DeliveryNotes: { labelKey: "PORTAL_DOC_DELIVERIES", numKey: "PORTAL_DOC_DELIVERY_NUM", icon: "shipping-status" },
   Invoices: { labelKey: "PORTAL_DOC_INVOICES", numKey: "PORTAL_DOC_INVOICE_NUM", icon: "receipt" },
 };
 
-const DOC_STATUS_KEY: Record<string, string> = {
+export const DOC_STATUS_KEY: Record<string, string> = {
   bost_Open: "PORTAL_DOC_STATUS_OPEN",
   bost_Close: "PORTAL_DOC_STATUS_CLOSED",
   bost_Paid: "PORTAL_DOC_STATUS_PAID",
@@ -55,9 +54,6 @@ export function docFeature(entity: DocEntity, c: EntityConstraints, t: TextFn, s
     ...shown(key), ...(key === "SalesPersonCode" ? NAMED : {}), ...(WIDTH[key] ? { width: WIDTH[key] } : {}),
     ...(key === "DocTotal" ? { unitField: UNIT } : {}),
   }));
-  // A quotation's project, when it is one of the company's own: after the number, a link to it.
-  if (entity === "Quotations")
-    columns.splice(1, 0, { key: "ConfigName", label: t("PORTAL_PROJECT"), ...NAMED, linkConfig: { route: "/requests", idField: "ConfigId" } });
   const statusMapping = Object.fromEntries(
     Object.entries(DOCUMENT_STATUS ?? {}).flatMap(([k, v]) => (v ? [[k, { ...v, text: t(DOC_STATUS_KEY[k] ?? k) }]] : [])),
   );

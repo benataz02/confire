@@ -21,6 +21,7 @@ import { useAccounts } from "@confire/ui/shell/accounts.ts";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
 import { DOC_PAGES } from "../features/documents/documents.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/shell/ShellSearch.tsx";
+import { quotationTitle } from "../features/quotations/quotation.ts";
 
 // The supplier's portal chrome (spec §9): the same NavigationLayout + ShellBar + SideNavigation
 // pattern as the internal AppShell, wearing the supplier's name and logo (D20): a Back button as the
@@ -99,15 +100,21 @@ export function PortalShell() {
   // What the side nav opens, for the search's Pages group.
   const searchPages: SearchHit[] = [
     { text: i18n.getText("NAV_HOME"), icon: "home", to: "/" },
-    { text: i18n.getText("PORTAL_PROJECTS"), icon: "product", to: "/requests" },
+    { text: i18n.getText("PORTAL_QUOTATIONS"), icon: "sales-quote", to: "/quotations" },
     ...Object.entries(DOC_PAGES).map(([entity, p]) =>
       ({ text: i18n.getText(p.labelKey), description: i18n.getText("PORTAL_DOCUMENTS"), icon: p.icon, to: `/docs/${entity}` })),
     ...(me.company.role === "owner" ? [{ text: i18n.getText("PORTAL_COMPANY"), icon: "building", to: "/company" }] : []),
   ];
-  // Besides the pages, the search reads the client's projects; its SAP documents are found on their lists.
+  // Besides the pages, the search reads the company's quotations (page 1: its drafts, then SAP's newest, by the
+  // reference typed); its other SAP documents are found on their lists.
   const searchSources = (page: SearchPage): SearchSource[] => [
-    { key: "projects", header: i18n.getText("PORTAL_PROJECTS"), options: orpc.projects.rows.queryOptions({ input: page, select: (d) =>
-      d.rows.map((r) => ({ text: r.name, description: r.modelName, icon: "product", to: `/requests/${r.id}` })) }) },
+    { key: "quotations", header: i18n.getText("PORTAL_QUOTATIONS"), options: orpc.quotations.rows.queryOptions({
+      input: { query: page.query }, retry: false,
+      select: (d) => d.rows.slice(0, page.top).map((r) => ({
+        text: quotationTitle(i18n.getText.bind(i18n), r), description: typeof r.NumAtCard === "string" ? r.NumAtCard : undefined, icon: "sales-quote",
+        to: r.QuotationId ? `/quotations/${r.QuotationId}` : `/quotations/sap/${r.DocEntry}`,
+      })),
+    }) },
   ];
 
   const accounts = useAccounts(authClient.multiSession, me.user.id, me.impersonating);
@@ -212,8 +219,8 @@ export function PortalShell() {
           ) : undefined}
         >
           <SideNavigationItem text={i18n.getText("NAV_HOME")} icon="home" data-to="/" selected={pathname === "/"} />
-          <SideNavigationItem text={i18n.getText("PORTAL_PROJECTS")} icon="product" data-to="/requests"
-            selected={pathname === "/requests" || pathname.startsWith("/requests/")} />
+          <SideNavigationItem text={i18n.getText("PORTAL_QUOTATIONS")} icon="sales-quote" data-to="/quotations"
+            selected={pathname === "/quotations" || pathname.startsWith("/quotations/")} />
           <SideNavigationGroup text={i18n.getText("PORTAL_DOCUMENTS")} expanded>
             {Object.entries(DOC_PAGES).map(([entity, p]) => (
               <SideNavigationItem key={entity} text={i18n.getText(p.labelKey)} icon={p.icon} data-to={`/docs/${entity}`}

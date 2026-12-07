@@ -11,7 +11,7 @@ import { DOC_PAGES, docFeature, isDocEntity, type DocEntity } from "../../../fea
 import { useI18n } from "../../../i18n.ts";
 
 // One of the company's SAP documents (spec §9, §13.1): read-only, Preview of its print layout, and a
-// link to the project it came from when it traces back to one. No record navigation: next/previous
+// link to the quotation it came from when it traces back to one. No record navigation: next/previous
 // would walk every customer's documents.
 
 export const Route = createFileRoute("/$slug/docs/$entity_/$key")({
@@ -34,7 +34,7 @@ function DocRecord() {
       const docEntry = Number(ctx.formData.DocEntry);
       return (
         <>
-          <ProjectLink entity={entity} docEntry={docEntry} />
+          <QuotationLink entity={entity} docEntry={docEntry} />
           <PrintActions entity={entity} docEntry={docEntry} />
         </>
       );
@@ -48,17 +48,17 @@ function DocRecord() {
     onSave={d.save} breadcrumbs={[{ text: i18n.getText(DOC_PAGES[entity].labelKey), to: `/docs/${entity}` }]} />;
 }
 
-/** The project this document came from (docs.project walks back to the quotation). A separate read:
- *  while it runs, or when there is none, there is simply no link. */
-function ProjectLink({ entity, docEntry }: { entity: DocEntity; docEntry: number }) {
+/** The quotation this document came from (docs.quotation walks back to it). A separate read: while it runs,
+ *  or when there is none, there is simply no link. Its page proves again that it is the company's. */
+function QuotationLink({ entity, docEntry }: { entity: DocEntity; docEntry: number }) {
   const i18n = useI18n();
   const navigate = useNavigate({ from: "/$slug" });
-  const project = useQuery({ ...orpc.docs.project.queryOptions({ input: { entity, docEntry } }), retry: false, enabled: Number.isFinite(docEntry) });
-  if (!project.data) return null;
-  const { id, name } = project.data;
+  const quotation = useQuery({ ...orpc.docs.quotation.queryOptions({ input: { entity, docEntry } }), retry: false, enabled: Number.isFinite(docEntry) });
+  if (!quotation.data) return null;
+  const key = String(quotation.data.docEntry);
   return (
-    <Button icon="chain-link" design="Transparent" onClick={() => void navigate({ to: "/$slug/requests/$id", params: { id } })}>
-      {i18n.getText("PORTAL_PROJECT_LINK", name)}
+    <Button icon="sales-quote" design="Transparent" onClick={() => void navigate({ to: "/$slug/quotations/sap/$docEntry", params: { docEntry: key } })}>
+      {i18n.getText("PORTAL_QUOTATION_LINK")}
     </Button>
   );
 }
