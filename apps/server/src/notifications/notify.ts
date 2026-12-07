@@ -162,7 +162,7 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   if (!type) return;
   const [q] = await db
     .select({
-      fromPortal: quotation.fromPortal, clientPrivate: quotation.clientPrivate, posted: sql<boolean>`${quotation.b1DocEntry} is not null`,
+      fromPortal: quotation.fromPortal, clientPrivate: quotation.clientPrivate, docEntry: quotation.b1DocEntry,
       cardCode: quotation.cardCode, cardName: quotation.cardName, salesPersonCode: quotation.salesPersonCode,
       docNum: quotation.docNum, currency: quotation.currency, createdAt: quotation.createdAt,
       companyName: portalCompany.cardName, languageCode: portalCompany.languageCode,
@@ -178,7 +178,7 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   // the portal's: a staff draft is never visible there. The company is the mirrored CardCode (§5.1).
   // A supplier without the Portal license tells no customer anything (staff still hear of it).
   const eligible = !client ? await salesStaff(tenantId, q.salesPersonCode)
-    : q.cardCode && (q.posted || q.fromPortal) && (await licenseOf(tenantId)).effective.portal
+    : q.cardCode && (q.docEntry !== null || q.fromPortal) && (await licenseOf(tenantId)).effective.portal
       ? await seatsOf(tenantId, q.cardCode) : [];
   const to = eligible.filter((x) => x.userId !== e.actorUserId);
   if (!to.length) return;
@@ -191,7 +191,8 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   const actorName = e.actorName ?? "Someone";
   const fileName = e.kind === "file" ? ((e.payload as { name?: string } | null)?.name ?? null) : null;
   const companyName = q.companyName ?? q.cardName ?? "";
-  const path = `/quotations/${e.quotationId}`;
+  // Staff open a draft on its page and a posted quotation on its SAP record; the portal has one page for both.
+  const path = client ? `/quotations/${e.quotationId}` : q.docEntry === null ? `/quotations/drafts/${e.quotationId}` : `/Quotations/${q.docEntry}`;
   // The bell's inputs: the step as its key and the document's entity (each app translates them).
   const params: NotificationParams = {
     actorName, companyName, quotationNum, note: excerpt(e.note), fileName,
@@ -217,7 +218,7 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   } else {
     // Internal mail is Confire's, from notify@mail.<domain>.
     const kind: StaffEventKind = type === "reclamation.opened" ? "reclamation"
-      : move ? (move.to === "accepted" ? "quote_accepted" : "changes_requested")
+      : move ? (move.to === "accepted" ? "quote_accepted" : "quote_declined")
       : e.kind as "submitted" | "comment" | "file";
     const common = {
       brand: CONFIRE, kind, companyName, quotation: quotationLabel(quotationNum, q.createdAt, "en"), actorName,
@@ -243,7 +244,7 @@ export function notifyOnboarded(o: {
     const to = await staffOf(o.tenantId, eq(member.userId, o.inviterId));
     if (!to.length) return;
     const { slug } = await tenantBrand(o.tenantId);
-    const path = `/b1/BusinessPartners/${encodeURIComponent(o.cardCode)}`;
+    const path = `/BusinessPartners/${encodeURIComponent(o.cardCode)}`;
     const r = await deliver({
       tenantId: o.tenantId, type: "client.onboarded", to, path, mailKey: `onboarded/${o.invitationId}`,
       params: { actorName: o.client.name, companyName: o.cardName, cardCode: o.cardCode },
@@ -266,7 +267,7 @@ export function notifyMailFailed(o: {
     const to = await staffOf(o.tenantId, eq(member.userId, o.posterId));
     if (!to.length) return;
     const { slug } = await tenantBrand(o.tenantId);
-    const path = `/b1/${o.entity}/${o.docEntry}`;
+    const path = `/${o.entity}/${o.docEntry}`;
     const docNum = String(o.docNum ?? o.docEntry);
     const r = await deliver({
       tenantId: o.tenantId, type: "document.mail_failed", to, path, mailKey: `mail-failed/${o.tenantId}/${o.entity}/${o.docEntry}`,

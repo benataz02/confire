@@ -1,34 +1,32 @@
-import type { CSSProperties, ReactNode } from "react";
-import {
-  Icon, Label, ObjectStatus, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, TableRowAction, Text, Title, Toolbar,
-  ToolbarButton, ToolbarSpacer,
-} from "@ui5/webcomponents-react";
+import { useMemo } from "react";
+import { Button, Icon, Label, Link, ObjectStatus } from "@ui5/webcomponents-react";
 import type { ViewLine } from "@confire/db/schema";
 import { useUiI18n } from "../i18n.ts";
 import { formatValue } from "../format/format.ts";
 import { money } from "../format/money.ts";
 import { FormField } from "../object-page/FormField.tsx";
-import { GridForm } from "../list-report/Grid.tsx";
-import { dropTarget, moveLine } from "./lines.ts";
+import { ownKeys } from "../list-report/EditGrid.tsx";
+import { CELL_TEXT, Grid, GridForm, type CellTemplate, type GridState, type Selection } from "../list-report/Grid.tsx";
+import type { ListColumn, Row } from "../types.ts";
+import { moveLine } from "./lines.ts";
 
 // A quotation's lines (quotations spec §5.2), for both apps: the `lines` section template of the Quotations
-// object page. Plain lines (an existing item, a new item) are edited in place; a configured block is a header
-// row (its name and model, Open/Duplicate/Remove) over its lines, which are its configuration's and read-only
-// here: Open edits them in the configurator. Alternative lines (a block's extra quantities) are marked. The
-// form holds the lines as read (`ViewLine[]`) and gets them back edited; lines.ts turns them into the save.
-// A UI5 Table, not the object page's AnalyticalTable grid: a block's rows are a group of their own, and the
-// lines are a few dozen at most.
+// object page, on the Grid a B1 document's lines use (EditGrid): inline cells, the toolbar acting on the
+// selection. Plain lines (an existing item, a new item) are edited in place; a configured block is a header
+// row (its name, which opens it in the configurator, and its model) over its lines, which are its
+// configuration's and read-only here. Selecting any row of a block selects the block (Move, Duplicate,
+// Delete). Alternative lines (a block's extra quantities) are marked. The form holds the lines as read
+// (`ViewLine[]`) and gets them back edited; lines.ts turns them into the save.
+// Not EditGrid itself: its columns are editable or not for every row, and here that depends on the line.
 
 type Plain = Extract<ViewLine, { kind: "item" | "new" }>;
 
-const NUM: CSSProperties = { width: "100%", textAlign: "end" };
-// ponytail: a TableGroupRow draws text only (no actions, no cells), so a block's header is a plain row in the
-// group header's colours; re-check when UI5's group row takes actions.
-const BLOCK_ROW: CSSProperties = { background: "var(--sapList_TableGroupHeaderBackground)" };
+/** a grid row's id (the selection follows it through edits and moves) and its line's position */
+const K = "#k";
+const I = "#i";
 
-// A plain line's React key: lines carry no id while unsaved, so a key follows the line object — moved and
-// deleted lines keep theirs, an edited line hands its own to its replacement (`set`). Lines read anew (after
-// a save) get new keys, which is a fresh table anyway.
+// A plain line's row id: lines carry no id while unsaved, so it follows the line object — moved lines keep
+// theirs, an edited line hands its own to its replacement (`set`). Lines read anew (after a save) get new ids.
 const KEYS = new WeakMap<object, string>();
 let lastKey = 0;
 const keyOf = (l: object) => {
@@ -36,9 +34,12 @@ const keyOf = (l: object) => {
   if (!k) KEYS.set(l, (k = `l${++lastKey}`));
   return k;
 };
+const rowKey = (r: Row) => r[K] as string;
+
+const BOLD = { fontFamily: "var(--sapFontBoldFamily)" };
 
 export function QuotationLines({
-  lines, editable, prices, posted, currency, modelName, onChange, onAddItem, onAddNew, onAddBlock, onOpenBlock, onDuplicateBlock, onRemoveBlock,
+  lines, editable, prices, currency, modelName, onChange, onAddItem, onAddNew, onAddBlock, onOpenBlock, onDuplicateBlock, onRemoveBlock,
 }: {
   lines: ViewLine[];
   editable: boolean;
@@ -46,8 +47,6 @@ export function QuotationLines({
    *  new item's code with it. Off in a portal draft: no price typed, and only a block's indicative prices
    *  (the server's) show. */
   prices: boolean;
-  /** SAP's lines (a reopened quotation): an update neither drops nor reorders them, so neither is offered */
-  posted?: boolean;
   currency?: string;
   /** a block's model as words; the id is all the view carries */
   modelName?: (modelId: string) => string | undefined;
@@ -65,8 +64,36 @@ export function QuotationLines({
   const t = (k: string, ...a: string[]) => i18n.getText(k, ...a);
   const showPrices = prices || lines.some((l) => (l.kind === "block" ? l.lines.some((x) => x.UnitPrice !== null) : l.UnitPrice !== null));
   const typePrice = editable && prices;
-  const movable = editable && !posted && lines.length > 1;
-  const amount = (n: number | null) => (n === null ? "" : money(n, currency));
+  const movable = editable && lines.length > 1;
+  const amount = (n: unknown) => (typeof n === "number" ? money(n, currency) : "");
+
+  // Grid builds one cell component per column off these, so they change only with the column set.
+  const columns = useMemo(() => ([
+    { key: "#", label: "#", minWidth: 48 },
+    { key: "ItemCode", label: i18n.getText("UI_LINES_ITEM") },
+    { key: "ItemDescription", label: i18n.getText("UI_LINES_DESCRIPTION"), minWidth: 192 },
+    { key: "Quantity", label: i18n.getText("UI_LINES_QUANTITY"), type: "number" as const },
+    ...(showPrices ? [
+      { key: "UnitPrice", label: i18n.getText("UI_LINES_PRICE"), type: "number" as const },
+      { key: "LineTotal", label: i18n.getText("UI_LINES_TOTAL"), type: "number" as const },
+    ] : []),
+  ] as ListColumn[]).map((c) => ({ ...c, sortable: false })), [i18n, showPrices]);
+  const state = useMemo<GridState>(
+    () => ({ columns: columns.map((c) => c.key), sortBy: [], groupBy: [], columnWidths: { "#": 64 } }), [columns]);
+
+  // One row per plain line, a block's header row, then its lines; numbered as SAP will number them.
+  const { rows, count } = useMemo(() => {
+    const out: Row[] = [];
+    let no = 0;
+    lines.forEach((l, i) => {
+      if (l.kind === "block") {
+        out.push({ [K]: `b:${l.configId}`, [I]: i, kind: "block", ItemCode: l.name.trim() || i18n.getText("UI_LINES_BLOCK"),
+          ItemDescription: modelName?.(l.modelId) ?? "" });
+        l.lines.forEach((x, j) => out.push({ ...x, [K]: `b:${l.configId}:${j}`, [I]: i, "#": ++no }));
+      } else out.push({ ...l, [K]: keyOf(l), [I]: i, "#": ++no, ItemCode: l.kind === "new" ? l.code : l.ItemCode });
+    });
+    return { rows: out, count: no };
+  }, [lines, modelName, i18n]);
 
   const set = (i: number, patch: Partial<Plain>) => {
     const next = [...lines];
@@ -78,162 +105,122 @@ export function QuotationLines({
   };
   const cell = (i: number, key: "ItemDescription" | "Quantity" | "UnitPrice" | "code", type: "string" | "number", value: unknown,
     label: string, o: { placeholder?: string; error?: string; maxLength?: number } = {}) => (
-    <FormField inline editable field={{ key, label, type, placeholder: o.placeholder, validators: o.maxLength ? { maxLength: o.maxLength } : undefined }}
-      value={value} formData={{}} error={o.error}
-      // A cleared quantity is NaN, not 0: the field stays empty while the user retypes (and flags it).
-      onChange={(v) => set(i, key === "Quantity" ? { Quantity: (v as number | null) ?? Number.NaN }
-        : key === "UnitPrice" ? { UnitPrice: v as number | null }
-        : key === "code" ? { code: (v as string | null) || null }
-        : { ItemDescription: (v as string | null) ?? "" })} />
+    <div style={{ width: "100%" }} onKeyDown={ownKeys}>
+      <FormField inline editable field={{ key, label, type, placeholder: o.placeholder, validators: o.maxLength ? { maxLength: o.maxLength } : undefined }}
+        value={value} formData={{}} error={o.error}
+        // A cleared quantity is NaN, not 0: the field stays empty while the user retypes (and flags it).
+        onChange={(v) => set(i, key === "Quantity" ? { Quantity: (v as number | null) ?? Number.NaN }
+          : key === "UnitPrice" ? { UnitPrice: v as number | null }
+          : key === "code" ? { code: (v as string | null) || null }
+          : { ItemDescription: (v as string | null) ?? "" })} />
+    </div>
   );
-
-  let no = 0;
-  const rows: ReactNode[] = [];
-  lines.forEach((l, i) => {
-    if (l.kind === "block") {
-      const model = modelName?.(l.modelId);
-      const status = !l.calculated ? t("UI_LINES_NOT_CALCULATED") : l.issue;
-      rows.push(
-        // aria-roledescription: announced as the block's header rather than one more row (unverified with UI5's row role)
-        <TableRow key={`b:${l.configId}`} rowKey={`b${i}`} data-idx={i} movable={movable} style={BLOCK_ROW}
-          aria-roledescription={t("UI_LINES_BLOCK")}
-          actions={<>
-            <TableRowAction data-act="open" icon={editable ? "edit" : "detail-view"} text={editable ? t("UI_EDIT") : t("UI_OPEN")} />
-            {editable && onDuplicateBlock ? <TableRowAction data-act="duplicate" icon="copy" text={t("UI_DUPLICATE")} /> : null}
-            {editable && onRemoveBlock ? <TableRowAction data-act="remove" icon="delete" text={t("UI_REMOVE")} /> : null}
-          </>}>
-          <TableCell><Icon name="action-settings" accessibleName={t("UI_LINES_BLOCK")} /></TableCell>
-          <TableCell><Text style={{ fontFamily: "var(--sapFontBoldFamily)" }}>{l.name.trim() || t("UI_LINES_BLOCK")}</Text></TableCell>
-          <TableCell>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-              {model ? <Label>{model}</Label> : null}
-              {status ? <ObjectStatus state="Critical" showDefaultIcon>{status}</ObjectStatus> : null}
-            </div>
-          </TableCell>
-          <TableCell />
-          {showPrices ? <><TableCell /><TableCell /></> : null}
-        </TableRow>,
-      );
-      l.lines.forEach((x, j) => {
-        no += 1;
-        rows.push(
-          <TableRow key={`b:${l.configId}:${j}`} rowKey={`b${i}-${j}`} data-idx={i}>
-            <TableCell><Text>{no}</Text></TableCell>
-            <TableCell><Text>{x.ItemCode}</Text></TableCell>
-            <TableCell>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem" }}>
-                <Text>{x.ItemDescription}</Text>
-                {x.alternative ? <ObjectStatus inverted state="Information">{t("UI_LINES_ALTERNATIVE")}</ObjectStatus> : null}
-              </div>
-            </TableCell>
-            <TableCell><Text style={NUM}>{formatValue(x.Quantity, "number")}</Text></TableCell>
-            {showPrices ? <>
-              <TableCell><Text style={NUM}>{amount(x.UnitPrice)}</Text></TableCell>
-              <TableCell><Text style={NUM}>{amount(x.LineTotal)}</Text></TableCell>
-            </> : null}
-          </TableRow>,
-        );
-      });
-      return;
-    }
-    no += 1;
-    const isNew = l.kind === "new";
-    // A line in SAP stays: an update never drops one.
-    const deletable = editable && l.lineNum === null;
-    rows.push(
-      <TableRow key={keyOf(l)} rowKey={keyOf(l)} data-idx={i} movable={movable}
-        actions={deletable ? <TableRowAction data-act="delete" icon="delete" text={t("UI_DELETE")} /> : undefined}>
-        <TableCell><Text>{no}</Text></TableCell>
-        <TableCell>
-          {isNew && typePrice
-            ? cell(i, "code", "string", l.code, t("UI_LINES_CODE"), { placeholder: t("UI_LINES_NEW"), maxLength: 50 })
-            : isNew && !l.code
-              ? <ObjectStatus inverted state="Information">{t("UI_LINES_NEW")}</ObjectStatus>
-              : <Text>{isNew ? l.code : l.ItemCode}</Text>}
-        </TableCell>
-        <TableCell>
-          {editable
-            ? cell(i, "ItemDescription", "string", l.ItemDescription, t("UI_LINES_DESCRIPTION"), {
-              maxLength: 100, error: isNew && !l.ItemDescription.trim() ? t("UI_LINES_DESCRIPTION_REQUIRED") : undefined,
-            })
-            : <Text>{l.ItemDescription}</Text>}
-        </TableCell>
-        <TableCell>
-          {editable
-            ? cell(i, "Quantity", "number", Number.isNaN(l.Quantity) ? null : l.Quantity, t("UI_LINES_QUANTITY"),
-              { error: l.Quantity > 0 ? undefined : t("UI_LINES_QTY_POSITIVE") })
-            : <Text style={NUM}>{formatValue(l.Quantity, "number")}</Text>}
-        </TableCell>
-        {showPrices ? <>
-          <TableCell>
-            {typePrice
-              ? cell(i, "UnitPrice", "number", l.UnitPrice, t("UI_LINES_PRICE"), {
-                placeholder: t("UI_LINES_SAP_PRICE"),
-                // A SAP line's price cannot go back to SAP's own through an update (lineEdits sends none).
-                error: l.lineNum !== null && l.UnitPrice === null ? t("UI_LINES_PRICE_REQUIRED") : undefined,
-              })
-              : <Text style={NUM}>{amount(l.UnitPrice)}</Text>}
-          </TableCell>
-          <TableCell><Text style={NUM}>{amount(l.LineTotal)}</Text></TableCell>
-        </> : null}
-      </TableRow>,
-    );
-  });
-
-  const idxOf = (el: unknown) => {
-    const v = (el as HTMLElement | null)?.dataset?.idx;
-    return v === undefined ? undefined : Number(v);
+  const text = (s: string, style?: object) => <span className={CELL_TEXT} title={s || undefined} style={style}>{s}</span>;
+  /** the row's line, when it is a plain one */
+  const plainOf = (r: Row) => {
+    const l = r.kind === "item" || r.kind === "new" ? lines[r[I] as number] : undefined;
+    return l?.kind === "block" ? undefined : l;
   };
-  // The widest row's actions: a block's Open (and Duplicate, Remove), a new line's Delete.
-  const blockActions = 1 + (editable && onDuplicateBlock ? 1 : 0) + (editable && onRemoveBlock ? 1 : 0);
-  const actions = Math.max(lines.some((l) => l.kind === "block") ? blockActions : 0,
-    lines.some((l) => l.kind !== "block" && editable && l.lineNum === null) ? 1 : 0);
+
+  // Read through Grid's ref each render, so they see this render's lines.
+  const cellTemplates: Record<string, CellTemplate> = {
+    "#": (r) => (r.kind === "block" ? <Icon name="action-settings" accessibleName={t("UI_LINES_BLOCK")} /> : text(String(r["#"]))),
+    ItemCode: (r) => {
+      const l = plainOf(r);
+      if (r.kind === "block") {
+        const b = lines[r[I] as number];
+        return b?.kind === "block"
+          ? <Link wrappingType="None" style={BOLD} onClick={() => onOpenBlock(b.configId)}>{String(r.ItemCode)}</Link> : null;
+      }
+      if (l?.kind === "new" && typePrice)
+        return cell(r[I] as number, "code", "string", l.code, t("UI_LINES_CODE"), { placeholder: t("UI_LINES_NEW"), maxLength: 50 });
+      if (l?.kind === "new" && !l.code) return <ObjectStatus inverted state="Information">{t("UI_LINES_NEW")}</ObjectStatus>;
+      return text(String(r.ItemCode ?? ""));
+    },
+    ItemDescription: (r) => {
+      const l = plainOf(r);
+      if (r.kind === "block") {
+        const b = lines[r[I] as number];
+        const status = b?.kind !== "block" ? null : !b.calculated ? t("UI_LINES_NOT_CALCULATED") : b.issue;
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.125rem", minWidth: 0 }}>
+            {r.ItemDescription ? <Label wrappingType="None">{String(r.ItemDescription)}</Label> : null}
+            {status ? <ObjectStatus state="Critical" showDefaultIcon>{status}</ObjectStatus> : null}
+          </div>
+        );
+      }
+      if (l && editable)
+        return cell(r[I] as number, "ItemDescription", "string", l.ItemDescription, t("UI_LINES_DESCRIPTION"), {
+          maxLength: 100, error: l.kind === "new" && !l.ItemDescription.trim() ? t("UI_LINES_DESCRIPTION_REQUIRED") : undefined,
+        });
+      return (
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0 }}>
+          {text(String(r.ItemDescription ?? ""))}
+          {r.alternative ? <ObjectStatus inverted state="Information">{t("UI_LINES_ALTERNATIVE")}</ObjectStatus> : null}
+        </div>
+      );
+    },
+    Quantity: (r) => {
+      const l = plainOf(r);
+      if (l && editable)
+        return cell(r[I] as number, "Quantity", "number", Number.isNaN(l.Quantity) ? null : l.Quantity, t("UI_LINES_QUANTITY"),
+          { error: l.Quantity > 0 ? undefined : t("UI_LINES_QTY_POSITIVE") });
+      return text(r.kind === "block" ? "" : formatValue(r.Quantity, "number"));
+    },
+    UnitPrice: (r) => {
+      const l = plainOf(r);
+      if (l && typePrice)
+        return cell(r[I] as number, "UnitPrice", "number", l.UnitPrice, t("UI_LINES_PRICE"), { placeholder: t("UI_LINES_SAP_PRICE") });
+      return text(amount(r.UnitPrice));
+    },
+    LineTotal: (r) => text(amount(r.LineTotal)),
+  };
+
+  // The selection as line positions, read off this render's rows: Grid hands back the rows as selected.
+  const picked = (sel: Selection) => {
+    const at = new Map(rows.map((r) => [rowKey(r), r[I] as number]));
+    return [...new Set(sel.rows.map((r) => at.get(rowKey(r))).filter((i): i is number => i !== undefined))];
+  };
+  const toolbar = (sel: Selection) => {
+    const at = picked(sel);
+    const one = at.length === 1 ? at[0]! : undefined;
+    const block = one === undefined ? undefined : lines[one];
+    const blockId = block?.kind === "block" ? block.configId : undefined;
+    const deletable = at.filter((i) => lines[i]!.kind !== "block");
+    const move = (by: number) => onChange(moveLine(lines, one!, one! + by));
+    return (
+      <>
+        <Button design="Transparent" icon="add" onClick={onAddItem}>{t("UI_LINES_ADD_ITEM")}</Button>
+        <Button design="Transparent" icon="add-product" onClick={onAddNew}>{t("UI_LINES_ADD_NEW")}</Button>
+        {onAddBlock ? <Button design="Transparent" icon="action-settings" onClick={onAddBlock}>{t("UI_LINES_ADD_BLOCK")}</Button> : null}
+        {movable ? <>
+          <Button design="Transparent" icon="navigation-up-arrow" tooltip={t("UI_MOVE_UP")} accessibleName={t("UI_MOVE_UP")}
+            disabled={one === undefined || one === 0} onClick={() => move(-1)} />
+          <Button design="Transparent" icon="navigation-down-arrow" tooltip={t("UI_MOVE_DOWN")} accessibleName={t("UI_MOVE_DOWN")}
+            disabled={one === undefined || one === lines.length - 1} onClick={() => move(1)} />
+        </> : null}
+        {onDuplicateBlock ? (
+          <Button design="Transparent" icon="copy" disabled={!blockId} onClick={() => { sel.clear(); onDuplicateBlock(blockId!); }}>
+            {t("UI_DUPLICATE")}
+          </Button>
+        ) : null}
+        {/* A block goes through the page (it confirms, then deletes the configuration); plain lines go at once. */}
+        <Button design="Transparent" icon="delete" disabled={!deletable.length && !(blockId && onRemoveBlock)}
+          onClick={() => {
+            sel.clear();
+            if (blockId) return onRemoveBlock?.(blockId);
+            const gone = new Set(deletable);
+            onChange(lines.filter((_, j) => !gone.has(j)));
+          }}>{t("UI_DELETE")}</Button>
+      </>
+    );
+  };
 
   return (
     <GridForm name={t("UI_LINES")}>
-      <Toolbar design="Transparent">
-        <Title level="H5">{lines.length ? t("UI_LINES_COUNT", String(no)) : t("UI_LINES")}</Title>
-        <ToolbarSpacer />
-        {editable ? <>
-          <ToolbarButton design="Transparent" icon="add" text={t("UI_LINES_ADD_ITEM")} onClick={onAddItem} />
-          <ToolbarButton design="Transparent" icon="add-product" text={t("UI_LINES_ADD_NEW")} onClick={onAddNew} />
-          {onAddBlock ? <ToolbarButton design="Transparent" icon="action-settings" text={t("UI_LINES_ADD_BLOCK")} onClick={onAddBlock} /> : null}
-        </> : null}
-      </Toolbar>
-      <Table accessibleName={t("UI_LINES")} overflowMode="Popin" noDataText={t("UI_NO_LINES")} rowActionCount={actions}
-        headerRow={
-          <TableHeaderRow sticky>
-            <TableHeaderCell width="3.5rem" importance={1}><span>#</span></TableHeaderCell>
-            <TableHeaderCell minWidth="9rem" importance={1}><span>{t("UI_LINES_ITEM")}</span></TableHeaderCell>
-            <TableHeaderCell minWidth="12rem" importance={1}><span>{t("UI_LINES_DESCRIPTION")}</span></TableHeaderCell>
-            <TableHeaderCell width="8rem" horizontalAlign="End"><span>{t("UI_LINES_QUANTITY")}</span></TableHeaderCell>
-            {showPrices ? <>
-              <TableHeaderCell width="9rem" horizontalAlign="End"><span>{t("UI_LINES_PRICE")}</span></TableHeaderCell>
-              <TableHeaderCell width="9rem" horizontalAlign="End"><span>{t("UI_LINES_TOTAL")}</span></TableHeaderCell>
-            </> : null}
-          </TableHeaderRow>
-        }
-        onRowActionClick={(e) => {
-          const i = idxOf(e.detail.row);
-          const l = i === undefined ? undefined : lines[i];
-          if (!l) return;
-          const act = (e.detail.action as unknown as HTMLElement).dataset.act;
-          if (l.kind === "block") {
-            if (act === "open") onOpenBlock(l.configId);
-            else if (act === "duplicate") onDuplicateBlock?.(l.configId);
-            else if (act === "remove") onRemoveBlock?.(l.configId);
-          } else if (act === "delete") onChange(lines.filter((_, j) => j !== i));
-        }}
-        onMoveOver={(e) => { if (movable && idxOf(e.detail.source.element) !== undefined) e.preventDefault(); }}
-        onMove={(e) => {
-          const from = idxOf(e.detail.source.element);
-          const dst = idxOf(e.detail.destination.element);
-          if (from === undefined || dst === undefined) return;
-          const keyboard = e.detail.originalEvent instanceof KeyboardEvent;
-          onChange(moveLine(lines, from, dropTarget(from, dst, e.detail.destination.placement === "After", keyboard)));
-        }}>
-        {rows}
-      </Table>
+      <Grid title={t("UI_LINES")} total={count} columns={columns} state={state} rows={rows} keyOf={rowKey} fill={false}
+        cellTemplates={cellTemplates} exportName={t("UI_LINES")} noDataText={t("UI_NO_LINES")}
+        selectionMode={editable ? "Multiple" : "None"} toolbarActions={editable ? toolbar : undefined} />
     </GridForm>
   );
 }

@@ -40,7 +40,7 @@ export function useCurrency(): string | undefined {
 }
 
 /** admin/owner: the model builder, portal invitations, and Settings besides Notifications.
- *  Hides those links only — the server's adminProcedure is the boundary. `/b1` is every staff member's. */
+ *  Hides those links only — the server's adminProcedure is the boundary. A SAP set's pages (`/Orders`) are every staff member's. */
 export function useIsAdmin(): boolean {
   const role = useQuery(meQuery).data?.role;
   return role === "admin" || role === "owner";

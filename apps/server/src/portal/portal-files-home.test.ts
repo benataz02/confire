@@ -172,8 +172,6 @@ describe("files", () => {
     // Even marked for the customer, nothing written on the unposted draft reaches it: no customer could see it then.
     await call(router.quotations.timeline.comment, { id, note: "margin is thin, hold at 12 %", internal: false }, s.as(s.admin.cookie));
     const sheet = (await (await upload(internal, s.slug, s.admin.cookie, id, "cost sheet", "name=cost.xlsx&internal=0")).json()) as { id: string };
-    await call(router.quotations.move, { id, to: "declined", note: "parked" }, s.as(s.admin.cookie));
-    await call(router.quotations.move, { id, to: "draft" }, s.as(s.admin.cookie));
 
     let m = await mark();
     await call(router.quotations.post, { id, commandId: await currentCommandId(s.tenantId, id) }, s.as(s.admin.cookie));
@@ -187,11 +185,11 @@ describe("files", () => {
       .toEqual(["moved:quoted", "for you", "file"]);
     expect(seen.events[2]!.payload).toMatchObject({ fileId: offer.id });
     // The customer's copy of the quote names no SAP company and carries no Confire keys; staff's does.
-    expect(Object.keys(seen.events[0]!.payload!).sort()).toEqual(["by", "docEntry", "docNum", "from", "mode", "to", "value"]);
+    expect(Object.keys(seen.events[0]!.payload!).sort()).toEqual(["by", "docEntry", "docNum", "from", "to", "value"]);
     const staffSeen = await call(router.quotations.timeline.list, { id }, s.as(s.admin.cookie));
     expect(staffSeen.events.find((e) => e.kind === "moved" && (e.payload as { to: string }).to === "quoted")!.payload).toHaveProperty("company");
     expect(staffSeen.events.map((e) => [e.kind, e.visibility])).toEqual([
-      ["created", "internal"], ["comment", "internal"], ["file", "internal"], ["moved", "internal"], ["moved", "internal"],
+      ["created", "internal"], ["comment", "internal"], ["file", "internal"],
       ["moved", "external"], ["comment", "external"], ["comment", "internal"], ["file", "internal"], ["file", "external"],
     ]);
     for (const f of [sheet.id, staffFile.id]) expect((await download(external, s.slug, f, s.buyer.cookie)).status).toBe(404);

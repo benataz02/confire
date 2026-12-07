@@ -1,11 +1,7 @@
 import type { TimelineDoc, TimelineDocuments, TimelineEvent } from "./QuotationTimeline.tsx";
 import { parseIsoDate } from "../format/format.ts";
-import { FIXED_DOC } from "./stepView.ts";
 
-// The timeline's entries and chapters (client-project-page spec, "Chapters"; quotations spec §5.4): pure,
-// so the rules are tested without a browser. A chapter is a step of the progress bar (`keys`); entries are
-// walked oldest first under a running step that only moves forward, so changes asked for, a reopen or a
-// re-quote never repeats a chapter.
+// The timeline's entries (quotations spec §5.4): pure, so the rules are tested without a browser.
 
 /** One line of the feed. A quotation is its move into `quoted`, and an order, work order, delivery or
  *  invoice that moved the quotation is its `moved` event (`by: "sap"`), each with the SAP document when
@@ -24,10 +20,6 @@ const isQuoted = (e: TimelineEvent) => e.kind === "moved" && ref(e).to === "quot
  *  document it drops back to, which already had its own entry. */
 export const isDocMove = (e: TimelineEvent) => e.kind === "moved" && ref(e).by === "sap" && !!ref(e).entity && ref(e).from !== "reclamation";
 
-/** A SAP or Beas document's fixed step; a quotation is its `quoted` move instead. */
-const DOC_KEY: Record<string, string> = Object.fromEntries(
-  Object.entries(FIXED_DOC).filter(([k]) => k !== "quoted").map(([k, d]) => [d.entity, k]),
-);
 const dayEnd = (iso: string | undefined) => { const day = parseIsoDate(iso ?? "")?.getTime(); return day ? day + DAY - 1 : undefined; };
 
 /** The quotation's events and its SAP documents as one feed, oldest first, one entry per document: the
@@ -84,40 +76,4 @@ export function oneToOne(events: TimelineEvent[] | undefined): boolean {
   const all = events ?? [];
   return (["internal", "external"] as const)
     .every((side) => new Set(all.filter((e) => e.actorSide === side && e.actorName).map((e) => e.actorName)).size <= 1);
-}
-
-/** `step` is an index into the bar's keys. */
-export type Chapter = { step: number; entries: Entry[] };
-
-/** The bar step an entry is a milestone of; undefined for everything that stays in the running chapter. */
-function milestoneOf(x: Entry, keys: readonly string[]): number | undefined {
-  const key = x.kind === "doc" ? DOC_KEY[x.d.entity] : x.e.kind === "moved" ? ref(x.e).to : undefined;
-  const i = key ? keys.indexOf(key) : -1;
-  return i < 0 ? undefined : i;
-}
-
-/** Entries oldest first in; non-empty chapters out, ascending, each step at most once. */
-export function chaptersOf(entries: Entry[], keys: readonly string[]): Chapter[] {
-  const chapters: Chapter[] = [];
-  let step = 0;
-  for (const x of entries) {
-    step = Math.max(step, milestoneOf(x, keys) ?? 0);
-    const last = chapters.at(-1);
-    if (last?.step === step) last.entries.push(x);
-    else chapters.push({ step, entries: [x] });
-  }
-  return chapters;
-}
-
-/** The bar's date per step (epoch ms, `n` of them): its chapter's first entry — the move or document that
- *  opened it — undefined for a step with no chapter. So "Quoted" is the day it was posted, not the
- *  draft's creation. A document's is its posting day, read off the string (not its sort key). */
-export function stepDates(chapters: Chapter[], n: number): (number | undefined)[] {
-  const out: (number | undefined)[] = Array(n).fill(undefined);
-  for (const c of chapters) {
-    const x = c.entries[0]!;
-    const docDate = x.kind === "doc" ? x.d.docDate : isDocMove(x.e) ? ref(x.e).docDate : undefined;
-    out[c.step] = docDate !== undefined ? parseIsoDate(docDate)?.getTime() : x.at;
-  }
-  return out;
 }

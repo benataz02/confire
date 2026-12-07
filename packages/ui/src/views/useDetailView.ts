@@ -23,7 +23,7 @@ export function useDetailView({ entity, routeKey, route, isNew = false, recordNa
   entity: string;
   /** the `$key` route param; absent in create mode */
   routeKey?: string;
-  /** the list route a record path is built on, e.g. `/b1/Quotations` */
+  /** the list route a record path is built on, e.g. `/Quotations` */
   route: string;
   isNew?: boolean;
   /** first/prev/next/last, and the neighbour reads that say whether there is one */

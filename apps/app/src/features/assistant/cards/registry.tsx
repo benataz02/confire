@@ -97,7 +97,7 @@ export function useOpenForm() {
   return async (configId: string) => {
     const v = qc.getQueryData<ConfigView>(orpc.configs.get.queryKey({ input: { id: configId } }))
       ?? await qc.fetchQuery(orpc.configs.get.queryOptions({ input: { id: configId } }));
-    return navigate({ to: "/$slug/quotations/$id/configurations/$cid", params: { id: v!.project.quotationId, cid: configId } });
+    return navigate({ to: "/$slug/quotations/drafts/$id/configurations/$cid", params: { id: v!.project.quotationId, cid: configId } });
   };
 }
 
@@ -155,7 +155,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
             ]} />
         );
       }
-      return list(title, d, canOpen(`/b1/${entity}`) ? openAllOf(`/b1/${entity}`, input.query ?? { filter: [] }) : null);
+      return list(title, d, canOpen(`/${entity}`) ? openAllOf(`/${entity}`, input.query ?? { filter: [] }) : null);
     }
     case "configs_get":
     case "configs_select":
@@ -186,7 +186,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
     case "quotations_create":
       return (
         <Text style={MUTED}>{t("ASSISTANT_TOOL_quotations_create")}{" "}
-          <Link onClick={() => open({ to: `/quotations/${String(out.id)}` })}>{t("ASSISTANT_CARD_OPEN")}</Link>
+          <Link onClick={() => open({ to: `/quotations/drafts/${String(out.id)}` })}>{t("ASSISTANT_CARD_OPEN")}</Link>
         </Text>
       );
     case "home_overview":
@@ -247,7 +247,7 @@ function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
           {here ? null : <Button onClick={() => void openForm(p.id)}>{t("ASSISTANT_CARD_OPEN")}</Button>}
           {/* The block's quotation: its lines, then Post to SAP. */}
           {picked && view.canEdit
-            ? <Button design="Emphasized" onClick={() => open({ to: `/quotations/${p.quotationId}` })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
+            ? <Button design="Emphasized" onClick={() => open({ to: `/quotations/drafts/${p.quotationId}` })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
             : null}
         </>
       } />
@@ -300,7 +300,7 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
   );
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))", gap: "0.5rem" }} aria-label={t("ASSISTANT_CARD_MONTH")}>
-      {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/quotations", search: { Step: "draft", mine: "yes" } })}
+      {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/quotations", search: { DocumentStatus: "draft", mine: "yes" } })}
       {tile(t("HOME_AWAITING"), o.awaitingCustomer ?? 0, { to: "/quotations", search: { Step: "quoted", mine: "yes" } })}
       {tile(t("HOME_ACCEPTED"), o.accepted ?? 0, { to: "/quotations", search: { Step: "accepted", mine: "yes" } }, (o.accepted ?? 0) > 0 ? "Critical" : "None")}
       {tile(t("HOME_MY_QUOTED"), formatNumber(o.myQuotedValue ?? 0, "compact"), null, "None", currency)}
@@ -318,7 +318,7 @@ function HistoryCard({ quotationId, out }: { quotationId: string; out: { events:
       <QuotationTimeline events={(out?.events ?? []).slice(-5)} side="internal" currency={currency} />
       {quotationId ? (
         <div style={{ padding: "0.5rem 1rem 0.75rem" }}>
-          <Link onClick={() => open({ to: `/quotations/${quotationId}` })}>{i18n.getText("ASSISTANT_CARD_OPEN_QUOTATION")}</Link>
+          <Link onClick={() => open({ to: `/quotations/drafts/${quotationId}` })}>{i18n.getText("ASSISTANT_CARD_OPEN_QUOTATION")}</Link>
         </div>
       ) : null}
     </Card>

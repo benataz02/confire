@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Menu, MenuItem, type ButtonDomRef } from "@ui5/webcomponents-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Menu, MenuItem, MenuSeparator, type ButtonDomRef } from "@ui5/webcomponents-react";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
-import { confirm, errorBox } from "@confire/ui/feedback/confirm.ts";
+import { confirm, errorBox, promptNote } from "@confire/ui/feedback/confirm.ts";
+import { useUiI18n } from "@confire/ui/i18n.ts";
+import { stepIcon, stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
 import { DOCUMENT_STATUS } from "@confire/ui/format/documentStatus.ts";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
@@ -15,7 +17,8 @@ import type { EntityFeature, FilterField, HeaderActionContext, Row } from "@conf
 // The B1 marketing documents, declared. One builder for all four: Quotations and Orders are
 // writable, DeliveryNotes and Invoices read-only — which is the server's word (entities.metadata
 // `writable`/`Editable`), not a flag here. Labels, types and options come from metadata; this file
-// says which fields, in what layout, with which value helps and links.
+// says which fields, in what layout, with which value helps and links. A posted quotation is SAP's and
+// opens here like any document; a draft is the Quotations page's (quotations/).
 
 /** Close open quotations in SAP (spec §7.3): the Quotations page's header action and the list's
  *  selection action. A refusal is a message box, as PrintActions' is: the button has no field to put
@@ -63,15 +66,19 @@ const TARGET: Record<string, string> = {
 /** Copy to: one button, the flows out of `entity` (Quotation -> Order -> Delivery -> Invoice) in its
  *  menu. Every row is a source — the Object Page's one record, or a List Report's selection, merged
  *  into one target, which B1 takes only from one business partner (the server checks again). It
- *  posts nothing: it opens the target's draft (`#copy` on the target's route), and Save there does. */
-export function CopyTo({ entity, flows, rows, disabled }: {
+ *  posts nothing: it opens the target's draft (`#copy` on the target's route), and Save there does.
+ *  `steps`: after the flows, the steps a person moves the one record to (a portal customer's quotation:
+ *  Accepted, Declined) — a step is a copy's sibling, SAP's documents move the rest. */
+export function CopyTo({ entity, flows, rows, disabled, steps = [], onStep }: {
   entity: string; flows: { target: string; label: string }[]; rows: Row[]; disabled?: boolean;
+  steps?: string[]; onStep?: (step: string) => void;
 }) {
   const i18n = useI18n();
+  const ui = useUiI18n();
   const navigate = useNavigate({ from: "/$slug" });
   const opener = useRef<ButtonDomRef>(null);
   const [open, setOpen] = useState(false);
-  if (!flows.length) return null;
+  if (!flows.length && !steps.length) return null;
   const partners = new Set(rows.map((r) => r.CardCode)).size;
   // B1 copies nothing out of a closed document; a list view without the status column reads open.
   const closed = rows.some((r) => r.DocumentStatus === "bost_Close");
@@ -87,17 +94,62 @@ export function CopyTo({ entity, flows, rows, disabled }: {
       </Button>
       {open ? (
         <Menu open opener={opener.current} onClose={() => setOpen(false)}
-          onItemClick={(e) => void navigate({
-            to: "/$slug/b1/$entity",
-            params: { entity: (e.detail.item as HTMLElement).dataset.target! },
-            search: { from: entity, docs: rows.map((r) => r.DocEntry).join(",") },
-            hash: "copy",
-          })}>
+          onItemClick={(e) => {
+            const { target, step } = (e.detail.item as HTMLElement).dataset;
+            if (step) return onStep?.(step);
+            void navigate({
+              to: "/$slug/$entity",
+              params: { entity: target! },
+              search: { from: entity, docs: rows.map((r) => r.DocEntry).join(",") },
+              hash: "copy",
+            });
+          }}>
           {flows.map((f) => (
             <MenuItem key={f.target} data-target={f.target} text={TARGET[f.target] ? i18n.getText(TARGET[f.target]!) : f.label} />
           ))}
+          {flows.length && steps.length ? <MenuSeparator /> : null}
+          {steps.map((s) => (
+            <MenuItem key={s} data-step={s} icon={stepIcon({ key: s })} text={stepLabel({ key: s }, (k) => ui.getText(k))} />
+          ))}
         </Menu>
       ) : null}
+    </>
+  );
+}
+
+/** quotations.move: a portal customer's answer, recorded by staff (movesFor). Declining asks an optional note,
+ *  which goes on the timeline. Everything the step changes refetches: the lists, the board, the page. */
+export function useMoveTo() {
+  const i18n = useI18n();
+  const ui = useUiI18n();
+  const qc = useQueryClient();
+  const mutation = useMutation(orpc.quotations.move.mutationOptions({
+    onSuccess: () => void qc.invalidateQueries({ queryKey: orpc.quotations.key() }),
+    onError: (e) => void errorBox({ title: i18n.getText("QUOTATION_ACTION_FAILED"), message: e.message }),
+  }));
+  const run = async (id: string, to: string) => {
+    const label = stepLabel({ key: to }, (k) => ui.getText(k));
+    let note: string | null | undefined;
+    if (to === "declined") {
+      note = await promptNote({ title: i18n.getText("QUOTATION_DECLINE_TITLE", label), actionText: label, message: i18n.getText("QUOTATION_DECLINE_MESSAGE") });
+      if (note === null) return;
+    }
+    await mutation.mutateAsync({ id, to, ...(note ? { note } : {}) });
+    toast(i18n.getText("QUOTATION_TOAST_MOVED", label));
+  };
+  return { run: (id: string, to: string) => void run(id, to).catch(() => {}), pending: mutation.isPending };
+}
+
+/** A SAP quotation's Copy to, the answers staff may record on a portal customer's quotation in the same menu
+ *  (quotations.moves, by DocEntry), and Close. */
+function QuotationCopyTo({ ctx, docEntry, disabled }: { ctx: HeaderActionContext; docEntry: number; disabled: boolean }) {
+  const side = useQuery(orpc.quotations.moves.queryOptions({ input: { docEntry } })).data;
+  const mover = useMoveTo();
+  return (
+    <>
+      <CopyTo entity="Quotations" flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={disabled || mover.pending}
+        steps={side?.moves} onStep={(to) => mover.run(side!.id!, to)} />
+      {ctx.constraints?.writable ? <CloseQuotations rows={[ctx.formData]} disabled={disabled} /> : null}
     </>
   );
 }
@@ -111,7 +163,8 @@ function DocumentActions({ entity, ctx }: { entity: string; ctx: HeaderActionCon
       {ctx.constraints?.printable ? (
         <PrintActions entity={entity} docEntry={docEntry} disabled={ctx.isEditMode} />
       ) : null}
-      <CopyTo entity={entity} flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={ctx.isEditMode} />
+      {entity === "Quotations" ? <QuotationCopyTo ctx={ctx} docEntry={docEntry} disabled={ctx.isEditMode} />
+        : <CopyTo entity={entity} flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={ctx.isEditMode} />}
     </>
   );
 }
@@ -149,7 +202,7 @@ export function documentFeature(entity: string, o: {
       title: o.label,
       columns: [
         { key: "DocNum", width: 110 },
-        { key: "CardCode", width: 140, groupable: true, linkConfig: { route: "/b1/BusinessPartners" } },
+        { key: "CardCode", width: 140, groupable: true, linkConfig: { route: "/BusinessPartners" } },
         { key: "CardName", groupable: true },
         { key: "DocDate", width: 120 },
         { key: "DocDueDate", width: 120 },
@@ -227,7 +280,7 @@ export function documentFeature(entity: string, o: {
               // Only a quotation has alternative lines: B1 leaves them out of DocTotal (an offer's options).
               ...(entity === "Quotations" ? [{ key: "LineType", width: 60, readonly: true }] : []),
               {
-                key: "ItemCode", width: 160, cflConfig: cfl.items(), linkConfig: { route: "/b1/Items" },
+                key: "ItemCode", width: 160, cflConfig: cfl.salesItems(), linkConfig: { route: "/Items" },
                 onRowSelect: (row) => ({ ItemDescription: row.ItemName ?? null }),
               },
               { key: "ItemDescription" },

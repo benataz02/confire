@@ -267,7 +267,7 @@ describe("document mail", () => {
       expect((await s.bell("buyer")).filter((n) => n.type === "quotation.client.order")).toHaveLength(1);
       const [failed] = await s.bell("admin");
       expect(failed).toMatchObject({
-        type: "document.mail_failed", path: `/b1/Orders/${order.docEntry}`,
+        type: "document.mail_failed", path: `/Orders/${order.docEntry}`,
         params: { entity: "Orders", docNum: String(order.docNum), cardCode: s.company.cardCode },
       });
       expect(String(failed!.params.note)).toContain("RDR20009");

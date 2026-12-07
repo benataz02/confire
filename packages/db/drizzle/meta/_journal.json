@@ -302,6 +302,13 @@
       "when": 1796585036223,
       "tag": "0042_new_item_code",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796656736442,
+      "tag": "0043_quotation_draft_status",
+      "breakpoints": true
     }
   ]
 }

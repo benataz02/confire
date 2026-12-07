@@ -2,9 +2,8 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import {
-  db, configuration, journeyOf, movesFor, quotation, SAP_MADE,
-  type BlockLine, type DraftLine, type MoveKind, type Next, type Quotation, type QuotationHeader, type Step,
-  type StepKey, type ViewLine,
+  db, configuration, movesFor, quotation, SAP_MADE,
+  type BlockLine, type DraftLine, type Quotation, type QuotationHeader, type StepKey, type ViewLine,
 } from "@confire/db";
 import { liveEngine } from "../configurator/config-project.ts";
 import { buildQuoteLines, CONFIG_UDF, type ConfigurationRow } from "../configurator/config-quote.ts";
@@ -35,21 +34,18 @@ export type QuotationView = {
   docEntry: number | null;
   docNum: number | null;
   posted: boolean;
-  /** SAP has not closed it (a draft is open) */
-  open: boolean;
   header: QuotationHeader & { DocTotal?: number; DocumentStatus?: string };
   lines: ViewLine[];
   step: string | null;
   clientPrivate: boolean;
   fromPortal: boolean;
-  /** what post / update take (post.ts quotationCommandId): staff's, on a quotation with a side */
+  /** what post takes (post.ts quotationCommandId): staff's, on a draft */
   commandId: string | null;
-  etag: string | null;
   updatedAt: string | null;
-  moves: { to: StepKey; kind: MoveKind }[];
-  /** the step as a tag draws it, and the progress bar (journeyOf): a SAP-made quotation with no side stands at quoted */
+  /** the answers the actor may give now (movesFor) */
+  moves: StepKey[];
+  /** the step as a tag draws it: a SAP-made quotation with no side stands at quoted */
   stepView: StepView;
-  journey: { step: number; next: Next; labels: Step[] };
 };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -109,10 +105,9 @@ const sapLine = (l: Record<string, unknown>): ViewLine => {
   };
 };
 
-/** SAP's lines in their order, each block's where its first line stands; a tag naming no block of this quotation
- *  (copied in the SAP client) shows as plain lines. A block SAP has no lines of (added after a reopen) goes
- *  last, with its live lines. ponytail: a block changed since the last quote shows SAP's lines until Update. */
-async function postedLines(tenantId: string, docLines: Record<string, unknown>[], blocks: ConfigurationRow[], parts: boolean): Promise<ViewLine[]> {
+/** SAP's lines in their order, with SAP's prices — the quotation as sent — each block's where its first line
+ *  stands; a tag naming no block of this quotation (copied in the SAP client) shows as plain lines. */
+function postedLines(docLines: Record<string, unknown>[], blocks: ConfigurationRow[]): ViewLine[] {
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const grouped = new Map<string, BlockLine[]>();
   const out: (ViewLine | string)[] = [];
@@ -128,22 +123,18 @@ async function postedLines(tenantId: string, docLines: Record<string, unknown>[]
     }
     grouped.get(tag)!.push(blockLine(l));
   }
-  // SAP's own lines carry SAP's prices: the quotation as sent. A block not in it yet shows its live parts to staff.
-  const missing = await Promise.all(blocks.filter((b) => !grouped.has(b.id)).map((b) => liveBlock(tenantId, b, parts)));
-  return [...out.map((x) => (typeof x === "string" ? blockView(byId.get(x)!, grouped.get(x)!) : x)), ...missing];
+  return out.map((x) => (typeof x === "string" ? blockView(byId.get(x)!, grouped.get(x)!) : x));
 }
 
 const blocksOf = (quotationId: string) => db.select().from(configuration).where(eq(configuration.quotationId, quotationId))
   .orderBy(asc(configuration.createdAt), asc(configuration.id));
 
-/** What the actor may do from here, and where the quotation stands. A SAP-made quotation with no side yet is
- *  judged as one at `quoted`, where its side starts unless its documents took it further (then the move is
- *  refused, naming the step). */
+/** What the actor may answer from here, and where the quotation stands. A SAP-made quotation with no side yet is
+ *  judged as one at `quoted`, where its side starts: nobody answers it. */
 async function stepOf(tenantId: string, side: Quotation | undefined, actor: Actor) {
-  const turn = actor.side === "external" ? "client" : "staff";
   const state = side ? await stateOf(db, side) : SAP_MADE;
   const lc = await lifecycleFor(db, tenantId, state);
-  return { moves: movesFor(lc, state, turn), stepView: stepViewOf(state), journey: journeyOf(lc, state) };
+  return { moves: movesFor(lc, state, actor.side === "external" ? "client" : "staff"), stepView: stepViewOf(state) };
 }
 
 /**
@@ -179,10 +170,7 @@ export async function quotationView(
       if (!b) console.warn(`[quotations] ${side!.id}: block line ${l.configId} names no block`);
       return b ? [liveBlock(tenantId, b, parts)] : [];
     }));
-    return {
-      ...(await common(side)), docEntry: null, docNum: null, posted: false, open: true,
-      header: side.draft.header, lines, etag: null,
-    };
+    return { ...(await common(side)), docEntry: null, docNum: null, posted: false, header: side.draft.header, lines };
   }
 
   const conn = await tenantConnector(tenantId);
@@ -212,9 +200,8 @@ export async function quotationView(
       id: null, step: null, clientPrivate: false, fromPortal: false, updatedAt: null, commandId: null,
       ...(await stepOf(tenantId, undefined, actor)),
     }),
-    docEntry, docNum: num(doc.DocNum), posted: true, open: status === "bost_Open",
+    docEntry, docNum: num(doc.DocNum), posted: true,
     header: { ...sapHeader(doc), ...(num(doc.DocTotal) === null ? {} : { DocTotal: num(doc.DocTotal)! }), ...(status ? { DocumentStatus: status } : {}) },
-    lines: await postedLines(tenantId, (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [], blocks, parts),
-    etag: res.etag ?? null,
+    lines: postedLines((doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [], blocks),
   };
 }

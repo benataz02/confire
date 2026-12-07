@@ -219,6 +219,8 @@ export type HeaderActionContext = {
   formData: Row;
   isEditMode: boolean;
   isNew: boolean;
+  /** unsaved edits: an action that writes the record itself would make them a stale save */
+  dirty: boolean;
   constraints: EntityConstraints | undefined;
 };
 
@@ -282,6 +284,8 @@ export type FormContext = {
   formData: Row;
   isEditMode: boolean;
   isNew: boolean;
+  /** unsaved edits */
+  dirty: boolean;
   updateField: (key: string, value: unknown) => void;
   /** one edit over several fields */
   update: (fn: (r: Row) => Row) => void;

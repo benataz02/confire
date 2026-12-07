@@ -140,7 +140,7 @@ quotation with Confire's side joined (picked)**.
 
 ### 5.2 The quotation form and its lines
 
-One form for both apps: the declared Quotations object page (`features/b1/documents.tsx`, the
+One form for both apps: the declared Quotations object page (`features/docs/documents.tsx`, the
 shared `ObjectPage`), its `UiSource` reading the Confire draft before posting and SAP after. Any
 SAP quotation opens in it, however it was made.
 
@@ -169,7 +169,7 @@ Valid to  6 Jan 2027               Customer ref.   PO-8812
 - **Configured block**: Add configured product picks a model (portal: published models) and opens
   the configurator on a new configuration of this quotation. The block's lines are read-only in
   the form and rebuilt from the configuration whenever read (`buildQuoteLines`), as the quote page
-  does today. Edit opens `…/quotations/$id/configurations/$cid` (today's `ConfigProcessPage`).
+  does today. Edit opens `…/quotations/drafts/$id/configurations/$cid` (today's `ConfigProcessPage`).
   Duplicate a block within its quotation; Remove deletes the configuration.
 - Header: `ENTITY_PROFILES.Quotations.editable` as today (CardCode, dates, Comments,
   SalesPersonCode, DocCurrency, NumAtCard). A portal customer edits NumAtCard and Comments only.
@@ -277,11 +277,16 @@ lines' descendants (orders, deliveries, invoices, Beas work orders and reclamati
 
 - Nav: **Quotations** replaces Configurations, Requests and the SAP Quotations entity page: drafts
   first (Confire, `client_private` excluded), then every SAP quotation newest first (the existing
-  B1 list), with Confire's columns (step) joined per page by DocEntry. A step filter narrows the
-  list to quotations with a Confire side; the board shows those only. Filters: step, customer,
-  mine, from portal.
+  B1 list). The list shows no step column: a draft's DocumentStatus is `draft`, Confire's value
+  beside SAP's (Open, Closed); the seeded Open views list `draft` and Open, and SAP is never asked
+  for `draft`. The step is on the board and the quotation's page. The API keeps a `Step` filter,
+  which narrows the list to quotations with a Confire side; the board shows those only. Filters:
+  status, customer, mine, from portal.
 - The quotation page: the form, the progress bar and the timeline with files (the shared project
   page of `2026-11-06-client-project-page-design.md`). A block opens its configurator page.
+  Staff see the timeline only when the customer is on the portal (`quotations.get`'s `onPortal`:
+  made there, or its CardCode has a `portal_company`): a conversation needs someone on the other
+  side. The progress bar keeps its dates either way.
 - Gone: the standalone Configurations list, Copy to Quotation from it, `configurations/new`,
   `configurations/quote`, `QuoteCreatePage`, `RequestOverview`'s Reassign. Duplicating a quotation
   copies its draft (or, posted, its SAP header and plain lines) and blocks into a new draft.

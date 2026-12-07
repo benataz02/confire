@@ -170,7 +170,7 @@ export function useObjectRecord(o: RecordOptions) {
     shouldBlockFn: async ({ current, next }) => {
       const { o: opts, isNew: fresh, dirty: d } = latest.current;
       // Same record page (a search param, the section tab): not leaving. Not so for create mode:
-      // it lives on the list's own path (`/b1/X#create`), so going to `/b1/X` IS leaving.
+      // it lives on the list's own path (`/X#create`), so going to `/X` IS leaving.
       const here = opts.sameRecord ? opts.sameRecord(current.pathname, next.pathname) : !fresh && current.pathname === next.pathname;
       if (here || !d || saving.current) return false;
       return !(await confirm({ title: t("UI_DISCARD_TITLE"), message: t("UI_DISCARD_LEAVE"), actionText: t("UI_DISCARD"), destructive: true }));

@@ -33,7 +33,7 @@ export function PostQuotationCard({ out, ctx }: { out: PostQuotationOut; ctx: Ca
   if ("posted" in out) return <Text style={MUTED}>{out.note}</Text>;
   const done = "written" in out ? out.written : posted;
   if (done) {
-    const open = () => void navigate({ to: "/$slug/quotations/sap/$docEntry", params: { docEntry: String(done.docEntry) } });
+    const open = () => void navigate({ to: "/$slug/$entity/$key", params: { entity: "Quotations", key: String(done.docEntry) } });
     return (
       <ObjectCard title={t("ASSISTANT_QUOTE_POSTED", String(done.docNum ?? done.docEntry))} onOpen={open}
         actions={<Button onClick={open}>{t("ASSISTANT_CARD_OPEN")}</Button>} />
@@ -56,7 +56,7 @@ export function PostQuotationCard({ out, ctx }: { out: PostQuotationOut; ctx: Ca
   const open = ctx.answer === undefined && !error?.final;
   return (
     <ObjectCard title={p.title} subtitle={t("ASSISTANT_B1_PROPOSAL")}
-      onOpen={() => void navigate({ to: "/$slug/quotations/$id", params: { id: p.id } })}
+      onOpen={() => void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: p.id } })}
       actions={open ? (
         <>
           <Button design="Emphasized" disabled={ctx.busy || posting.isPending} onClick={post}>{t("ASSISTANT_B1_POST")}</Button>

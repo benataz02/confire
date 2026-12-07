@@ -6,7 +6,7 @@
 export type RouteContext = { routeId: string; params: Record<string, string>; configId: string | null };
 
 /** A configured block's page: `$cid` is its configuration. */
-const BLOCK = "/$slug/quotations/$id_/configurations/$cid";
+const BLOCK = "/$slug/quotations/drafts/$id_/configurations/$cid";
 
 export function routeContext(matches: { routeId: string; params: Record<string, string> }[]): RouteContext {
   const deepest = matches.at(-1);

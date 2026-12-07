@@ -13,7 +13,7 @@ Confire (`config_project.b1DocEntry`); SAP itself knows nothing about configurat
 ## Goals
 
 - Configurations list: a **Copy to ▾ → Quotation** action on the selection (1…n rows), the look of
-  the B1 documents' `CopyTo` (`apps/app/src/features/b1/documents.tsx`).
+  the B1 documents' `CopyTo` (`apps/app/src/features/docs/documents.tsx`).
 - Configurations list: a **Picked** column (yes/no) — whether the configuration's candidates are
   picked. A lone candidate counts as picked (nothing to choose; see below).
 - **n configurations → 1 quotation.** Every quotation line says which configuration it came from:

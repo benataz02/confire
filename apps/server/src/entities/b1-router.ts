@@ -161,7 +161,7 @@ function proposalOf(p: Prepared): Proposal {
 }
 
 const linkOf = (entity: string, key: Key | null) =>
-  key === null ? null : `/b1/${entity}/${encodeURIComponent(typeof key === "object" ? JSON.stringify(key) : String(key))}`;
+  key === null ? null : `/${entity}/${encodeURIComponent(typeof key === "object" ? JSON.stringify(key) : String(key))}`;
 
 function written(p: Posted) {
   const docNum = p.row.DocNum;

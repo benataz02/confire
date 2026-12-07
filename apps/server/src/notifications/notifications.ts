@@ -19,7 +19,7 @@ export type Audience = "staff" | "client";
 /** One row of a user's settings table, in its order. Labels are each SPA's (`NOTIF_<ID>`), so adding
  *  an event is an entry here, its i18n keys and a producer call — no schema change, no backfill. */
 export const NOTIFICATION_TYPES = [
-  // A customer sent its draft, or answered the quote (accepted it, asked for changes). To the quotation's sales
+  // A customer sent its draft, or answered the quote (accepted or declined it). To the quotation's sales
   // employee, else every staff member (notify.ts salesStaff); the comment and file types too.
   { id: "quotation.moved", audience: "staff", group: "portal" },
   { id: "quotation.comment", audience: "staff", group: "portal" },
@@ -27,7 +27,7 @@ export const NOTIFICATION_TYPES = [
   // A Beas reclamation opened on a quotation's delivery or invoice — whoever made the quotation.
   { id: "reclamation.opened", audience: "staff", group: "portal" },
   { id: "client.onboarded", audience: "staff", group: "portal" },
-  // Staff moved the customer's quotation (accepted, declined, reopened it). To every seat at its company.
+  // Staff recorded the customer's answer, or declined the draft it sent. To every seat at its company.
   { id: "quotation.client.moved", audience: "client", group: "portal" },
   { id: "quotation.client.quoted", audience: "client", group: "portal" },
   { id: "quotation.client.comment", audience: "client", group: "portal" },

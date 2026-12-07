@@ -4,7 +4,7 @@ import { DOCUMENT_STATUS, documentStatusText, statusState } from "@confire/ui/fo
 import { formatDate } from "@confire/ui/format/format.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { entityPath } from "@confire/ui/shell/navigation.ts";
-import { quotationName } from "../../quotations/name.ts";
+import { quotationName } from "../../docs/quotations/name.ts";
 
 // A tool's output as card rows (pure; every label through `t`). The rows are the server's: a card
 // draws them, it never asks the model for them.
@@ -31,7 +31,7 @@ export function quotationItems(out: Page<QuotationRow>, t: T): ListCardData {
       description: join(r.CardName as string | null, r.NumAtCard as string | null),
       ...(r.stepView ? { info: stepLabel(r.stepView, t), infoState: r.stepView.state }
         : typeof r.DocTotal === "number" ? { info: money(r.DocTotal, r.DocCurrency ? String(r.DocCurrency) : undefined) } : {}),
-      link: { to: r.DocEntry == null ? `/quotations/${String(r.QuotationId)}` : `/quotations/sap/${String(r.DocEntry)}` },
+      link: { to: r.DocEntry == null ? `/quotations/drafts/${String(r.QuotationId)}` : `/Quotations/${String(r.DocEntry)}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,
@@ -42,8 +42,7 @@ const date = (v: unknown) => formatDate(typeof v === "string" || v instanceof Da
 
 /** SAP rows. A link only where `canOpen` says the reader may open the page. */
 export function documentItems(entity: string, out: Page<Record<string, unknown>>, canOpen: (route: string) => boolean, t: T): ListCardData {
-  // A SAP quotation opens on the Quotations page.
-  const route = entity === "Quotations" ? "/quotations/sap" : `/b1/${entity}`;
+  const route = `/${entity}`;
   const may = canOpen(route);
   const items = out.rows.map((r, i): CardRow => {
     if (entity === "BusinessPartners") {

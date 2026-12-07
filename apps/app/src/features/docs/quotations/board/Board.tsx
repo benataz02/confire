@@ -2,7 +2,7 @@ import { useEffect, useMemo, type ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bar, BusyIndicator, Card, Icon, MessageStrip, ObjectStatus, Title } from "@ui5/webcomponents-react";
-import { lifecycleOf, movesFor, stepColor, stepState, type Step } from "@confire/db/lifecycle";
+import { lifecycleOf, stepColor, stepState, type Step } from "@confire/db/lifecycle";
 import { retryError } from "@confire/ui/feedback/confirm.ts";
 import { formatDate, parseIsoDate } from "@confire/ui/format/format.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
@@ -10,19 +10,18 @@ import { money } from "@confire/ui/format/money.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { stepCountLabel, stepLabel, type StepView } from "@confire/ui/timeline/stepView.ts";
 import type { ListQuery } from "@confire/ui/types.ts";
-import { orpc, useCurrency } from "../../../orpc.ts";
-import { useI18n } from "../../../i18n.ts";
+import { orpc, useCurrency } from "../../../../orpc.ts";
+import { useI18n } from "../../../../i18n.ts";
 import { quotationName } from "../name.ts";
-import { MoveMenu, useMoveTo } from "./MoveMenu.tsx";
 
-// The quotations as a board (quotations spec §5.8): every quotation Confire has a side of, in a column per step,
-// each card with its Move to. Columns are the lifecycle's active steps, the lost one last; a fixed step's cards
-// move only with their documents, so they have no menu (quoted aside: staff may reopen or decline it, as
-// movesFor says). The Quotations list draws it behind `?view=board`, in the grid's place under the list's own
-// filter bar: the cards are the list's filters.
+// The quotations as a board (quotations spec §5.8): every quotation Confire has a side of, in a column per step.
+// Columns are the lifecycle's active steps, the lost one last. A card opens its quotation — a draft its page, a
+// posted one its SAP record — where its actions are: SAP's documents move the steps, and a portal customer's answer
+// is recorded from Copy to. The Quotations list draws it behind `?view=board`, in the grid's place under the list's
+// own filter bar: the cards are the list's filters.
 
 type BoardCard = {
-  id: string; name: string; step: string; portal: boolean; posted: boolean; customer: string | null;
+  id: string; name: string; step: string; docEntry: number | null; customer: string | null;
   value: number | null; inStep: number | null; stepView: StepView;
 };
 
@@ -63,7 +62,7 @@ export function Board({ title, query, toggle }: {
     enabled: !!query,
   });
   const cards: BoardCard[] = useMemo(() => (rows.data?.rows ?? []).map((r) => ({
-    id: r.QuotationId, name: quotationName(t, r), step: r.Step, portal: r.FromPortal, posted: r.DocEntry !== null,
+    id: r.QuotationId, name: quotationName(t, r), step: r.Step, docEntry: r.DocEntry,
     customer: r.CardName, value: r.DocTotal, inStep: r.inStep, stepView: r.stepView,
   // eslint-disable-next-line react-hooks/exhaustive-deps -- t: the bundle's words, stable per language
   })), [rows.data, i18n]);
@@ -82,7 +81,6 @@ export function Board({ title, query, toggle }: {
       .then((retry) => { if (retry) void progress.refetch(); });
   }, [progress.errorUpdatedAt]);
 
-  const mover = useMoveTo();
   // The reachable steps, plus any step cards still stand on (a Beas step once Beas is gone).
   const beas = rows.data?.beas ?? false;
   const all = lifecycleOf({ beas: true });
@@ -90,7 +88,7 @@ export function Board({ title, query, toggle }: {
   const steps = lifecycle.steps;
   const columns = [...steps.filter((s) => s.outcome !== "lost"), ...steps.filter((s) => s.outcome === "lost")];
   const label = (s: Step) => stepLabel(s, (k) => ui.getText(k));
-  const error = rows.error ?? mover.error;
+  const error = rows.error;
 
   return (
     // The list frame's whole height: the bar, then the columns, which scroll sideways as a strip and
@@ -128,34 +126,27 @@ export function Board({ title, query, toggle }: {
               </header>
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.375rem 0.5rem 0.5rem" }}>
                 {here.map((c) => {
-                  const moves = movesFor(lifecycle, {
-                    step: c.step, clientPrivate: false, fromPortal: c.portal, posted: c.posted, entered: null, submitted: null,
-                  }, "staff");
                   const due = dueStatus(progress.data?.due[c.id]);
                   // The walk still out: a shimmer where an ordered or in-production card's date will land (dueOf's steps).
                   const dating = progress.isLoading && (c.step === "ordered" || c.step === "in_production");
                   return (
-                    // One part: the title is the card's button, stretched over it (global.css' confire-board-card),
-                    // the Move menu above. Who and how much, then when it is due and days in step.
+                    // One part: the title is the card's button, stretched over it (global.css' confire-board-card).
+                    // Who and how much, then when it is due and days in step.
                     <Card key={c.id} accessibleName={c.name}>
                       <div className="confire-board-card confire-board-card-body" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                         <div style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
                               <button type="button" className="confire-board-card-open"
-                                onClick={() => void navigate({ to: "/$slug/quotations/$id", params: { id: c.id } })}>
+                                onClick={() => void (c.docEntry === null
+                                  ? navigate({ to: "/$slug/quotations/drafts/$id", params: { id: c.id } })
+                                  : navigate({ to: "/$slug/$entity/$key", params: { entity: "Quotations", key: String(c.docEntry) } }))}>
                                 {c.name}
                               </button>
                               {c.value != null ? <span className="confire-board-small" style={{ flex: "none" }}>{money(c.value, currency)}</span> : null}
                             </div>
                             {c.customer ? <span className="confire-board-small">{c.customer}</span> : null}
                           </div>
-                          {moves.length ? (
-                            <div className="confire-board-card-action">
-                              <MoveMenu compact moves={moves} lifecycle={lifecycle} disabled={mover.pending}
-                                onMove={(to) => void mover.run({ id: c.id }, to, { lifecycle }).catch(() => {})} />
-                            </div>
-                          ) : null}
                         </div>
                         {due || dating || c.inStep != null ? (
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>

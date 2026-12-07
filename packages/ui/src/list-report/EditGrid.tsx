@@ -65,7 +65,7 @@ export async function validateCflCells(
  *  focused cell — caret moves and the value help's type-ahead included — and Enter selects the row.
  *  Grid has no useF2CellEdit (the hook that turns that off while editing), so a cell stops them
  *  before they reach the table. */
-const ownKeys = (e: KeyboardEvent) => e.stopPropagation();
+export const ownKeys = (e: KeyboardEvent) => e.stopPropagation();
 
 /** The array position each grid row carries, so a cell and the selection name the line they mean. */
 const IDX = "#i";

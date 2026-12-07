@@ -15,8 +15,8 @@ import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import type { Row, Section } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { client, meQuery, orpc, useCurrency } from "../../../../orpc.ts";
-import { b1Label } from "../../../../features/b1/localize.ts";
-import { quotationName } from "../../../../features/quotations/name.ts";
+import { b1Label } from "../../../../features/docs/localize.ts";
+import { quotationName } from "../../../../features/docs/quotations/name.ts";
 import { ActivityComposer, ActivityTimeline, dateOnly, useCrmInvalidate, useT, type ActivityRow, type T } from "../../../../features/crm/shared.tsx";
 import { DealMoveMenu, useMoveDeal } from "../../../../features/crm/DealBoard.tsx";
 import { AfterCallActions } from "../../../../features/crm/Prospecting.tsx";
@@ -73,7 +73,7 @@ function DealPage({ d }: { d: Detail }) {
   const unlink = useMutation(orpc.crm.deals.unlink.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_UNLINKED")); } }));
   // A draft for the deal's company (its CardCode when the company has one), opened at once.
   const newQuotation = useMutation(orpc.crm.deals.newQuotation.mutationOptions({
-    onSuccess: (r) => { invalidate(); void navigate({ to: "/$slug/quotations/$id", params: { id: r.id } }); },
+    onSuccess: (r) => { invalidate(); void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: r.id } }); },
   }));
   const remove = useMutation(orpc.crm.deals.remove.mutationOptions({
     onSuccess: () => { invalidate(); toast(t("CRM_DEAL_DELETED")); void navigate({ to: "/$slug/crm/deals", ignoreBlocker: true }); },
@@ -179,7 +179,7 @@ function DealQuotations({ d, unlink, create }: {
         <article key={c.id} className="confire-crm-person">
           <header>
             <div>
-              <Link onClick={() => void navigate({ to: "/$slug/quotations/$id", params: { id: c.id } })}>
+              <Link onClick={() => void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: c.id } })}>
                 {quotationName(t, { DocNum: c.docNum, DocDate: c.docDate })}
               </Link>
               <Text className="confire-crm-muted">{[c.cardName, c.numAtCard].filter(Boolean).join(" · ")}</Text>
@@ -215,7 +215,7 @@ function Documents({ quotationId }: { quotationId: string }) {
         const text = `${b1Label(doc.entity, t)} ${doc.docNum}`;
         return doc.entity === "Workorder" || doc.entity === "Reclamation"
           ? <Text key={`${doc.entity}:${doc.docEntry}`}>{text}</Text>
-          : <EntityLink key={`${doc.entity}:${doc.docEntry}`} route={doc.entity === "Quotations" ? "/quotations/sap" : `/b1/${doc.entity}`} target={String(doc.docEntry)}>{text}</EntityLink>;
+          : <EntityLink key={`${doc.entity}:${doc.docEntry}`} route={`/${doc.entity}`} target={String(doc.docEntry)}>{text}</EntityLink>;
       })}
     </div>
   );

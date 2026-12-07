@@ -23,7 +23,7 @@ The owner wants **two** ways, not three:
   and table pages). Save sends the changed fields. No ETag for models.
 - **Autosave**: the configurator only.
 
-And **one way to declare a page**: the model builder is declared like `apps/app/src/features/b1/documents.tsx`
+And **one way to declare a page**: the model builder is declared like `apps/app/src/features/docs/documents.tsx`
 (sections, subsections, groups, fields, templates as data) and rendered by the shared shell, not
 hand-built.
 

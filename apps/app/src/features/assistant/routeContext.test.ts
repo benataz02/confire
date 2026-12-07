@@ -12,12 +12,11 @@ test("the deepest match wins", () => {
 });
 
 test("a configured block's page carries its configuration", () => {
-  expect(routeContext([m("/$slug"), m("/$slug/quotations/$id_/configurations/$cid", { id: "q1", cid: "c1" })]).configId).toBe("c1");
+  expect(routeContext([m("/$slug"), m("/$slug/quotations/drafts/$id_/configurations/$cid", { id: "q1", cid: "c1" })]).configId).toBe("c1");
 });
 
 test("a quotation's page, lists and the model builder carry none", () => {
-  expect(routeContext([m("/$slug/quotations/$id", { id: "q1" })]).configId).toBeNull();
-  expect(routeContext([m("/$slug/quotations/sap/$docEntry", { docEntry: "41" })]).configId).toBeNull();
+  expect(routeContext([m("/$slug/quotations/drafts/$id", { id: "q1" })]).configId).toBeNull();
   expect(routeContext([m("/$slug/reports/$id", { id: "r1" })]).configId).toBeNull();
   expect(routeContext([m("/$slug/models/$id", { id: "m1" })]).configId).toBeNull();
   expect(routeContext([])).toEqual({ routeId: "/", params: {}, configId: null });

@@ -119,21 +119,23 @@ const OPEN_DOC = { DocumentStatus: ["bost_Open"] };
 const ACTIVE = { Frozen: ["tNO"] };
 const MINE = { mine: ["yes"] };
 // Open first: a document list opens on what is still to do.
-const DOCUMENTS = [
-  ["Open", seeded(OPEN_DOC, NEWEST)],
+const documents = (open: ViewState["filterValues"]) => [
+  ["Open", seeded(open, NEWEST)],
   ["All", seeded({}, NEWEST)],
-  ["Assigned to me", seeded({ ...OPEN_DOC, ...MINE }, NEWEST)],
+  ["Assigned to me", seeded({ ...open, ...MINE }, NEWEST)],
 ] as const;
+const DOCUMENTS = documents(OPEN_DOC);
 
 /** Every workspace's starting views: shared rows, the first of each table its default (the list
  *  shows them by name, so the order says nothing else), which
  *  replaces the declared Standard (`useViews`). `mine` is no column: each list's server reads it
  *  per caller — the sales employee the user picked (`withMine`); the staff app's Quotations list is
- *  `b1:Quotations`, drafts and all. Migrations 0016 and 0030 gave them to the workspaces made before (0033 took
+ *  `b1:Quotations`, drafts and all. Migrations 0016, 0030 and 0043 gave them to the workspaces made before (0033 took
  *  Stalled away again); keep them in step.
  *  The names are stored in English and shown translated while unchanged (`viewLabel`, @confire/ui). */
 export const SEEDED_VIEWS: Record<string, readonly (readonly [string, ViewState])[]> = {
-  "b1:Quotations": DOCUMENTS,
+  // A draft is Confire's DocumentStatus (quotations/router.ts): still to do, so open.
+  "b1:Quotations": documents({ DocumentStatus: ["draft", "bost_Open"] }),
   "b1:Orders": DOCUMENTS,
   "b1:DeliveryNotes": DOCUMENTS,
   "b1:BusinessPartners": [

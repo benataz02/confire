@@ -209,11 +209,14 @@ describe("drafts", () => {
     expect(await codeOf(removeBlock(tenantId, id, staff, configId))).toBe("NOT_FOUND");
   });
 
-  test("a posted quotation is not deleted; a draft goes with its blocks", async () => {
+  test("a posted quotation is not deleted, duplicated or edited; a draft goes with its blocks", async () => {
     const { tenantId } = await makeTenant();
     const staff = await staffOf(tenantId);
+    // Even one left at draft (a reopen before there were none): a posted quotation is SAP's.
     const posted = await makeQuotation(tenantId, { b1DocEntry: 7, step: "draft" });
-    expect(await codeOf(deleteDraft(tenantId, posted.id, staff))).toBe("BAD_REQUEST");
+    expect(await codeOf(deleteDraft(tenantId, posted.id, staff))).toBe("CONFLICT");
+    expect(await codeOf(duplicateQuotation(tenantId, posted.id, staff, { blocks: true }))).toBe("BAD_REQUEST");
+    expect(await codeOf(addBlock(tenantId, posted.id, staff, { modelId: await testModel(tenantId), name: "A" }))).toBe("CONFLICT");
 
     const { id } = await createDraft(tenantId, staff);
     await addBlock(tenantId, id, staff, { modelId: await testModel(tenantId), name: "A" });
@@ -246,32 +249,5 @@ describe("drafts", () => {
     expect(block!.name).toBe("A");
     expect(await codeOf(duplicateQuotation(tenantId, id, client, { blocks: true }))).toBe("FORBIDDEN");
   });
-
-  test("a posted quotation duplicates from SAP's header and plain lines, its blocks where their lines were", async () => {
-    const { tenantId } = await makeTenant();
-    const staff = await staffOf(tenantId);
-    const agent = startMockAgent();
-    await connectTenant(tenantId, agent);
-    const posted = await makeQuotation(tenantId, { b1DocEntry: 41 });
-    const [cfg] = await db.insert(configuration).values({ tenantId, quotationId: posted.id, modelId: await testModel(tenantId), name: "A", createdBy: "t" })
-      .returning({ id: configuration.id });
-    agent.store.Quotations = [{
-      DocEntry: 41, DocNum: 941, CardCode: "C1", CardName: "Acme", DocDate: "2026-01-01", DocDueDate: "2026-02-01",
-      Comments: "hi", SalesPersonCode: -1, DocCurrency: "EUR", DocTotal: 100,
-      DocumentLines: [
-        { LineNum: 0, ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 200, UnitPrice: 1.2, U_CF_Config: null },
-        { LineNum: 1, ItemCode: "CFG", ItemDescription: "Cable", Quantity: 100, UnitPrice: 5, U_CF_Config: cfg!.id },
-        { LineNum: 2, ItemCode: "CFG", ItemDescription: "Cable", Quantity: 500, UnitPrice: 4, U_CF_Config: cfg!.id },
-      ],
-    }];
-    const copy = await quotationRow((await duplicateQuotation(tenantId, posted.id, staff, { blocks: true })).id);
-    const [block] = await blocksOf(copy.id);
-    expect(copy.draft!.header).toMatchObject({ CardCode: "C1", CardName: "Acme", Comments: "hi", DocCurrency: "EUR", DocDate: today() });
-    expect(copy.draft!.header.SalesPersonCode).toBeUndefined();
-    expect(copy.draft!.lines).toEqual([
-      { kind: "item", ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 200, UnitPrice: 1.2 },
-      { kind: "block", configId: block!.id },
-    ]);
-    agent.stop();
-  });
 });
+

@@ -59,7 +59,7 @@ describe("the quotation lifecycle", () => {
     expect(await codeOf(assertWritable(tenantId, id, staff))).toBe("NOT_FOUND");
     await submit(tenantId, id, client, { expectUpdatedAt: r.updatedAt });
     expect((await row(id)).clientPrivate).toBe(false);
-    expect(await assertWritable(tenantId, id, staff)).toEqual({ step: "draft", clientPrivate: false, posted: false, fromPortal: true });
+    expect(await assertWritable(tenantId, id, staff)).toEqual({ step: "draft", clientPrivate: false, fromPortal: true });
     // Sent: the customer's to read, staff's to edit.
     expect(await codeOf(assertWritable(tenantId, id, client))).toBe("CONFLICT");
     expect(await codeOf(submitNow(tenantId, id))).toBe("CONFLICT");
@@ -136,35 +136,43 @@ describe("the quotation lifecycle", () => {
     });
   });
 
-  test("the customer answers: accept is final, changes go back to draft", async () => {
+  test("the customer answers its own quotation: accepted or declined, final either way", async () => {
     const { tenantId } = await makeTenant();
-    const { id } = await makeQuotation(tenantId, { b1DocEntry: 41 });
+    const { id } = await makeQuotation(tenantId, { b1DocEntry: 41, fromPortal: true });
     // A posted quotation is the customer's only through the caller's live SAP check.
     expect(await codeOf(move(tenantId, id, "accepted", client))).toBe("NOT_FOUND");
     expect(await codeOf(move(tenantId, id, "accepted", client, { proven: "C2" }))).toBe("NOT_FOUND");
+    expect(await codeOf(move(tenantId, id, "draft", client, { proven: "C1" }))).toBe("CONFLICT"); // nothing goes back to draft
     await move(tenantId, id, "accepted", client, { proven: "C1" });
     expect((await row(id)).step).toBe("accepted");
-    expect(await messageOf(move(tenantId, id, "accepted", client, { proven: "C1" }))).toBe(t("QUOTE_ALREADY_ANSWERED"));
+    expect(await messageOf(move(tenantId, id, "declined", client, { proven: "C1" }))).toBe(t("QUOTE_ALREADY_ANSWERED"));
 
-    const other = await makeQuotation(tenantId, { b1DocEntry: 42 });
-    await move(tenantId, other.id, "draft", client, { proven: "C1", note: "Longer, please" });
-    expect(await row(other.id)).toMatchObject({ step: "draft", clientPrivate: false });
+    const other = await makeQuotation(tenantId, { b1DocEntry: 42, fromPortal: true });
+    await move(tenantId, other.id, "declined", client, { proven: "C1", note: "Too dear" });
     const [moved] = await eventsOf(other.id, "moved");
-    expect(moved!.payload).toEqual({ to: "draft", from: "quoted", by: "client" });
-    expect(moved!.note).toBe("Longer, please");
-    // Staff's turn now: the customer has no move on a draft.
-    expect(await codeOf(move(tenantId, other.id, "accepted", client, { proven: "C1" }))).toBe("CONFLICT");
+    expect(moved!.payload).toEqual({ to: "declined", from: "quoted", by: "client" });
+    expect(moved!.note).toBe("Too dear");
+
+    // A quotation staff made is answered by its documents alone.
+    const staffs = await makeQuotation(tenantId, { b1DocEntry: 44 });
+    expect(await codeOf(move(tenantId, staffs.id, "accepted", client, { proven: "C1" }))).toBe("CONFLICT");
   });
 
-  test("staff move custom steps; fixed steps only by documents", async () => {
+  test("staff record a portal customer's answer, decline its sent draft, and move nothing else", async () => {
     const { tenantId } = await makeTenant();
-    const { id } = await makeQuotation(tenantId, { b1DocEntry: 43 });
-    expect(await codeOf(move(tenantId, id, "ordered", staff))).toBe("CONFLICT");
-    await move(tenantId, id, "draft", staff); // a reopen
-    expect(await assertWritable(tenantId, id, staff)).toEqual({ step: "draft", clientPrivate: false, posted: true, fromPortal: false });
-    expect(await codeOf(move(tenantId, id, "quoted", staff))).toBe("CONFLICT");
-    await move(tenantId, id, "declined", staff);
-    expect(await codeOf(assertWritable(tenantId, id, staff))).toBe("CONFLICT");
+    const own = await makeQuotation(tenantId, { b1DocEntry: 43 });
+    for (const to of ["ordered", "draft", "accepted", "declined"]) expect(await codeOf(move(tenantId, own.id, to, staff))).toBe("CONFLICT");
+    // A posted quotation is never a draft to edit again.
+    expect(await codeOf(assertWritable(tenantId, own.id, staff))).toBe("CONFLICT");
+
+    const answered = await makeQuotation(tenantId, { b1DocEntry: 45, fromPortal: true });
+    await move(tenantId, answered.id, "accepted", staff);
+    expect(await codeOf(move(tenantId, answered.id, "declined", staff))).toBe("CONFLICT");
+
+    const sent = await makeQuotation(tenantId, { fromPortal: true, cardCode: "C1" });
+    await move(tenantId, sent.id, "declined", staff, { note: "We don't make these" });
+    expect((await row(sent.id)).step).toBe("declined");
+    expect(await codeOf(assertWritable(tenantId, sent.id, staff))).toBe("CONFLICT");
   });
 
   test("enterFixed(quoted) freezes every block's inputs, clears the draft, and diffs each block", async () => {
@@ -175,7 +183,7 @@ describe("the quotation lifecycle", () => {
     await submitNow(tenantId, id);
     await db.update(configuration).set({ entries: { len: 5 } }).where(eq(configuration.id, a.configId));
     const quotedAt = new Date();
-    expect(await enterFixed(tenantId, id, "quoted", { docEntry: 7, docNum: 70, value: 100, mode: "created", company: TEST_COMPANY }, "s1",
+    expect(await enterFixed(tenantId, id, "quoted", { docEntry: 7, docNum: 70, value: 100, company: TEST_COMPANY }, "s1",
       { draft: null, b1DocEntry: 7, b1Company: TEST_COMPANY, quotedAt, ...listFieldsOf({ CardCode: "C1", DocNum: 70, DocTotal: 100 }) })).toBe(true);
     const r = await row(id);
     expect(r).toMatchObject({ draft: null, step: "quoted", b1DocEntry: 7, docNum: 70, docTotal: "100.0000", sapStepAt: null });

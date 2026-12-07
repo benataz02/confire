@@ -182,7 +182,7 @@ async function main(): Promise<void> {
       const [block] = await db.select({ candidates: configuration.candidates }).from(configuration).where(eq(configuration.id, configId));
       const value = (block!.candidates[0]?.perBatch ?? []).reduce((n, b) => n + b.outputs.batchTotal, 0);
       await enterFixed(tenantId, id, "quoted",
-        { docEntry: r.docEntry, docNum: r.docEntry, value, mode: "created", company: COMPANY_DB },
+        { docEntry: r.docEntry, docNum: r.docEntry, value, company: COMPANY_DB },
         staff.userId,
         { draft: null, b1DocEntry: r.docEntry, b1Company: COMPANY_DB, quotedAt: new Date(),
           ...listFieldsOf({ CardCode: CUSTOMER.cardCode, CardName: CUSTOMER.cardName, DocNum: r.docEntry, DocTotal: value, DocCurrency: "EUR" }) });

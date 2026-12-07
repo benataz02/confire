@@ -9,9 +9,8 @@ import {
   assertWritable, createQuotation, dbNow, listFieldsOf, lockWritable, staffVisible, stillWritable, type Actor,
 } from "../lifecycle/lifecycle.ts";
 import { loadModel } from "../configurator/config-project.ts";
-import { CONFIG_UDF } from "../configurator/config-quote.ts";
 import { agentRequester, DirectTransport } from "@confire/b1";
-import { agentTarget, tenantConnector, viaB1 } from "../sap/b1.ts";
+import { agentTarget } from "../sap/b1.ts";
 import { salesPersonOf } from "../views/ui-views.ts";
 import { copyName } from "../platform/copy-name.ts";
 import { t, type TextKey } from "../platform/i18n/index.ts";
@@ -19,8 +18,8 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 // A quotation while it is Confire's (spec 2026-12-06-quotations-design.md §5.1, §5.2): its draft — a header
 // with SAP's field names and typed lines — and its configured blocks' rows. The ONLY writer of `quotation.draft`
 // and the list fields before posting, and of `configuration` rows' create and remove; a block's content is the
-// configurator's procedures', its step lifecycle.ts'. Postgres only, but for one read on creation and the copy
-// of a posted quotation: a down SAP agent never stops drafting (§2).
+// configurator's procedures', its step lifecycle.ts'. Postgres only, but for one read on creation: a down SAP agent
+// never stops drafting (§2).
 //
 // Every write checks `assertWritable`, locks the quotation where it found it (`lockWritable`), and stamps
 // `updated_at` in the same statement as its own change.
@@ -126,7 +125,6 @@ export async function patchDraft(tenantId: string, id: string, actor: Actor, pat
     if (external && priced >= 0) throw bad("PATCH_NOT_EDITABLE", `${priced + 1}: UnitPrice`);
   }
   const w = await assertWritable(tenantId, id, actor);
-  if (w.posted) throw bad("DRAFT_POSTED");
   return db.transaction(async (tx) => {
     const row = await lockWritable(tx, tenantId, id, w);
     if (!row.draft) throw bad("DRAFT_POSTED");
@@ -164,10 +162,12 @@ export async function patchDraft(tenantId: string, id: string, actor: Actor, pat
   });
 }
 
-/** The draft's lines with `f` applied, or null when there is no draft (a posted quotation reopened: its
- *  blocks' lines are SAP's, rewritten by the update). */
-const withLines = (draft: QuotationDraft | null, f: (lines: DraftLine[]) => DraftLine[]) =>
-  draft && { ...draft, lines: f(draft.lines) };
+/** The draft's lines with `f` applied. A writable quotation is a draft (assertWritable); a row whose draft is gone
+ *  (posted meanwhile) fails here, never written as an empty draft. */
+const withLines = (draft: QuotationDraft | null, f: (lines: DraftLine[]) => DraftLine[]) => {
+  if (!draft) throw bad("DRAFT_POSTED");
+  return { ...draft, lines: f(draft.lines) };
+};
 
 /**
  * A configured block of a model, at its model's batch quantities: the configuration row and its line at the
@@ -191,9 +191,7 @@ export async function addBlock(tenantId: string, id: string, actor: Actor, o: {
 }
 
 /** A block removed: its configuration deleted, its line with it. Answers the quotation's new `updated_at`, the
- *  form's next `expectUpdatedAt`.
- *  On a reopened posted quotation (no draft) its lines stay in SAP, still tagged with its id, until the update
- *  (post.ts updateQuotation) drops them: a tag naming a block the quotation carried at its last quote. */
+ *  form's next `expectUpdatedAt`. */
 export async function removeBlock(tenantId: string, id: string, actor: Actor, configId: string): Promise<{ updatedAt: Date }> {
   const w = await assertWritable(tenantId, id, actor);
   return db.transaction(async (tx) => {
@@ -247,7 +245,6 @@ export async function duplicateBlock(tenantId: string, id: string, actor: Actor,
  */
 export async function deleteDraft(tenantId: string, id: string, actor: Actor): Promise<void> {
   const w = await assertWritable(tenantId, id, actor);
-  if (w.posted) throw bad("QUOTATION_POSTED_DELETE");
   if (actor.side === "internal" && w.fromPortal) throw bad("PORTAL_DELETE_DECLINE");
   const gone = await db.delete(quotation)
     .where(and(eq(quotation.id, id), eq(quotation.tenantId, tenantId), stillWritable(w), isNull(quotation.b1DocEntry)))
@@ -265,52 +262,21 @@ export const sapHeader = (doc: Record<string, unknown>): QuotationHeader => Obje
   return r.success && r.data !== undefined && !(k === "SalesPersonCode" && (r.data as number) < 0) ? [[k, r.data]] : [];
 }));
 
-/** A posted quotation as a draft: SAP's header fields and plain lines, one read, each block's line where its
- *  first SAP line was (`blockIds`: source block → copy). A block whose lines SAP lacks (added after a reopen)
- *  goes last. ponytail: a SAP line the draft cannot hold (a text line, a description over 100) is left out;
- *  keep it once drafts carry text lines. */
-async function draftOfPosted(tenantId: string, docEntry: number, company: string | null, blockIds: Map<string, string>) {
-  const conn = await tenantConnector(tenantId);
-  if (conn.companyDb !== company) throw new ORPCError("CONFLICT", { message: t("QUOTATION_OTHER_COMPANY", company ?? "?") });
-  const doc = (await viaB1(() => conn.b1.readEntity("Quotations", docEntry))).data as Record<string, unknown>;
-  const header = sapHeader(doc);
-  const lines: DraftLine[] = [];
-  const placed = new Set<string>();
-  for (const l of (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? []) {
-    const copy = blockIds.get(String(l[CONFIG_UDF] ?? ""));
-    if (copy) {
-      if (!placed.has(copy)) lines.push({ kind: "block", configId: copy });
-      placed.add(copy);
-      continue;
-    }
-    const r = DraftLineZ.safeParse({
-      kind: "item", ItemCode: l.ItemCode, ItemDescription: l.ItemDescription ?? "", Quantity: l.Quantity,
-      ...(typeof l.UnitPrice === "number" ? { UnitPrice: l.UnitPrice } : {}),
-    });
-    if (r.success) lines.push(r.data);
-  }
-  for (const copy of blockIds.values()) if (!placed.has(copy)) lines.push({ kind: "block", configId: copy });
-  return { header, lines };
-}
-
 /**
- * A new staff draft like this quotation: its header, newly dated, and its lines, each block a copy of the
- * source's — or, `blocks: false` (no Configurator), its plain lines only. A draft is copied as stored; a posted
- * quotation from SAP's own header and lines (one read).
+ * A new staff draft like this draft: its header, newly dated, and its lines, each block a copy of the source's —
+ * or, `blocks: false` (no Configurator), its plain lines only. A posted quotation is SAP's, copied there.
  */
 export async function duplicateQuotation(tenantId: string, id: string, actor: Actor, o: { blocks: boolean }): Promise<{ id: string }> {
   if (actor.side !== "internal") throw new ORPCError("FORBIDDEN");
   const [src] = await db.select().from(quotation)
     .where(and(eq(quotation.id, id), eq(quotation.tenantId, tenantId), staffVisible)).limit(1);
   if (!src) throw new ORPCError("NOT_FOUND");
+  if (!src.draft) throw bad("DRAFT_POSTED");
   const blocks = await db.select().from(configuration).where(eq(configuration.quotationId, id));
   const ids = new Map(blocks.map((b) => [b.id, crypto.randomUUID()]));
-  const draft: QuotationDraft = src.draft
-    ? { header: src.draft.header, lines: src.draft.lines.map((l) => (l.kind === "block" ? { ...l, configId: ids.get(l.configId)! } : l)) }
-    : await draftOfPosted(tenantId, src.b1DocEntry!, src.b1Company, ids);
-  const lines = o.blocks ? draft.lines : draft.lines.filter((l) => l.kind !== "block");
+  const lines = src.draft.lines.flatMap((l): DraftLine[] => (l.kind !== "block" ? [l] : o.blocks ? [{ ...l, configId: ids.get(l.configId)! }] : []));
   return db.transaction(async (tx) => {
-    const r = await createQuotation(tenantId, actor, { draft: { lines, header: { ...draft.header, ...freshDates() } } }, undefined, tx);
+    const r = await createQuotation(tenantId, actor, { draft: { lines, header: { ...src.draft!.header, ...freshDates() } } }, undefined, tx);
     if (o.blocks && blocks.length) await tx.insert(configuration).values(blocks.map((b) => copyOf(b, {
       id: ids.get(b.id)!, quotationId: r.id, name: b.name, createdBy: actor.userId,
     })));

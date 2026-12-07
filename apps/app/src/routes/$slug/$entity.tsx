@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, notFound, redirect, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, notFound, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageStrip, ToolbarButton } from "@ui5/webcomponents-react";
-import { client, orpc, useIsAdmin } from "../../../orpc.ts";
-import { useI18n } from "../../../i18n.ts";
+import { client, orpc, useIsAdmin } from "../../orpc.ts";
+import { useI18n } from "../../i18n.ts";
 import { canRead } from "@confire/db/sap-access";
-import { b1Feature } from "../../../features/b1/index.ts";
-import { b1Label, localizedB1Feature, useCodeNames } from "../../../features/b1/localize.ts";
+import { b1Feature } from "../../features/docs/index.ts";
+import { b1Label, localizedB1Feature, useCodeNames } from "../../features/docs/localize.ts";
 import { ListReport, ListReportSkeleton } from "@confire/ui/list-report/ListReport.tsx";
 import { viewsQuery } from "@confire/ui/views/views.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
@@ -17,12 +17,12 @@ import { useDetailView } from "@confire/ui/views/useDetailView.ts";
 import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { withMail } from "@confire/ui/feedback/mailToast.ts";
-import { useNotifyClient } from "../../../shell/NotifyClient.tsx";
+import { useNotifyClient } from "../../shell/NotifyClient.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
-import { CopyTo } from "../../../features/b1/documents.tsx";
-import { InviteNewClientDialog } from "../../../features/b1/BpPortal.tsx";
-import { t, title } from "../../../head.ts";
+import { CopyTo } from "../../features/docs/documents.tsx";
+import { InviteNewClientDialog } from "../../features/docs/BpPortal.tsx";
+import { t, title } from "../../head.ts";
 import type { EntityFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 // One declared B1 entity's list — or, with the `#create` fragment, its object page in create mode
@@ -30,13 +30,11 @@ import type { EntityFeature, ListQuery, Row } from "@confire/ui/types.ts";
 // `#copy`, a copy's draft (`?from=Orders&docs=1,2`, opened by Copy to). Only the declared features
 // have a page; any other entity set name goes home.
 
-export const Route = createFileRoute("/$slug/b1/$entity")({
+export const Route = createFileRoute("/$slug/$entity")({
   head: ({ params }) => title(b1Label(params.entity, t)),
-  beforeLoad: ({ params, context, location }) => {
-    // SAP's quotations are the Quotations page now (quotations spec §5.8): a new one is a draft there.
-    if (params.entity === "Quotations")
-      throw redirect(location.hash === "create" ? { to: "/$slug/quotations/new", params } : { to: "/$slug/quotations", params, search: location.search });
-    if (!b1Feature(params.entity)) throw redirect({ to: "/$slug", params });
+  beforeLoad: ({ params, context }) => {
+    // Every path under the tenant no other route takes lands here: one that names no SAP set is not found.
+    if (!b1Feature(params.entity)) throw notFound();
     // The server refuses the read anyway; this shows the not-found page instead of an error.
     if (!canRead(context.me.sap, params.entity)) throw notFound();
   },
@@ -57,7 +55,7 @@ function EntityPage() {
   const { entity } = Route.useParams();
   const i18n = useI18n();
   // The resolved location's hash, like the params: the pending one runs ahead of them, and Copy to's
-  // jump from /b1/Orders to /b1/DeliveryNotes#copy drew Orders' draft for one render.
+  // jump from /Orders to /DeliveryNotes#copy drew Orders' draft for one render.
   const hash = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).hash });
   // beforeLoad already checked the English registry. This copy is what the page draws.
   const feature = useMemo(
@@ -88,7 +86,7 @@ function EntityList({ feature }: { feature: EntityFeature }) {
       }),
       enabled: !!query && !!meta.data,
     },
-    { route: `/b1/${entity}`, keyOf: (r) => r[feature.keyField], create: meta.data?.writable ? true : undefined },
+    { route: `/${entity}`, keyOf: (r) => r[feature.keyField], create: meta.data?.writable ? true : undefined },
   );
   // The server never re-reads $metadata on its own (a UDF added in B1 waits for this button).
   const refresh = useMutation({
@@ -145,7 +143,7 @@ function EntityList({ feature }: { feature: EntityFeature }) {
 function EntityCreate({ feature }: { feature: EntityFeature }) {
   const i18n = useI18n();
   const open = useEntityNav();
-  const route = `/b1/${feature.entity}`;
+  const route = `/${feature.entity}`;
   const d = useDetailView({ entity: feature.entity, route, isNew: true });
   // Fresh per "Create and new": the epoch is what makes a new, empty record.
   const seed = useMemo(() => feature.detail.createDefaults?.() ?? {}, [feature, d.createEpoch]);
@@ -195,7 +193,7 @@ function EntityCopy({ feature }: { feature: EntityFeature }) {
     () => feature.detail.sections.map((s) => (s.table ? { ...s, table: { ...s.table, fixedRows: true } } : s)),
     [feature],
   );
-  const back = () => open(`/b1/${input.sourceEntity}`, input.docEntries.length === 1 ? input.docEntries[0] : undefined);
+  const back = () => open(`/${input.sourceEntity}`, input.docEntries.length === 1 ? input.docEntries[0] : undefined);
 
   if (draft.isPending) return <ObjectPageSkeleton />;
   if (draft.error) return <PageError error={draft.error} />;
@@ -223,9 +221,9 @@ function EntityCopy({ feature }: { feature: EntityFeature }) {
         const num = String(r.docNum ?? r.docEntry);
         toast(withMail(CREATED[r.entity] ? i18n.getText(CREATED[r.entity]!, num) : `${r.entity} ${num} created`, r.mail,
           (k, ...a) => i18n.getText(k, ...a)));
-        open(`/b1/${r.entity}`, r.docEntry);
+        open(`/${r.entity}`, r.docEntry);
       }}
       onLeave={back}
-      breadcrumbs={[{ text: b1Label(feature.entity, (k) => i18n.getText(k)), to: `/b1/${feature.entity}` }]} />
+      breadcrumbs={[{ text: b1Label(feature.entity, (k) => i18n.getText(k)), to: `/${feature.entity}` }]} />
   );
 }

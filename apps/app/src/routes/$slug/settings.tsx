@@ -13,7 +13,7 @@ import { CflField } from "@confire/ui/cfl/CflField.tsx";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
-import { PairingCode } from "../../features/b1/PairingCode.tsx";
+import { PairingCode } from "../../features/docs/PairingCode.tsx";
 import { Block } from "../../features/settings/Block.tsx";
 import { PortalDocFields } from "../../features/settings/PortalDocFields.tsx";
 import { PortalOnboarding } from "../../features/settings/PortalOnboarding.tsx";
@@ -174,7 +174,7 @@ function AgentBlocks() {
       </Block>
       {s?.paired ? (
         <Block id="agent-new-item" title={i18n.getText("ADMIN_GENERIC_NEW_ITEM")} subtitle={i18n.getText("ADMIN_GENERIC_NEW_ITEM_HELP")}>
-          <CflField config={{ dialogConfig: cfl.items() }} value={s.newItemCode} commitOnly link
+          <CflField config={{ dialogConfig: cfl.salesItems() }} value={s.newItemCode} commitOnly link
             accessibleName={i18n.getText("ADMIN_GENERIC_NEW_ITEM")} disabled={newItem.isPending}
             onValueChange={(v) => {
               const itemCode = typeof v === "string" && v.trim() ? v.trim() : null;

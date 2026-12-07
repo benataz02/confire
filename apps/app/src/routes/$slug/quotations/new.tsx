@@ -18,7 +18,7 @@ function NewQuotation() {
   const create = useMutation(orpc.quotations.create.mutationOptions({
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: orpc.quotations.key() });
-      void navigate({ to: "/$slug/quotations/$id", params: { id: r.id }, replace: true });
+      void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: r.id }, replace: true });
     },
   }));
   // Once per visit: StrictMode runs the effect twice on one instance, which keeps the ref.

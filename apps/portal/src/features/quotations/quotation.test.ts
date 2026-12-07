@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import type { ViewLine } from "@confire/db/schema";
 import { mayDraft, patchInput, quotationTitle, rightsOf } from "./quotation.ts";
 
-const draft = { posted: false, step: "draft", canEdit: true, canSubmit: true, canWithdraw: false, moves: [] };
-const quoted = { posted: true, step: "quoted", canEdit: false, canSubmit: false, canWithdraw: false, moves: [{ to: "accepted" }] };
+const draft = { posted: false, canEdit: true, canSubmit: true, canWithdraw: false, moves: [] };
+const quoted = { posted: true, canEdit: false, canSubmit: false, canWithdraw: false, moves: ["accepted", "declined"] };
 
 test("a viewer reads: no Add, no Save, no Submit, no answer; a buyer and an owner do all of it", () => {
   expect(rightsOf("viewer", draft)).toEqual({ edit: false, submit: false, withdraw: false, remove: false, answer: false, upload: false });
@@ -17,11 +17,11 @@ test("a viewer reads: no Add, no Save, no Submit, no answer; a buyer and an owne
   expect(mayDraft("buyer")).toBe(true);
 });
 
-test("a sent draft is no longer the customer's; a SAP-made quotation without a side is answered at quoted", () => {
+test("a sent draft is no longer the customer's; only a quotation with answers left is answered", () => {
   const sent = { ...draft, canEdit: false, canSubmit: false, canWithdraw: true };
   expect(rightsOf("buyer", sent)).toMatchObject({ edit: false, remove: false, withdraw: true, answer: false });
-  expect(rightsOf("buyer", { ...quoted, step: null }).answer).toBe(true);
-  expect(rightsOf("buyer", { ...quoted, step: "accepted", moves: [] }).answer).toBe(false);
+  // accepted, or a staff-made quotation: the server lists no answer
+  expect(rightsOf("buyer", { ...quoted, moves: [] }).answer).toBe(false);
 });
 
 test("Save sends what changed, guarded by the read the edits began on", () => {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configuration, DEFAULT_PRESETS, quotation, sapConnection } from "@confire/db";
+import { db, configModel, configuration, DEFAULT_PRESETS, portalCompany, quotation, sapConnection } from "@confire/db";
 import { quotationsRouter } from "./router.ts";
 import { router } from "../orpc/router.ts";
 import { fileRoutes } from "../files/files.ts";
@@ -19,6 +19,7 @@ const SCHEMA = {
   fields: [
     { name: "DocEntry", kind: "number", edmType: "Edm.Int32" }, { name: "DocNum", kind: "number", edmType: "Edm.Int32" },
     { name: "CardCode", kind: "string", edmType: "Edm.String" }, { name: "CardName", kind: "string", edmType: "Edm.String" },
+    { name: "DocumentStatus", kind: "enum", edmType: "SAPB1.BoStatus", options: [{ value: "O", label: "bost_Open" }, { value: "C", label: "bost_Close" }] },
   ],
 } as never;
 const Q = { query: { select: [], filter: [], orderby: [] } };
@@ -71,13 +72,23 @@ test("rows: drafts first, then SAP's quotations with their step", async () => {
   expect(agent.calls.length).toBe(reads);
 });
 
-test("the default Open view keeps posted sides beside the drafts, on the list's side filters and the board", async () => {
+test("a draft's DocumentStatus is draft; the default Open view keeps drafts and posted sides, on the list and the board", async () => {
   const w = await world();
   const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
   const quoted = await makeQuotation(w.tenantId, { b1DocEntry: 43, step: "quoted", cardCode: "C1" });
   const ordered = await makeQuotation(w.tenantId, { b1DocEntry: 44, step: "ordered", cardCode: "C1" });
-  // The seeded Open view (ui-views.ts DOCUMENTS) beside a side-only filter.
-  const open = { field: "DocumentStatus", op: "in" as const, value: ["bost_Open"] };
+  agent.store.Quotations = [sapDoc(45)];
+  // The seeded Open view (ui-views.ts SEEDED_VIEWS): SAP is asked for bost_Open alone, the drafts answer `draft`.
+  const open = { field: "DocumentStatus", op: "in" as const, value: ["draft", "bost_Open"] };
+  const list = await call(quotationsRouter.rows, { query: { ...Q.query, filter: [open] } }, w.ctx);
+  expect(list.sapError).toBeUndefined();
+  expect(list.rows.map((r) => [r.Key, r.DocumentStatus])).toEqual([[draft.id, "draft"], ["45", "bost_Open"]]);
+  // Drafts alone (the home tiles' link): no SAP call.
+  const reads = agent.calls.length;
+  const drafts = await call(quotationsRouter.rows, { query: { ...Q.query, filter: [{ field: "DocumentStatus", op: "eq", value: "draft" }] } }, w.ctx);
+  expect(drafts.rows.map((r) => r.QuotationId)).toEqual([draft.id]);
+  expect(agent.calls.length).toBe(reads);
+  // Beside a side-only filter.
   const page = await call(quotationsRouter.rows, { query: { ...Q.query, filter: [open, { field: "Step", op: "in", value: ["draft", "quoted", "ordered"] }] } }, w.ctx);
   expect(page.rows.map((r) => r.QuotationId).sort()).toEqual([draft.id, quoted.id].sort());
   const board = await call(quotationsRouter.board, { filter: [open] }, w.ctx);
@@ -94,14 +105,31 @@ test("the board takes the list's search", async () => {
   expect((await call(quotationsRouter.board, { search: "fag" }, w.ctx)).rows.map((r) => r.QuotationId)).toEqual([fagor.id]);
 });
 
-test("a comment on a SAP-made quotation creates its side", async () => {
+test("a SAP quotation's page reads its answers by DocEntry, a portal customer's only, writing nothing", async () => {
   const w = await world();
   agent.store.Quotations = [sapDoc(42)];
-  await call(quotationsRouter.timeline.comment, { docEntry: 42, note: "Called the buyer", internal: true }, w.ctx);
-  const [side] = await db.select().from(quotation).where(and(eq(quotation.tenantId, w.tenantId), eq(quotation.b1DocEntry, 42)));
-  expect(side).toMatchObject({ step: "quoted", cardCode: "C1", createdBy: w.owner.userId });
-  const { events } = await call(quotationsRouter.timeline.list, { id: side!.id }, w.ctx);
-  expect(events.map((e) => [e.kind, e.note, e.visibility])).toEqual([["created", null, "external"], ["comment", "Called the buyer", "internal"]]);
+  expect(await call(quotationsRouter.moves, { docEntry: 42 }, w.ctx)).toEqual({ id: null, moves: [] });
+  expect(await db.select().from(quotation).where(and(eq(quotation.tenantId, w.tenantId), eq(quotation.b1DocEntry, 42)))).toEqual([]);
+  const own = await makeQuotation(w.tenantId, { b1DocEntry: 43, cardCode: "C1" });
+  expect(await call(quotationsRouter.moves, { docEntry: 43 }, w.ctx)).toEqual({ id: own.id, moves: [] });
+  const portal = await makeQuotation(w.tenantId, { b1DocEntry: 44, cardCode: "C1", fromPortal: true });
+  expect(await call(quotationsRouter.moves, { docEntry: 44 }, w.ctx)).toEqual({ id: portal.id, moves: ["accepted", "declined"] });
+  await call(quotationsRouter.move, { id: portal.id, to: "accepted" }, w.ctx);
+  expect(await call(quotationsRouter.moves, { docEntry: 44 }, w.ctx)).toEqual({ id: portal.id, moves: [] });
+});
+
+test("onPortal: the timeline's flag, a portal draft's or a customer's with a portal company", async () => {
+  const w = await world();
+  const staffDraft = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  const portalDraft = await makeQuotation(w.tenantId, { fromPortal: true, cardCode: "C2" });
+  const posted = await makeQuotation(w.tenantId, { b1DocEntry: 42, cardCode: "C1" });
+  agent.store.Quotations = [sapDoc(42)];
+  expect((await call(quotationsRouter.get, { id: staffDraft.id }, w.ctx)).onPortal).toBe(false);
+  expect((await call(quotationsRouter.get, { id: posted.id }, w.ctx)).onPortal).toBe(false);
+  expect((await call(quotationsRouter.get, { id: portalDraft.id }, w.ctx)).onPortal).toBe(true);
+  await db.insert(portalCompany).values({ tenantId: w.tenantId, cardCode: "C1", cardName: "Fagor", cardType: "cCustomer" });
+  expect((await call(quotationsRouter.get, { id: staffDraft.id }, w.ctx)).onPortal).toBe(true);
+  expect((await call(quotationsRouter.get, { id: posted.id }, w.ctx)).onPortal).toBe(true);
 });
 
 test("blocks need the Configurator, quotations do not", async () => {
@@ -150,18 +178,6 @@ test("without Read on Quotations a quotation's blocks, files and block chat are 
   expect(b!.entries).toEqual({ material: "steel" });
 });
 
-test("a write by docEntry that is refused anyway leaves no side behind", async () => {
-  const w = await world();
-  agent.store.Quotations = [sapDoc(43)];
-  const { modelId } = await w.block((await makeQuotation(w.tenantId)).id);
-  expect((await failure(call(quotationsRouter.addBlock, { docEntry: 43, modelId, name: "Fagor" }, w.ctx))).code).toBe("CONFLICT");
-  expect((await failure(call(quotationsRouter.move, { docEntry: 43, to: "quoted" }, w.ctx))).code).toBe("CONFLICT");
-  expect(await db.select().from(quotation).where(and(eq(quotation.tenantId, w.tenantId), eq(quotation.b1DocEntry, 43)))).toEqual([]);
-  // An allowed one makes it.
-  await call(quotationsRouter.move, { docEntry: 43, to: "accepted" }, w.ctx);
-  expect(await db.select().from(quotation).where(and(eq(quotation.tenantId, w.tenantId), eq(quotation.b1DocEntry, 43)))).toHaveLength(1);
-});
-
 test("duplicate without the Configurator copies the plain lines only", async () => {
   const w = await world();
   const { id } = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM] });
@@ -199,8 +215,8 @@ test("staff never read a private portal draft; a draft reads without SAP", async
   const reads = agent.calls.length;
   const view = await call(quotationsRouter.get, { id: mine.id }, w.ctx);
   expect(agent.calls.length).toBe(reads);
-  expect(view).toMatchObject({ id: mine.id, posted: false, open: true, step: "draft", docEntry: null, etag: null });
-  expect(view.moves.length).toBeGreaterThan(0);
+  expect(view).toMatchObject({ id: mine.id, posted: false, step: "draft", docEntry: null });
+  expect(view.moves).toEqual([]); // a staff draft has no answers: it posts, or is deleted
 });
 
 test("a posted quotation reads from SAP, its lines grouped into blocks by their tag", async () => {
@@ -218,8 +234,8 @@ test("a posted quotation reads from SAP, its lines grouped into blocks by their 
       { LineNum: 3, ItemCode: "GEN-NEW", ItemDescription: "Soporte", Quantity: 5, UnitPrice: 3, LineTotal: 15, U_CF_Config: stranger, U_CF_ItemCode: "SOP-1" },
     ],
   })];
-  const view = await call(quotationsRouter.get, { docEntry: 50 }, w.ctx);
-  expect(view).toMatchObject({ id: side.id, docEntry: 50, docNum: 1050, posted: true, open: true, step: "quoted", etag: 'W/"7"' });
+  const view = await call(quotationsRouter.get, { id: side.id }, w.ctx);
+  expect(view).toMatchObject({ id: side.id, docEntry: 50, docNum: 1050, posted: true, step: "quoted" });
   expect(view.header).toMatchObject({ CardCode: "C1", SalesPersonCode: 4, DocTotal: 10, DocumentStatus: "bost_Open" });
   expect(view.lines.map((l) => (l.kind === "block" ? [l.kind, l.configId, l.lines.map((x) => [x.Quantity, x.alternative])] : [l.kind, l.lineNum, l.code])))
     .toEqual([["item", 0, null], ["block", configId, [[1, false], [10, true]]], ["new", 3, "SOP-1"]]);
@@ -234,25 +250,6 @@ test("SAP down: page 1 still lists the drafts, and says why SAP's rows are missi
   const page = await call(quotationsRouter.rows, Q, w.ctx);
   expect(page.rows.map((r) => r.QuotationId)).toEqual([draft.id]);
   expect(page.sapError).toBeString();
-});
-
-test("a customer never reads the parts of a block a reopened quotation added; staff read them priced", async () => {
-  const w = await world();
-  const side = await makeQuotation(w.tenantId, { b1DocEntry: 60, step: "draft", cardCode: "C1" });
-  const { modelId } = await w.block(side.id);
-  agent.store.Quotations = [sapDoc(60, { DocumentLines: [{ LineNum: 0, ItemCode: "BI-120", Quantity: 1, UnitPrice: 2, LineTotal: 2 }] })];
-  const customer = { userId: "c1", side: "external" as const, cardCode: "C1" };
-  const asCustomer = await quotationView(w.tenantId, customer, { docEntry: 60 }, { prices: "indicative" });
-  // SAP's own lines are the quotation as sent: their prices show.
-  expect(asCustomer.lines[0]).toMatchObject({ kind: "item", UnitPrice: 2 });
-  // A block not in SAP yet would post as its parts: a customer reads its per-batch figures only (portal/projection.ts),
-  // whatever the model shows.
-  expect(blockOf(asCustomer.lines)!.lines).toEqual([]);
-  await db.update(configModel).set({ portalPricing: "indicative" }).where(eq(configModel.id, modelId));
-  expect(blockOf((await quotationView(w.tenantId, customer, { docEntry: 60 }, { prices: "indicative" })).lines)!.lines).toEqual([]);
-  const staff = blockOf((await call(quotationsRouter.get, { docEntry: 60 }, w.ctx)).lines)!;
-  expect(staff.lines.length).toBeGreaterThan(0);
-  expect(staff.lines.every((l) => l.UnitPrice !== null)).toBe(true);
 });
 
 test("a draft's block whose price list was never read says so, without calling SAP", async () => {

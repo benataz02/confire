@@ -2,7 +2,7 @@ import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import type { Section } from "@confire/ui/types.ts";
 import type { ModelArea } from "@confire/config-engine";
 
-// The model builder's object page, declared like a B1 record's (features/b1/documents.tsx): what is
+// The model builder's object page, declared like a B1 record's (features/docs/documents.tsx): what is
 // a plain field or grid is data here; the structure tree and the combination list are templates
 // (ModelBuilderPage). Expressions, the masterdata pickers and the batch quantities are
 // control kinds (controls.tsx), named by `controlType`. The record is record.ts's.

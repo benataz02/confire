@@ -53,8 +53,6 @@ export const SKILL_TOOLS: Readonly<Record<string, readonly string[]>> = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `v` if it is a uuid, else null. */
 const idOf = (v: string | null | undefined): string | null => (v && UUID.test(v) ? v : null);
-/** `v` if it is a positive whole number (a DocEntry), else null. */
-const docEntryOf = (v: string | null | undefined): string | null => (v && /^[1-9]\d{0,9}$/.test(v) ? v : null);
 /** A name as a short quoted label: one line, no tags, at most 80 characters. Only the builder's own model
  *  name, which the admin typed; a configured product's name is never put here (a customer may have written it). */
 const label = (v: string): string => JSON.stringify(v.replace(/[<>\r\n]/g, " ").slice(0, 80));
@@ -88,15 +86,13 @@ export const GENERAL: Page = {
   section: () => "The user is in the staff app, outside any one configured product: on the home page or a list. You can start a quotation (with a configured product) from the files dropped in this chat or from what the user tells you, build a report, answer about quotations (Confire's drafts, clients' among them, and SAP's) and anything in SAP, create, change or copy SAP records, and (admins) build or change a configuration model. Once you start a configured product or a report, this chat is that one's: go on with it here.",
 };
 
-/** A quotation's page, draft or posted: which one is open. */
+/** A draft quotation's page: which one is open. A posted one is a SAP Quotations record, on the SAP record page. */
 const quotationPage: Page = {
   kind: "quotation",
   section: ({ params }) => {
     const id = idOf(params?.id);
-    const docEntry = docEntryOf(params?.docEntry);
     return [
-      id ? `The user has the quotation (id ${id}) open.` : docEntry ? `The user has the SAP quotation (DocEntry ${docEntry}) open.`
-        : "The user has a quotation open; ask which one if it matters.",
+      id ? `The user has the quotation (id ${id}) open.` : "The user has a quotation open; ask which one if it matters.",
       "Read it with quotations_get before answering about it: the user edits it on the page too.",
     ].join(" ");
   },
@@ -116,9 +112,8 @@ export const REPORT: Page = {
 
 const PAGES: Record<string, Page> = {
   // A block's form. Its quotation's page has no form of it: a block's chat there is CONFIGURE_CHAT (route.ts).
-  "/$slug/quotations/$id_/configurations/$cid": configure,
-  "/$slug/quotations/$id": quotationPage,
-  "/$slug/quotations/sap/$docEntry": quotationPage,
+  "/$slug/quotations/drafts/$id_/configurations/$cid": configure,
+  "/$slug/quotations/drafts/$id": quotationPage,
   "/$slug/reports/$id": REPORT,
 };
 

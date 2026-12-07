@@ -235,9 +235,9 @@ export const clientQuotationMail = (p: ClientQuotationProps & { to: string }): M
 });
 
 /** What a customer did, for staff: sent its draft (`submitted`), answered a quote (`quote_accepted`,
- *  `changes_requested`), a comment, a file; or a Beas reclamation opened on the quotation's delivery or
+ *  `quote_declined`), a comment, a file; or a Beas reclamation opened on the quotation's delivery or
  *  invoice. */
-export type StaffEventKind = "submitted" | "comment" | "file" | "quote_accepted" | "changes_requested" | "reclamation";
+export type StaffEventKind = "submitted" | "comment" | "file" | "quote_accepted" | "quote_declined" | "reclamation";
 
 /** A quotation event its sales employee hears about. */
 export type StaffQuotationProps = {
@@ -272,9 +272,9 @@ const STAFF_COPY: Record<StaffEventKind, (p: StaffQuotationProps) => { subject: 
     subject: `${p.companyName} accepted ${p.quotation}`, title: "Quotation accepted",
     lead: `${p.actorName} (${p.companyName}) accepted ${p.quotation}. Create the sales order in SAP.`,
   }),
-  changes_requested: (p) => ({
-    subject: `${p.companyName} asked for changes to ${p.quotation}`, title: "Changes requested",
-    lead: `${p.actorName} (${p.companyName}) asked for changes to ${p.quotation}. It is back in draft for you to revise.`,
+  quote_declined: (p) => ({
+    subject: `${p.companyName} declined ${p.quotation}`, title: "Quotation declined",
+    lead: `${p.actorName} (${p.companyName}) declined ${p.quotation}.`,
   }),
   reclamation: (p) => ({
     subject: `Reclamation ${p.docNum ?? ""} on ${p.quotation}`, title: "Reclamation opened",

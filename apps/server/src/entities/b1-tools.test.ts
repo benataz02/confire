@@ -278,7 +278,7 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect("proposal" in (await write())).toBe(true);
     await call(router.views.setState, { key: AUTO_WRITE_KEY, value: true }, w.staff);
     const done = await write();
-    expect(done).toMatchObject({ written: { entity: "Orders", key: 5, docNum: 905 }, link: "/b1/Orders/5" });
+    expect(done).toMatchObject({ written: { entity: "Orders", key: 5, docNum: 905 }, link: "/Orders/5" });
     expect(agent.store.Orders![0]!.Comments).toBe("new");
 
     // The admin turns it off: at once a proposal again, for everyone.

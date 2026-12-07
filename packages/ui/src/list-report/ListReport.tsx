@@ -147,7 +147,7 @@ export function ListReport({
         ...home,
         pinned: [...(home.pinned ?? []), {
           id: crypto.randomUUID(), title: viewLabel(views.active, (k) => i18n.getText(k)), subtitle: feature.title,
-          // the path under the tenant: `/<slug>/b1/Orders` → `/b1/Orders`
+          // the path under the tenant: `/<slug>/Orders` → `/Orders`
           to: pathname.replace(/^\/[^/]+/, ""), search, query: toQuery(state, pool),
         }],
       };

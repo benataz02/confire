@@ -10,29 +10,25 @@ import { useObjectRecord } from "@confire/ui/object-page/useObjectRecord.ts";
 import { QuotationLines } from "@confire/ui/quotation/QuotationLines.tsx";
 import { lineInvalid, viewLine, withLine } from "@confire/ui/quotation/lines.ts";
 import { QuotationTimeline, TimelineComposer, timelineMessages } from "@confire/ui/timeline/QuotationTimeline.tsx";
-import { chaptersOf, mergeEntries, stepDates } from "@confire/ui/timeline/chapters.ts";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
-import { JourneyBar } from "@confire/ui/journey/JourneyBar.tsx";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
 import { confirm, promptNote } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import type { PageMessage } from "@confire/ui/feedback/PageMessages.tsx";
 import { uploadFile } from "@confire/ui/files.ts";
-import { formatDate } from "@confire/ui/format/format.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { FormField, HeaderConfig, Row, Section } from "@confire/ui/types.ts";
 import { client, meQuery, orpc, type Me } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
-import { journeyTexts } from "./Journey.tsx";
 import { OrderedBeforeDialog } from "./OrderedBeforeDialog.tsx";
 import { patchInput, quotationTitle, rightsOf } from "./quotation.ts";
 
 // One of the company's quotations (quotations spec §5.2, §5.7): the same object page as the staff app's — the header,
-// the lines with their configured products and the timeline as sections, the progress bar in the header — over the
-// portal's `quotations.get`. Its own draft, not yet sent, is the customer's to edit (the reference, the comments and
-// the lines: items it ordered before, new items, configured products), then Submit; a sent one waits for the supplier
-// (Withdraw while nothing has happened). A posted quotation is SAP's, read-only with SAP's prices: on `quoted` the
-// customer accepts it or asks for changes, whoever made it. Nothing here writes to SAP.
+// the lines with their configured products and the timeline as sections — over the portal's `quotations.get`. Its own
+// draft, not yet sent, is the customer's to edit (the reference, the comments and the lines: items it ordered before,
+// new items, configured products), then Submit; a sent one waits for the supplier (Withdraw while nothing has
+// happened). A posted quotation is SAP's, read-only with SAP's prices: one the customer made here is accepted or
+// declined, once quoted. Nothing here writes to SAP.
 
 type Ref = { id: string } | { docEntry: number };
 type View = Awaited<ReturnType<typeof client.quotations.get>>;
@@ -114,10 +110,10 @@ function QuotationForm({ v, quotation, me, rights, t }: {
   const reply = async (accept: boolean) => {
     const note = accept
       ? await promptNote({ title: t("PORTAL_ACCEPT_QUOTE"), actionText: t("PORTAL_ACCEPT"), message: t("PORTAL_ACCEPT_QUOTE_MESSAGE", supplier), label: t("PORTAL_NOTE_OPTIONAL") })
-      : await promptNote({ title: t("PORTAL_REQUEST_CHANGES"), actionText: t("PORTAL_REQUEST_CHANGES"), message: t("PORTAL_REQUEST_CHANGES_MESSAGE", supplier), label: t("PORTAL_NOTE_OPTIONAL") });
+      : await promptNote({ title: t("PORTAL_DECLINE_QUOTE"), actionText: t("PORTAL_DECLINE"), message: t("PORTAL_DECLINE_QUOTE_MESSAGE", supplier), label: t("PORTAL_NOTE_OPTIONAL") });
     if (note === null) return;
-    answer.mutate({ ...ref, accept, ...(note ? { note } : {}) },
-      { onSuccess: done(t(accept ? "PORTAL_TOAST_QUOTE_ACCEPTED" : "PORTAL_TOAST_CHANGES_REQUESTED", supplier)) });
+    answer.mutate({ id: v.id!, accept, ...(note ? { note } : {}) },
+      { onSuccess: done(t(accept ? "PORTAL_TOAST_QUOTE_ACCEPTED" : "PORTAL_TOAST_QUOTE_DECLINED", supplier)) });
   };
 
   // --- the timeline ---------------------------------------------------------------------------------------
@@ -126,9 +122,6 @@ function QuotationForm({ v, quotation, me, rights, t }: {
   const documents = useQuery({ ...orpc.quotations.timeline.documents.queryOptions({ input: ref }), enabled: v.posted, retry: false });
   const comment = useMutation(orpc.quotations.timeline.comment.mutationOptions({ onSuccess: () => void invalidate() }));
   const [postError, setPostError] = useState<string | null>(null);
-  const keys = v.journey.labels.map((s) => s.key);
-  const dates = stepDates(chaptersOf(mergeEntries(events.data?.events, documents.data), keys), keys.length)
-    .map((d) => (d === undefined ? undefined : formatDate(d, "dayMonth")));
 
   const actionError = submit.error ?? withdraw.error ?? answer.error ?? remove.error ?? addBlock.error ?? removeBlock.error;
   const messages: PageMessage[] = [
@@ -160,7 +153,7 @@ function QuotationForm({ v, quotation, me, rights, t }: {
         ) : null}
         {rights.answer ? <>
           <Button design="Positive" disabled={acting} onClick={() => void reply(true)}>{t("PORTAL_ACCEPT_QUOTE")}</Button>
-          <Button design="Transparent" disabled={acting} onClick={() => void reply(false)}>{t("PORTAL_REQUEST_CHANGES")}</Button>
+          <Button design="Transparent" disabled={acting} onClick={() => void reply(false)}>{t("PORTAL_DECLINE_QUOTE")}</Button>
         </> : null}
         {v.posted && v.docEntry ? <PrintActions entity="Quotations" docEntry={v.docEntry} /> : null}
         {rights.remove ? (
@@ -178,17 +171,10 @@ function QuotationForm({ v, quotation, me, rights, t }: {
     <>
       <ObjectPage record={record} entity="portal:quotations" header={header} messages={messages}
         breadcrumbs={[{ text: t("PORTAL_QUOTATIONS"), to: "/quotations" }]}
-        notice={
-          // The timeline's column, so the bar sits over it.
-          <div style={{ width: "100%", maxWidth: "60rem", marginInline: "auto" }}>
-            <JourneyBar side="external" step={v.journey.step} next={v.journey.next} labels={v.journey.labels} dates={dates}
-              {...journeyTexts((k, ...a) => t(k, ...a.map(String)), (k) => ui.getText(k), v.journey, supplier)} />
-          </div>
-        }
         sectionTemplates={{
           lines: (ctx) => (
             // No price is typed on the portal; SAP's show once posted, a block's indicative ones on its own page.
-            <QuotationLines lines={ctx.formData.lines as ViewLine[]} editable={ctx.isEditMode} prices={v.posted} posted={v.posted}
+            <QuotationLines lines={ctx.formData.lines as ViewLine[]} editable={ctx.isEditMode} prices={v.posted}
               currency={currency} modelName={modelName}
               onChange={(l) => ctx.updateField("lines", l)}
               onAddItem={() => setDialog("item")}
@@ -205,7 +191,7 @@ function QuotationForm({ v, quotation, me, rights, t }: {
           ),
           timeline: () => (
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
-              <QuotationTimeline side="external" currency={currency} lifecycle={lifecycle} chapters={v.journey.labels}
+              <QuotationTimeline side="external" currency={currency} lifecycle={lifecycle}
                 events={events.data?.events} loading={events.isPending}
                 documents={documents.data} documentsError={documents.error as Error | null} canPreview
                 onOpenDocument={(entity, key) => void (entity === "Quotations"

@@ -59,7 +59,7 @@ export function B1WriteCard({ out, ctx }: { out: B1WriteOut; ctx: CardCtx }) {
   const done = "written" in out ? out : posted;
   if (done) {
     const { entity, key, docNum } = done.written;
-    const route = `/b1/${entity}`;
+    const route = `/${entity}`;
     const open = key !== null && key !== undefined && canOpen(route) ? () => go(route, key) : undefined;
     return (
       <ObjectCard title={t("ASSISTANT_B1_WRITTEN", entity, scalar(docNum ?? key))} onOpen={open}

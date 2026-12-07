@@ -18,13 +18,13 @@ export function quotationTitle(t: T, q: { DocNum?: unknown; DocDate?: unknown })
 export type Role = "owner" | "buyer" | "viewer";
 
 /** What the view says the customer side may do (portal quotations.get). */
-type Rights = { posted: boolean; step: string | null; canEdit: boolean; canSubmit: boolean; canWithdraw: boolean; moves: readonly unknown[] };
+type Rights = { posted: boolean; canEdit: boolean; canSubmit: boolean; canWithdraw: boolean; moves: readonly unknown[] };
 
 /**
  * A seat's moves on one quotation. Buyers and owners draft and answer; a viewer reads and comments only, so it
  * gets no Add buttons, no Save, no Submit. `edit`: the lines and the reference while the draft is the customer's
- * (`canEdit`: its own, not yet sent). `remove`: that private draft only. `answer`: Accept or Request changes on a
- * posted quotation at `quoted` (a SAP-made one without a Confire side stands there too).
+ * (`canEdit`: its own, not yet sent). `remove`: that private draft only. `answer`: Accept or Decline, on a quotation
+ * it made in the portal once quoted (the server's `moves`).
  */
 export function rightsOf(role: Role | undefined, v: Rights) {
   const buyer = !!role && role !== "viewer";
@@ -33,7 +33,7 @@ export function rightsOf(role: Role | undefined, v: Rights) {
     submit: buyer && v.canSubmit,
     withdraw: buyer && v.canWithdraw,
     remove: buyer && !v.posted && v.canEdit,
-    answer: buyer && v.posted && (v.step ?? "quoted") === "quoted" && v.moves.length > 0,
+    answer: buyer && v.moves.length > 0,
     upload: buyer,
   };
 }

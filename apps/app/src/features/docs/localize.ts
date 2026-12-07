@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import type { EntityConstraints } from "@confire/ui/views/metadata.ts";
 import type { EntityFeature, Facet } from "@confire/ui/types.ts";
 import { orpc } from "../../orpc.ts";
-import { B1_FEATURES } from "./index.ts";
+import { b1Feature } from "./index.ts";
 
 /** `i18n.getText` bound so `this` stays the bundle. */
 export type AdminText = (key: string, ...args: Array<string | number>) => string;
@@ -63,7 +63,7 @@ function docStatus(t: AdminText): NonNullable<Facet["statusMapping"]> {
 /** The same declared feature, with the titles a person reads. `B1_FEATURES` stays English:
  *  beforeLoad and the shell only need to know which entities exist. */
 export function localizedB1Feature(entity: string, t: AdminText): EntityFeature | undefined {
-  const f = B1_FEATURES[entity];
+  const f = b1Feature(entity);
   return f && localizeFeature(f, t);
 }
 

@@ -7,6 +7,8 @@ export const DOCUMENT_STATUS: Facet["statusMapping"] = {
   bost_Close: { state: "None", text: "Closed" },
   bost_Paid: { state: "Positive", text: "Paid" },
   bost_Delivered: { state: "Positive", text: "Delivered" },
+  // Confire's, beside SAP's: a quotation not yet in SAP (the staff Quotations list).
+  draft: { state: "None", text: "Draft" },
 };
 
 /** A status field's colour; a code the map does not know reads uncoloured. */
@@ -17,6 +19,7 @@ const DOCUMENT_STATUS_KEY: Record<string, string> = {
   bost_Close: "UI_STATUS_CLOSED",
   bost_Paid: "UI_STATUS_PAID",
   bost_Delivered: "UI_STATUS_DELIVERED",
+  draft: "UI_STEP_DRAFT",
 };
 
 /** The label a reader sees. Without `t`, `fallback` (the map's English text, or the raw code). */

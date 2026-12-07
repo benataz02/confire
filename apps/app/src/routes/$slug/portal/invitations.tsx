@@ -10,7 +10,7 @@ import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/views/useListView.ts";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
-import { InviteNewClientDialog } from "../../../features/b1/BpPortal.tsx";
+import { InviteNewClientDialog } from "../../../features/docs/BpPortal.tsx";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 type TextFn = (key: string, ...args: Array<string | number>) => string;
@@ -21,7 +21,7 @@ function invitationsFeature(t: TextFn): ListFeature {
     title: t("NAV_INVITATIONS"),
     columns: [
       { key: "email", label: t("ADMIN_COL_EMAIL") },
-      { key: "cardCode", label: t("ADMIN_COL_BP"), width: 150, linkConfig: { route: "/b1/BusinessPartners" } },
+      { key: "cardCode", label: t("ADMIN_COL_BP"), width: 150, linkConfig: { route: "/BusinessPartners" } },
       { key: "cardName", label: t("ADMIN_NAME") },
       { key: "role", label: t("ADMIN_COL_ROLE"), type: "enum", width: 110, groupable: true, options: [
         { value: "owner", label: t("ADMIN_ROLE_OWNER") },

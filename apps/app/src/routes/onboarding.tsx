@@ -6,7 +6,7 @@ import { AuthCard, AuthChip, AuthField, AuthHead, AuthSteps } from "@confire/ui/
 import { formatTime } from "@confire/ui/format/format.ts";
 import { authClient, sessionQuery } from "../auth-client.ts";
 import { AuthLayout } from "../features/auth/AuthLayout.tsx";
-import { DOWNLOAD, useExpired } from "../features/b1/PairingCode.tsx";
+import { DOWNLOAD, useExpired } from "../features/docs/PairingCode.tsx";
 import { lobbyQuery, orpc } from "../orpc.ts";
 import { authUrl, currentSlug, guardRedirect, hardRedirect, isReserved, siteUrl, tenantUrl } from "@confire/ui/host.ts";
 import { useLanguage } from "@confire/ui/i18n.ts";

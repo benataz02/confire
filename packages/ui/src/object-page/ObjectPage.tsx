@@ -104,7 +104,7 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
 
   // --- messages -------------------------------------------------------------------------------
   // Every problem the record has, under the section it belongs to, plus the caller's own.
-  const headerCtx = { formData: r.formData, isEditMode: r.isEditMode, isNew: r.isNew, constraints: r.constraints };
+  const headerCtx = { formData: r.formData, isEditMode: r.isEditMode, isNew: r.isNew, dirty: r.dirty, constraints: r.constraints };
   const title = recordTitle(p.header, headerCtx, label, t);
   const messages = useMemo<PageMessage[]>(() => {
     const where = new Map<string, { section: Section; label: string }>();
@@ -149,7 +149,7 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
 
   // --- render ---------------------------------------------------------------------------------
   const ctx: SectionContext = {
-    formData: r.formData, isEditMode: r.isEditMode, isNew: r.isNew, updateField: r.updateField, update: r.update,
+    formData: r.formData, isEditMode: r.isEditMode, isNew: r.isNew, dirty: r.dirty, updateField: r.updateField, update: r.update,
     errors: r.errors,
     cellErrors: r.cellErrors,
     isEditable: r.isEditable,

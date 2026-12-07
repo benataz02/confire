@@ -92,7 +92,7 @@ if (alive) {
   // 40 bell rows, half unread, pointing at real quotations.
   await db.insert(notification).values(Array.from({ length: 40 }, (_, i) => ({
     tenantId, userId: u.userId, type: "quotation.comment", params: { quotationNum: 10_001 + i, actorName: "Erik Lund", note: "Can you check the coating?" },
-    path: `/quotations/${quotations[i]!.id}`, createdAt: new Date(Date.now() - i * 600_000), ...(i % 2 ? { readAt: new Date() } : {}),
+    path: `/quotations/drafts/${quotations[i]!.id}`, createdAt: new Date(Date.now() - i * 600_000), ...(i % 2 ? { readAt: new Date() } : {}),
   })));
   seed = { tenantId, slug, userId: u.userId, email: u.email, cookie: u.cookie, models: { test: test!.id, fixture: fixture!.id }, quotationId: quotations[0]!.id!, configId: blocks[0]!.id!, configs: N_CONFIGS };
   console.log(`seeded tenant ${slug}: ${N_CONFIGS} quotations, 100 from the portal, 40 notifications`);

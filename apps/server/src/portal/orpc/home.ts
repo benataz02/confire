@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { rankOf } from "@confire/db";
 import { escapeLiteral, rowsOf, storedQueryRows, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
 import { tenantConnector, viaB1 } from "../../sap/b1.ts";
@@ -8,14 +7,14 @@ import { ALWAYS, type DocEntity } from "../doc-fields.ts";
 import { DOCS, refused } from "../../home/open-counts.ts";
 import { advanceSapSteps } from "../../lifecycle/walk.ts";
 import { getUserState, setUserState } from "../../views/ui-views.ts";
-import { figuresOf, FINISHED, type Next } from "../journey.ts";
-import { companyJourneys, provenPosted } from "./quotations.ts";
+import type { StepView } from "../../lifecycle/lifecycle-sql.ts";
+import { companySides, listRow, provenPosted } from "./quotations.ts";
 import { assertOwn } from "../proof.ts";
 
 // The portal home (spec 2026-11-06-portal-home; quotations spec §5.7): the company's quotations Confire has a side
 // of, and its latest documents, in separate calls, so an agent that is down costs the SAP parts — posted quotations
-// (each proven by SAP: quotations.ts companySides), the walk, the documents — never its drafts. The journey itself
-// is portal/journey.ts; this file only reads and orders.
+// (each proven by SAP: quotations.ts companySides), the walk, the documents — never its drafts. Every figure is by
+// step (figuresOf), so each tile opens the quotations list filtered by the same steps.
 
 const doc = (entity: DocEntity, r: Record<string, unknown>) => ({
   entity, docEntry: Number(r.DocEntry), docNum: Number(r.DocNum ?? 0), docDate: String(r.DocDate ?? ""),
@@ -53,12 +52,29 @@ async function perSet(b1: B1Transport, cardCode: string) {
     .sort((a, b) => b.docDate.localeCompare(a.docDate) || b.docEntry - a.docEntry).slice(0, 5);
 }
 
-/** One of the company's quotations on its home: a draft (no DocEntry) or a posted one, `labels` its progress
- *  bar, the lifecycle's steps (journeyOf's), each by key. */
+/** One of the company's quotations on its home: a draft (no DocEntry) or a posted one, with its step. */
 export type HomeInquiry = {
-  id: string; docEntry: number | null; docNum: number | null; docDate: string | null; numAtCard: string | null; pinned: boolean; step: number; next: Next;
-  at: string; total: number | null; currency: string | null; labels: { key: string }[];
+  id: string; docEntry: number | null; docNum: number | null; docDate: string | null; numAtCard: string | null; pinned: boolean;
+  stepView: StepView; answer: boolean; at: string; total: number | null; currency: string | null;
 };
+
+type Side = { Step: string; fromPortal: boolean; clientPrivate: boolean };
+/** The customer's to answer: a quotation it made in the portal, quoted (lifecycle movesFor). */
+const toAnswer = (r: Side) => r.Step === "quoted" && r.fromPortal;
+/** Finished: invoiced or declined. They leave home unless pinned. */
+const FINISHED = new Set(["invoiced", "declined"]);
+
+/** The banner's three to-dos, by step. The portal home's tiles open the quotations list on the same filters: Step
+ *  quoted and FromPortal yes; Step draft, accepted or reclamation and Private no; Step ordered, in_production or
+ *  delivered. */
+export function figuresOf(rows: Side[]): { needAnswer: number; withSupplier: number; inDelivery: number } {
+  const n = (f: (r: Side) => boolean) => rows.filter(f).length;
+  return {
+    needAnswer: n(toAnswer),
+    withSupplier: n((r) => !r.clientPrivate && ["draft", "accepted", "reclamation"].includes(r.Step)),
+    inDelivery: n((r) => ["ordered", "in_production", "delivered"].includes(r.Step)),
+  };
+}
 
 const PINS = "portal:homePins";
 const UUID = z.uuid();
@@ -71,21 +87,21 @@ async function pinsOf(tenantId: string, userId: string): Promise<string[]> {
 }
 
 export const homeRouter = {
-  /** The company's open quotations — not finished, plus the caller's pins, finished or not — each with its
-   *  journey, in the page's order, and the banner's figures over the open ones. `sapUnavailable`: posted ones
-   *  could not be proven now. */
+  /** The company's open quotations — not finished, plus the caller's pins, finished or not — pinned first, then
+   *  the ones to answer, then the latest; and the banner's figures. `sapUnavailable`: posted ones could not be
+   *  proven now. */
   overview: portalMemberProcedure.handler(async ({ context }) => {
     const pinned = new Set(await pinsOf(context.tenantId, context.user.id));
-    const { rows, sapUnavailable } = await companyJourneys(context);
+    const { rows, sapUnavailable } = await companySides(context);
     // ponytail: no row cap past companySides' — a company's open quotations are few.
-    const shown = rows.filter((r) => pinned.has(r.QuotationId) || !FINISHED.includes(r.journey.next));
+    const shown = rows.filter((r) => pinned.has(r.QuotationId) || !FINISHED.has(r.Step));
     shown.sort((a, b) => Number(pinned.has(b.QuotationId)) - Number(pinned.has(a.QuotationId))
-      || rankOf(a.journey.next) - rankOf(b.journey.next) || b.updatedAt.getTime() - a.updatedAt.getTime());
+      || Number(toAnswer(b)) - Number(toAnswer(a)) || b.updatedAt.getTime() - a.updatedAt.getTime());
     return {
-      figures: figuresOf(rows.filter((r) => !FINISHED.includes(r.journey.next)).map((r) => r.journey.next)),
+      figures: figuresOf(rows),
       inquiries: shown.map((r): HomeInquiry => ({
         id: r.QuotationId, docEntry: r.DocEntry, docNum: r.DocNum, docDate: r.DocDate, numAtCard: r.NumAtCard, pinned: pinned.has(r.QuotationId),
-        step: r.journey.step, next: r.journey.next, labels: r.journey.labels.map((s) => ({ key: s.key })),
+        stepView: listRow(r).stepView, answer: toAnswer(r),
         // its latest step's date: its SAP document's, else when it moved
         at: r.sapStepAt ?? r.stepAt.toISOString(), total: r.DocTotal, currency: r.DocCurrency,
       })),

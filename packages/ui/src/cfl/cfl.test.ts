@@ -69,8 +69,8 @@ test("a failed probe counts as exists; an empty answer is missing", async () => 
 });
 
 test("the link shows only with somewhere to go, a value, and not for a key known missing", () => {
-  const base = { link: true as const, dialogRoute: "/b1/Items", value: "A1" };
-  expect(showLink(base)).toEqual({ route: "/b1/Items", action: undefined, target: "A1" });
+  const base = { link: true as const, dialogRoute: "/Items", value: "A1" };
+  expect(showLink(base)).toEqual({ route: "/Items", action: undefined, target: "A1" });
   expect(showLink({ ...base, dialogRoute: undefined })).toBeNull(); // link: true needs a route
   expect(showLink({ ...base, value: "  " })).toBeNull();
   expect(showLink({ ...base, missingValue: "A1" })).toBeNull();
@@ -79,20 +79,21 @@ test("the link shows only with somewhere to go, a value, and not for a key known
   expect(showLink({ link: undefined, value: "A1" })).toBeNull();
 });
 
-test("staff may open /b1; a portal buyer or viewer may not", () => {
-  expect(canOpenRoute("/b1/Quotations", "member")).toBe(true);
-  expect(canOpenRoute("/b1/Quotations", "admin")).toBe(true);
-  expect(canOpenRoute("/b1/Quotations", "owner")).toBe(true);
-  expect(canOpenRoute("/b1/Quotations", "buyer")).toBe(false);
-  expect(canOpenRoute("/b1/Quotations", "viewer")).toBe(false);
-  expect(canOpenRoute("/b1/Quotations", undefined)).toBe(false);
+test("staff may open a SAP set's page; a portal buyer or viewer may not", () => {
+  expect(canOpenRoute("/Quotations", "member")).toBe(true);
+  expect(canOpenRoute("/Quotations", "admin")).toBe(true);
+  expect(canOpenRoute("/Quotations", "owner")).toBe(true);
+  expect(canOpenRoute("/Quotations", "buyer")).toBe(false);
+  expect(canOpenRoute("/Quotations", "viewer")).toBe(false);
+  expect(canOpenRoute("/Quotations", undefined)).toBe(false);
+  expect(canOpenRoute("/quotations", "buyer")).toBe(true);
   expect(canOpenRoute("/configurations", "buyer")).toBe(true);
 });
 
 test("entityPath: <route>/<key>, trimmed; a composite key as JSON", () => {
-  expect(entityPath("/b1/Items", " A1 ")).toBe("/b1/Items/A1");
-  expect(entityPath("/b1/Orders/", 12)).toBe("/b1/Orders/12");
-  expect(decodeURIComponent(entityPath("/b1/X", { Code: "A", Line: 1 }))).toBe('/b1/X/{"Code":"A","Line":1}');
+  expect(entityPath("/Items", " A1 ")).toBe("/Items/A1");
+  expect(entityPath("/Orders/", 12)).toBe("/Orders/12");
+  expect(decodeURIComponent(entityPath("/X", { Code: "A", Line: 1 }))).toBe('/X/{"Code":"A","Line":1}');
 });
 
 test("a Beas source pages masterdata.queryPage: search, exact probe, offset cursor", async () => {

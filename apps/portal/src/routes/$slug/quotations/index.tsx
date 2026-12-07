@@ -29,10 +29,8 @@ export const Route = createFileRoute("/$slug/quotations/")({
   component: Quotations,
 });
 
-/** journeyOf's next moves (@confire/db/lifecycle): the home tiles open this list on them. */
-const NEXT = ["finish", "answer", "review", "progress", "done", "lost"];
 /** Not yet answered or closed: a draft, sent, or quoted. */
-const OPEN = ["finish", "review", "answer"];
+const OPEN = ["draft", "quoted"];
 const NEWEST = [{ field: "DocEntry", direction: "desc" as const }];
 const NO_QUERY: ListQuery = { select: [], filter: [], orderby: [] };
 
@@ -40,6 +38,7 @@ const NO_QUERY: ListQuery = { select: [], filter: [], orderby: [] };
  *  a field the supplier hides from the portal is dropped from SAP's read. */
 function quotationsFeature(t: TextFn, supplier: string, steps: { value: string; label: string }[]): ListFeature {
   const status = Object.entries(DOCUMENT_STATUS ?? {}).flatMap(([value]) => (DOC_STATUS_KEY[value] ? [{ value, label: t(DOC_STATUS_KEY[value]) }] : []));
+  const yesNo = [{ value: "yes", label: t("PORTAL_YES") }, { value: "no", label: t("PORTAL_NO") }];
   return {
     tableId: TABLE,
     title: t("PORTAL_QUOTATIONS"),
@@ -52,21 +51,19 @@ function quotationsFeature(t: TextFn, supplier: string, steps: { value: string; 
       { key: "DocumentStatus", label: t("PORTAL_DOC_STATUS"), type: "enum", width: 120, options: status, hidden: true },
       { key: "DocTotal", label: t("PORTAL_TOTAL"), type: "number", width: 150, unitField: "DocCurrency" },
     ],
-    // `mine` and `next` are no columns: the server computes them per caller (made by me) and per step (the home's
-    // tiles). A filter on Step, next or mine lists the quotations Confire has a side of.
+    // `mine`, `FromPortal` and `Private` are no columns: the server computes them per caller (made by me) and per
+    // quotation (the home's tiles). A filter on Step or one of them lists the quotations Confire has a side of.
     filterFields: [
       { key: "DocNum", label: t("PORTAL_DOC_NUMBER", supplier).trim(), type: "number", exact: true },
       { key: "DocDate" }, { key: "Step" },
       { key: "mine", label: t("PORTAL_VIEW_MINE"), type: "enum", visible: false, options: [{ value: "yes", label: t("PORTAL_VIEW_MINE") }] },
-      {
-        key: "next", label: t("PORTAL_HOME_COL_NEXT"), type: "enum", visible: false,
-        options: NEXT.map((n) => ({ value: n, label: t(`PORTAL_LIST_NEXT_${n.toUpperCase()}`, supplier) })),
-      },
+      { key: "FromPortal", label: t("PORTAL_FROM_PORTAL"), type: "enum", visible: false, options: yesNo },
+      { key: "Private", label: t("PORTAL_UNSENT"), type: "enum", visible: false, options: yesNo },
     ],
     systemViews: [
       { key: "all", name: t("PORTAL_VIEW_ALL"), state: { sortBy: NEWEST }, isDefault: true },
-      { key: "open", name: t("PORTAL_VIEW_OPEN"), state: { sortBy: NEWEST, filterValues: { next: OPEN } } },
-      { key: "mine", name: t("PORTAL_VIEW_MINE"), state: { sortBy: NEWEST, filterValues: { next: OPEN, mine: ["yes"] } } },
+      { key: "open", name: t("PORTAL_VIEW_OPEN"), state: { sortBy: NEWEST, filterValues: { Step: OPEN } } },
+      { key: "mine", name: t("PORTAL_VIEW_MINE"), state: { sortBy: NEWEST, filterValues: { Step: OPEN, mine: ["yes"] } } },
     ],
   };
 }

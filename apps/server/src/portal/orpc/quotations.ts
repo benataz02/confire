@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import {
-  db, configModel, configuration, quotation, quotationEvent, canEdit, canSubmit, canWithdraw, journeyOf, lifecycleOf,
+  db, configModel, configuration, quotation, quotationEvent, canEdit, canSubmit, canWithdraw, lifecycleOf,
   DraftLineZ, ListQueryZ, PortalHeaderZ, SAP_MADE,
   type FrozenInputs, type PortalPrice, type QuotationHeader, type ViewLine,
 } from "@confire/db";
@@ -13,7 +13,6 @@ import { docSchema, ownDoc, withNames } from "./docs.ts";
 import { ALWAYS, DOC_DEFAULTS, isDenied, projectRow } from "../doc-fields.ts";
 import { loadPortalSettings } from "../settings.ts";
 import { orderedBefore } from "../ordered-before.ts";
-import { nextSql } from "../journey.ts";
 import {
   declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows,
 } from "../projection.ts";
@@ -86,8 +85,7 @@ function portalLine(l: ViewLine, shows: (field: string) => boolean): ViewLine {
 
 /**
  * The quotation form's view (quotations/view.ts), cut for the customer: prices by the portal's rule (a draft's plain
- * lines none, a block's never per part; a posted quotation SAP's), no ETag or command id, and the customer's
- * journey and rights. Once the quotation is not the customer's to edit (sent, or posted), its header and lines go
+ * lines none, a block's never per part; a posted quotation SAP's), no command id, and the customer's rights. Once the quotation is not the customer's to edit (sent, or posted), its header and lines go
  * through the supplier's document fields: staff may have written Comments, and B1's remarks often hold internal
  * notes. While it edits its own draft the customer reads everything it wrote.
  */
@@ -113,8 +111,7 @@ async function portalView(c: Seat, ref: QuotationRef) {
     }
   }
   return {
-    ...v, header, lines: v.lines.map((l) => portalLine(l, shows)), etag: null, commandId: null,
-    journey: journeyOf(lc, state),
+    ...v, header, lines: v.lines.map((l) => portalLine(l, shows)), commandId: null,
     canEdit: editable, canSubmit: canSubmit(state, "client"), canWithdraw: canWithdraw(state, "client"),
   };
 }
@@ -122,13 +119,15 @@ async function portalView(c: Seat, ref: QuotationRef) {
 // --- the list --------------------------------------------------------------------------------------------
 
 const header = (k: string) => sql<string | null>`${quotation.draft}->'header'->>${k}`;
+const yesNo = (c: SQL) => sql<string>`case when ${c} then 'yes' else 'no' end`;
 /** Confire's sides with SAP's field names, so one query shape lists drafts and posted sides. `mine` is per caller
- *  (made by me), `next` the home tiles' journey filter (journey.ts). A posted side's dates and reference are SAP's,
- *  read with its proof, never mirrored. */
+ *  (made by me); `FromPortal` and `Private` (the customer's unsent draft) are the home tiles' (home.ts figuresOf).
+ *  A posted side's dates and reference are SAP's, read with its proof, never mirrored. */
 const sideFields = (userId: string): SqlFields => ({
   Step: { col: quotation.step, kind: "enum" },
-  next: { col: nextSql(), kind: "enum" },
-  mine: { col: sql<string>`case when ${quotation.createdBy} = ${userId} then 'yes' else 'no' end`, kind: "enum" },
+  FromPortal: { col: yesNo(sql`${quotation.fromPortal}`), kind: "enum" },
+  Private: { col: yesNo(sql`${quotation.clientPrivate}`), kind: "enum" },
+  mine: { col: yesNo(sql`${quotation.createdBy} = ${userId}`), kind: "enum" },
   DocDate: { col: sql`(${header("DocDate")})::date`, kind: "date" },
   DocDueDate: { col: sql`(${header("DocDueDate")})::date`, kind: "date" },
   NumAtCard: { col: header("NumAtCard"), kind: "string" },
@@ -136,7 +135,7 @@ const sideFields = (userId: string): SqlFields => ({
   updatedAt: { col: quotation.updatedAt, kind: "date" },
 });
 /** Fields only Confire has: a filter on one lists the company's quotations Confire has a side of. */
-const CONFIRE_ONLY = new Set(["Step", "next", "mine"]);
+const CONFIRE_ONLY = new Set(["Step", "FromPortal", "Private", "mine"]);
 /** ponytail: the board's and the home's cap, and page 1's drafts; page them once a company keeps more open. */
 const SIDE_CAP = 500;
 /** ponytail: a posted side is proven among its company's newest 500 SAP quotations (one read); an older one leaves
@@ -144,13 +143,9 @@ const SIDE_CAP = 500;
 const PROOF_CAP = 500;
 
 const sideCols = {
-  QuotationId: quotation.id, Step: quotation.step, clientPrivate: quotation.clientPrivate, DocEntry: quotation.b1DocEntry,
-  DocDate: header("DocDate"), DocDueDate: header("DocDueDate"), NumAtCard: header("NumAtCard"),
+  QuotationId: quotation.id, Step: quotation.step, clientPrivate: quotation.clientPrivate, fromPortal: quotation.fromPortal,
+  DocEntry: quotation.b1DocEntry, DocDate: header("DocDate"), DocDueDate: header("DocDueDate"), NumAtCard: header("NumAtCard"),
   stepAt: quotation.stepAt, sapStepAt: quotation.sapStepAt, updatedAt: quotation.updatedAt,
-  // where a reclamation drops back to, which is where its bar stands (journeyOf)
-  enteredFrom: sql<string | null>`case when ${quotation.step} = 'reclamation' then (select ${quotationEvent.payload}->>'from'
-    from ${quotationEvent} where ${quotationEvent.quotationId} = ${quotation.id} and ${quotationEvent.kind} = 'moved'
-    order by ${quotationEvent.at} desc limit 1) end`,
 };
 
 const sideQuery = (tenantId: string, scope: SQL, where: SQL | undefined, orderBy: SQL[]) =>
@@ -161,7 +156,7 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : n
 type SideRow = Awaited<ReturnType<typeof sideQuery>>[number] & {
   DocNum: number | null; DocTotal: number | null; DocCurrency: string | null; DocumentStatus: string | null;
 };
-const listRow = (r: SideRow) => ({ ...r, Key: r.DocEntry === null ? r.QuotationId : String(r.DocEntry), stepView: stepViewOf({ step: r.Step }) });
+export const listRow = (r: SideRow) => ({ ...r, Key: r.DocEntry === null ? r.QuotationId : String(r.DocEntry), stepView: stepViewOf({ step: r.Step }) });
 
 async function draftRows(c: Seat, where?: SQL, orderBy: SQL[] = []): Promise<SideRow[]> {
   return (await sideQuery(c.tenantId, ownDrafts(c.cardCode), where, orderBy))
@@ -171,7 +166,7 @@ async function draftRows(c: Seat, where?: SQL, orderBy: SQL[] = []): Promise<Sid
 /** The company's quotations Confire has a side of: its drafts, then the posted ones SAP says are its CardCode's,
  *  with SAP's header fields from that same read. A down agent costs the posted ones (`sapUnavailable`), never the
  *  drafts. */
-async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = [], select: string[] = ALWAYS): Promise<{ rows: SideRow[]; sapUnavailable?: true }> {
+export async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = [], select: string[] = ALWAYS): Promise<{ rows: SideRow[]; sapUnavailable?: true }> {
   const drafts = await draftRows(c, where, orderBy);
   try {
     const conn = await tenantConnector(c.tenantId);
@@ -196,21 +191,6 @@ async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = [], select: s
     console.warn(`[portal quotations] ${c.tenantId}: posted quotations not proven:`, e instanceof Error ? e.message : e);
     return { rows: drafts, sapUnavailable: true };
   }
-}
-
-/** The quotations the home and the board show: companySides with each one's journey. */
-export async function companyJourneys(c: Seat) {
-  const [{ rows, sapUnavailable }, beas] = await Promise.all([companySides(c), beasOf(db, c.tenantId)]);
-  return {
-    sapUnavailable,
-    rows: rows.map((r) => ({
-      ...listRow(r),
-      journey: journeyOf(lifecycleOf({ beas, at: r.Step }), {
-        step: r.Step, clientPrivate: r.clientPrivate, fromPortal: true, posted: r.DocEntry !== null, submitted: null,
-        entered: r.enteredFrom ? { by: "sap", from: r.enteredFrom } : null,
-      }),
-    })),
-  };
 }
 
 /** The company's posted quotations Confire has a side of, as SAP proves them: the home's walk. The proof reads
@@ -363,8 +343,8 @@ const KEYS = ["Key"];
 
 export const quotationsRouter = {
   /** The company's drafts (page 1), then its SAP quotations newest first, read live under the CardCode fence as
-   *  Documents reads them, Confire's step joined by DocEntry. A filter on Step, next or mine lists the company's
-   *  quotations Confire has a side of. */
+   *  Documents reads them, Confire's step joined by DocEntry. A filter on Step, FromPortal, Private or mine lists the
+   *  company's quotations Confire has a side of. */
   rows: portalMemberProcedure
     .input(z.object({ query: ListQueryZ, cursor: z.string().optional(), count: z.boolean().optional() }))
     .handler(async ({ input, context }): Promise<RowsPage> => {
@@ -454,13 +434,13 @@ export const quotationsRouter = {
     return portalView(context, { id: input.id });
   }),
 
-  /** Accept a posted quotation (final) or ask for changes (back to draft, staff's), whoever made it. A SAP-made one
-   *  gets its side now. Nothing is written to SAP: staff copy an accepted one to an order. */
+  /** Accept or decline a posted quotation the company made in the portal (movesFor): final either way. Nothing is
+   *  written to SAP: staff copy an accepted one to an order. */
   answer: portalBuyerProcedure
-    .input(refZ({ accept: z.boolean(), note: z.string().trim().max(2000).optional() }))
+    .input(z.object({ id: z.uuid(), accept: z.boolean(), note: z.string().trim().max(2000).optional() }))
     .handler(async ({ input, context }) => {
-      const { id, proven } = await writableSide(context, refOf(input));
-      const r = await move(context.tenantId, id, input.accept ? "accepted" : "draft", actorOf(context), { note: input.note, proven });
+      const { proven } = await proof(context, { id: input.id });
+      const r = await move(context.tenantId, input.id, input.accept ? "accepted" : "declined", actorOf(context), { note: input.note, proven });
       return { step: r.to };
     }),
 

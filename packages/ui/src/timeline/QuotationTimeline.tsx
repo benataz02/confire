@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Button, FileUploader, Icon, IllustratedMessage, Link, MessageStrip, ObjectStatus, Text, Timeline,
-  TimelineGroupItem, TimelineItem, ToggleButton,
+  TimelineItem, ToggleButton,
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoActivities.js";
 import { addCustomCSS } from "@ui5/webcomponents-base/dist/Theming.js";
@@ -12,8 +12,8 @@ import { PrintActions } from "../feedback/PrintActions.tsx";
 import { FILE_MAX_MB, fileSize, fileUrl } from "../files.ts";
 import { Composer } from "./Composer.tsx";
 import type { PageMessage } from "../feedback/PageMessages.tsx";
-import { stepInfo, stepState, type Lifecycle, type Step, type StepState } from "@confire/db/lifecycle";
-import { chaptersOf, isDocMove, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
+import { stepInfo, stepState, type Lifecycle, type StepState } from "@confire/db/lifecycle";
+import { isDocMove, mergeEntries, oneToOne, type Entry } from "./chapters.ts";
 import { stepIcon, stepLabel } from "./stepView.ts";
 
 // A quotation's timeline (quotations spec §5.6, §5.7), for both apps: one merged, time-ordered feed of the
@@ -66,7 +66,7 @@ const KIND: Record<string, { title: string; icon: string }> = {
 };
 /** A `moved` event's payload: the SAP quotation's when `to` is quoted, a SAP or Beas document's when `by` is
  *  sap. */
-type Moved = { to: string; from: string; by: "staff" | "client" | "sap"; entity?: string; docEntry?: number; docNum?: number | null; docDate?: string; value?: number; mode?: string };
+type Moved = { to: string; from: string; by: "staff" | "client" | "sap"; entity?: string; docEntry?: number; docNum?: number | null; docDate?: string; value?: number };
 
 /** `document_sent`'s payload. `error` reaches staff only: the server drops it for the portal. */
 type DocumentSent = { entity: string; docEntry: number; docNum: number | null; fileId: string; to: string[]; error?: string };
@@ -111,7 +111,7 @@ const tipVars = (tip: string, internal?: string) => ({
 }) as CSSProperties;
 
 export function QuotationTimeline({
-  events, loading, documents, documentsError, side, currency, onOpenDocument, canPreview, lifecycle, chapters, entryActions,
+  events, loading, documents, documentsError, side, currency, onOpenDocument, canPreview, lifecycle, entryActions,
 }: {
   /** a failed read is the page's message (timelineMessages), never a strip here */
   events: TimelineEvent[] | undefined;
@@ -129,8 +129,6 @@ export function QuotationTimeline({
   canPreview?: boolean;
   /** the quotation's lifecycle (lifecycleOf): each step's colour and icon on its moves */
   lifecycle?: Lifecycle;
-  /** group entries into the progress bar's chapters (journeyOf's labels) */
-  chapters?: Step[];
   /** extra controls under one event's content (the portal's decisions, Withdraw) */
   entryActions?: (e: TimelineEvent) => ReactNode;
 }) {
@@ -138,39 +136,23 @@ export function QuotationTimeline({
 
   // Oldest first, like a chat: the newest sits right above the comment box.
   const entries = useMemo(() => mergeEntries(events, documents), [events, documents]);
-  const groups = chapters ? chaptersOf(entries, chapters.map((c) => c.key)) : null;
   // Two people talking: the side an entry sits on says who wrote it.
   const named = !oneToOne(events);
 
-  // "Quoted · 5 Nov – 7 Nov": the chapter's first and last day. A document counts by its posting date,
-  // not the end-of-day sort key mergeEntries gave it (that would read as the next day east of UTC).
-  const chapterTitle = (c: Chapter) => {
-    const step = chapters?.[c.step];
-    const name = step ? stepLabel(step, t) : "";
-    const days = c.entries.map((x) => (x.kind === "doc" ? parseIsoDate(x.d.docDate)?.getTime() ?? 0 : x.at)).filter(Boolean);
-    if (!days.length) return name;
-    const day = (t: number) => formatDate(t, "dayMonth");
-    const [from, to] = [day(Math.min(...days)), day(Math.max(...days))];
-    return i18n.getText("UI_CHAPTER_TITLE", name, from === to ? from : `${from} – ${to}`);
-  };
-
   const t = (k: string) => i18n.getText(k);
   const label = (key: string) => stepLabel({ key }, t);
-  /** What a move says: the quotation posted, a document posted, the customer's answer, or who moved it where. */
+  /** What a move says: the quotation posted, a document posted, or a portal customer's answer. */
   const moveLook = (m: Moved): Look => {
     const state = lifecycle && stepInfo(lifecycle, m.to) ? stepState(lifecycle, m.to) : "Information";
     const icon = stepIcon({ key: m.to });
     const own = (title: string, look: Partial<Look> = {}) => ({ title, icon, state, ...look });
     if (m.to === "quoted" && m.docEntry !== undefined)
-      return own(i18n.getText(m.mode === "updated" ? "UI_QUOTE_UPDATED" : "UI_QUOTE_SENT", m.docNum == null ? "" : String(m.docNum)).replace(/\s+/g, " "));
+      return own(i18n.getText("UI_QUOTE_SENT", m.docNum == null ? "" : String(m.docNum)).replace(/\s+/g, " "));
     if (m.by === "sap") return m.from === "reclamation" ? own(t("UI_EVT_RECLAMATION_CLOSED"), { icon: "accept" }) : own(docName(m.entity ?? "", m.docNum ?? m.docEntry ?? 0));
-    // The customer answers a posted quotation: accepted, or changes asked for (back to draft). Staff may record
-    // the customer's yes too.
+    // A portal customer's answer, given in the portal or recorded by staff.
     const yours = m.by === "client" && side === "external";
     if (m.to === "accepted") return own(t(yours ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), { icon: "approvals", state: "Positive" });
-    if (m.by === "client") return own(t(yours ? "UI_EVT_CHANGES_YOU" : "UI_EVT_CHANGES"), { icon: "edit", state: "Critical" });
-    // Staff took a quoted quotation back to change it; Update sends the change to SAP.
-    if (m.from === "quoted" && m.to === "draft") return own(t("UI_EVT_REOPENED"), { icon: "edit", state: "Information" });
+    if (m.to === "declined") return own(t(yours ? "UI_EVT_DECLINED_YOU" : "UI_EVT_DECLINED"), { icon: "decline", state: "Negative" });
     return own(label(m.to));
   };
 
@@ -257,13 +239,7 @@ export function QuotationTimeline({
           subtitleText={i18n.getText("UI_TIMELINE_EMPTY_SUB")} />
       ) : (
         <Timeline loading={loading} accessibleName={i18n.getText("UI_TIMELINE")}>
-          {groups
-            ? groups.map((c) => (
-              <TimelineGroupItem key={c.step} groupName={chapterTitle(c)} data-chapter={c.step}>
-                {c.entries.map(renderEntry)}
-              </TimelineGroupItem>
-            ))
-            : entries.map(renderEntry)}
+          {entries.map(renderEntry)}
         </Timeline>
       )}
     </div>

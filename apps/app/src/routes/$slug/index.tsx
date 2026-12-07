@@ -16,8 +16,8 @@ import { meQuery, orpc, useCurrency, useIsAdmin } from "../../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../../roleAreas.ts";
 import { useI18n } from "../../i18n.ts";
-import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../../features/b1/index.ts";
-import { b1Label } from "../../features/b1/localize.ts";
+import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../../features/docs/index.ts";
+import { b1Label } from "../../features/docs/localize.ts";
 import { formatValue } from "../../features/reports/widgets.ts";
 import { pageAllowed, type ShellLicense } from "../../features/license/license.ts";
 
@@ -55,7 +55,7 @@ const COUNTS: Record<string, (query: ListQuery) => object> = {
 const countQuery = (p: PinnedTile, license: ShellLicense | undefined): object | null => {
   // A list the license leaves out is neither counted nor shown.
   if (!pageAllowed(p.to, license)) return null;
-  const entity = /^\/b1\/([^/]+)$/.exec(p.to)?.[1];
+  const entity = /^\/([A-Z][^/]*)$/.exec(p.to)?.[1];
   if (entity) return orpc.entities.rows.queryOptions({ input: { entity, query: p.query, count: true } });
   return COUNTS[p.to]?.(p.query) ?? null;
 };
@@ -124,7 +124,7 @@ function Home() {
         // The caller's own quotations: their sales employee's (`mine`), each tile its list filtered.
         ...(quotations ? [
           { title: t("QUOTATION_NEW"), icon: "add", to: "/quotations/new" },
-          { title: t("HOME_MY_DRAFTS"), subtitle: t("HOME_MY_DRAFTS_SUB"), icon: "edit", value: o?.myDrafts, to: "/quotations", search: { Step: "draft", mine: "yes" } },
+          { title: t("HOME_MY_DRAFTS"), subtitle: t("HOME_MY_DRAFTS_SUB"), icon: "edit", value: o?.myDrafts, to: "/quotations", search: { DocumentStatus: "draft", mine: "yes" } },
           { title: t("HOME_AWAITING"), subtitle: t("HOME_AWAITING_SUB"), icon: "pending", value: o?.awaitingCustomer, to: "/quotations", search: { Step: "quoted", mine: "yes" } },
           { title: t("HOME_ACCEPTED"), subtitle: t("HOME_ACCEPTED_SUB"), icon: "accept", value: o?.accepted, state: flag(o?.accepted, "Critical"), to: "/quotations", search: { Step: "accepted", mine: "yes" } },
         ] : []),
@@ -162,7 +162,7 @@ function Home() {
         // Drafts customers submitted, waiting on staff (quotations from the portal).
         ...(quotations ? [{
           title: t("NAV_QUOTATIONS"), subtitle: t("HOME_NEW_FROM_PORTAL"), icon: "inbox", value: o?.newFromPortal, state: flag(o?.newFromPortal, "Critical"),
-          to: "/quotations", search: { Step: "draft", FromPortal: "yes" },
+          to: "/quotations", search: { DocumentStatus: "draft", FromPortal: "yes" },
         }] : []),
         ...(hasArea(me?.role, "invitations") ? [
           { title: t("NAV_INVITATIONS"), subtitle: t("HOME_OPEN"), icon: "paper-plane", value: o?.openInvitations, to: "/portal/invitations", search: { state: "pending" } },
@@ -175,10 +175,10 @@ function Home() {
       tiles: [
         // Quotations first: the drafts. No open count: SAP's would not match the list, whose Open holds the drafts too.
         ...(quotations ? [
-          { title: t("NAV_QUOTATIONS"), subtitle: t("HOME_DRAFTS"), icon: "sales-quote", value: o?.drafts, to: "/quotations", search: { Step: "draft" } },
+          { title: t("NAV_QUOTATIONS"), subtitle: t("HOME_DRAFTS"), icon: "sales-quote", value: o?.drafts, to: "/quotations", search: { DocumentStatus: "draft" } },
         ] : []),
         ...Object.values(B1_FEATURES).filter((f) => (!BEAS_PAGES.has(f.entity) || me?.beas) && !!me?.sap && canRead(me.sap, f.entity)).map((f) => ({
-        title: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}`,
+        title: b1Label(f.entity, t), icon: f.icon, to: `/${f.entity}`,
         ...(B1_DOCUMENTS.has(f.entity) ? { subtitle: t("HOME_OPEN"), value: openCounts.data?.[f.entity], loading: openCounts.isPending, search: { DocumentStatus: "bost_Open" } } : {}),
       })),
       ],

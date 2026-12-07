@@ -16,9 +16,9 @@ export const reclamations: EntityFeature = {
     columns: [
       { key: "documentNo", width: 110 },
       { key: "reclamationDate", width: 120 },
-      { key: "cardCode", width: 140, groupable: true, linkConfig: { route: "/b1/BusinessPartners" } },
+      { key: "cardCode", width: 140, groupable: true, linkConfig: { route: "/BusinessPartners" } },
       { key: "cardName", groupable: true },
-      { key: "itemCode", width: 160, linkConfig: { route: "/b1/Items" } },
+      { key: "itemCode", width: 160, linkConfig: { route: "/Items" } },
       { key: "itemName" },
       { key: "statusInfo" },
       { key: "reclamationQuantity", width: 120 },
@@ -58,7 +58,7 @@ export const reclamations: EntityFeature = {
             id: "customer",
             label: "Customer",
             fields: [
-              { key: "cardCode", link: { route: "/b1/BusinessPartners" } }, { key: "cardName" },
+              { key: "cardCode", link: { route: "/BusinessPartners" } }, { key: "cardName" },
               { key: "customerOrderNo" }, { key: "baseDocNum" },
             ],
           },
@@ -66,7 +66,7 @@ export const reclamations: EntityFeature = {
             id: "item",
             label: "Item",
             fields: [
-              { key: "itemCode", link: { route: "/b1/Items" } }, { key: "itemName" },
+              { key: "itemCode", link: { route: "/Items" } }, { key: "itemName" },
               { key: "orderQuantity" }, { key: "reclamationQuantity" },
             ],
           },

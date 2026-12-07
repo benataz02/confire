@@ -4,13 +4,13 @@ import { Link } from "@ui5/webcomponents-react";
 import { useUiSource } from "../source.tsx";
 import { canOpenRoute, entityPath } from "./navigation.ts";
 
-/** Whether this user may open a route — `/b1/*` is every staff member's, not a portal seat's. */
+/** Whether this user may open a route — a SAP set's (`/Orders`) is every staff member's, not a portal seat's. */
 export function useCanOpen(): (route: string) => boolean {
   const role = useUiSource().useRole();
   return useCallback((route: string) => canOpenRoute(route, role), [role]);
 }
 
-/** Navigate to a route a page declares (`/b1/Quotations`), or its record by key — every shell's way
+/** Navigate to a route a page declares (`/Quotations`), or its record by key — every shell's way
  *  to a page. Declared routes are the tenant's, so the path goes under `/$slug`, which the router
  *  fills from the current params. Built at runtime, so the typed route tree cannot check it. */
 export function useEntityNav() {

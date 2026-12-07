@@ -11,7 +11,7 @@ export type PinnedTile = {
   id: string;
   title: string;
   subtitle: string;
-  /** tenant-relative path (`/b1/Orders`) */
+  /** tenant-relative path (`/Orders`) */
   to: string;
   search: Record<string, string>;
   query: ListQuery;

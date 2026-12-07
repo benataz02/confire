@@ -79,7 +79,7 @@ async function setup() {
     return id;
   };
   const quote = (id: string, docNum: number) => enterFixed(t.tenantId, id, "quoted",
-    { docEntry: docNum, docNum, value: 6950, mode: "created", company: TEST_COMPANY }, admin.userId,
+    { docEntry: docNum, docNum, value: 6950, company: TEST_COMPANY }, admin.userId,
     { b1DocEntry: docNum, b1Company: TEST_COMPANY, quotedAt: new Date(), docNum });
   /** A user's bell at this tenant, newest first, once every notification in flight has landed. */
   const bell = async (u: { userId: string; cookie: string }) => {
@@ -108,10 +108,10 @@ describe("staff: by the quotation's sales employee", () => {
     expect(to(s.rep.email).map((x) => x.subject)).toEqual(["New quotation request from Kunde GmbH"]);
     // Internal mail is Confire's own, from notify@, linking to the quotation.
     expect(to(s.rep.email)[0]).toMatchObject({ from: `"Confire" <notify@${mailDomain}>` });
-    expect(to(s.rep.email)[0]!.text).toContain(`/quotations/${mine}`);
+    expect(to(s.rep.email)[0]!.text).toContain(`/quotations/drafts/${mine}`);
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
     expect(await s.bell(s.rep)).toMatchObject([{
-      type: "quotation.moved", path: `/quotations/${mine}`, read: false,
+      type: "quotation.moved", path: `/quotations/drafts/${mine}`, read: false,
       params: { companyName: "Kunde GmbH", actorName: s.buyer.email, quotationNum: null },
     }]);
     expect(await s.bell(s.owner)).toHaveLength(0);
@@ -199,9 +199,9 @@ describe("staff: by the quotation's sales employee", () => {
     expect((await Promise.all(staffOf(s).map(s.bell))).map((b) => b.length)).toEqual([0, 0, 1]);
   });
 
-  test("answers: an accept and a request for changes tell the sales employee", async () => {
+  test("answers: an accept and a decline tell the sales employee", async () => {
     const s = await setup();
-    const a = await s.posted(700);
+    const a = await s.posted(700, { fromPortal: true });
     let m = await mark();
     await move(s.tenantId, a, "accepted", s.client, { proven: s.company.cardCode });
     let to = await mailSince(m);
@@ -209,12 +209,12 @@ describe("staff: by the quotation's sales employee", () => {
     expect((await s.bell(s.rep))[0]).toMatchObject({ type: "quotation.moved", params: { step: "accepted", quotationNum: 700 } });
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
 
-    const b = await s.posted(701);
+    const b = await s.posted(701, { fromPortal: true });
     m = await mark();
-    await move(s.tenantId, b, "draft", s.client, { proven: s.company.cardCode, note: "Longer please" });
+    await move(s.tenantId, b, "declined", s.client, { proven: s.company.cardCode, note: "Too dear" });
     to = await mailSince(m);
-    expect(to(s.rep.email).map((x) => x.subject)).toEqual(["Kunde GmbH asked for changes to Quotation 701"]);
-    expect(to(s.rep.email)[0]!.text).toContain("Longer please");
+    expect(to(s.rep.email).map((x) => x.subject)).toEqual(["Kunde GmbH declined Quotation 701"]);
+    expect(to(s.rep.email)[0]!.text).toContain("Too dear");
   });
 
   test("a reclamation tells the sales employee, on any quotation", async () => {
@@ -260,7 +260,6 @@ describe("client: the company's seats", () => {
     const { id } = await makeQuotation(s.tenantId, { fromPortal: false, cardCode: s.company.cardCode });
     const m = await mark();
     await addComment(s.tenantId, id, s.staff(s.admin), "For you", false);
-    await move(s.tenantId, id, "declined", s.staff(s.admin));
     const to = await mailSince(m);
     expect(s.seats.flatMap((u) => to(u.email))).toHaveLength(0);
     expect(await s.bell(s.buyer)).toHaveLength(0);
@@ -298,34 +297,25 @@ describe("client: the company's seats", () => {
     expect(to(s.rep.email)[0]!.subject).toBe("New quotation request from Kunde GmbH");
 
     m = await mark();
-    await move(s.tenantId, id, "accepted", s.staff(s.admin), { note: "On it" });
+    await move(s.tenantId, id, "declined", s.staff(s.admin), { note: "No lo fabricamos" });
     to = await mailSince(m);
-    expect(to(s.buyer.email)[0]!.subject).toBe(`${quotationLabel(null, new Date(), "es")}: Aceptada`);
+    expect(to(s.buyer.email)[0]!.subject).toBe(`Oferta rechazada: ${quotationLabel(null, new Date(), "es")}`);
     expect(to(s.buyer.email)[0]!.text).toContain("Abrir la oferta");
   });
 
-  test("a re-quote's mail lists that round's revisions only", async () => {
+  test("the quote's mail lists what changed since the customer's submit", async () => {
     const s = await setup();
     const id = await s.portalDraft(5);
     const { configId } = await makeBlock(s.tenantId, id, s.model.id, { entries: { material: "steel" }, tables: TEST_ITEMS });
     await s.send(id);
-    const edit = (entries: Record<string, string | boolean>) =>
+    const edit = (entries: Record<string, string>) =>
       db.update(configuration).set({ entries }).where(eq(configuration.id, configId));
 
     await edit({ material: "alu" });
-    let m = await mark();
+    const m = await mark();
     await s.quote(id, 801);
-    let to = await mailSince(m);
+    const to = await mailSince(m);
     expect(to(s.buyer.email)[0]!.text).toContain("Material: steel → alu");
-
-    await move(s.tenantId, id, "draft", s.client, { proven: s.company.cardCode });
-    await edit({ material: "alu", coated: true });
-    m = await mark();
-    await s.quote(id, 801);
-    to = await mailSince(m);
-    const text = to(s.buyer.email)[0]!.text;
-    expect(text).toContain("Coated: — → Yes");
-    expect(text).not.toContain("steel");
   });
 
   test("a document's step tells the seats once; a drop out of a reclamation tells nobody", async () => {
@@ -342,7 +332,7 @@ describe("client: the company's seats", () => {
   test("without the Portal license no client hears anything; staff still do", async () => {
     const s = await setup();
     await setTestLicense(s.tenantId, { portalSince: null });
-    const id = await s.posted(950);
+    const id = await s.posted(950, { fromPortal: true });
     const m = await mark();
     await addComment(s.tenantId, id, s.staff(s.admin), "Hi", false);
     await move(s.tenantId, id, "accepted", s.client, { proven: s.company.cardCode });

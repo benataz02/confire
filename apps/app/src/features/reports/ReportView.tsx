@@ -16,7 +16,7 @@ import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
 import { formatNumber, formatTime } from "@confire/ui/format/format.ts";
 import { resolveColumns, useFieldConstraintsOf, type Constraints, type EntityConstraints } from "@confire/ui/views/metadata.ts";
 import type { FilterField, FilterValue, ListColumn, Row } from "@confire/ui/types.ts";
-import { b1Feature } from "../b1/index.ts";
+import { b1Feature } from "../docs/index.ts";
 import { useI18n } from "../../i18n.ts";
 import {
   chartComponent, chartProps, filterBar, filterRows, formatValue, reportConstraints, reportMessages, sortRows,
@@ -251,7 +251,7 @@ function ReportTable({ tr, title, filter, onClear, t, metaOf, meta }: {
     const entity = String(r._entity ?? "");
     const f = b1Feature(entity);
     const key = f ? r[f.keyField] : undefined;
-    if (f && key !== undefined && key !== null) nav(`/b1/${entity}`, key);
+    if (f && key !== undefined && key !== null) nav(`/${entity}`, key);
   };
   return (
     <FlexBox direction="Column" gap="0.5rem">

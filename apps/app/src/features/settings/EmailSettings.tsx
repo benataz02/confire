@@ -9,7 +9,7 @@ import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
-import { b1Label } from "../b1/localize.ts";
+import { b1Label } from "../docs/localize.ts";
 import { Block } from "./Block.tsx";
 
 // Settings → Email (document-mail spec §5.2): the workspace's Microsoft 365 mailbox, which the create

@@ -103,7 +103,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
       ({ request }) => { system = JSON.stringify(request.systemPrompts); return { toolCalls: [{ name: "configs_get", input: { id } }] }; },
       { text: "It is a cable." },
     ]);
-    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/$id_/configurations/$cid", params: { id: "q", cid: id! } }, text: "What is this?" });
+    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/drafts/$id_/configurations/$cid", params: { id: "q", cid: id! } }, text: "What is this?" });
     await res.text();
     expect(system).toContain("# Model: Cable"); // the configure page sends the model block
     const t = await w.stored(pt.id);
@@ -118,11 +118,11 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const pt = await threadFor(w.tenantId, w.u.userId, configId!);
     const lastNote = async (id = pt.id) => JSON.stringify(note((await w.stored(id)).messages.findLast((x) => x.role === "user")!));
     w.fake.setResponses([{ text: "a" }, { text: "b" }, { text: "c" }]);
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/$id", params: { id: q } } })).text();
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/drafts/$id", params: { id: q } } })).text();
     expect(await lastNote()).toContain("no form on screen");
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/$id_/configurations/$cid", params: { id: q, cid: configId! } } })).text();
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/drafts/$id_/configurations/$cid", params: { id: q, cid: configId! } } })).text();
     expect(await lastNote()).toContain("has its page open beside this chat");
-    await (await w.post({ route: { routeId: "/$slug/quotations/$id", params: { id: q } } })).text();
+    await (await w.post({ route: { routeId: "/$slug/quotations/drafts/$id", params: { id: q } } })).text();
     expect(await lastNote(w.thread.id)).toContain(`quotation (id ${q})`);
   });
 

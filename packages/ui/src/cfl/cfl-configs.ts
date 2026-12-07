@@ -58,7 +58,7 @@ export const cfl = {
   customers: (o: Overrides = {}): CflDialogConfig => ({
     title: "Business partner",
     source: { kind: "entity", entitySet: "BusinessPartners" },
-    route: "/b1/BusinessPartners",
+    route: "/BusinessPartners",
     keyField: "CardCode",
     fixedFilters: [{ field: "CardType", op: "eq", value: "cCustomer" }],
     columns: [
@@ -73,7 +73,7 @@ export const cfl = {
   businessPartners: (o: Overrides = {}): CflDialogConfig => ({
     title: "Business partner",
     source: { kind: "entity", entitySet: "BusinessPartners" },
-    route: "/b1/BusinessPartners",
+    route: "/BusinessPartners",
     keyField: "CardCode",
     columns: [
       { key: "CardCode", width: 140 },
@@ -87,7 +87,7 @@ export const cfl = {
   items: (o: Overrides = {}): CflDialogConfig => ({
     title: "Item",
     source: { kind: "entity", entitySet: "Items" },
-    route: "/b1/Items",
+    route: "/Items",
     keyField: "ItemCode",
     columns: [
       { key: "ItemCode", width: 160 },
@@ -97,6 +97,11 @@ export const cfl = {
     searchFields: ["ItemCode", "ItemName"],
     ...o,
   }),
+
+  /** What a sales document's line can carry: sales items only (SAP refuses the rest there). Fixed on
+   *  every read, probe included, so a typed non-sales code is flagged as not found. */
+  salesItems: (o: Overrides = {}): CflDialogConfig =>
+    cfl.items({ fixedFilters: [{ field: "SalesItem", op: "eq", value: "tYES" }], ...o }),
 
   priceLists: (o: Overrides = {}): CflDialogConfig => ({
     title: "Price list",

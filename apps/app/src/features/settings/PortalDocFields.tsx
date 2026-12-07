@@ -9,7 +9,7 @@ import { sameState } from "@confire/ui/views/views.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { useI18n } from "../../i18n.ts";
 import { client, orpc } from "../../orpc.ts";
-import { b1Label } from "../b1/localize.ts";
+import { b1Label } from "../docs/localize.ts";
 import { Block } from "./Block.tsx";
 
 // Settings → Portal → Document fields (spec §13.1, D19): which SAP fields clients see on their

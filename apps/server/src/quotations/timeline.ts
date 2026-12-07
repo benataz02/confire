@@ -20,8 +20,8 @@ async function rowOf(tenantId: string, quotationId: string): Promise<Quotation |
 
 /** What a customer may read of an event payload. The frozen inputs stay home — the customer has the
  *  revision diff and the blocks themselves; a snapshot of every stored cell, salesperson overrides
- *  included, is not theirs to read. Nor is the SAP company's database name, nor the blocks' keys (Confire's
- *  bookkeeping), nor why a document was not emailed: a sent document's `error` (document-mail spec §5.8) is
+ *  included, is not theirs to read. Nor is the SAP company's database name, nor the blocks' keys an older quote
+ *  stored (Confire's bookkeeping), nor why a document was not emailed: a sent document's `error` (document-mail spec §5.8) is
  *  staff's. The quoted `value` stays: it is the DocTotal, which doc-fields.ts' ALWAYS shows on every portal
  *  document view and list, so no setting hides it. */
 function externalPayload(p: QuotationEventPayload | null): QuotationEventPayload | null {

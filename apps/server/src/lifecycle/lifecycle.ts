@@ -50,7 +50,7 @@ export const stillWritable = (w: { step: string; clientPrivate: boolean }) =>
 export const dbNow = sql<Date>`clock_timestamp()`;
 
 /** Whether the workspace's agent has Beas (agentStatus stores it on every status read): its steps are
- *  targets, columns and journey stops only then. */
+ *  targets and columns only then. */
 export async function beasOf(q: DbOrTx, tenantId: string): Promise<boolean> {
   const [c] = await q.select({ beas: sapConnection.beas }).from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1);
   return c?.beas ?? false;
@@ -254,7 +254,7 @@ async function lastFrozen(q: DbOrTx, quotationId: string): Promise<Record<string
   return (base?.payload as FrozenInputs | null | undefined)?.inputs ?? {};
 }
 
-/** One `revised` per changed block per round, written by the (re-)quote that hands the quotation to the
+/** One `revised` per changed block per round, written by the posting that hands the quotation to the
  *  customer — never per edit. It mails nobody on its own: the quote's own mail lists it. A block new since
  *  the baseline has nothing to diff against. */
 async function revise(tx: Tx, tenantId: string, quotationId: string, cur: Record<string, ProjectInputs>, actor: { userId: string | null; side: Side }) {
@@ -266,10 +266,11 @@ async function revise(tx: Tx, tenantId: string, quotationId: string, cur: Record
 }
 
 /**
- * Move a quotation to a custom step (rules 2 and 3), with its event, in one transaction — then, after commit,
- * the event's notifications. A private draft is left only by `submit`, so a moved quotation is staff's to see.
- * No move hands a quotation to the customer (`quoted` is fixed), so none freezes or revises anything.
- * `payload` adds to the `moved` event, built from the locked row. `proven`: see `fenced`.
+ * A portal customer's answer (movesFor): accepted or declined, given in the portal or recorded by staff, with its
+ * event, in one transaction — then, after commit, the event's notifications. A private draft is left only by
+ * `submit`, so a moved quotation is staff's to see. No move hands a quotation to the customer (`quoted` is fixed),
+ * so none freezes or revises anything. `payload` adds to the `moved` event, built from the locked row. `proven`:
+ * see `fenced`.
  */
 export async function move(tenantId: string, quotationId: string, to: string, actor: Actor, o: {
   note?: string | null; payload?: (row: Quotation) => Record<string, unknown>; proven?: string;
@@ -339,7 +340,7 @@ type QuotedDoc = Omit<QuotedPayload, "inputs"> & Partial<Pick<QuotedPayload, "in
 /**
  * A SAP or Beas document took a quotation to a fixed step (rule 1) — its posting or update (`quoted`), an
  * order, a work order, a delivery, an invoice, a reclamation (the walk). From any custom step (an order on a
- * reopened or declined quotation still makes it Ordered: the document exists), from a fixed step only
+ * accepted or declined quotation still makes it Ordered: the document exists), from a fixed step only
  * forward — a jump is one move — and `reclamation` in and out as an overlay: `{ dropTo }` leaves it for the
  * furthest other step once no reclamation is open. A step the workspace cannot reach writes nothing (the
  * timeline still shows the document). Entering `quoted` freezes every block's inputs and revises each block
@@ -366,8 +367,7 @@ export async function enterFixed(
     if (quoted) await revise(tx, tenantId, row.id, quoted.inputs, actor);
     await tx.update(quotation).set({
       step: to, stepAt: dbNow, clientPrivate: false, updatedAt: dbNow,
-      // A (re-)quote starts the journey past Quoted over: the next SAP read takes it on from the quotation
-      // now linked, which may be a new one.
+      // Posting starts the SAP walk: the next SAP read takes it on from the quotation now linked.
       // Dropping back keeps the later date, so the 12-month walk window still covers a closed reclamation.
       sapStepAt: quoted ? null
         : "docDate" in doc ? (typeof key === "object" && row.sapStepAt && row.sapStepAt > doc.docDate ? row.sapStepAt : doc.docDate)
@@ -385,16 +385,18 @@ export async function enterFixed(
 }
 
 /**
- * Rule 4, for every handler that writes a quotation or its blocks — staff's and the portal's: it is a draft
- * and the actor's turn (the customer's while private, staff's otherwise). Answers what it checked — the step
- * and `clientPrivate` — which the UPDATE repeats in its WHERE (`stillWritable`).
+ * Rule 4, for every handler that writes a quotation or its blocks — staff's and the portal's: it is a draft, not
+ * in SAP (a posted quotation is SAP's, edited on its document page), and the actor's turn (the customer's while
+ * private, staff's otherwise). Answers what it checked — the step and `clientPrivate` — which the UPDATE repeats
+ * in its WHERE (`stillWritable`).
  */
 export async function assertWritable(tenantId: string, quotationId: string, actor: Actor, q: DbOrTx = db):
-  Promise<{ step: string; clientPrivate: boolean; posted: boolean; fromPortal: boolean }> {
+  Promise<{ step: string; clientPrivate: boolean; fromPortal: boolean }> {
   const [row] = await q.select({ ...fenceCols, step: quotation.step }).from(quotation)
     .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
   const c = fenced(row, actor);
-  if (canEdit(await lifecycleFor(q, tenantId, c), c, turnOf(actor))) return { step: c.step, clientPrivate: c.clientPrivate, posted: c.b1DocEntry !== null, fromPortal: c.fromPortal };
+  if (c.b1DocEntry === null && canEdit(await lifecycleFor(q, tenantId, c), c, turnOf(actor)))
+    return { step: c.step, clientPrivate: c.clientPrivate, fromPortal: c.fromPortal };
   throw new ORPCError("CONFLICT", { message: t("QUOTATION_LOCKED", stepText(c.step)) });
 }
 

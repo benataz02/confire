@@ -23,11 +23,10 @@ const CHAT = { chat: "make it 200 wide" };
 const NO_QUERY = { select: [], filter: [], orderby: [] };
 
 test("registry: a block's page configures, a quotation's says which; unknown routes are general", () => {
-  expect(pageFor("/$slug/quotations/$id_/configurations/$cid").kind).toBe("configure");
+  expect(pageFor("/$slug/quotations/drafts/$id_/configurations/$cid").kind).toBe("configure");
   const q1 = "5a1e9c3b-2d4f-4b6a-8c0e-7f9d1b3a5c2e";
-  expect(pageFor("/$slug/quotations/$id").section({ dirty: false, params: { id: q1 } })).toContain("quotations_get");
-  expect(pageFor("/$slug/quotations/$id").section({ dirty: false, params: { id: q1 } })).toContain(q1);
-  expect(pageFor("/$slug/quotations/sap/$docEntry").section({ dirty: false, params: { docEntry: "41" } })).toContain("DocEntry 41");
+  expect(pageFor("/$slug/quotations/drafts/$id").section({ dirty: false, params: { id: q1 } })).toContain("quotations_get");
+  expect(pageFor("/$slug/quotations/drafts/$id").section({ dirty: false, params: { id: q1 } })).toContain(q1);
   expect(pageFor("/$slug/models/$id").kind).toBe("model");
   expect(pageFor("/$slug/whatever").kind).toBe("general");
   expect(pageFor("/$slug/whatever")).toBe(GENERAL);

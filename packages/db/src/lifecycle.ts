@@ -15,7 +15,6 @@ export type Step = { key: StepKey; turn: Turn; outcome: Outcome; fixed?: "sap" |
 export type StepInfo = Step & { index: number };
 /** The lifecycle as the rules read it: `steps` are the active ones (lifecycleOf). */
 export type Lifecycle = { steps: Step[] };
-export type MoveKind = "forward" | "back";
 
 /** The fixed steps, in their one order. Each is entered only by its document (lifecycle.ts enterFixed). */
 export const FIXED_STEPS: readonly { key: FixedStepKey; needs: "sap" | "beas"; outcome: Outcome }[] = [
@@ -28,39 +27,21 @@ export const FIXED_STEPS: readonly { key: FixedStepKey; needs: "sap" | "beas"; o
   { key: "reclamation", needs: "beas", outcome: "won" },
 ];
 const FIXED = new Map(FIXED_STEPS.map((f, i) => [f.key, { ...f, rank: i }]));
-const rankOf_ = (k: StepKey) => FIXED.get(k as FixedStepKey)!.rank;
+const rankOf = (k: StepKey) => FIXED.get(k as FixedStepKey)!.rank;
 const custom = (key: StepKey, outcome: Outcome = "open"): Step => ({ key, turn: "staff", outcome });
 const fixed = (key: FixedStepKey, turn: Turn = "staff"): Step =>
   ({ key, turn, outcome: FIXED.get(key)!.outcome, fixed: FIXED.get(key)!.needs });
 
 export const LIFECYCLE: readonly Step[] = [
-  // every quotation not posted to SAP; the customer's while client_private (canEdit), staff's otherwise
+  // every quotation not posted to SAP, and only those: nothing comes back to it. The customer's while
+  // client_private (canEdit), staff's otherwise
   custom("draft"),
-  // posted: the customer answers the quote
+  // posted: a portal customer's quotation waits for its answer
   fixed("quoted", "client"),
   custom("accepted"),
   fixed("ordered"), fixed("in_production"), fixed("delivered"), fixed("invoiced"), fixed("reclamation"),
-  // the customer said no, or staff gave up
+  // the customer said no, or staff will not quote what it sent
   custom("declined", "lost"),
-];
-
-type Transition = { from: StepKey; to: StepKey; by: Turn; kind: MoveKind };
-
-/** Staff: from any custom step or `quoted` (leaving it is a reopen) to any other custom step, forward or back;
- *  past `quoted` the documents decide. */
-const staffMoves = (steps: readonly Step[]): Transition[] => {
-  const idx = (k: StepKey) => steps.findIndex((s) => s.key === k);
-  return steps.filter((s) => !s.fixed || s.key === "quoted").flatMap((from) => steps
-    .filter((to) => !to.fixed && to.key !== from.key)
-    .map((to) => ({ from: from.key, to: to.key, by: "staff" as const, kind: (idx(to.key) > idx(from.key) ? "forward" : "back") as MoveKind })));
-};
-
-/** Every move a person may make. The customer's: on a posted quotation, accept (final) or request changes.
- *  Submit and Withdraw are not moves: they flip `client_private` on a draft (canSubmit, canWithdraw). */
-export const TRANSITIONS: readonly Transition[] = [
-  ...staffMoves(LIFECYCLE),
-  { from: "quoted", to: "accepted", by: "client", kind: "forward" },
-  { from: "quoted", to: "draft", by: "client", kind: "back" },
 ];
 
 /** The steps a quotation can reach: the Beas ones only with Beas. `at`, the step a quotation stands on, always
@@ -95,17 +76,22 @@ export type QuotationState = {
 /** A SAP quotation Confire has no side of yet, as the rules judge it: at `quoted`, where its side starts. */
 export const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
 
-/** Every move `actor` may make, in the table's order (staff's targets in lifecycle order; the customer's
- *  forward, back): the transitions out of the current step whose target is active. */
-export const movesFor = (lc: Lifecycle, s: QuotationState, actor: Turn): { to: StepKey; kind: MoveKind }[] => {
+/** Every move `actor` may make — the only steps a person moves a quotation to; SAP's documents move the rest, and
+ *  nothing goes back to draft. Answers apply to a portal customer's quotation alone: once quoted, it is accepted
+ *  or declined — by the customer in the portal, or by staff recording the answer — and staff decline a draft the
+ *  customer sent that they will not quote. Accepting is final. */
+export const movesFor = (lc: Lifecycle, s: QuotationState, actor: Turn): StepKey[] => {
   const active = (k: string) => lc.steps.some((x) => x.key === k);
-  if (!active(s.step)) return [];
-  return TRANSITIONS.filter((t) => t.from === s.step && t.by === actor && active(t.to)).map(({ to, kind }) => ({ to, kind }));
+  if (!s.fromPortal || !active(s.step)) return [];
+  const to: StepKey[] = s.step === "quoted" ? ["accepted", "declined"]
+    : s.step === "draft" && actor === "staff" && !s.clientPrivate ? ["declined"]
+    : [];
+  return to.filter(active);
 };
 
 /** A person's move as a yes/no. Fixed steps are never a target here: lifecycle.ts enterFixed is their way in. */
 export const allowedMove = (lc: Lifecycle, s: QuotationState, actor: Turn, to: string): boolean =>
-  movesFor(lc, s, actor).some((m) => m.to === to);
+  movesFor(lc, s, actor).some((m) => m === to);
 
 /** The customer sends its private draft to the supplier. */
 export const canSubmit = (s: QuotationState, actor: Turn): boolean =>
@@ -117,8 +103,8 @@ export const canWithdraw = (s: QuotationState, actor: Turn): boolean =>
 
 /**
  * Rule 1: where a document takes a quotation standing on `step` — `key` is the fixed step the documents
- * reached, `{ dropTo }` the furthest one once no reclamation is open. From any custom step (an order on a
- * reopened or declined quotation still makes it Ordered), from a fixed step only forward (a jump is one
+ * reached, `{ dropTo }` the furthest one once no reclamation is open. From any custom step (an order on an
+ * accepted or declined quotation still makes it Ordered), from a fixed step only forward (a jump is one
  * move), `reclamation` in and out as an overlay. Null: nothing to write — the step is not active, or it
  * would not be forward.
  */
@@ -127,13 +113,13 @@ export function fixedTarget(lc: Lifecycle, step: string, key: FixedStepKey | { d
   if (typeof key === "object") {
     if (cur?.key !== "reclamation") return null;
     const rank = FIXED.get(key.dropTo)!.rank;
-    return lc.steps.filter((s) => s.fixed && s.key !== "reclamation" && rankOf_(s.key) <= rank).at(-1)?.key ?? null;
+    return lc.steps.filter((s) => s.fixed && s.key !== "reclamation" && rankOf(s.key) <= rank).at(-1)?.key ?? null;
   }
   const target = lc.steps.find((s) => s.key === key);
   if (!target) return null;
   if (cur?.fixed) {
     if (key === "reclamation" ? cur.key === "reclamation"
-      : cur.key === "reclamation" || FIXED.get(key)!.rank <= rankOf_(cur.key)) return null;
+      : cur.key === "reclamation" || FIXED.get(key)!.rank <= rankOf(cur.key)) return null;
   }
   return target.key;
 }
@@ -165,41 +151,3 @@ const COLOR: Record<StepKey, StepColor> = {
 
 /** A step's own colour (the tag's), apart from its state. An unknown key (an old step) is grey-blue. */
 export const stepColor = (key: string): StepColor => COLOR[key as StepKey] ?? 10;
-
-/** Where a quotation stands and whose move is next, for the portal home and both progress bars. */
-export type Next = "finish" | "answer" | "review" | "progress" | "done" | "lost";
-
-/** The progress: the active steps without the lost ones and the reclamation overlay as `labels`, the
- *  current step's index among them, and what happens next. A declined quotation sits at the draft (where it
- *  was given up, as far as the bar can tell); a reclamation at the step it entered from — the one it drops
- *  back to — else the furthest won step before it.
- *  ponytail: an invoice raised during the reclamation is not on the bar until it drops back. */
-export function journeyOf(lc: Lifecycle, s: QuotationState): { step: number; next: Next; labels: Step[] } {
-  const steps = lc.steps;
-  const labels = steps.filter((x) => x.key !== "reclamation" && x.outcome !== "lost");
-  const cur = stepInfo(lc, s.step);
-  const at = (key: string | undefined) => Math.max(0, labels.findIndex((x) => x.key === key));
-  if (!cur) return { step: 0, next: "review", labels };
-  if (cur.outcome === "lost") return { step: 0, next: "lost", labels };
-  if (cur.key === "reclamation") {
-    const from = s.entered?.from && labels.some((x) => x.key === s.entered!.from && x.fixed) ? s.entered.from : undefined;
-    return { step: at(from ?? steps.slice(0, cur.index).findLast((x) => x.fixed && x.key !== "quoted")?.key), next: "review", labels };
-  }
-  const step = at(s.step);
-  const next: Next = cur.key === "draft" ? (s.clientPrivate ? "finish" : "review")
-    : cur.key === "quoted" ? "answer"
-    : cur.outcome === "won" && step === labels.length - 1 ? "done"
-    : cur.fixed ? "progress"
-    : "review";
-  return { step, next, labels };
-}
-
-/** Sort group: 0 the customer's move, 1 the supplier's, 2 a private draft, 3 finished. */
-export function rankOf(next: Next): 0 | 1 | 2 | 3 {
-  switch (next) {
-    case "answer": return 0;
-    case "finish": return 2;
-    case "done": case "lost": return 3;
-    default: return 1;
-  }
-}

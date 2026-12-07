@@ -61,9 +61,8 @@ export const en = {
   PORTAL_DELETE_DECLINE: "A customer's quotation can't be deleted — decline it instead",
   // Quotations: drafts and blocks (quotations/drafts.ts)
   DRAFT_STALE: "This quotation changed since it was read — reload it",
-  DRAFT_POSTED: "This quotation is in SAP: change it with Update",
+  DRAFT_POSTED: "This quotation is in SAP: change it on its SAP document",
   DRAFT_BLOCKS: "The lines must name each configured product of this quotation once (remove one with Remove)",
-  QUOTATION_POSTED_DELETE: "A quotation in SAP is not deleted: cancel or close it in SAP",
   QUOTATION_OTHER_COMPANY: "This quotation is in another SAP company ({0})",
   SOURCES_NOT_WRITTEN: "sources: {0} is not written by this call",
   PATCH_NOT_ACCEPTED: "Not accepted: {0}",
@@ -106,7 +105,6 @@ export const en = {
   // Quotations: posting and blocks (quotations/post.ts, config-quote.ts)
   QUOTE_NEEDS_CUSTOMER: "Customer is required before quoting",
   QUOTE_NEEDS_CALCULATION: "Calculate the configuration before quoting",
-  QUOTATION_NOT_POSTED: "This quotation is not in SAP yet: post it",
   NEW_ITEM_NOT_SET: "A new item needs the workspace's generic new item: set it in Settings → SAP",
   NEW_ITEM_NOT_FOUND: "{0} is not an item in SAP",
   NEW_ITEM_NO_CODE: "Give the new item a code before ordering it (line {0})",
@@ -116,7 +114,6 @@ export const en = {
   QUOTE_NO_ITEMS: "{0}: no row has a quantity above 0 for a batch of {1}, so the quotation would have no lines",
   SELECTION_MISMATCH: "Selection does not match the calculated candidate/batch options",
   SELECTION_DUPLICATE: "Duplicate candidate/batch pair",
-  QUOTE_REQUOTE_NO_UDF: "Cannot re-quote safely: {0} is missing from Sales Quotation in SAP. Create it (alphanumeric, length 64) and try again.",
   QUOTE_STATE_CHANGED: "The selection changed since this quotation was prepared — review it and post again",
   QUOTE_CHECK_NO_UDF: "Cannot check for an existing quotation: {0} is missing from Sales Quotation in SAP. Create it (alphanumeric, length 64) and try again. ({1})",
   QUOTE_NO_DOCENTRY: "SAP created the quotation but returned no DocEntry",

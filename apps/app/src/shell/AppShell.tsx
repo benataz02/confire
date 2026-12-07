@@ -15,8 +15,8 @@ import { useAccounts } from "@confire/ui/shell/accounts.ts";
 import { initials } from "@confire/ui/format/format.ts";
 import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
-import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../features/b1/index.ts";
-import { b1Label } from "../features/b1/localize.ts";
+import { B1_DOCUMENTS, B1_FEATURES, BEAS_PAGES } from "../features/docs/index.ts";
+import { b1Label } from "../features/docs/localize.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/shell/ShellSearch.tsx";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
@@ -29,7 +29,7 @@ import { useAssistantShell } from "../features/assistant/shell.ts";
 import { assistantToggle } from "../features/assistant/toggle.ts";
 import { licensed, pageAllowed, type ShellNeed } from "../features/license/license.ts";
 import { addonName, type Addon } from "../features/license/AddonPage.tsx";
-import { quotationName } from "../features/quotations/name.ts";
+import { quotationName } from "../features/docs/quotations/name.ts";
 
 /** A search hit's description: the parts that are set. */
 const join = (...v: (string | null | undefined)[]) => v.filter(Boolean).join(" · ") || undefined;
@@ -50,9 +50,10 @@ export function AppShell() {
 function Shell() {
   const go = useEntityNav();
   const router = useRouter();
-  const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname) });
+  // Lower case, as the router matches: a posted quotation's /Quotations/41 is under Quotations.
+  const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname).toLowerCase() });
   /** On the page `to` or one under it (`/quotations/…`); home only on itself. */
-  const at = (to: string) => pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
+  const at = (to: string) => pathname === to.toLowerCase() || (to !== "/" && pathname.startsWith(`${to.toLowerCase()}/`));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const navLayoutRef = useRef<NavigationLayoutDomRef>(null);
   // The user's last choice survives a reload (same localStorage as theme and density); "Auto" —
@@ -122,7 +123,7 @@ function Shell() {
   // A workspace that runs without SAP (CRM spec §5.3) has no B1 pages and no model builder.
   const sapOptional = !!me.data?.sapOptional;
   const b1 = (on: (entity: string) => boolean): SearchHit[] => Object.values(B1_FEATURES).filter((f) => !sapOptional && on(f.entity) && !!sap && canRead(sap, f.entity))
-    .map((f) => ({ text: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}` }));
+    .map((f) => ({ text: b1Label(f.entity, t), icon: f.icon, to: `/${f.entity}` }));
   // Beas' pages (Reclamations) only when the agent serves Beas.
   const beas = (e: string) => BEAS_PAGES.has(e) && !!me.data?.beas;
   const admin = role === "admin" || role === "owner";
@@ -181,7 +182,7 @@ function Shell() {
     ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [{ key: "quotations", header: t("NAV_QUOTATIONS"),
       options: orpc.quotations.rows.queryOptions({ input: { query: page.query }, select: (d) => d.rows.slice(0, page.top).map((r) => ({
         text: quotationName(t, r), description: join(r.CardName as string | null, r.NumAtCard as string | null), icon: "sales-quote",
-        to: r.DocEntry == null ? `/quotations/${String(r.QuotationId)}` : `/quotations/sap/${String(r.DocEntry)}`,
+        to: r.DocEntry == null ? `/quotations/drafts/${String(r.QuotationId)}` : `/Quotations/${String(r.DocEntry)}`,
       })) }) }] : []),
     ...(has("crm") ? [
       { key: "crm:companies", header: t("CRM_COMPANIES"), options: orpc.crm.companies.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>

@@ -56,7 +56,7 @@ describe("following a company switch", () => {
     expect((await Promise.all([1, 2, 3].map(() => adoptCompany(t.tenantId, "THIRD")))).filter(Boolean)).toHaveLength(1);
   });
 
-  test("a quotation stays in its company: elsewhere it is refused; back home it patches", async () => {
+  test("a posted quotation stays in its company: elsewhere it is refused; back home it reads", async () => {
     agent.company.db = "SBODEMO";
     const t = await makeTenant();
     await connectTenant(t.tenantId, agent);
@@ -74,33 +74,20 @@ describe("following a company switch", () => {
     await seedCache(t.tenantId, "schema", "Quotations", SCHEMA);
     const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code);
     const commandId = async () => (await call(router.quotations.get, { id }, staff)).commandId!;
-    const reopen = () => call(router.quotations.move, { id, to: "draft" }, staff);
     const row = async () => (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!;
 
     const { id, configId } = await call(router.quotations.create, { cardCode: "C1", block: { modelId: model!.id, name: "Kabel" } }, staff);
     await call(router.configs.calculate, { id: configId!, set: { material: "steel" }, tables: TEST_ITEMS }, staff);
     const first = await call(router.quotations.post, { id, commandId: await commandId() }, staff);
     expect(await row()).toMatchObject({ b1DocEntry: first.docEntry, b1Company: "SBODEMO", step: "quoted" });
-    await reopen();
 
-    // Elsewhere: its DocEntry names another document there, so the form, an update and the SAP chain refuse it.
-    const home = await commandId();
+    // Elsewhere: its DocEntry names another document there, so the form and the SAP chain refuse it.
     await switchTo("OTHER");
     expect(await code(call(router.quotations.get, { id }, staff))).toBe("CONFLICT");
-    expect(await code(call(router.quotations.update, { id, commandId: home }, staff))).toBe("CONFLICT");
     expect((await call(router.quotations.timeline.documents, { id }, staff)).quotations).toEqual([]);
 
-    // Home again: the same quotation is patched in place.
+    // Home again: the same quotation reads.
     await switchTo("SBODEMO");
-    expect(await call(router.quotations.update, { id, commandId: await commandId() }, staff)).toMatchObject({ mode: "updated", docEntry: first.docEntry });
-    await reopen();
-
-    // A switch while an update is on its way: refused before any PATCH, the quotation still home's.
-    const stale = await commandId();
-    agent.company.db = "OTHER";
-    const updates = agent.calls.filter((c) => c.route === "/update").length;
-    expect(await code(call(router.quotations.update, { id, commandId: stale }, staff))).toBe("CONFLICT");
-    expect(agent.calls.filter((c) => c.route === "/update").length).toBe(updates);
-    expect(await row()).toMatchObject({ b1DocEntry: first.docEntry, b1Company: "SBODEMO", step: "draft" });
+    expect(await call(router.quotations.get, { id }, staff)).toMatchObject({ posted: true, docEntry: first.docEntry });
   });
 });

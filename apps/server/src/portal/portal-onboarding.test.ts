@@ -174,7 +174,7 @@ describe("onboarding.submit", () => {
     expect(told[0]).toMatchObject({ subject: `NEU GMBH joined your customer portal (${res.cardCode})` });
     // …and on their bell, linking to the new business partner.
     expect(await call(router.notifications.list, undefined, as)).toMatchObject([{
-      type: "client.onboarded", path: `/b1/BusinessPartners/${encodeURIComponent(res.cardCode)}`,
+      type: "client.onboarded", path: `/BusinessPartners/${encodeURIComponent(res.cardCode)}`,
       params: { companyName: "NEU GMBH", cardCode: res.cardCode },
     }]);
   });

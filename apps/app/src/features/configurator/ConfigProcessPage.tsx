@@ -23,7 +23,7 @@ import { configMessages } from "./configMessages.ts";
 import { GeneralForm } from "./GeneralForm.tsx";
 import { ProcessFooter } from "./ProcessFooter.tsx";
 import { useConfigProcess } from "./useConfigProcess.ts";
-import { quotationName } from "../quotations/name.ts";
+import { quotationName } from "../docs/quotations/name.ts";
 import { PageMessages, useRefusals } from "@confire/ui/feedback/PageMessages.tsx";
 import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
@@ -53,7 +53,7 @@ export function ConfigProcessPage({ id }: { id: string }) {
   // block is read-only. A draft's read is Postgres.
   const quotationId = view?.project.quotationId ?? "";
   const quotation = useQuery({ ...orpc.quotations.get.queryOptions({ input: { id: quotationId } }), enabled: !!quotationId }).data;
-  const toQuotation = () => void navigate({ to: "/$slug/quotations/$id", params: { id: quotationId } });
+  const toQuotation = () => void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: quotationId } });
   // What opens the messages by itself: an edit the server refused, a calculation that failed. Never an edit on
   // its way, never a warning.
   const refused = useRefusals(
@@ -239,7 +239,7 @@ export function ConfigProcessPage({ id }: { id: string }) {
         <ObjectPageTitle
           breadcrumbs={<PageBreadcrumbs current={name} items={[
             { text: t("NAV_QUOTATIONS"), to: "/quotations" },
-            { text: quotation ? quotationName(t, { DocNum: quotation.docNum, DocDate: quotation.header.DocDate }) : "…", to: `/quotations/${quotationId}` },
+            { text: quotation ? quotationName(t, { DocNum: quotation.docNum, DocDate: quotation.header.DocDate }) : "…", to: `/quotations/drafts/${quotationId}` },
           ]} />}
           header={<Title>{name}</Title>}
           subHeader={model.name ? <Text>{model.name}</Text> : undefined}

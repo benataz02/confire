@@ -42,8 +42,9 @@ export function showLink(o: {
   return { route, action: cfg.action, target };
 }
 
-/** `/b1/*` belongs to staff (owner, admin, member). Buyer and viewer are portal seats and have no
- *  such pages. An unknown role hides the link until the role loads. */
-const B1_ROLES = new Set(["owner", "admin", "member"]);
+/** A SAP set's pages (`/Orders`, `/Orders/12`: SAP's capitalised name; Confire's own routes are lower case)
+ *  belong to staff (owner, admin, member). Buyer and viewer are portal seats and have no such pages. An
+ *  unknown role hides the link until the role loads. */
+const SAP_ROLES = new Set(["owner", "admin", "member"]);
 export const canOpenRoute = (route: string, role: string | undefined): boolean =>
-  !route.startsWith("/b1") || B1_ROLES.has(role ?? "");
+  !/^\/[A-Z]/.test(route) || SAP_ROLES.has(role ?? "");

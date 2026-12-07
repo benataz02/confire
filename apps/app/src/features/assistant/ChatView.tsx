@@ -419,7 +419,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   // The proposal card's Create opens the configured product's form, under its new quotation.
   const onStarted = async ({ id, configId: cid }: { id: string; configId: string }) => {
     link(cid);
-    await navigate({ to: "/$slug/quotations/$id/configurations/$cid", params: { id, cid } });
+    await navigate({ to: "/$slug/quotations/drafts/$id/configurations/$cid", params: { id, cid } });
   };
   // A typed request has no proposal card: the chat starts the quotation with its configured product itself
   // (quotations_create with a block) and goes on with it where the user is.
