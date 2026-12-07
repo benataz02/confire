@@ -14,7 +14,8 @@ export function quotationOf(n: Pick<NotificationItem, "params">, t: T): string |
 }
 
 /** The row's footnotes: its quotation, the customer for staff, and when. A customer's own company is no news
- *  to it, so a `quotation.client.*` row (the customer's) names none. */
+ *  to it, so a `quotation.client.*` row (the customer's) names none: the server's catalog gives every
+ *  customer-audience type that prefix (notifications.ts NOTIFICATION_TYPES, notify.ts `client`). */
 export function footnotesOf(n: NotificationItem, t: T): string[] {
   const company = n.type.startsWith("quotation.client.") ? null : n.params.companyName ?? n.params.cardCode ?? null;
   return [quotationOf(n, t), company == null || company === "" ? null : String(company), ago(n.createdAt)]

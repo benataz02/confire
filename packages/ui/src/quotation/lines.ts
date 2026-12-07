@@ -28,7 +28,8 @@ export const viewLine = (d: PlainDraft): PlainView => ({
   Quantity: d.Quantity, UnitPrice: d.UnitPrice ?? null, LineTotal: null, code: d.kind === "new" ? d.code ?? null : null,
 });
 
-/** `add` appended, or inserted before position `at`. */
+/** `add` appended, or inserted before position `at`. On a posted quotation a new line is appended whatever `at`
+ *  says: `lineEdits` sends it in `add`, which SAP puts after its own lines. */
 export const withLine = <L>(lines: L[], add: L, at?: number): L[] =>
   at === undefined ? [...lines, add] : [...lines.slice(0, at), add, ...lines.slice(at)];
 
@@ -40,6 +41,18 @@ export function moveLine<L>(lines: L[], from: number, to: number): L[] {
   const [l] = next.splice(from, 1);
   next.splice(Math.max(0, Math.min(to, next.length)), 0, l!);
   return next;
+}
+
+/**
+ * Where a dragged line lands (`moveLine`'s `to`): dropped on row `dst` (a line's index; every row of a block
+ * carries its block's), before it or `after`. A block's rows stand for the whole block, so a drop on one lands
+ * before or after the block. A drop on the dragged block's own rows, after, is a move one place down: UI5's
+ * keyboard move (Ctrl+Down) aims at the next row, which for a block's header is its own first line.
+ */
+export function dropTarget(from: number, dst: number, after: boolean): number {
+  if (dst === from) return after ? from + 1 : from;
+  const at = dst + (after ? 1 : 0);
+  return from < at ? at - 1 : at;
 }
 
 /**
@@ -61,6 +74,7 @@ export function lineEdits(read: ViewLine[], edited: ViewLine[]): { lines: LinePa
     }
     const p: LinePatch = { lineNum: was.lineNum! };
     if (l.Quantity !== was.Quantity) p.Quantity = l.Quantity;
+    // A cleared price is not "SAP's price again" (Update cannot say that): the form flags it, nothing is sent.
     if (l.UnitPrice !== was.UnitPrice && l.UnitPrice !== null) p.UnitPrice = l.UnitPrice;
     if (l.ItemDescription !== was.ItemDescription) p.ItemDescription = l.ItemDescription;
     if (Object.keys(p).length > 1) lines.push(p);

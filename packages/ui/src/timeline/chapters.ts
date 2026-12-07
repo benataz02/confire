@@ -4,8 +4,8 @@ import { FIXED_DOC } from "./stepView.ts";
 
 // The timeline's entries and chapters (client-project-page spec, "Chapters"; quotations spec §5.4): pure,
 // so the rules are tested without a browser. A chapter is a step of the progress bar (`keys`); entries are
-// walked oldest first under a running step that only moves forward, so rework, a withdraw or a declined
-// quote never repeats a chapter.
+// walked oldest first under a running step that only moves forward, so changes asked for, a reopen or a
+// re-quote never repeats a chapter.
 
 /** One line of the feed. A quotation is its move into `quoted`, and an order, work order, delivery or
  *  invoice that moved the quotation is its `moved` event (`by: "sap"`), each with the SAP document when

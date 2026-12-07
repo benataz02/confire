@@ -9,7 +9,7 @@ import { formatValue } from "../format/format.ts";
 import { money } from "../format/money.ts";
 import { FormField } from "../object-page/FormField.tsx";
 import { GridForm } from "../list-report/Grid.tsx";
-import { moveLine } from "./lines.ts";
+import { dropTarget, moveLine } from "./lines.ts";
 
 // A quotation's lines (quotations spec §5.2), for both apps: the `lines` section template of the Quotations
 // object page. Plain lines (an existing item, a new item) are edited in place; a configured block is a header
@@ -25,6 +25,17 @@ const NUM: CSSProperties = { width: "100%", textAlign: "end" };
 // ponytail: a TableGroupRow draws text only (no actions, no cells), so a block's header is a plain row in the
 // group header's colours; re-check when UI5's group row takes actions.
 const BLOCK_ROW: CSSProperties = { background: "var(--sapList_TableGroupHeaderBackground)" };
+
+// A plain line's React key: lines carry no id while unsaved, so a key follows the line object — moved and
+// deleted lines keep theirs, an edited line hands its own to its replacement (`set`). Lines read anew (after
+// a save) get new keys, which is a fresh table anyway.
+const KEYS = new WeakMap<object, string>();
+let lastKey = 0;
+const keyOf = (l: object) => {
+  let k = KEYS.get(l);
+  if (!k) KEYS.set(l, (k = `l${++lastKey}`));
+  return k;
+};
 
 export function QuotationLines({
   lines, editable, prices, posted, currency, modelName, onChange, onAddItem, onAddNew, onAddBlock, onOpenBlock, onDuplicateBlock, onRemoveBlock,
@@ -62,13 +73,15 @@ export function QuotationLines({
     // A changed quantity or price leaves the total to the server, the one source of every figure.
     const stale = "Quantity" in patch || "UnitPrice" in patch ? { LineTotal: null } : {};
     next[i] = { ...(lines[i] as Plain), ...patch, ...stale };
+    KEYS.set(next[i]!, keyOf(lines[i]!));
     onChange(next);
   };
   const cell = (i: number, key: "ItemDescription" | "Quantity" | "UnitPrice" | "code", type: "string" | "number", value: unknown,
     label: string, o: { placeholder?: string; error?: string; maxLength?: number } = {}) => (
     <FormField inline editable field={{ key, label, type, placeholder: o.placeholder, validators: o.maxLength ? { maxLength: o.maxLength } : undefined }}
       value={value} formData={{}} error={o.error}
-      onChange={(v) => set(i, key === "Quantity" ? { Quantity: (v as number | null) ?? 0 }
+      // A cleared quantity is NaN, not 0: the field stays empty while the user retypes (and flags it).
+      onChange={(v) => set(i, key === "Quantity" ? { Quantity: (v as number | null) ?? Number.NaN }
         : key === "UnitPrice" ? { UnitPrice: v as number | null }
         : key === "code" ? { code: (v as string | null) || null }
         : { ItemDescription: (v as string | null) ?? "" })} />
@@ -81,7 +94,9 @@ export function QuotationLines({
       const model = modelName?.(l.modelId);
       const status = !l.calculated ? t("UI_LINES_NOT_CALCULATED") : l.issue;
       rows.push(
+        // aria-roledescription: announced as the block's header rather than one more row (unverified with UI5's row role)
         <TableRow key={`b:${l.configId}`} rowKey={`b${i}`} data-idx={i} movable={movable} style={BLOCK_ROW}
+          aria-roledescription={t("UI_LINES_BLOCK")}
           actions={<>
             <TableRowAction data-act="open" icon={editable ? "edit" : "detail-view"} text={editable ? t("UI_EDIT") : t("UI_OPEN")} />
             {editable && onDuplicateBlock ? <TableRowAction data-act="duplicate" icon="copy" text={t("UI_DUPLICATE")} /> : null}
@@ -126,7 +141,7 @@ export function QuotationLines({
     // A line in SAP stays: an update never drops one.
     const deletable = editable && l.lineNum === null;
     rows.push(
-      <TableRow key={`l:${i}`} rowKey={`l${i}`} data-idx={i} movable={movable}
+      <TableRow key={keyOf(l)} rowKey={keyOf(l)} data-idx={i} movable={movable}
         actions={deletable ? <TableRowAction data-act="delete" icon="delete" text={t("UI_DELETE")} /> : undefined}>
         <TableCell><Text>{no}</Text></TableCell>
         <TableCell>
@@ -145,13 +160,18 @@ export function QuotationLines({
         </TableCell>
         <TableCell>
           {editable
-            ? cell(i, "Quantity", "number", l.Quantity, t("UI_LINES_QUANTITY"), { error: l.Quantity > 0 ? undefined : t("UI_LINES_QTY_POSITIVE") })
+            ? cell(i, "Quantity", "number", Number.isNaN(l.Quantity) ? null : l.Quantity, t("UI_LINES_QUANTITY"),
+              { error: l.Quantity > 0 ? undefined : t("UI_LINES_QTY_POSITIVE") })
             : <Text style={NUM}>{formatValue(l.Quantity, "number")}</Text>}
         </TableCell>
         {showPrices ? <>
           <TableCell>
             {typePrice
-              ? cell(i, "UnitPrice", "number", l.UnitPrice, t("UI_LINES_PRICE"), { placeholder: t("UI_LINES_SAP_PRICE") })
+              ? cell(i, "UnitPrice", "number", l.UnitPrice, t("UI_LINES_PRICE"), {
+                placeholder: t("UI_LINES_SAP_PRICE"),
+                // A SAP line's price cannot go back to SAP's own through an update (lineEdits sends none).
+                error: l.lineNum !== null && l.UnitPrice === null ? t("UI_LINES_PRICE_REQUIRED") : undefined,
+              })
               : <Text style={NUM}>{amount(l.UnitPrice)}</Text>}
           </TableCell>
           <TableCell><Text style={NUM}>{amount(l.LineTotal)}</Text></TableCell>
@@ -209,9 +229,7 @@ export function QuotationLines({
           const from = idxOf(e.detail.source.element);
           const dst = idxOf(e.detail.destination.element);
           if (from === undefined || dst === undefined) return;
-          // A block's rows all stand for the block: dropping on any of them lands before or after it whole.
-          const at = dst + (e.detail.destination.placement === "After" ? 1 : 0);
-          onChange(moveLine(lines, from, from < at ? at - 1 : at));
+          onChange(moveLine(lines, from, dropTarget(from, dst, e.detail.destination.placement === "After")));
         }}>
         {rows}
       </Table>

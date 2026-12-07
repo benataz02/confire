@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ViewLine } from "@confire/db/schema";
-import { editableLines, lineEdits, moveLine, viewLine, withLine } from "./lines.ts";
+import { dropTarget, editableLines, lineEdits, moveLine, viewLine, withLine } from "./lines.ts";
 
 const ID = "8f1d3c2e-1b4a-4c7e-9a7b-2f6d5e4c3b2a";
 const ID2 = "9a2e4d3f-2c5b-4d8f-8b8c-3a7e6f5d4c3b";
@@ -75,4 +75,24 @@ test("a reopened quotation's edits: changed SAP lines by LineNum, new plain line
     add: [{ kind: "new", ItemDescription: "Soporte", Quantity: 5 }],
   });
   expect(lineEdits(read, read)).toEqual({ lines: [], add: [] });
+});
+
+// UI5's keyboard move (Ctrl+Down) aims at the next row, After; for a block's header that row is its own first
+// line, which stands for the block itself. A drop resolves through dropTarget, then moveLine.
+test("a block moves down and up past a plain line and past another block", () => {
+  const A = item("A"), C = item("C"), B1 = block(ID), B2 = block(ID2);
+  const lines = [A, B1, C, B2];
+  const drop = (ls: ViewLine[], from: number, dst: number, after: boolean) => moveLine(ls, from, dropTarget(from, dst, after));
+  // Down past a plain line: the target is the block's own first line.
+  const down1 = drop(lines, 1, 1, true);
+  expect(down1).toEqual([A, C, B1, B2]);
+  // Down past another block: its own first line again (or the other block's header, After).
+  expect(drop(down1, 2, 2, true)).toEqual([A, C, B2, B1]);
+  expect(drop(down1, 2, 3, true)).toEqual([A, C, B2, B1]);
+  // Up past another block: the row above is that block's last line, Before: before the block whole.
+  expect(drop([A, C, B2, B1], 3, 2, false)).toEqual([A, C, B1, B2]);
+  // Up past a plain line.
+  expect(drop(down1, 2, 1, false)).toEqual(lines);
+  // A drop on the block's own line, Before, is no move.
+  expect(drop(lines, 1, 1, false)).toEqual(lines);
 });
