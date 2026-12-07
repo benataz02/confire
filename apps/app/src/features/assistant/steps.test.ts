@@ -18,7 +18,7 @@ test("thinking and tool calls join one run of steps until a text", () => {
 test("a decision tool is a card of its own and splits the run", () => {
   expect(kinds([tool("entities_rows"), tool("ask_user")])).toEqual(["steps:1", "card"]);
   // A read's values are shown for the user to check, never folded away.
-  expect(kinds([tool("read_request"), tool("configs_get"), tool("extract_values"), tool("propose_quotation")])).toEqual(["card", "steps:1", "card", "card"]);
+  expect(kinds([tool("read_request"), tool("configs_get"), tool("extract_values"), tool("post_quotation")])).toEqual(["card", "steps:1", "card", "card"]);
   // A SAP write is a decision (its proposal's Post/Discard); its reads are steps.
   expect(kinds([tool("b1_find"), tool("b1_read"), tool("b1_write"), tool("b1_copy")])).toEqual(["steps:2", "card", "card"]);
 });
@@ -31,7 +31,7 @@ test("empty texts, file labels and empty thinking draw nothing and split nothing
 const t = (k: string, ...a: string[]) => [k, ...a].join(" ");
 
 test("a step says what it found", () => {
-  expect(stepSummary("requests_rows", {}, { rows: [1, 2], total: 7 }, t)).toBe("ASSISTANT_STEP_FOUND 7");
+  expect(stepSummary("quotations_rows", {}, { rows: [1, 2], total: 7 }, t)).toBe("ASSISTANT_STEP_FOUND 7");
   expect(stepSummary("configs_get", {}, { missing: [{}, {}], candidates: { rows: [] } }, t)).toBe("ASSISTANT_STEP_MISSING 2");
   expect(stepSummary("configs_select", {}, { missing: [], candidates: { rows: [{}] } }, t)).toBe("ASSISTANT_STEP_READY");
   expect(stepSummary("configs_calculate", { set: { a: 1, b: 2 }, batches: [10] }, {}, t)).toBe("ASSISTANT_STEP_WROTE 3");

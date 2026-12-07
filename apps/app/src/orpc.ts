@@ -4,7 +4,6 @@ import type { RouterClient } from "@orpc/server";
 import type { AppRouter } from "@confire/server/router";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { notificationsApi } from "@confire/ui/notifications/api.ts";
-import type { SapAccess } from "@confire/db/sap-access";
 import { rpcLink } from "@confire/ui/client.ts";
 
 // The workspace is the page's path segment, sent as x-tenant on every call (none on the sign-in pages).
@@ -38,11 +37,6 @@ export const lobbyQuery = orpc.sap.lobby.queryOptions({ staleTime: 0, retry: fal
  */
 export function useCurrency(): string | undefined {
   return useQuery(meQuery).data?.currency ?? undefined;
-}
-
-/** The caller's SAP access (`me.sap`): what the pages hide. The server refuses regardless. */
-export function useSapAccess(): SapAccess | undefined {
-  return useQuery(meQuery).data?.sap;
 }
 
 /** admin/owner: the model builder, portal invitations, and Settings besides Notifications.

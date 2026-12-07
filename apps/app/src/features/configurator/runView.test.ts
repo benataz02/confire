@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { boolText, candidateLabel, latestDocument, mergeSelection, sortRows } from "./runView.ts";
+import { boolText, candidateLabel, mergeSelection, sortRows } from "./runView.ts";
 
 /** English sentences, not the properties file — `{n}` is filled in order. */
 const EN: Record<string, string> = {
@@ -48,26 +48,5 @@ describe("sortRows", () => {
   });
   test("an empty number sorts lowest; desc flips", () => {
     expect(sortRows(rows, [{ field: "p", direction: "desc" }]).map((r) => r.p)).toEqual([2, 1, null]);
-  });
-});
-
-describe("latestDocument", () => {
-  const step = (to: string, entity: string, docEntry: number) => ({ kind: "moved", payload: { to, from: "x", by: "sap", entity, docEntry, docNum: docEntry, docDate: "2026-11-08", company: "C" } });
-  const quoted = { kind: "moved", payload: { to: "quoted", from: "draft", by: "staff", docEntry: 5 } };
-  test("the quotation until SAP moves the configuration on", () => {
-    expect(latestDocument({ pastQuote: false, b1DocEntry: 5 }, undefined)).toEqual({ entity: "Quotations", docEntry: 5 });
-    expect(latestDocument({ pastQuote: false, b1DocEntry: 5 }, [quoted])).toEqual({ entity: "Quotations", docEntry: 5 });
-  });
-  test("the newest SAP document's move; nothing while the events load past Quoted", () => {
-    const events = [quoted, step("ordered", "Orders", 7), step("invoiced", "Invoices", 9)];
-    expect(latestDocument({ pastQuote: true, b1DocEntry: 5 }, events)).toEqual({ entity: "Invoices", docEntry: 9 });
-    expect(latestDocument({ pastQuote: true, b1DocEntry: 5 }, undefined)).toBeNull();
-  });
-  test("a Beas document has no SAP page: the SAP one before it opens", () => {
-    const events = [quoted, step("ordered", "Orders", 7), step("in_production", "Workorder", 3), step("reclamation", "Reclamation", 4)];
-    expect(latestDocument({ pastQuote: true, b1DocEntry: 5 }, events)).toEqual({ entity: "Orders", docEntry: 7 });
-  });
-  test("a step the migration set, with no move of SAP's, opens the quotation", () => {
-    expect(latestDocument({ pastQuote: true, b1DocEntry: 5 }, [quoted])).toEqual({ entity: "Quotations", docEntry: 5 });
   });
 });

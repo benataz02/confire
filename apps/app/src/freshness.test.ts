@@ -16,9 +16,10 @@ const refreshedBy = (proc: { mutationOptions(): object }) => {
 };
 
 test("an SAP write made here refreshes the lists, the record walk, the progress and the documents at once", () => {
-  const all = ["configs.progress", "entities.neighbor", "entities.rows", "timeline.documents"];
+  const all = ["entities.neighbor", "entities.rows", "quotations.progress", "quotations.timeline.documents"];
   const o = orpc as never as Record<string, Record<string, { mutationOptions(): object }>>;
-  expect(refreshedBy(o.configs!.createQuote!)).toEqual(all);
+  expect(refreshedBy(o.quotations!.post!)).toEqual(all);
+  expect(refreshedBy(o.quotations!.update!)).toEqual(all);
   expect(refreshedBy(o.b1!.post!)).toEqual(all);
   expect(refreshedBy(o.b1!.postMany!)).toEqual(all);
   expect(refreshedBy(o.entities!.update!)).toEqual(all);
@@ -28,4 +29,5 @@ test("an SAP write made here refreshes the lists, the record walk, the progress 
 test("a write that touches no SAP document refreshes nothing here", () => {
   const o = orpc as never as Record<string, Record<string, { mutationOptions(): object }>>;
   expect(refreshedBy(o.configs!.update!)).toEqual([]);
+  expect(refreshedBy(o.quotations!.patch!)).toEqual([]);
 });

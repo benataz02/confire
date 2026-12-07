@@ -29,6 +29,7 @@ import { useAssistantShell } from "../features/assistant/shell.ts";
 import { assistantToggle } from "../features/assistant/toggle.ts";
 import { licensed, pageAllowed, type ShellNeed } from "../features/license/license.ts";
 import { addonName, type Addon } from "../features/license/AddonPage.tsx";
+import { quotationName } from "../features/quotations/name.ts";
 
 /** A search hit's description: the parts that are set. */
 const join = (...v: (string | null | undefined)[]) => v.filter(Boolean).join(" · ") || undefined;
@@ -50,7 +51,7 @@ function Shell() {
   const go = useEntityNav();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname) });
-  /** On the page `to` or one under it (`/configurations/…`); home only on itself. */
+  /** On the page `to` or one under it (`/quotations/…`); home only on itself. */
   const at = (to: string) => pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const navLayoutRef = useRef<NavigationLayoutDomRef>(null);
@@ -145,7 +146,9 @@ function Shell() {
       ],
     }] : []),
     { text: t("NAV_SALES"), items: [
-      { text: t("NAV_CONFIGS"), icon: "puzzle", to: "/configurations" }, ...locked("configurator"), ...locked("crm"),
+      // Quotations, drafts and SAP's alike (quotations spec §5.8): base, behind Read on Quotations.
+      ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [{ text: t("NAV_QUOTATIONS"), icon: "sales-quote", to: "/quotations" }] : []),
+      ...locked("configurator"), ...locked("crm"),
       ...b1((e) => B1_DOCUMENTS.has(e)), ...b1(beas),
     ] },
     {
@@ -163,10 +166,9 @@ function Shell() {
         ...(hasArea(role, "aiUsage") ? [{ text: t("NAV_AI_USAGE"), icon: "area-chart", to: "/usage" }] : []),
       ],
     },
-    // The customer portal (spec §10): Requests for every member, the rest for admins.
+    // The customer portal (spec §10): its quotations are in Quotations; invitations are the admins'.
     {
       text: t("NAV_PORTAL"), items: [
-        { text: t("NAV_REQUESTS"), icon: "inbox", to: "/requests" },
         ...(hasArea(role, "invitations") ? [{ text: t("NAV_INVITATIONS"), icon: "paper-plane", to: "/portal/invitations" }] : []),
         ...locked("portal"),
       ],
@@ -175,10 +177,12 @@ function Shell() {
   const searchPages = [home, ...groups.flatMap((g) => g.items.map((i) => ({ ...i, description: g.text }))), ...(admin ? [settings] : [])];
   // What the search reads besides the pages: the workspace's own lists, models and master data for admins.
   const searchSources = (page: SearchPage): SearchSource[] => [
-    ...(has("configurator") ? [{ key: "configs", header: t("NAV_CONFIGS"), options: orpc.configs.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
-      ({ text: r.name, description: join(r.customerName, r.modelName), icon: "puzzle", to: `/configurations/${r.id}` })) }) }] : []),
-    ...(has("requests") ? [{ key: "requests", header: t("NAV_REQUESTS"), options: orpc.requests.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
-      ({ text: r.name, description: join(r.cardName, r.modelName), icon: "inbox", to: `/configurations/${r.id}` })) }) }] : []),
+    // Page 1 of the list: the drafts that match, then SAP's (a down agent leaves the drafts).
+    ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [{ key: "quotations", header: t("NAV_QUOTATIONS"),
+      options: orpc.quotations.rows.queryOptions({ input: { query: page.query }, select: (d) => d.rows.slice(0, page.top).map((r) => ({
+        text: quotationName(t, r), description: join(r.CardName as string | null, r.NumAtCard as string | null), icon: "sales-quote",
+        to: r.DocEntry == null ? `/quotations/${String(r.QuotationId)}` : `/quotations/sap/${String(r.DocEntry)}`,
+      })) }) }] : []),
     ...(has("crm") ? [
       { key: "crm:companies", header: t("CRM_COMPANIES"), options: orpc.crm.companies.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
         ({ text: r.name, description: join(r.domain, r.region), icon: "building", to: `/crm/companies/${r.id}` })) }) },

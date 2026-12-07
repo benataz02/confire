@@ -20,12 +20,12 @@ export function useAssistantThread(input: ThreadInput | null) {
   });
 }
 
-/** What changed after a run or a direct write: the configuration, the lists, the drawer's chat list. */
+/** What changed after a run or a direct write: the block, the quotations, the drawer's chat list. */
 export function useAssistantInvalidate() {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: orpc.configs.get.key() });
-    void qc.invalidateQueries({ queryKey: orpc.configs.rows.key() });
+    void qc.invalidateQueries({ queryKey: orpc.quotations.key() });
     void qc.invalidateQueries({ queryKey: orpc.assistant.status.key() });
     void qc.invalidateQueries({ queryKey: orpc.assistant.threads.key() });
   };

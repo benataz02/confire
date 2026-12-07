@@ -12,25 +12,24 @@ import { stepCountLabel, stepLabel, type StepView } from "@confire/ui/timeline/s
 import type { ListQuery } from "@confire/ui/types.ts";
 import { orpc, useCurrency } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
+import { quotationName } from "../name.ts";
 import { MoveMenu, useMoveTo } from "./MoveMenu.tsx";
 
-// A list as a board (lifecycle spec 2026-11-29): the list's configurations in a column per step of its
-// lifecycle, each card with its Move to. Columns are the lifecycle's active steps, the lost ones last; a fixed step's cards
-// move only with their documents, so they have no menu (quoted aside: staff may reopen or lose it, as
-// movesFor says). The configurations list and Portal → Requests each draw one behind `?view=board`, in
-// the grid's place under the list's own filter bar: the rows are the list's query.
+// The quotations as a board (quotations spec §5.8): every quotation Confire has a side of, in a column per step,
+// each card with its Move to. Columns are the lifecycle's active steps, the lost one last; a fixed step's cards
+// move only with their documents, so they have no menu (quoted aside: staff may reopen or decline it, as
+// movesFor says). The Quotations list draws it behind `?view=board`, in the grid's place under the list's own
+// filter bar: the cards are the list's filters.
 
 type BoardCard = {
-  id: string; name: string; step: string; portal: boolean; customer: string | null;
+  id: string; name: string; step: string; portal: boolean; posted: boolean; customer: string | null;
   value: number | null; inStep: number | null; stepView: StepView;
 };
 
-/** ponytail: 500 cards, the rows' own page cap; a list past it needs paging per column. */
-const TOP = 500;
 /** A due date this close is Critical. ponytail: one week for everyone; a workspace setting if lead times differ. */
 const DUE_SOON_DAYS = 7;
 
-/** An ordered or in-production card's due date (progressMany's `due`: SAP's ShipDate, Beas's DeliveryDate)
+/** An ordered or in-production card's due date (quotations.sync's `due`: SAP's ShipDate, Beas's DeliveryDate)
  *  as its status: past it Negative, within DUE_SOON_DAYS Critical. */
 function dueStatus(iso: string | undefined) {
   const d = iso ? parseIsoDate(iso) : null;
@@ -42,9 +41,7 @@ function dueStatus(iso: string | undefined) {
   return { label, state: days < 0 ? "Negative" as const : days <= DUE_SOON_DAYS ? "Critical" as const : "None" as const };
 }
 
-export function Board({ source, title, query, toggle }: {
-  /** whose rows: the workspace's own configurations, or the clients' requests */
-  source: "configs" | "requests";
+export function Board({ title, query, toggle }: {
   title: string;
   /** the list's query (filter bar, search, sort); null until its view resolves */
   query: ListQuery | null;
@@ -57,22 +54,20 @@ export function Board({ source, title, query, toggle }: {
   const navigate = useNavigate({ from: "/$slug" });
   const qc = useQueryClient();
   const currency = useCurrency();
-  const input = { query: query!, top: TOP };
-  const ready = !!query;
-  const configs = useQuery({ ...orpc.configs.rows.queryOptions({ input }), enabled: source === "configs" && ready });
-  const requests = useQuery({ ...orpc.requests.rows.queryOptions({ input }), enabled: source === "requests" && ready });
-  const rows = source === "configs" ? configs : requests;
+  // ponytail: the server's SIDE_CAP (500) cards; a board past it needs paging per column.
+  const rows = useQuery({ ...orpc.quotations.board.queryOptions({ input: { filter: query?.filter ?? [] } }), enabled: !!query });
   const cards: BoardCard[] = useMemo(() => (rows.data?.rows ?? []).map((r) => ({
-    id: r.id, name: r.name, step: r.step, portal: r.portal, value: r.value, inStep: r.inStep, stepView: r.stepView,
-    customer: "customerName" in r ? r.customerName : r.cardName,
-  })), [rows.data]);
+    id: r.QuotationId, name: quotationName(t, r), step: r.Step, portal: r.FromPortal, posted: r.DocEntry !== null,
+    customer: r.CardName, value: r.DocTotal, inStep: r.inStep, stepView: r.stepView,
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- t: the bundle's words, stable per language
+  })), [rows.data, i18n]);
 
-  // SAP, off the board's path: one walk over the cards shown, then the rows again if a step moved.
+  // SAP, off the board's path: one walk over the cards shown, then the cards again if a step moved.
   const ids = useMemo(() => cards.map((c) => c.id).sort(), [cards]);
   // A minute between walks: refocusing the window does not send every card through the agent again.
-  const progress = useQuery({ ...orpc.configs.progressMany.queryOptions({ input: { ids } }), enabled: ids.length > 0, retry: false, staleTime: 60_000 });
+  const progress = useQuery({ ...orpc.quotations.sync.queryOptions({ input: { ids } }), enabled: ids.length > 0, retry: false, staleTime: 60_000 });
   useEffect(() => {
-    if (progress.data?.changed) void qc.invalidateQueries({ queryKey: (source === "configs" ? orpc.configs.rows : orpc.requests.rows).key() });
+    if (progress.data?.changed) void qc.invalidateQueries({ queryKey: orpc.quotations.board.key() });
   }, [progress.data]);
   // A failed walk is said, once per failure, with a Retry; the board's cards stand as they were.
   useEffect(() => {
@@ -83,9 +78,8 @@ export function Board({ source, title, query, toggle }: {
 
   const mover = useMoveTo();
   // The reachable steps, plus any step cards still stand on (a Beas step once Beas is gone).
-  const portal = source === "requests";
   const beas = rows.data?.beas ?? false;
-  const all = lifecycleOf(portal, { beas: true });
+  const all = lifecycleOf({ beas: true });
   const lifecycle = { ...all, steps: all.steps.filter((s) => beas || !s.fixed || s.fixed === "sap" || cards.some((c) => c.step === s.key)) };
   const steps = lifecycle.steps;
   const columns = [...steps.filter((s) => s.outcome !== "lost"), ...steps.filter((s) => s.outcome === "lost")];
@@ -100,7 +94,7 @@ export function Board({ source, title, query, toggle }: {
       <Bar style={{ boxShadow: "none" }}
         startContent={
           <>
-            <Title level="H5">{title} ({rows.data?.total ?? cards.length})</Title>
+            <Title level="H5">{title} ({cards.length})</Title>
             {rows.isFetching ? <BusyIndicator active size="S" delay={300} /> : null}
           </>
         }
@@ -128,21 +122,23 @@ export function Board({ source, title, query, toggle }: {
               </header>
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.375rem 0.5rem 0.5rem" }}>
                 {here.map((c) => {
-                  const moves = movesFor(lifecycle, { step: c.step, clientPrivate: false, entered: null }, "staff");
+                  const moves = movesFor(lifecycle, {
+                    step: c.step, clientPrivate: false, fromPortal: c.portal, posted: c.posted, entered: null, submitted: null,
+                  }, "staff");
                   const due = dueStatus(progress.data?.due[c.id]);
                   // The walk still out: a shimmer where an ordered or in-production card's date will land (dueOf's steps).
                   const dating = progress.isLoading && (c.step === "ordered" || c.step === "in_production");
                   return (
                     // One part: the title is the card's button, stretched over it (global.css' confire-board-card),
                     // the Move menu above. Who and how much, then when it is due and days in step.
-                    <Card key={c.id} accessibleName={c.name || t("CONFIG_NEW")}>
+                    <Card key={c.id} accessibleName={c.name}>
                       <div className="confire-board-card confire-board-card-body" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                         <div style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem" }}>
                           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
                               <button type="button" className="confire-board-card-open"
-                                onClick={() => void navigate({ to: "/$slug/configurations/$id", params: { id: c.id } })}>
-                                {c.name || t("CONFIG_NEW")}
+                                onClick={() => void navigate({ to: "/$slug/quotations/$id", params: { id: c.id } })}>
+                                {c.name}
                               </button>
                               {c.value != null ? <span className="confire-board-small" style={{ flex: "none" }}>{money(c.value, currency)}</span> : null}
                             </div>
@@ -151,7 +147,7 @@ export function Board({ source, title, query, toggle }: {
                           {moves.length ? (
                             <div className="confire-board-card-action">
                               <MoveMenu compact moves={moves} lifecycle={lifecycle} disabled={mover.pending}
-                                onMove={(to) => void mover.run(c.id, to, { lifecycle, cardName: c.customer ?? "" }).catch(() => {})} />
+                                onMove={(to) => void mover.run({ id: c.id }, to, { lifecycle }).catch(() => {})} />
                             </div>
                           ) : null}
                         </div>

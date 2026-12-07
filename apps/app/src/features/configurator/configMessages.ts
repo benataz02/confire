@@ -11,17 +11,12 @@ const labelOf = (model: ModelDef | undefined, key: string) =>
 
 type Lock = { text: string; detail: string };
 const lockText = (t: TextFn, k: string): Lock => ({ text: t(`CONFIG_LOCK_${k}`), detail: t(`CONFIG_LOCK_${k}_DETAIL`) });
-/** Why a configuration is read-only, in its step's words (lifecycle spec 2026-11-29, rule 4): lost, the
- *  client's turn, a request not yet taken into review, the quote out to the client, else quoted (from
- *  `quoted` on it reads as the quotation SAP holds) — on a request, a staff step past the quote is the
- *  client's yes. */
-function lockOf(t: TextFn, s: StepInfo, request: boolean): Lock {
-  if (s.outcome === "lost") return lockText(t, request ? "DECLINED" : "LOST");
-  if (!s.fixed && s.turn === "client") return lockText(t, "RETURNED");
-  if (!s.fixed && s.outcome === "open" && !s.editable) return lockText(t, "SUBMITTED");
-  if (request && s.key === "quoted") return lockText(t, "AWAITING");
-  // Open and editable, yet locked: a custom step past `quoted`.
-  if (request && !s.fixed) return lockText(t, "ACCEPTED");
+/** Why a block is read-only, in its quotation's step's words (quotations spec §5.4: only a draft is edited):
+ *  declined, quoted and out to the customer, accepted, else past the quote (SAP's documents hold it). */
+function lockOf(t: TextFn, s: StepInfo): Lock {
+  if (s.outcome === "lost") return lockText(t, "LOST");
+  if (s.key === "quoted") return lockText(t, "AWAITING");
+  if (s.key === "accepted") return lockText(t, "ACCEPTED");
   return lockText(t, "QUOTED");
 }
 
@@ -31,7 +26,6 @@ function missingText(t: TextFn, m: Notice): { text: string; detail: string; anch
   const [a = "", b = "", c = ""] = m.params;
   switch (m.code) {
     case "name_required": return { text: t("CONFIG_ENTER_NAME"), detail: t("CONFIG_REQUIRED_OPEN"), anchor: "#cfg-name" };
-    case "customer_required": return { text: t("CONFIG_PICK_BP"), detail: t("CONFIG_REQUIRED_OPEN"), anchor: "#cfg-customer" };
     case "batches_required": return { text: t("CONFIG_BATCHES_MISSING"), detail: t("CONFIG_REQUIRED_OPEN") };
     case "param_required": return { text: t("CONFIG_MISSING_PARAM", a), detail: t("CONFIG_REQUIRED_QUOTE") };
     case "table_empty": return { text: t("CONFIG_MISSING_ROWS", a), detail: t("CONFIG_REQUIRED_QUOTE") };
@@ -51,14 +45,12 @@ export function configMessages(a: {
   issues: Notice[];
   form: Pick<FormState, "conflicts" | "fields"> | null;
   calculation: { state: string; message?: string } | null;
-  /** a sync the user asked for, that failed */
-  syncError?: Error | null;
   /** the last edit: refused (reverted to what is stored) or not delivered (kept, for a retry) */
   writeError?: { refused: boolean; error: Error } | null;
-  /** model switch / duplicate / delete / a request decision — every one that failed */
+  /** model switch / duplicate / remove — every one that failed */
   configErrors?: (Error | null)[];
-  /** read-only (configs.get's canEdit is false), and its step says why */
-  locked: false | { step: StepInfo; request: boolean };
+  /** read-only (configs.get's canEdit is false), and its quotation's step says why */
+  locked: false | { step: StepInfo };
 }): PageMessage[] {
   const out: PageMessage[] = [];
   const t = a.t;
@@ -66,7 +58,7 @@ export function configMessages(a: {
   const configure = { section: GENERAL_SECTION, group: t("CONFIG_SECTION_CONFIGURE") };
   const candidates = { section: "candidates", group: t("CONFIG_SECTION_CANDIDATES") };
 
-  if (a.locked) out.push({ id: "locked", type: "Information", ...lockOf(t, a.locked.step, a.locked.request), ...configure });
+  if (a.locked) out.push({ id: "locked", type: "Information", ...lockOf(t, a.locked.step), ...configure });
   // Read-only: nobody can act on what the form is missing or breaks, so only this page's own calls speak.
   const form = !a.locked;
 
@@ -104,8 +96,6 @@ export function configMessages(a: {
   (a.configErrors ?? []).forEach((e, i) => {
     if (e) out.push({ id: `config:${i}`, type: "Negative", text: t("CONFIG_CHANGE_FAILED"), detail: e.message, ...configure });
   });
-  if (a.syncError)
-    out.push({ id: "sync", type: "Negative", text: t("CONFIG_SYNC_ERROR"), detail: a.syncError.message, ...configure });
 
   const list = a.model?.pricing?.priceList;
   for (const m of form ? a.issues : []) {

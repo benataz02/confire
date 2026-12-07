@@ -1,32 +1,28 @@
 import { expect, test } from "bun:test";
-import { configItems, documentItems, openAllOf, requestItems } from "./data.ts";
+import { documentItems, openAllOf, quotationItems } from "./data.ts";
 
 // Tool output → card rows (pure). A row links only where its reader may go, and "Open all" carries
 // the filters the list can show.
 
 const t = (k: string) => k;
-const step = (key: string, state = "Information") => ({ key, label: null, state });
-const row = (p: Partial<{ id: string; name: string; stepView: ReturnType<typeof step>; customerName: string; modelName: string }> = {}) =>
-  ({ id: "p1", name: "ACME – Bracket", stepView: step("draft", "None"), customerName: "ACME", modelName: "Bracket", updatedAt: new Date(0), ...p });
+const step = (key: string, state = "Information") => ({ key, state, color: 1 });
 
-test("configuration rows: step text and state, link, total", () => {
-  const words = (k: string) => (k === "UI_STEP_IN_REVIEW" ? "In review" : k);
-  const d = configItems({ rows: [row({ stepView: step("in_review") })] as never, total: 40, nextSkip: 20 }, words);
-  expect(d.items[0]).toMatchObject({
-    title: "ACME – Bracket", description: "ACME · Bracket", info: "In review",
-    infoState: "Information", link: { to: "/configurations/p1" },
-  });
+test("quotation rows: a draft by its id with its step, a SAP quotation by its DocEntry with its total", () => {
+  const words = (k: string, ...a: Array<string | number>) => (k === "UI_STEP_DRAFT" ? "Draft" : k === "QUOTATION_TITLE" ? `Quotation ${a[0]}` : k);
+  const d = quotationItems({ rows: [
+    { Key: "q1", QuotationId: "q1", DocEntry: null, CardName: "ACME", NumAtCard: "PO-1", stepView: step("draft", "None") },
+    { Key: "41", QuotationId: null, DocEntry: 41, DocNum: 1041, CardName: "Fagor", DocTotal: 120, DocCurrency: "EUR", stepView: null },
+  ] as never, total: 40 }, words);
+  expect(d.items[0]).toMatchObject({ description: "ACME · PO-1", info: "Draft", infoState: "None", link: { to: "/quotations/q1" } });
+  expect(d.items[1]).toMatchObject({ title: "Quotation 1041", description: "Fagor", link: { to: "/quotations/sap/41" } });
+  expect(d.items[1]!.info).toContain("120");
   expect(d.total).toBe(40);
-});
-
-test("request rows open the configuration process page", () => {
-  const d = requestItems({ rows: [{ id: "r1", name: "Kabel", stepView: step("submitted"), cardName: "Kunde", modelName: "Cable" }] as never, total: 1, nextSkip: undefined }, t);
-  expect(d.items[0]).toMatchObject({ title: "Kabel", description: "Kunde · Cable", link: { to: "/configurations/r1" } });
 });
 
 test("document items link only where the reader may open them", () => {
   const out = { rows: [{ DocEntry: 7, DocNum: 1007, CardName: "ACME", DocTotal: 1200, DocCurrency: "EUR", DocumentStatus: "bost_Open" }], total: 1 };
-  expect(documentItems("Quotations", out, () => true, t).items[0]!.link).toEqual({ to: "/b1/Quotations/7" });
+  expect(documentItems("Orders", out, () => true, t).items[0]!.link).toEqual({ to: "/b1/Orders/7" });
+  expect(documentItems("Quotations", out, () => true, t).items[0]!.link).toEqual({ to: "/quotations/sap/7" });
   expect(documentItems("Quotations", out, () => false, t).items[0]!.link).toBeUndefined();
   expect(documentItems("Quotations", out, () => true, t).items[0]).toMatchObject({ title: "1007", infoState: "Information" });
   const bp = documentItems("BusinessPartners", { rows: [{ CardCode: "C 1", CardName: "ACME" }] }, () => true, t).items[0]!;
@@ -38,5 +34,5 @@ test("open all carries eq and in filters", () => {
     { field: "CardCode", op: "eq", value: "C1" }, { field: "DocumentStatus", op: "in", value: ["bost_Open"] },
     { field: "CardName", op: "contains", value: "AC" },
   ], orderby: [], select: [] })).toEqual({ to: "/b1/Quotations", search: { CardCode: "C1", DocumentStatus: "bost_Open" } });
-  expect(openAllOf("/configurations", { filter: [], orderby: [], select: [], search: "acme" })).toEqual({ to: "/configurations", search: { search: "acme" } });
+  expect(openAllOf("/quotations", { filter: [], orderby: [], select: [], search: "acme" })).toEqual({ to: "/quotations", search: { search: "acme" } });
 });

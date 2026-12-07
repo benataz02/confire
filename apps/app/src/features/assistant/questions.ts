@@ -20,17 +20,14 @@ export type Q = {
   read?: unknown;
   current?: unknown;
   candidates?: unknown[];
-  kind: "options" | "query" | "free" | "customer";
+  kind: "options" | "query" | "free";
 };
-
-/** The view's key for a missing customer (config-project.ts CUSTOMER_KEY). */
-export const CUSTOMER = "__customer";
 
 const blank = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * In the model's order, the customer first. A `differs` question is open while the field still holds
+ * In the model's order (the customer is the quotation's, not a block's question). A `differs` question is open while the field still holds
  * what it held when it was read, until the user takes the read value, keeps theirs (`kept`, this
  * session) or types something else; any other question until the field has a value.
  */
@@ -43,7 +40,6 @@ export function openQuestions(view: QuestionView, extracts: ExtractResult[], kep
   const out = new Map<string, Q>();
 
   const base = (key: string): Pick<Q, "label" | "options" | "kind"> => {
-    if (key === CUSTOMER) return { label: "", options: [], kind: "customer" };
     const p = byKey.get(key);
     const query = p?.domain?.kind === "options" && p.domain.ref.source === "query";
     const options = view.form.fields[key]?.options ?? [];
@@ -51,8 +47,7 @@ export function openQuestions(view: QuestionView, extracts: ExtractResult[], kep
   };
 
   for (const m of view.missing) {
-    if (m.code === "customer_required") out.set(CUSTOMER, { key: CUSTOMER, why: "missing", ...base(CUSTOMER) });
-    else if (m.code === "param_required" && m.key) out.set(m.key, { key: m.key, why: "missing", ...base(m.key) });
+    if (m.code === "param_required" && m.key) out.set(m.key, { key: m.key, why: "missing", ...base(m.key) });
   }
   for (const x of extracts) {
     for (const q of x.questions) {
@@ -69,7 +64,7 @@ export function openQuestions(view: QuestionView, extracts: ExtractResult[], kep
       });
     }
   }
-  const order = [CUSTOMER, ...params.map((p) => p.key), "batches"];
+  const order = [...params.map((p) => p.key), "batches"];
   return [...out.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
 }
 

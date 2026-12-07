@@ -55,12 +55,12 @@ const LANGS = new Set(["en", "es", "eu"]);
 /** The deepest route match, as a string so the selector is stable between renders. */
 export function useRoute(): RouteContext {
   const key = useRouterState({
-    select: (s) => { const m = s.matches.at(-1); return m ? JSON.stringify([m.routeId, m.params, m.search]) : ""; },
+    select: (s) => { const m = s.matches.at(-1); return m ? JSON.stringify([m.routeId, m.params]) : ""; },
   });
   return useMemo(() => {
     if (!key) return routeContext([]);
-    const [routeId, params, search] = JSON.parse(key) as [string, Record<string, string>, Record<string, unknown>];
-    return routeContext([{ routeId, params, search }]);
+    const [routeId, params] = JSON.parse(key) as [string, Record<string, string>];
+    return routeContext([{ routeId, params }]);
   }, [key]);
 }
 
@@ -181,9 +181,8 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   // What the chat works on: the page's configuration, else its own — the tools reach it from any page.
   const configId = route.configId ?? threadProjectId;
   const view = useQuery({ ...orpc.configs.get.queryOptions({ input: { id: configId ?? "" } }), enabled: !!configId });
-  // The form on screen, if any: elsewhere a card's "show me the field" leaves for the configuration's page.
-  // A client's request's `/configurations/$id` is its project page, which draws no form.
-  const formHere = route.routeId === "/$slug/configurations/$id" && view.data?.request ? null : route.configId;
+  // The form on screen, if any (a block's page): elsewhere a card's "show me the field" leaves for the block's page.
+  const formHere = route.configId;
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const input = useRef<TextAreaDomRef>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -191,7 +190,9 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const stick = useRef(true);
   const latest = useRef(chat.messages);
   latest.current = chat.messages;
-  const timeline = useQuery({ ...orpc.timeline.list.queryOptions({ input: { configId: configId ?? "" } }), enabled: !!configId });
+  // The block's quotation's timeline: where the customer's files are.
+  const quotationId = view.data?.project.quotationId;
+  const timeline = useQuery({ ...orpc.quotations.timeline.list.queryOptions({ input: { id: quotationId ?? "" } }), enabled: !!quotationId });
 
   const busy = chat.isLoading || !!pending;
   const empty = !chat.messages.length && !begun;
@@ -385,11 +386,9 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const questions = live ? openQuestions(live, extracts, kept) : [];
   const replies = !busy && !failed && last?.role === "assistant" && !asked
     ? nextReplies({ kind, view: view.data, asking: questions.length > 0 }, (k) => t(k)) : [];
-  // Open configuration is a next action, unless its form is what the page shows (a client's request's
-  // form is its own page).
+  // Open configuration is a next action, unless its form is what the page shows.
   const openForm = useOpenForm();
-  const formRoute = view.data?.request ? "/$slug/configurations/$id_/configuration" : "/$slug/configurations/$id";
-  const offerForm = kind === "configure" && !!configId && !(route.configId === configId && route.routeId === formRoute);
+  const offerForm = kind === "configure" && !!configId && route.configId !== configId;
   const questionKeys = questions.map((q) => q.key);
   const { setQuestionKeys } = shell;
   const projectKey = configId;
@@ -417,17 +416,17 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     qc.setQueryData(orpc.assistant.thread.queryKey({ input: { configId: id } }), { id: thread.id, configId: id, reportId: null, messages: [...latest.current] });
     qc.setQueryData(orpc.assistant.thread.queryKey({ input: {} }), (t: Thread | undefined) => (t?.id === thread.id ? { ...t, configId: id } : t));
   };
-  // The proposal card's Create opens the configuration's form.
-  const onStarted = async (id: string) => {
-    link(id);
-    await navigate({ to: "/$slug/configurations/$id", params: { id } });
+  // The proposal card's Create opens the configured product's form, under its new quotation.
+  const onStarted = async ({ id, configId: cid }: { id: string; configId: string }) => {
+    link(cid);
+    await navigate({ to: "/$slug/quotations/$id/configurations/$cid", params: { id, cid } });
   };
-  // A typed request has no proposal card: the chat creates the configuration itself (configs_create)
-  // and goes on with it where the user is.
+  // A typed request has no proposal card: the chat starts the quotation with its configured product itself
+  // (quotations_create with a block) and goes on with it where the user is.
   const typedStart = !threadProjectId ? chat.messages.flatMap((m) => m.parts.flatMap((p) => {
-    if (p.type !== "tool-call" || p.name !== "configs_create") return [];
-    const out = (p.output ?? parse(results.get(p.id)?.content)) as { id?: unknown } | undefined;
-    return typeof out?.id === "string" ? [out.id] : [];
+    if (p.type !== "tool-call" || p.name !== "quotations_create") return [];
+    const out = (p.output ?? parse(results.get(p.id)?.content)) as { configId?: unknown } | undefined;
+    return typeof out?.configId === "string" ? [out.configId] : [];
   })).at(-1) : undefined;
   useEffect(() => { if (typedStart) link(typedStart); }, [typedStart]); // eslint-disable-line react-hooks/exhaustive-deps
 

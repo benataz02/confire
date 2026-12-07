@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ViewLine } from "@confire/db/schema";
-import { dropTarget, editableLines, lineEdits, moveLine, viewLine, withLine } from "./lines.ts";
+import { dropTarget, editableLines, lineEdits, lineInvalid, moveLine, viewLine, withLine } from "./lines.ts";
 
 const ID = "8f1d3c2e-1b4a-4c7e-9a7b-2f6d5e4c3b2a";
 const ID2 = "9a2e4d3f-2c5b-4d8f-8b8c-3a7e6f5d4c3b";
@@ -107,4 +107,16 @@ test("a mouse drop on a line's own rows is no move", () => {
     expect(moveLine(lines, 1, dropTarget(1, 1, after))).toEqual(lines);
     expect(moveLine(lines, 0, dropTarget(0, 0, after))).toEqual(lines);
   }
+});
+
+test("a line the form flags blocks the save: no quantity, no description, a SAP line's cleared price", () => {
+  const ok = viewLine({ kind: "item", ItemCode: "A", ItemDescription: "A", Quantity: 2 });
+  expect(lineInvalid(ok)).toBe(false);
+  expect(lineInvalid({ ...ok, Quantity: Number.NaN })).toBe(true);
+  expect(lineInvalid({ ...ok, Quantity: 0 })).toBe(true);
+  expect(lineInvalid(viewLine({ kind: "new", ItemDescription: " ", Quantity: 1 }))).toBe(true);
+  // An unposted line's empty price is SAP's price at posting; a SAP line's is a cleared price.
+  expect(lineInvalid({ ...ok, UnitPrice: null })).toBe(false);
+  expect(lineInvalid({ ...ok, lineNum: 0, UnitPrice: null })).toBe(true);
+  expect(lineInvalid(block(ID))).toBe(false);
 });

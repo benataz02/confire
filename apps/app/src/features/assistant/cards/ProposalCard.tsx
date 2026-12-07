@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import {
   Button, Card, CardHeader, FlexBox, Input, Label, MessageStrip, Option, Select, Text,
 } from "@ui5/webcomponents-react";
@@ -8,11 +7,12 @@ import { CflField } from "@confire/ui/cfl/CflField.tsx";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useI18n } from "../../../i18n.ts";
 import { client, orpc } from "../../../orpc.ts";
-import type { CardCtx } from "./registry.tsx";
+import { useOpenForm, type CardCtx } from "./registry.tsx";
 
 // The first call's answer (tool `read_request`): model, customer and name, proposed — confirmed or
-// changed here before anything exists. Create starts the configuration, opens it, and reads its
-// values from the drop. A proposal is AI content: it says so under its header.
+// changed here before anything exists. Create starts a draft quotation for the customer with the configured
+// product, opens the product, and reads its values from the drop. A proposal is AI content: it says so under
+// its header.
 
 export type Proposal = {
   model: { id: string; name: string } | null;
@@ -31,7 +31,7 @@ const NOTICE = { color: "var(--sapContent_LabelColor)", fontSize: "var(--sapFont
 export function ProposalCard({ p, ctx }: { p: Proposal; ctx: CardCtx }) {
   const i18n = useI18n();
   const t = (k: string, ...a: string[]) => i18n.getText(k, ...a);
-  const navigate = useNavigate({ from: "/$slug" });
+  const openForm = useOpenForm();
   const models = useQuery(orpc.configs.models.queryOptions());
   const [modelId, setModelId] = useState(p.model?.id ?? "");
   const [customer, setCustomer] = useState<Customer | null>(p.customers[0] ?? null);
@@ -43,8 +43,8 @@ export function ProposalCard({ p, ctx }: { p: Proposal; ctx: CardCtx }) {
   if (created) {
     return (
       <Card header={<CardHeader titleText={t("ASSISTANT_PROPOSAL_CREATED", name)} interactive
-        onClick={() => void navigate({ to: "/$slug/configurations/$id", params: { id: created } })} />}>
-        {/* the read after Create failed: the configuration exists, so say so here, not on a form gone */}
+        onClick={() => void openForm(created)} />}>
+        {/* the read after Create failed: the configured product exists, so say so here, not on a form gone */}
         {error ? <MessageStrip design="Negative" hideCloseButton style={{ margin: "0 1rem 0.75rem", width: "auto" }}>{error}</MessageStrip> : null}
       </Card>
     );
@@ -55,11 +55,12 @@ export function ProposalCard({ p, ctx }: { p: Proposal; ctx: CardCtx }) {
     setState("busy");
     setError(null);
     try {
-      const { id } = await client.assistant.start({ threadId: ctx.threadId, modelId, name: name.trim(), customer });
-      await ctx.onStarted(id);
+      // The customer is the quotation's (zod would drop any other field silently).
+      const started = await client.assistant.start({ threadId: ctx.threadId, modelId, name: name.trim(), ...(customer ? { cardCode: customer.cardCode } : {}) });
+      await ctx.onStarted(started);
       ctx.setPending(t("ASSISTANT_READING", ctx.lastFiles.join(", ") || "…"));
       try {
-        ctx.append((await client.assistant.extract({ threadId: ctx.threadId, configId: id })).messages);
+        ctx.append((await client.assistant.extract({ threadId: ctx.threadId, configId: started.configId })).messages);
       } finally {
         ctx.setPending(null);
       }

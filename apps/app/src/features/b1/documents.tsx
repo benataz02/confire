@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Menu, MenuItem, MessageStrip, type ButtonDomRef } from "@ui5/webcomponents-react";
+import { Button, Menu, MenuItem, type ButtonDomRef } from "@ui5/webcomponents-react";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
-import { confirm } from "@confire/ui/feedback/confirm.ts";
+import { confirm, errorBox } from "@confire/ui/feedback/confirm.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
 import { DOCUMENT_STATUS } from "@confire/ui/format/documentStatus.ts";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
@@ -17,13 +17,15 @@ import type { EntityFeature, FilterField, HeaderActionContext, Row } from "@conf
 // `writable`/`Editable`), not a flag here. Labels, types and options come from metadata; this file
 // says which fields, in what layout, with which value helps and links.
 
-/** Close open quotations in SAP (spec §7.3): the Object Page's header action and the List Report's
- *  selection action. A re-quote of a client's request whose quotation is closed posts a new one,
- *  so closing is also how staff start a quotation over. Admins and owners — the server says so. */
+/** Close open quotations in SAP (spec §7.3): the Quotations page's header action and the list's
+ *  selection action. A refusal is a message box, as PrintActions' is: the button has no field to put
+ *  it on. Admins and owners — the server says so. */
 export function CloseQuotations({ rows, disabled, onClosed }: { rows: Row[]; disabled?: boolean; onClosed?: () => void }) {
   const i18n = useI18n();
   const qc = useQueryClient();
-  const close = useMutation(orpc.entities.close.mutationOptions());
+  const close = useMutation(orpc.entities.close.mutationOptions({
+    onError: (e) => void errorBox({ title: i18n.getText("ADMIN_CLOSE"), message: e.message }),
+  }));
   const open = rows.filter((r) => r.DocumentStatus === undefined || r.DocumentStatus === "bost_Open");
   const run = async () => {
     const one = open.length === 1;
@@ -40,19 +42,15 @@ export function CloseQuotations({ rows, disabled, onClosed }: { rows: Row[]; dis
     try {
       for (const r of open) { await close.mutateAsync({ entity: "Quotations", key: Number(r.DocEntry) }); done++; }
     } finally {
-      void qc.invalidateQueries({ queryKey: orpc.entities.one.key() });
-      void qc.invalidateQueries({ queryKey: orpc.entities.rows.key() });
+      void qc.invalidateQueries({ queryKey: orpc.quotations.key() });
       if (done) { toast(done === 1 ? i18n.getText("ADMIN_QUOTE_CLOSED") : i18n.getText("ADMIN_QUOTES_CLOSED", done)); onClosed?.(); }
     }
   };
   return (
-    <>
-      <Button icon="locked" design="Transparent" disabled={disabled || close.isPending || !open.length}
-        tooltip={open.length ? undefined : i18n.getText("ADMIN_CLOSE_ONLY_OPEN")} onClick={() => void run()}>
-        {i18n.getText("ADMIN_CLOSE")}
-      </Button>
-      {close.error ? <MessageStrip design="Negative" hideCloseButton>{close.error.message}</MessageStrip> : null}
-    </>
+    <Button icon="locked" design="Transparent" disabled={disabled || close.isPending || !open.length}
+      tooltip={open.length ? undefined : i18n.getText("ADMIN_CLOSE_ONLY_OPEN")} onClick={() => void run().catch(() => {})}>
+      {i18n.getText("ADMIN_CLOSE")}
+    </Button>
   );
 }
 
@@ -104,7 +102,7 @@ export function CopyTo({ entity, flows, rows, disabled }: {
   );
 }
 
-/** Print, Copy to and (quotations) Close on the Object Page. */
+/** Print and Copy to on the Object Page. */
 function DocumentActions({ entity, ctx }: { entity: string; ctx: HeaderActionContext }) {
   if (ctx.isNew) return null;
   const docEntry = Number(ctx.formData.DocEntry);
@@ -114,7 +112,6 @@ function DocumentActions({ entity, ctx }: { entity: string; ctx: HeaderActionCon
         <PrintActions entity={entity} docEntry={docEntry} disabled={ctx.isEditMode} />
       ) : null}
       <CopyTo entity={entity} flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={ctx.isEditMode} />
-      {entity === "Quotations" && ctx.constraints?.writable ? <CloseQuotations rows={[ctx.formData]} disabled={ctx.isEditMode} /> : null}
     </>
   );
 }
@@ -158,12 +155,6 @@ export function documentFeature(entity: string, o: {
         { key: "DocDueDate", width: 120 },
         { key: "NumAtCard" },
         { key: "SalesPersonCode", width: 160, groupable: true },
-        // Not SAP's: entities.rows puts the quoting configuration on a quotation's row, so SAP can
-        // neither sort nor filter on it.
-        ...(entity === "Quotations" ? [{
-          key: "ConfigName", label: "Configuration", sortable: false, filterable: false,
-          linkConfig: { route: "/configurations", idField: "ConfigId" },
-        }] : []),
         { key: "DocumentStatus", width: 120, groupable: true },
         { key: "DocTotal", width: 150, unitField: "DocCurrency" },
       ],

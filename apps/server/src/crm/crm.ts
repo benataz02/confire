@@ -345,6 +345,8 @@ export async function companyDetail(tenantId: string, id: string, now = new Date
 const quotationCols = {
   id: quotation.id, step: quotation.step, fromPortal: quotation.fromPortal, docEntry: quotation.b1DocEntry, docNum: quotation.docNum,
   cardCode: quotation.cardCode, cardName: quotation.cardName, numAtCard: sql<string | null>`${quotation.draft}->'header'->>'NumAtCard'`,
+  // A draft's date, its name until posted ("Draft · 6 Dec 2026").
+  docDate: sql<string | null>`${quotation.draft}->'header'->>'DocDate'`,
   docTotal: sql<number | null>`${quotation.docTotal}::float8`, currency: quotation.currency, updatedAt: quotation.updatedAt,
 };
 const withStep = <T extends { step: string }>(rows: T[]) => rows.map((r) => ({ ...r, stepView: stepViewOf(r) }));

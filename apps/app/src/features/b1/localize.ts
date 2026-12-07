@@ -64,7 +64,12 @@ function docStatus(t: AdminText): NonNullable<Facet["statusMapping"]> {
  *  beforeLoad and the shell only need to know which entities exist. */
 export function localizedB1Feature(entity: string, t: AdminText): EntityFeature | undefined {
   const f = B1_FEATURES[entity];
-  if (!f) return;
+  return f && localizeFeature(f, t);
+}
+
+/** A declared document or master-data feature in the reader's words (the Quotations page's too). */
+export function localizeFeature(f: EntityFeature, t: AdminText): EntityFeature {
+  const entity = f.entity;
   const title = TITLE[entity] ? b1Label(entity, t) : f.label;
   return {
     ...f,
@@ -72,7 +77,6 @@ export function localizedB1Feature(entity: string, t: AdminText): EntityFeature 
     list: {
       ...f.list,
       title,
-      columns: f.list.columns.map((c) => c.key === "ConfigName" ? { ...c, label: t("ADMIN_COL_CONFIG") } : c),
       systemViews: f.list.systemViews?.map((v) => ({ ...v, name: VIEW[v.key] ? t(VIEW[v.key]!) : v.name })),
       filterFields: f.list.filterFields?.map((x) => x.key !== "mine" ? x : {
         ...x, label: t("ADMIN_COL_MINE"), options: [{ value: "yes", label: t("ADMIN_YES") }, { value: "no", label: t("ADMIN_NO") }],

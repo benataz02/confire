@@ -15,7 +15,7 @@ export type Block =
 
 /** The tools whose result asks the user for a decision, or to check what was written for them (a
  *  read's values, each with its source, so a wrong one is corrected): their card is drawn in the chat. */
-export const DECISION: ReadonlySet<string> = new Set(["read_request", "extract_values", "ask_user", "propose_quotation", "b1_write", "b1_copy", "masterdata_propose"]);
+export const DECISION: ReadonlySet<string> = new Set(["read_request", "extract_values", "ask_user", "post_quotation", "b1_write", "b1_copy", "masterdata_propose"]);
 
 // A drop's file label rides on the text part's metadata, which the client type does not declare.
 const shown = (p: Extract<Part, { type: "text" }>) =>
@@ -42,8 +42,7 @@ export function stepSummary(name: string, input: unknown, output: unknown, t: (k
   const o = (output ?? {}) as Record<string, any>;
   const i = (input ?? {}) as Record<string, any>;
   switch (name) {
-    case "configs_rows":
-    case "requests_rows":
+    case "quotations_rows":
     case "entities_rows":
       return t("ASSISTANT_STEP_FOUND", String(o.total ?? o.rows?.length ?? 0));
     case "configs_get":
@@ -51,7 +50,7 @@ export function stepSummary(name: string, input: unknown, output: unknown, t: (k
       return o.missing?.length ? t("ASSISTANT_STEP_MISSING", count(o.missing))
         : o.candidates?.rows?.length ? t("ASSISTANT_STEP_READY") : "";
     case "configs_calculate": {
-      const n = Object.keys(i.set ?? {}).length + Object.keys(i.tables ?? {}).length + (i.batches ? 1 : 0) + (i.customer !== undefined ? 1 : 0);
+      const n = Object.keys(i.set ?? {}).length + Object.keys(i.tables ?? {}).length + (i.batches ? 1 : 0) + (i.name !== undefined ? 1 : 0);
       return n ? t("ASSISTANT_STEP_WROTE", String(n)) : "";
     }
     case "extract_values":
@@ -60,7 +59,7 @@ export function stepSummary(name: string, input: unknown, output: unknown, t: (k
     case "configs_similar": return t("ASSISTANT_STEP_SIMILAR", count(o.results));
     case "configs_models": return t("ASSISTANT_STEP_MODELS", count(output));
     case "timeline_list": return t("ASSISTANT_STEP_EVENTS", count(o.events));
-    case "configs_create": return typeof i.name === "string" ? i.name : "";
+    case "quotations_create": return typeof i.block?.name === "string" ? i.block.name : "";
     case "b1_find": return Array.isArray(o.entities) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.entities.length)) : "";
     case "beas_read":
     case "b1_read": return o.row ? t("ASSISTANT_STEP_FOUND", "1") : Array.isArray(o.rows) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.rows.length)) : "";

@@ -56,6 +56,12 @@ export function dropTarget(from: number, dst: number, after: boolean, keyboard =
   return from < at ? at - 1 : at;
 }
 
+/** A plain line the form flags (QuotationLines' field errors): a quantity not over 0 (a cleared one is NaN), a new
+ *  item with no description, a SAP line's cleared price (an update cannot send "SAP's price again"). Save waits
+ *  until none is left: NaN would reach the server as null. */
+export const lineInvalid = (l: ViewLine): boolean => l.kind !== "block"
+  && (!(l.Quantity > 0) || (l.kind === "new" && !l.ItemDescription.trim()) || (l.lineNum !== null && l.UnitPrice === null));
+
 /**
  * A reopened quotation's changes for `quotations.update`: each SAP line (by LineNum) whose quantity, price or
  * description changed, and the plain lines not yet in SAP, appended. Blocks are not lines here: a block is

@@ -28,6 +28,8 @@ export const Route = createFileRoute("/$slug/b1/$entity_/$key")({
   },
   head: ({ loaderData, params }) => title(loaderData?.title, b1Label(params.entity, t)),
   beforeLoad: ({ params, context }) => {
+    // A SAP quotation opens on the Quotations page, by its DocEntry (timeline and document links land here).
+    if (params.entity === "Quotations") throw redirect({ to: "/$slug/quotations/sap/$docEntry", params: { slug: params.slug, docEntry: params.key } });
     if (!b1Feature(params.entity)) throw redirect({ to: "/$slug", params });
     // The server refuses the read anyway; this shows the not-found page instead of an error.
     if (!canRead(context.me.sap, params.entity)) throw notFound();

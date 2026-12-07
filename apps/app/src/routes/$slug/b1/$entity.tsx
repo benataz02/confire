@@ -20,7 +20,7 @@ import { withMail } from "@confire/ui/feedback/mailToast.ts";
 import { useNotifyClient } from "../../../shell/NotifyClient.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
-import { CloseQuotations, CopyTo } from "../../../features/b1/documents.tsx";
+import { CopyTo } from "../../../features/b1/documents.tsx";
 import { InviteNewClientDialog } from "../../../features/b1/BpPortal.tsx";
 import { t, title } from "../../../head.ts";
 import type { EntityFeature, ListQuery, Row } from "@confire/ui/types.ts";
@@ -32,7 +32,10 @@ import type { EntityFeature, ListQuery, Row } from "@confire/ui/types.ts";
 
 export const Route = createFileRoute("/$slug/b1/$entity")({
   head: ({ params }) => title(b1Label(params.entity, t)),
-  beforeLoad: ({ params, context }) => {
+  beforeLoad: ({ params, context, location }) => {
+    // SAP's quotations are the Quotations page now (quotations spec §5.8): a new one is a draft there.
+    if (params.entity === "Quotations")
+      throw redirect(location.hash === "create" ? { to: "/$slug/quotations/new", params } : { to: "/$slug/quotations", params, search: location.search });
     if (!b1Feature(params.entity)) throw redirect({ to: "/$slug", params });
     // The server refuses the read anyway; this shows the not-found page instead of an error.
     if (!canRead(context.me.sap, params.entity)) throw notFound();
@@ -121,7 +124,7 @@ function EntityList({ feature }: { feature: EntityFeature }) {
               disabled={refresh.isPending} onClick={() => refresh.mutate()} />
           </>
         }
-        toolbarActions={printable ? ({ rows, clear }) => {
+        toolbarActions={printable ? ({ rows }) => {
           const docEntry = rows.length === 1 ? Number((rows[0] as Row).DocEntry) : NaN;
           return (
             <>
@@ -130,7 +133,6 @@ function EntityList({ feature }: { feature: EntityFeature }) {
                   cleanup. No single row selected is NaN, which draws it disabled. */}
               <PrintActions key={docEntry} entity={entity} docEntry={docEntry} />
               <CopyTo entity={entity} flows={meta.data.flows} rows={rows as Row[]} />
-              {entity === "Quotations" && meta.data.writable && rows.length ? <CloseQuotations rows={rows as Row[]} onClosed={clear} /> : null}
             </>
           );
         } : undefined}

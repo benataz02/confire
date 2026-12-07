@@ -5,7 +5,8 @@ import { reclamations } from "./reclamations.ts";
 import type { EntityFeature } from "@confire/ui/types.ts";
 
 // The declared set of B1 entities. This IS the B1 surface of the app: the /b1 routes accept only
-// these, and the side nav and the shellbar search list them. Adding an entity (or a Beas one — the
+// these, and the side nav and the shellbar search list them. Quotations are not here: they are the
+// Quotations page (features/quotations), drafts and SAP's alike, and /b1/Quotations redirects there. Adding an entity (or a Beas one — the
 // transport is the same) is one more feature here. Every copy target (doc-copy.ts' DOCUMENT_FLOWS)
 // and every document a project's timeline links is one of these documents, so Copy to and Open never
 // lead to a page that is not here.
@@ -13,7 +14,6 @@ import type { EntityFeature } from "@confire/ui/types.ts";
 // Problems stay on the fields. The title's messages button is for pages whose problems are not a
 // field (the model builder, the configurator).
 const DOCUMENTS = [
-  documentFeature("Quotations", { label: "Sales quotations", one: "sales quotation", icon: "sales-quote" }),
   documentFeature("Orders", { label: "Sales orders", one: "sales order", icon: "sales-order" }),
   documentFeature("DeliveryNotes", { label: "Deliveries", one: "delivery", icon: "shipping-status" }),
   documentFeature("Invoices", { label: "A/R invoices", one: "A/R invoice", icon: "monitor-payments" }),

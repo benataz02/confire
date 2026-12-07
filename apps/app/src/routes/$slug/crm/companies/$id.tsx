@@ -112,7 +112,7 @@ function CompanyPage({ detail }: { detail?: Detail }) {
   const invalidate = useCrmInvalidate();
   const currency = useCurrency();
   const id = detail?.company.id;
-  const staff = useQuery(orpc.requests.assignable.queryOptions());
+  const staff = useQuery(orpc.crm.staff.queryOptions());
   const sections = useMemo(() => sectionsOf(t, staff.data ?? []), [t("CRM_NAME"), staff.data]);
   const data = useMemo(() => recordOf(t, detail), [detail, t("CRM_NAME")]);
   const [dealOpen, setDealOpen] = useState(false);

@@ -12,7 +12,7 @@ import { ListCard, TableCard } from "./kit.tsx";
 // Once nothing is missing (assistant spec §4.1 step 5): one row per batch quantity, its lowest price,
 // selected while picked — a change is `configs.select` directly, no model, merged as the page's grid
 // merges, so a pick of another candidate made on the page stays — similar past quotes on request, and
-// the way on to the quote page. The figures are the view's.
+// the way on to the block's quotation (its lines, then Post to SAP). The figures are the view's.
 
 export function CandidatesCard({ configId, view }: { configId: string; view: ConfigView }) {
   const i18n = useI18n();
@@ -46,7 +46,7 @@ export function CandidatesCard({ configId, view }: { configId: string; view: Con
         selected={best.filter((b) => picks.has(b.key)).map((b) => b.key)} onSelect={(keys) => void pick(keys)}
         footer={
           <Button design="Emphasized" disabled={!view.selection.picks.length}
-            onClick={() => void navigate({ to: "/$slug/configurations/quote", search: { ids: [configId] } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
+            onClick={() => void navigate({ to: "/$slug/quotations/$id", params: { id: view.project.quotationId } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
         } />
       {similar.data?.results.length ? (
         <Panel collapsed headerText={t("ASSISTANT_SIMILAR")} headerLevel="H6">

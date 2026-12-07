@@ -6,7 +6,7 @@ import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useI18n } from "../../../i18n.ts";
 import { client, orpc } from "../../../orpc.ts";
 import type { ConfigView } from "../../configurator/useConfigProcess.ts";
-import { CUSTOMER, nextQuestion, type Q } from "../questions.ts";
+import { nextQuestion, type Q } from "../questions.ts";
 import { useScrollToField } from "./registry.tsx";
 
 // The open questions, one at a time (assistant spec §4.1 step 4): each answered by a chip, with no
@@ -20,7 +20,7 @@ const ROW = { display: "flex", flexDirection: "column", gap: "0.375rem", padding
 const CHIPS = { display: "flex", flexWrap: "wrap", gap: "0.375rem" } as const;
 const MUTED = { color: "var(--sapContent_LabelColor)", fontSize: "var(--sapFontSmallSize)" } as const;
 
-type Write = { set?: Record<string, unknown>; batches?: number[]; customer?: { cardCode: string; cardName: string } };
+type Write = { set?: Record<string, unknown>; batches?: number[] };
 
 const show = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "—" : String(v));
 const filled = (v: unknown) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
@@ -86,7 +86,7 @@ export function QuestionCard({ configId, view, questions, here, onKeep, onAnswer
   }, [q?.key]);
   if (!q) return null;
   const total = seen.current.size;
-  const label = q.kind === "customer" ? t("ASSISTANT_CUSTOMER") : q.label;
+  const label = q.label;
   const current = q.key === "batches" ? view.project.batches : (view.project.entries as Record<string, unknown>)[q.key];
   const ruled = [...new Set(q.options.flatMap((o) => (o.unavailable ? [o.unavailable] : [])))];
   const p = params.get(q.key);
@@ -96,19 +96,13 @@ export function QuestionCard({ configId, view, questions, here, onKeep, onAnswer
   return (
     <Card header={<CardHeader titleText={t("ASSISTANT_QUESTION_OF", total - questions.length + 1, total)} />}>
       <div key={q.key} style={ROW}>
-        <Link onClick={() => scroll(configId, q.key === CUSTOMER ? "cfg-customer" : q.key === "batches" ? "__batches" : q.key, here)}>{label}</Link>
+        <Link onClick={() => scroll(configId, q.key === "batches" ? "__batches" : q.key, here)}>{label}</Link>
         <Text style={MUTED}>{whyText(q)}</Text>
         {q.why === "differs" ? (
           <div style={CHIPS}>
             <ToggleButton onClick={() => onKeep(q.key)}>{t("ASSISTANT_KEEP", show(q.current))}</ToggleButton>
             <ToggleButton onClick={() => void setValue(q, q.read)}>{t("ASSISTANT_USE", show(q.read))}</ToggleButton>
           </div>
-        ) : q.kind === "customer" ? (
-          <CflField config={{ dialogConfig: cfl.customers() }} value={view.project.customer?.cardCode ?? null}
-            accessibleName={label}
-            onValueChange={() => undefined}
-            onRowSelect={(row) => void write(q.key, { customer: { cardCode: String(row.CardCode ?? ""), cardName: String(row.CardName ?? "") } },
-              `${label}: ${String(row.CardName ?? "")} (${String(row.CardCode ?? "")})`)} />
         ) : q.kind === "query" && ref && ref.source !== "manual" ? (
           <CflField config={{ dialogConfig: cfl.masterdataQuery({ modelId: view.project.modelId }, ref, view.tables[ref.table], { title: label }) }}
             value={current ?? null} commitOnly accessibleName={label}

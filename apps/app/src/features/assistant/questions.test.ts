@@ -15,7 +15,7 @@ const params = [
 ];
 const view = (entries: Record<string, unknown> = {}, missing: { key?: string; code: string }[] = []): QuestionView => ({
   missing: missing as QuestionView["missing"],
-  project: { entries, batches: [10], tables: {}, customer: { cardCode: "C1", cardName: "Acme" } } as unknown as QuestionView["project"],
+  project: { entries, batches: [10], tables: {} } as unknown as QuestionView["project"],
   form: {
     fields: {
       size: { visible: true, required: true, options: [{ value: "S", label: "Small", unavailable: "No S in steel" }, { value: "L", label: "Large" }] },
@@ -60,9 +60,9 @@ test("unavailable options are kept (disabled) so the rule can be shown", () => {
   expect(q!.options).toEqual([{ value: "S", label: "Small", unavailable: "No S in steel" }, { value: "L", label: "Large" }]);
 });
 
-test("query-backed and free fields say how they are answered; a missing customer comes first", () => {
-  const v = view({}, [{ key: "grade", code: "param_required" }, { key: "width", code: "param_required" }, { key: "__customer", code: "customer_required" }]);
-  expect(openQuestions(v, []).map((q) => [q.key, q.kind])).toEqual([["__customer", "customer"], ["grade", "query"], ["width", "free"]]);
+test("query-backed and free fields say how they are answered", () => {
+  const v = view({}, [{ key: "grade", code: "param_required" }, { key: "width", code: "param_required" }]);
+  expect(openQuestions(v, []).map((q) => [q.key, q.kind])).toEqual([["grade", "query"], ["width", "free"]]);
 });
 
 test("one question at a time: Skip sends it last, and skipping them all cycles", () => {

@@ -1,22 +1,20 @@
 // Where the panel is (assistant spec §4.3): the deepest route match, sent with every message so the
-// server picks the page's tools and prompt. Only a configuration's own pages carry it; a report's `$id` is
-// a report, whose chat the panel finds through it (`threadInput`).
+// server picks the page's tools and prompt. Only a configured block's page carries its configuration; a
+// quotation's page is the quotation's (pages.ts), and a report's `$id` a report, whose chat the panel finds
+// through it (`threadInput`).
 
 export type RouteContext = { routeId: string; params: Record<string, string>; configId: string | null };
 
-/** The routes whose `$id` is a configuration. */
-const CONFIGURATION = new Set(["/$slug/configurations/$id", "/$slug/configurations/$id_/configuration"]);
-/** The quote page: a configuration's when it quotes one (`?ids=<id>`); several are no one's chat. */
-const QUOTE = "/$slug/configurations/quote";
+/** A configured block's page: `$cid` is its configuration. */
+const BLOCK = "/$slug/quotations/$id_/configurations/$cid";
 
-export function routeContext(matches: { routeId: string; params: Record<string, string>; search?: Record<string, unknown> }[]): RouteContext {
+export function routeContext(matches: { routeId: string; params: Record<string, string> }[]): RouteContext {
   const deepest = matches.at(-1);
   if (!deepest) return { routeId: "/", params: {}, configId: null };
-  const ids = deepest.routeId === QUOTE && Array.isArray(deepest.search?.ids) ? deepest.search.ids : [];
   return {
     routeId: deepest.routeId,
     params: deepest.params,
-    configId: CONFIGURATION.has(deepest.routeId) ? deepest.params.id ?? null : ids.length === 1 ? String(ids[0]) : null,
+    configId: deepest.routeId === BLOCK ? deepest.params.cid ?? null : null,
   };
 }
 

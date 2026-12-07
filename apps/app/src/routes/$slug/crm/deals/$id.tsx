@@ -2,9 +2,8 @@ import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  Button, ComboBox, ComboBoxItem, Dialog, Form, FormItem, Input, Label, Link, MessageStrip, ObjectStatus, Option, Select, Text,
+  Button, ComboBox, ComboBoxItem, Dialog, Form, FormItem, Label, Link, MessageStrip, ObjectStatus, Text,
 } from "@ui5/webcomponents-react";
-import { lifecycleOf, stepColor, stepState } from "@confire/db/lifecycle";
 import { dealStepLabel, outcomeOf, pipelineName } from "@confire/db/crm";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
@@ -17,13 +16,14 @@ import type { Row, Section } from "@confire/ui/types.ts";
 import { t as headT, title } from "../../../../head.ts";
 import { client, meQuery, orpc, useCurrency } from "../../../../orpc.ts";
 import { b1Label } from "../../../../features/b1/localize.ts";
+import { quotationName } from "../../../../features/quotations/name.ts";
 import { ActivityComposer, ActivityTimeline, dateOnly, useCrmInvalidate, useT, type ActivityRow, type T } from "../../../../features/crm/shared.tsx";
 import { DealMoveMenu, useMoveDeal } from "../../../../features/crm/DealBoard.tsx";
 import { AfterCallActions } from "../../../../features/crm/Prospecting.tsx";
 
 // One deal (CRM spec 2026-11-23 §5.3): its step on its pipeline with the step's criteria, its activities,
-// and the configurations made for it — read, never written: their step as the app keeps it and their SAP
-// and Beas documents (timeline.documents, as the configuration's own page reads them).
+// and the quotations made for it — read, never written: their step as the app keeps it and their SAP and Beas
+// documents (quotations.timeline.documents, as the quotation's own page reads them).
 
 export const Route = createFileRoute("/$slug/crm/deals/$id")({
   head: () => title(headT("CRM_DEAL")),
@@ -53,7 +53,7 @@ const sectionsOf = (t: T, d: Detail, staff: { userId: string; name: string }[]):
       { key: "value", label: t("CRM_VALUE"), type: "number", validators: { min: 0 } },
     ],
   },
-  { id: "configurations", label: t("CRM_CONFIGURATIONS") },
+  { id: "quotations", label: t("CRM_QUOTATIONS") },
   { id: "activities", label: t("CRM_ACTIVITIES") },
 ];
 
@@ -62,7 +62,7 @@ function DealPage({ d }: { d: Detail }) {
   const navigate = useNavigate({ from: "/$slug" });
   const invalidate = useCrmInvalidate();
   const currency = useCurrency();
-  const staff = useQuery(orpc.requests.assignable.queryOptions());
+  const staff = useQuery(orpc.crm.staff.queryOptions());
   const sections = useMemo(() => sectionsOf(t, d, staff.data ?? []), [t("CRM_STEP"), d, staff.data]);
   const data = useMemo<Row>(() => ({
     name: d.deal.name, companyName: d.company.name, personId: d.deal.personId ?? "", assigneeId: d.deal.assigneeId ?? "", value: d.deal.value,
@@ -138,7 +138,7 @@ function DealPage({ d }: { d: Detail }) {
             ) : null}
           </div>
         ),
-        configurations: () => <DealConfigurations d={d} />,
+        quotations: () => <DealQuotations d={d} />,
         activities: () => (
           <>
             <ActivityComposer companyId={d.company.id} dealId={d.deal.id} people={d.people} />
@@ -150,48 +150,54 @@ function DealPage({ d }: { d: Detail }) {
   );
 }
 
-/** The configurations made for this deal, their steps and documents; New configuration and Link existing. */
-function DealConfigurations({ d }: { d: Detail }) {
+/** The quotations made for this deal, their steps and documents; New quotation and Link existing. */
+function DealQuotations({ d }: { d: Detail }) {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
   const invalidate = useCrmInvalidate();
   const me = useQuery(meQuery);
-  const [adding, setAdding] = useState<"new" | "link" | null>(null);
+  const [linking, setLinking] = useState(false);
   const unlink = useMutation(orpc.crm.deals.unlink.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_UNLINKED")); } }));
+  // A draft for the deal's company (its CardCode when the company has one), opened at once.
+  const create = useMutation(orpc.crm.deals.newQuotation.mutationOptions({
+    onSuccess: (r) => { invalidate(); void navigate({ to: "/$slug/quotations/$id", params: { id: r.id } }); },
+  }));
+  const error = unlink.error ?? create.error;
   return (
     <div className="confire-crm-people">
-      {unlink.error ? <MessageStrip design="Negative" hideCloseButton>{unlink.error.message}</MessageStrip> : null}
-      {d.configurations.length === 0 ? <Text className="confire-crm-muted">{t("CRM_NO_CONFIGURATIONS")}</Text> : null}
-      {d.configurations.map((c) => (
+      {error ? <MessageStrip design="Negative" hideCloseButton>{error.message}</MessageStrip> : null}
+      {d.quotations.length === 0 ? <Text className="confire-crm-muted">{t("CRM_NO_QUOTATIONS")}</Text> : null}
+      {d.quotations.map((c) => (
         <article key={c.id} className="confire-crm-person">
           <header>
             <div>
-              <Link onClick={() => void navigate({ to: "/$slug/configurations/$id", params: { id: c.id } })}>{c.name}</Link>
-              <Text className="confire-crm-muted">{c.modelName}</Text>
+              <Link onClick={() => void navigate({ to: "/$slug/quotations/$id", params: { id: c.id } })}>
+                {quotationName(t, { DocNum: c.docNum, DocDate: c.docDate })}
+              </Link>
+              <Text className="confire-crm-muted">{[c.cardName, c.numAtCard].filter(Boolean).join(" · ")}</Text>
             </div>
-            <div className="confire-crm-tags">
-              <StepCell step={{ key: c.step, state: stepState(lifecycleOf(c.portal, { beas: true }), c.step), color: stepColor(c.step) }} />
-            </div>
+            <div className="confire-crm-tags"><StepCell step={c.stepView} /></div>
             <Button design="Transparent" icon="disconnected" tooltip={t("CRM_UNLINK")} accessibleName={t("CRM_UNLINK")} disabled={unlink.isPending}
-              onClick={() => unlink.mutate({ id: d.deal.id, configurationId: c.id })} />
+              onClick={() => unlink.mutate({ id: d.deal.id, quotationId: c.id })} />
           </header>
-          {me.data?.sapOptional ? null : <Documents configId={c.id} />}
+          {me.data?.sapOptional || c.docEntry === null ? null : <Documents quotationId={c.id} />}
         </article>
       ))}
       <div className="confire-crm-tags">
-        {me.data?.sapOptional ? null : <Button icon="add" design="Transparent" onClick={() => setAdding("new")}>{t("CRM_NEW_CONFIGURATION")}</Button>}
-        <Button icon="chain-link" design="Transparent" onClick={() => setAdding("link")}>{t("CRM_LINK_CONFIGURATION")}</Button>
+        {me.data?.sapOptional ? null : (
+          <Button icon="add" design="Transparent" disabled={create.isPending} onClick={() => create.mutate({ id: d.deal.id })}>{t("CRM_NEW_QUOTATION")}</Button>
+        )}
+        <Button icon="chain-link" design="Transparent" onClick={() => setLinking(true)}>{t("CRM_LINK_QUOTATION")}</Button>
       </div>
-      {adding === "new" ? <NewConfigurationDialog dealId={d.deal.id} defaultName={d.deal.name} onClose={() => setAdding(null)} /> : null}
-      {adding === "link" ? <LinkConfigurationDialog dealId={d.deal.id} onClose={() => setAdding(null)} /> : null}
+      {linking ? <LinkQuotationDialog dealId={d.deal.id} onClose={() => setLinking(false)} /> : null}
     </div>
   );
 }
 
-/** What SAP and Beas made of a configuration's quotations, live — a down agent costs these lines only. */
-function Documents({ configId }: { configId: string }) {
+/** What SAP and Beas made of a quotation, live — a down agent costs these lines only. */
+function Documents({ quotationId }: { quotationId: string }) {
   const t = useT();
-  const docs = useQuery({ ...orpc.timeline.documents.queryOptions({ input: { configId } }), retry: false, staleTime: 60_000 });
+  const docs = useQuery({ ...orpc.quotations.timeline.documents.queryOptions({ input: { id: quotationId } }), retry: false, staleTime: 60_000 });
   if (docs.error) return <Text className="confire-crm-muted">{t("CRM_DOCUMENTS_UNAVAILABLE")}</Text>;
   const quotations = docs.data?.quotations ?? [];
   if (!quotations.length) return null;
@@ -201,49 +207,13 @@ function Documents({ configId }: { configId: string }) {
         const text = `${b1Label(doc.entity, t)} ${doc.docNum}`;
         return doc.entity === "Workorder" || doc.entity === "Reclamation"
           ? <Text key={`${doc.entity}:${doc.docEntry}`}>{text}</Text>
-          : <EntityLink key={`${doc.entity}:${doc.docEntry}`} route={`/b1/${doc.entity}`} target={String(doc.docEntry)}>{text}</EntityLink>;
+          : <EntityLink key={`${doc.entity}:${doc.docEntry}`} route={doc.entity === "Quotations" ? "/quotations/sap" : `/b1/${doc.entity}`} target={String(doc.docEntry)}>{text}</EntityLink>;
       })}
     </div>
   );
 }
 
-function NewConfigurationDialog({ dealId, defaultName, onClose }: { dealId: string; defaultName: string; onClose: () => void }) {
-  const t = useT();
-  const navigate = useNavigate({ from: "/$slug" });
-  const invalidate = useCrmInvalidate();
-  const models = useQuery(orpc.configs.models.queryOptions());
-  const [modelId, setModelId] = useState("");
-  const [name, setName] = useState(defaultName);
-  const create = useMutation(orpc.crm.deals.newConfiguration.mutationOptions({
-    onSuccess: (r) => { invalidate(); onClose(); void navigate({ to: "/$slug/configurations/$id", params: { id: r.id } }); },
-  }));
-  const chosen = modelId || models.data?.[0]?.id || "";
-  return (
-    <Dialog open headerText={t("CRM_NEW_CONFIGURATION")} onClose={onClose} style={{ width: "28rem" }}
-      footer={
-        <div className="confire-crm-dialog-footer">
-          <Button design="Emphasized" disabled={!chosen || !name.trim() || create.isPending}
-            onClick={() => create.mutate({ id: dealId, modelId: chosen, name })}>{t("CRM_CREATE")}</Button>
-          <Button design="Transparent" onClick={onClose}>{t("CRM_CANCEL")}</Button>
-        </div>
-      }>
-      {models.data?.length === 0 ? <MessageStrip design="Information" hideCloseButton>{t("CONFIG_NO_MODELS")}</MessageStrip> : null}
-      <Form layout="S1 M1 L1 XL1">
-        <FormItem labelContent={<Label required>{t("CRM_MODEL")}</Label>}>
-          <Select onChange={(e) => setModelId(e.detail.selectedOption.dataset.id ?? "")}>
-            {(models.data ?? []).map((m) => <Option key={m.id} data-id={m.id} selected={chosen === m.id}>{m.name}</Option>)}
-          </Select>
-        </FormItem>
-        <FormItem labelContent={<Label required>{t("CRM_NAME")}</Label>}>
-          <Input value={name} maxlength={200} onInput={(e) => setName(e.target.value)} />
-        </FormItem>
-      </Form>
-      {create.error ? <MessageStrip design="Negative" hideCloseButton>{create.error.message}</MessageStrip> : null}
-    </Dialog>
-  );
-}
-
-function LinkConfigurationDialog({ dealId, onClose }: { dealId: string; onClose: () => void }) {
+function LinkQuotationDialog({ dealId, onClose }: { dealId: string; onClose: () => void }) {
   const t = useT();
   const invalidate = useCrmInvalidate();
   const [search, setSearch] = useState("");
@@ -251,19 +221,22 @@ function LinkConfigurationDialog({ dealId, onClose }: { dealId: string; onClose:
   const options = useQuery(orpc.crm.deals.linkable.queryOptions({ input: { search } }));
   const link = useMutation(orpc.crm.deals.link.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_LINKED")); onClose(); } }));
   return (
-    <Dialog open headerText={t("CRM_LINK_CONFIGURATION")} onClose={onClose} style={{ width: "28rem" }}
+    <Dialog open headerText={t("CRM_LINK_QUOTATION")} onClose={onClose} style={{ width: "28rem" }}
       footer={
         <div className="confire-crm-dialog-footer">
-          <Button design="Emphasized" disabled={!picked || link.isPending} onClick={() => link.mutate({ id: dealId, configurationId: picked })}>{t("CRM_LINK")}</Button>
+          <Button design="Emphasized" disabled={!picked || link.isPending} onClick={() => link.mutate({ id: dealId, quotationId: picked })}>{t("CRM_LINK")}</Button>
           <Button design="Transparent" onClick={onClose}>{t("CRM_CANCEL")}</Button>
         </div>
       }>
       <Form layout="S1 M1 L1 XL1">
-        <FormItem labelContent={<Label required>{t("CRM_CONFIGURATION")}</Label>}>
-          <ComboBox filter="None" loading={options.isFetching} value={options.data?.find((o) => o.id === picked)?.name ?? search}
+        <FormItem labelContent={<Label required>{t("CRM_QUOTATION")}</Label>}>
+          <ComboBox filter="None" loading={options.isFetching}
+            value={(() => { const o = options.data?.find((x) => x.id === picked); return o ? quotationName(t, { DocNum: o.docNum, DocDate: o.docDate }) : search; })()}
             onInput={(e) => { setSearch(e.target.value); setPicked(""); }}
             onSelectionChange={(e) => setPicked((e.detail.item as HTMLElement | null)?.dataset.id ?? "")}>
-            {(options.data ?? []).map((o) => <ComboBoxItem key={o.id} data-id={o.id} text={o.name} additionalText={o.modelName} />)}
+            {(options.data ?? []).map((o) => (
+              <ComboBoxItem key={o.id} data-id={o.id} text={quotationName(t, { DocNum: o.docNum, DocDate: o.docDate })} additionalText={o.cardName ?? undefined} />
+            ))}
           </ComboBox>
         </FormItem>
       </Form>

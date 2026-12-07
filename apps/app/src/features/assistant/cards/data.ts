@@ -4,6 +4,7 @@ import { DOCUMENT_STATUS, documentStatusText, statusState } from "@confire/ui/fo
 import { formatDate } from "@confire/ui/format/format.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { entityPath } from "@confire/ui/shell/navigation.ts";
+import { quotationName } from "../../quotations/name.ts";
 
 // A tool's output as card rows (pure; every label through `t`). The rows are the server's: a card
 // draws them, it never asks the model for them.
@@ -20,25 +21,17 @@ type Page<R> = { rows: R[]; total?: number | null; nextSkip?: number };
 
 const join = (...xs: (string | null | undefined)[]) => xs.filter((x) => x).join(" · ");
 
-type ConfigRow = { id: string; name: string; stepView: StepView; customerName: string | null; modelName: string };
-export function configItems(out: Page<ConfigRow>, t: T): ListCardData {
+/** quotations.rows' rows (quotations_rows): a draft opens by its id, a SAP quotation by its DocEntry. Its step
+ *  when Confire has a side of it, else its total. */
+type QuotationRow = { DocNum?: unknown; DocDate?: unknown; [field: string]: unknown; stepView?: StepView | null };
+export function quotationItems(out: Page<QuotationRow>, t: T): ListCardData {
   return {
-    items: out.rows.map((r) => ({
-      id: r.id, title: r.name || "—", description: join(r.customerName, r.modelName),
-      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configurations/${r.id}` },
-    })),
-    total: out.total ?? out.rows.length,
-    openAll: null,
-  };
-}
-
-/** A client's request opens on the configuration process page, where staff work it. */
-type RequestRow = { id: string; name: string; stepView: StepView; cardName: string; modelName: string };
-export function requestItems(out: Page<RequestRow>, t: T): ListCardData {
-  return {
-    items: out.rows.map((r) => ({
-      id: r.id, title: r.name || "—", description: join(r.cardName, r.modelName),
-      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/configurations/${r.id}` },
+    items: out.rows.map((r, i) => ({
+      id: String(r.Key ?? i), title: quotationName((k, ...a) => t(k, ...a), r),
+      description: join(r.CardName as string | null, r.NumAtCard as string | null),
+      ...(r.stepView ? { info: stepLabel(r.stepView, t), infoState: r.stepView.state }
+        : typeof r.DocTotal === "number" ? { info: money(r.DocTotal, r.DocCurrency ? String(r.DocCurrency) : undefined) } : {}),
+      link: { to: r.DocEntry == null ? `/quotations/${String(r.QuotationId)}` : `/quotations/sap/${String(r.DocEntry)}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,
@@ -49,7 +42,8 @@ const date = (v: unknown) => formatDate(typeof v === "string" || v instanceof Da
 
 /** SAP rows. A link only where `canOpen` says the reader may open the page. */
 export function documentItems(entity: string, out: Page<Record<string, unknown>>, canOpen: (route: string) => boolean, t: T): ListCardData {
-  const route = `/b1/${entity}`;
+  // A SAP quotation opens on the Quotations page.
+  const route = entity === "Quotations" ? "/quotations/sap" : `/b1/${entity}`;
   const may = canOpen(route);
   const items = out.rows.map((r, i): CardRow => {
     if (entity === "BusinessPartners") {

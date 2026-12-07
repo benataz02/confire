@@ -10,21 +10,14 @@ const EN: Record<string, string> = {
   CONFIG_SECTION_CANDIDATES: "Candidates",
   CONFIG_LOCK_QUOTED: "Quoted — this configuration is read-only",
   CONFIG_LOCK_QUOTED_DETAIL: "The quotation it produced is what SAP holds now.",
-  CONFIG_LOCK_SUBMITTED: "Accept the request to edit it",
-  CONFIG_LOCK_SUBMITTED_DETAIL: "It stays exactly as the client submitted it until someone takes it into review.",
-  CONFIG_LOCK_RETURNED: "With the client for changes",
-  CONFIG_LOCK_RETURNED_DETAIL: "The client edits it now; it comes back when they resubmit.",
-  CONFIG_LOCK_DECLINED: "Declined — this request is closed",
-  CONFIG_LOCK_DECLINED_DETAIL: "Nothing can change on it any more.",
-  CONFIG_LOCK_AWAITING: "Quoted — waiting for the client's answer",
-  CONFIG_LOCK_AWAITING_DETAIL: "A decline reopens the request in review.",
-  CONFIG_LOCK_ACCEPTED: "Quote accepted by the client",
-  CONFIG_LOCK_LOST: "Lost — move it back to change it",
-  CONFIG_LOCK_LOST_DETAIL: "A configuration on a lost step is read-only.",
+  CONFIG_LOCK_AWAITING: "Quoted — waiting for the customer's answer",
+  CONFIG_LOCK_AWAITING_DETAIL: "Move the quotation back to draft to change it.",
+  CONFIG_LOCK_ACCEPTED: "Quote accepted by the customer",
+  CONFIG_LOCK_LOST: "Declined — move it back to draft to change it",
+  CONFIG_LOCK_LOST_DETAIL: "A declined quotation is read-only.",
   CONFIG_LOCK_ACCEPTED_DETAIL: "Create the sales order in SAP from the quotation.",
   CONFIG_ENTER_NAME: "Enter a name",
   CONFIG_REQUIRED_OPEN: "Required before the configurator opens.",
-  CONFIG_PICK_BP: "Pick a business partner",
   CONFIG_REQUIRED_QUOTE: "Required before the configuration can be quoted.",
   CONFIG_CHANGE_FAILED: "The last change did not go through",
   CONFIG_SYNC_FAILED_TABLE: "'{0}' could not be refreshed: {1}",
@@ -32,7 +25,6 @@ const EN: Record<string, string> = {
   CONFIG_SYNC_NONE: "No data has been cached yet.",
   CONFIG_SYNC_NEVER: "'{0}' has not been synced yet",
   CONFIG_SYNC_NEVER_DETAIL: "Its options are empty until the first sync finishes. Press Sync data.",
-  CONFIG_SYNC_ERROR: "Sync failed",
   CONFIG_CAPPED: "Stopped at {0} candidates — set more parameters",
   CONFIG_WIDEST: "{0} is widest with {1} options",
   CONFIG_UNPRICED_LIST: "No price for {0} in price list {1}",
@@ -68,10 +60,10 @@ const formOf = (conflicts: FormState["conflicts"], visible: Record<string, boole
   ({ conflicts, fields: Object.fromEntries(Object.entries(visible).map(([k, v]) => [k, { visible: v, required: false }])) });
 
 test("General's fields are messages with a field to jump to, in the page's words", () => {
-  const msgs = configMessages({ ...base, missing: [notice("name_required", [], "__name"), notice("customer_required", [], "__customer")] });
-  expect(msgs.map((m) => m.text)).toEqual(["Enter a name", "Pick a business partner"]);
+  const msgs = configMessages({ ...base, missing: [notice("name_required", [], "__name")] });
+  expect(msgs.map((m) => m.text)).toEqual(["Enter a name"]);
   expect(msgs.every((m) => m.type === "Critical" && m.section === GENERAL_SECTION)).toBe(true);
-  expect(msgs.map((m) => m.anchor)).toEqual(["#cfg-name", "#cfg-customer"]);
+  expect(msgs.map((m) => m.anchor)).toEqual(["#cfg-name"]);
 });
 
 test("what the quote waits on is translated by code, each jumping to its field; an unknown code reads as sent", () => {
@@ -150,17 +142,13 @@ test("a clean configuration has nothing to say", () => {
   expect(configMessages(base)).toEqual([]);
 });
 
-test("read-only says why, by the step: quoted, the request's turn, the client's answer once given", () => {
-  const lock = (key: string, request: boolean) =>
-    configMessages({ ...base, locked: { step: stepInfo(lifecycleOf(request, { beas: true }), key)!, request } })[0]?.text;
-  expect(lock("quoted", false)).toBe("Quoted — this configuration is read-only");
-  expect(lock("ordered", true)).toBe("Quoted — this configuration is read-only");
-  expect(lock("submitted", true)).toBe("Accept the request to edit it");
-  expect(lock("draft", true)).toBe("With the client for changes");
-  expect(lock("quoted", true)).toBe("Quoted — waiting for the client's answer");
-  expect(lock("accepted", true)).toBe("Quote accepted by the client");
-  expect(lock("declined", true)).toBe("Declined — this request is closed");
-  expect(lock("lost", false)).toBe("Lost — move it back to change it");
+test("read-only says why, by the quotation's step: quoted, accepted, declined, past the quote", () => {
+  const lock = (key: string) =>
+    configMessages({ ...base, locked: { step: stepInfo(lifecycleOf({ beas: true }), key)! } })[0]?.text;
+  expect(lock("quoted")).toBe("Quoted — waiting for the customer's answer");
+  expect(lock("accepted")).toBe("Quote accepted by the customer");
+  expect(lock("declined")).toBe("Declined — move it back to draft to change it");
+  expect(lock("ordered")).toBe("Quoted — this configuration is read-only");
 });
 
 test("every failed change is its own message, so an old one cannot hide a newer one", () => {
@@ -170,10 +158,10 @@ test("every failed change is its own message, so an old one cannot hide a newer 
 
 test("a read-only configuration says only why: nothing the form is missing or breaks", () => {
   const msgs = configMessages({
-    ...base, locked: { step: stepInfo(lifecycleOf(false, { beas: true }), "quoted")!, request: false },
+    ...base, locked: { step: stepInfo(lifecycleOf({ beas: true }), "quoted")! },
     missing: [notice("name_required", [], "__name")], issues: [notice("unpriced", ["A1"])],
     form: formOf([{ message: "Too heavy", params: [] }], {}), calculation: { state: "failed", message: "x" },
-    syncError: new Error("sap down"),
+    configErrors: [new Error("sap down")],
   });
-  expect(msgs.map((m) => m.id)).toEqual(["locked", "sync"]);
+  expect(msgs.map((m) => m.id)).toEqual(["locked", "config:0"]);
 });
