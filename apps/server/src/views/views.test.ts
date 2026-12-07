@@ -96,6 +96,6 @@ describe.skipIf(!process.env.DATABASE_URL)("seeded views", () => {
     expect(list.views.map((v) => [v.name, v.visibility, v.isDefault, v.canEdit])).toEqual([
       ["All", "shared", false, false], ["Assigned to me", "shared", false, false], ["Open", "shared", true, false],
     ]);
-    expect(Object.keys(SEEDED_VIEWS).length).toBe(7);
+    expect(Object.keys(SEEDED_VIEWS).length).toBe(5);
   });
 });

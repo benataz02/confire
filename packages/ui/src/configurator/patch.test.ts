@@ -13,8 +13,8 @@ test("within one patch a key both set and cleared ends up cleared, as the server
 test("tables replace per table; the later of anything wins", () => {
   expect(mergePatch(
     { tables: { t: [{ x: 1 }], u: [{ y: 1 }] }, batches: [1], name: "A" },
-    { tables: { t: [{ x: 2 }] }, batches: [2, 3], name: "B", customer: null },
-  )).toEqual({ tables: { t: [{ x: 2 }], u: [{ y: 1 }] }, batches: [2, 3], name: "B", customer: null });
+    { tables: { t: [{ x: 2 }] }, batches: [2, 3], name: "B" },
+  )).toEqual({ tables: { t: [{ x: 2 }], u: [{ y: 1 }] }, batches: [2, 3], name: "B" });
 });
 
 test("order: the same edits merged pairwise, in order, are the same patch", () => {
@@ -23,7 +23,7 @@ test("order: the same edits merged pairwise, in order, are the same patch", () =
 });
 
 test("the overlay echoes what was typed over the last answer, and nothing more", () => {
-  const project = { name: "N", customer: null, entries: { a: 1, b: 2 }, batches: [10], tables: { t: [] }, status: "draft" };
+  const project = { name: "N", entries: { a: 1, b: 2 }, batches: [10], tables: { t: [] }, status: "draft" };
   expect(overlay(project, { set: { c: 3 }, unset: ["a"], tables: { u: [{}] } })).toEqual({
     ...project, entries: { b: 2, c: 3 }, tables: { t: [], u: [{}] },
   });

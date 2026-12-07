@@ -2,14 +2,16 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import {
-  db, configuration, movesFor, quotation,
-  type BlockLine, type DraftLine, type MoveKind, type Quotation, type QuotationHeader, type StepKey, type ViewLine,
+  db, configuration, journeyOf, movesFor, quotation,
+  type BlockLine, type DraftLine, type MoveKind, type Next, type Quotation, type QuotationHeader, type QuotationState, type Step,
+  type StepKey, type ViewLine,
 } from "@confire/db";
 import { liveEngine } from "../configurator/config-project.ts";
 import { buildQuoteLines, CONFIG_UDF, type ConfigurationRow } from "../configurator/config-quote.ts";
 import { ITEM_UDF } from "../entities/doc-copy.ts";
 import { fenced, lifecycleFor, listFieldsOf, stateOf, type Actor } from "../lifecycle/lifecycle.ts";
 import { refreshListFields } from "../lifecycle/walk.ts";
+import { stepViewOf, type StepView } from "../lifecycle/lifecycle-sql.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
 import { sapHeader } from "./drafts.ts";
 import { currentCommandId } from "./post.ts";
@@ -45,6 +47,9 @@ export type QuotationView = {
   etag: string | null;
   updatedAt: string | null;
   moves: { to: StepKey; kind: MoveKind }[];
+  /** the step as a tag draws it, and the progress bar (journeyOf): a SAP-made quotation with no side stands at quoted */
+  stepView: StepView;
+  journey: { step: number; next: Next; labels: Step[] };
 };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -131,14 +136,15 @@ async function postedLines(tenantId: string, docLines: Record<string, unknown>[]
 const blocksOf = (quotationId: string) => db.select().from(configuration).where(eq(configuration.quotationId, quotationId))
   .orderBy(asc(configuration.createdAt), asc(configuration.id));
 
-/** What the actor may do from here. A SAP-made quotation with no side yet is judged as one at `quoted`, where its
- *  side starts unless its documents took it further (then the move is refused, naming the step). */
-async function movesOf(tenantId: string, side: Quotation | undefined, actor: Actor) {
+/** What the actor may do from here, and where the quotation stands. A SAP-made quotation with no side yet is
+ *  judged as one at `quoted`, where its side starts unless its documents took it further (then the move is
+ *  refused, naming the step). */
+const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
+async function stepOf(tenantId: string, side: Quotation | undefined, actor: Actor) {
   const turn = actor.side === "external" ? "client" : "staff";
-  if (side) return movesFor(await lifecycleFor(db, tenantId, side), await stateOf(db, side), turn);
-  return movesFor(await lifecycleFor(db, tenantId, { step: "quoted" }), {
-    step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null,
-  }, turn);
+  const state = side ? await stateOf(db, side) : SAP_MADE;
+  const lc = await lifecycleFor(db, tenantId, state);
+  return { moves: movesFor(lc, state, turn), stepView: stepViewOf(state), journey: journeyOf(lc, state) };
 }
 
 /**
@@ -160,7 +166,7 @@ export async function quotationView(
   const common = async (s: Quotation) => ({
     id: s.id, step: s.step, clientPrivate: s.clientPrivate, fromPortal: s.fromPortal, updatedAt: s.updatedAt.toISOString(),
     commandId: actor.side === "internal" ? await currentCommandId(tenantId, s.id) : null,
-    moves: await movesOf(tenantId, s, actor),
+    ...(await stepOf(tenantId, s, actor)),
   });
 
   if (side?.draft) {
@@ -205,7 +211,7 @@ export async function quotationView(
   return {
     ...(side ? await common(side) : {
       id: null, step: null, clientPrivate: false, fromPortal: false, updatedAt: null, commandId: null,
-      moves: await movesOf(tenantId, undefined, actor),
+      ...(await stepOf(tenantId, undefined, actor)),
     }),
     docEntry, docNum: num(doc.DocNum), posted: true, open: status === "bost_Open",
     header: { ...sapHeader(doc), ...(num(doc.DocTotal) === null ? {} : { DocTotal: num(doc.DocTotal)! }), ...(status ? { DocumentStatus: status } : {}) },

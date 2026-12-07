@@ -6,7 +6,6 @@ import type { Entries, FormState, TableRows } from "@confire/config-engine";
 
 export type InputPatch = {
   name?: string;
-  customer?: { cardCode: string; cardName: string } | null;
   set?: Entries;
   unset?: string[];
   batches?: number[];
@@ -22,7 +21,6 @@ type Sel = { candidateIdx: number; batchQty: number };
 export function mergePatch(a: InputPatch, b: InputPatch): InputPatch {
   const out: InputPatch = { ...a };
   if (b.name !== undefined) out.name = b.name;
-  if (b.customer !== undefined) out.customer = b.customer;
   if (b.batches !== undefined) out.batches = b.batches;
   if (b.margin !== undefined) out.margin = b.margin;
   if (b.tables) out.tables = { ...a.tables, ...b.tables };
@@ -39,7 +37,7 @@ export function mergePatch(a: InputPatch, b: InputPatch): InputPatch {
 
 /** The fields a page shows while a patch is on its way: what the user entered, laid over the last
  *  answer. An echo of input — every derived value keeps the last answer until the next one lands. */
-export function overlay<P extends { name: string; customer: InputPatch["customer"]; entries: Entries; batches: number[]; tables: TableRows }>(
+export function overlay<P extends { name: string; entries: Entries; batches: number[]; tables: TableRows }>(
   project: P, p: InputPatch | null,
 ): P {
   if (!p) return project;
@@ -49,7 +47,6 @@ export function overlay<P extends { name: string; customer: InputPatch["customer
     ...project,
     entries,
     name: p.name ?? project.name,
-    customer: p.customer !== undefined ? p.customer : project.customer,
     batches: p.batches ?? project.batches,
     tables: p.tables ? { ...project.tables, ...p.tables } : project.tables,
   };

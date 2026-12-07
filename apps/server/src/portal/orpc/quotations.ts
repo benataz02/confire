@@ -61,7 +61,7 @@ const ownDrafts = (cardCode: string) => and(
 
 // --- the view --------------------------------------------------------------------------------------------
 
-/** A SAP-made quotation without a side is judged as one at `quoted` (view.ts movesOf). */
+/** A SAP-made quotation without a side is judged as one at `quoted` (view.ts stepOf). */
 const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
 
 /** A line as the customer may read it. A block's `issue` is staff's words (a formula's error, a price list's

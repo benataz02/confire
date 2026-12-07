@@ -82,7 +82,7 @@ test("a reopened quotation's edits: changed SAP lines by LineNum, new plain line
 test("a block moves down and up past a plain line and past another block", () => {
   const A = item("A"), C = item("C"), B1 = block(ID), B2 = block(ID2);
   const lines = [A, B1, C, B2];
-  const drop = (ls: ViewLine[], from: number, dst: number, after: boolean) => moveLine(ls, from, dropTarget(from, dst, after));
+  const drop = (ls: ViewLine[], from: number, dst: number, after: boolean) => moveLine(ls, from, dropTarget(from, dst, after, true));
   // Down past a plain line: the target is the block's own first line.
   const down1 = drop(lines, 1, 1, true);
   expect(down1).toEqual([A, C, B1, B2]);
@@ -95,4 +95,16 @@ test("a block moves down and up past a plain line and past another block", () =>
   expect(drop(down1, 2, 1, false)).toEqual(lines);
   // A drop on the block's own line, Before, is no move.
   expect(drop(lines, 1, 1, false)).toEqual(lines);
+  // At the list's end a move down stays put; a drop after the last row lands last.
+  expect(drop(lines, 3, 3, true)).toEqual(lines);
+  expect(drop(lines, 0, 3, true)).toEqual([B1, C, B2, A]);
+});
+
+test("a mouse drop on a line's own rows is no move", () => {
+  const A = item("A"), C = item("C"), B1 = block(ID);
+  const lines = [A, B1, C];
+  for (const after of [false, true]) {
+    expect(moveLine(lines, 1, dropTarget(1, 1, after))).toEqual(lines);
+    expect(moveLine(lines, 0, dropTarget(0, 0, after))).toEqual(lines);
+  }
 });

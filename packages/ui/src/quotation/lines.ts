@@ -46,11 +46,12 @@ export function moveLine<L>(lines: L[], from: number, to: number): L[] {
 /**
  * Where a dragged line lands (`moveLine`'s `to`): dropped on row `dst` (a line's index; every row of a block
  * carries its block's), before it or `after`. A block's rows stand for the whole block, so a drop on one lands
- * before or after the block. A drop on the dragged block's own rows, after, is a move one place down: UI5's
- * keyboard move (Ctrl+Down) aims at the next row, which for a block's header is its own first line.
+ * before or after the block. A `keyboard` move onto the dragged block's own rows, after, is a move one place down:
+ * UI5's Ctrl+Down aims at the next row, which for a block's header is its own first line. A mouse drop on its
+ * own rows is no move.
  */
-export function dropTarget(from: number, dst: number, after: boolean): number {
-  if (dst === from) return after ? from + 1 : from;
+export function dropTarget(from: number, dst: number, after: boolean, keyboard = false): number {
+  if (keyboard && dst === from && after) return from + 1;
   const at = dst + (after ? 1 : 0);
   return from < at ? at - 1 : at;
 }

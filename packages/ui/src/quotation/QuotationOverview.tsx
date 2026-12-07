@@ -1,12 +1,18 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
-import { DynamicPage, DynamicPageHeader, DynamicPageTitle, Label, Title, Toolbar, type DynamicPageDomRef, type DynamicPageHeaderDomRef } from "@ui5/webcomponents-react";
+import {
+  DynamicPage, DynamicPageHeader, DynamicPageTitle, Label, Title, Toolbar, ToolbarItem, type DynamicPageDomRef, type DynamicPageHeaderDomRef,
+} from "@ui5/webcomponents-react";
 import type { Step } from "@confire/db/lifecycle";
 import { formatDate } from "../format/format.ts";
 import { JourneyBar } from "../journey/JourneyBar.tsx";
 import type { JourneyNext, Side } from "../journey/ring.ts";
 import { StepTag } from "../timeline/StepTag.tsx";
 import type { StepView } from "../timeline/stepView.ts";
-import { QuotationTimeline, TimelineComposer, type QuotationTimelineProps, type TimelineComposerProps } from "../timeline/QuotationTimeline.tsx";
+import {
+  QuotationTimeline, TimelineComposer, timelineMessages, type QuotationTimelineProps, type TimelineComposerProps,
+} from "../timeline/QuotationTimeline.tsx";
+import { PageMessages, useRefusals } from "../feedback/PageMessages.tsx";
+import { useUiI18n } from "../i18n.ts";
 import { chaptersOf, mergeEntries, stepDates } from "../timeline/chapters.ts";
 
 // A quotation's progress and conversation, in both apps (client-project-page spec, "The project page";
@@ -28,10 +34,16 @@ export function QuotationOverview({ side, title, subtitle, breadcrumbs, step, ac
   /** ToolbarButtons */
   actions: ReactNode;
   journey: { step: number; next: JourneyNext; labels: Step[]; nextText: string; ariaLabel: string };
-  timeline: Omit<QuotationTimelineProps, "chapters"> & Omit<TimelineComposerProps, "side">;
+  /** `error`: the events' read failed */
+  timeline: Omit<QuotationTimelineProps, "chapters"> & Omit<TimelineComposerProps, "side" | "onError"> & { error?: Error | null };
 }) {
   const page = useRef<DynamicPageDomRef>(null);
-  const { onComment, onUpload, ...feed } = timeline;
+  const i18n = useUiI18n();
+  const { onComment, onUpload, error, ...feed } = timeline;
+  // Problems are the title's messages, as on an object page: a failed read, a refused comment.
+  const [postError, setPostError] = useState<string | null>(null);
+  const messages = timelineMessages({ readError: error, postError, group: title }, (k) => i18n.getText(k));
+  const refused = useRefusals(error, postError);
 
   // The footer floats over the content, which ends in a spacer of UI5's to scroll the last entry clear of
   // it — 4rem, a Bar's height. The comment box is taller and grows as one types, so the spacer follows it:
@@ -96,7 +108,7 @@ export function QuotationOverview({ side, title, subtitle, breadcrumbs, step, ac
         // The box floats itself, in a floating footer's colours, as wide as the timeline's column so its
         // edges are the column's. Not a Bar: its height is fixed and it clips what it holds.
         <div ref={footer} style={{ maxWidth: "60rem", marginInline: "auto" }}>
-          <TimelineComposer side={side} onComment={onComment} onUpload={onUpload}
+          <TimelineComposer side={side} onComment={onComment} onUpload={onUpload} onError={setPostError}
             look={{ background: "var(--sapPageFooter_Background)", border: "var(--sapPageFooter_BorderColor)", shadow: "var(--sapContent_Shadow1)" }} />
         </div>
       }
@@ -106,7 +118,16 @@ export function QuotationOverview({ side, title, subtitle, breadcrumbs, step, ac
         <DynamicPageTitle heading={heading("var(--sapObjectHeader_Title_FontSize)")}
           snappedHeading={heading("var(--sapObjectHeader_Title_SnappedFontSize)")}
           snappedTitleOnMobile={<Title>{title}</Title>} subheading={subheading} snappedSubheading={subheading}
-          breadcrumbs={breadcrumbs} actionsBar={<Toolbar design="Transparent">{actions}</Toolbar>} />
+          breadcrumbs={breadcrumbs} actionsBar={
+            <Toolbar design="Transparent">
+              {messages.length ? (
+                <ToolbarItem overflowPriority="NeverOverflow">
+                  <PageMessages messages={messages} openOn={refused} onSection={() => {}} />
+                </ToolbarItem>
+              ) : null}
+              {actions}
+            </Toolbar>
+          } />
       }
       headerArea={
         <DynamicPageHeader ref={header}>

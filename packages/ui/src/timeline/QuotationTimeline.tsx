@@ -11,6 +11,7 @@ import { formatDate, formatDateTime, parseIsoDate } from "../format/format.ts";
 import { PrintActions } from "../feedback/PrintActions.tsx";
 import { FILE_MAX_MB, fileSize, fileUrl } from "../files.ts";
 import { Composer, type ComposerLook } from "./Composer.tsx";
+import type { PageMessage } from "../feedback/PageMessages.tsx";
 import { stepInfo, stepState, type Lifecycle, type Step, type StepState } from "@confire/db/lifecycle";
 import { chaptersOf, isDocMove, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
 import { stepIcon, stepLabel } from "./stepView.ts";
@@ -110,11 +111,11 @@ const tipVars = (tip: string, internal?: string) => ({
 }) as CSSProperties;
 
 export function QuotationTimeline({
-  events, loading, error, documents, documentsError, side, currency, onOpenDocument, canPreview, lifecycle, chapters, entryActions,
+  events, loading, documents, documentsError, side, currency, onOpenDocument, canPreview, lifecycle, chapters, entryActions,
 }: {
+  /** a failed read is the page's message (timelineMessages), never a strip here */
   events: TimelineEvent[] | undefined;
   loading?: boolean;
-  error?: Error | null;
   /** live SAP: absent while loading, and its error costs these rows only */
   documents?: TimelineDocuments;
   documentsError?: Error | null;
@@ -246,7 +247,6 @@ export function QuotationTimeline({
   return (
     // Centered in the section: a reading column, not a strip down the left of a wide page.
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", width: "100%", maxWidth: "60rem", marginInline: "auto" }}>
-      {error ? <MessageStrip design="Negative" hideCloseButton>{error.message}</MessageStrip> : null}
       {documentsError ? (
         <MessageStrip design="Critical" hideCloseButton>
           {i18n.getText("UI_SAP_UNAVAILABLE", documentsError.message)}
@@ -274,13 +274,15 @@ export type QuotationTimelineProps = Parameters<typeof QuotationTimeline>[0];
 
 /** A quotation's comment box: a note, staff's internal-only toggle, and a file. QuotationOverview keeps it in
  *  the page's floating footer, so it stays in view however far the timeline scrolls. */
-export function TimelineComposer({ side, onComment, onUpload, look }: {
+export function TimelineComposer({ side, onComment, onUpload, onError, look }: {
   /** who is writing — the internal side gets the internal-only toggle */
   side: "internal" | "external";
   onComment: (note: string, internalOnly: boolean) => Promise<unknown>;
   /** attach a file (≤ 10 MB, any type); omit for a reader who may not upload (a portal viewer).
    *  Staff's internal-only toggle applies to it as to a comment. */
   onUpload?: (file: File, internalOnly: boolean) => Promise<unknown>;
+  /** a refused comment or file (null when the next one starts): the page's message, never a strip here */
+  onError: (message: string | null) => void;
   /** the box's colours; the theme's field look if absent */
   look?: ComposerLook;
 }) {
@@ -288,7 +290,7 @@ export function TimelineComposer({ side, onComment, onUpload, look }: {
   const [note, setNote] = useState("");
   const [internalOnly, setInternalOnly] = useState(false);
   const [posting, setPosting] = useState(false);
-  const [postError, setPostError] = useState<string | null>(null);
+  const setPostError = onError;
   // Remounts the uploader after each pick, so choosing the same file again still fires a change.
   const [picks, setPicks] = useState(0);
 
@@ -340,9 +342,17 @@ export function TimelineComposer({ side, onComment, onUpload, look }: {
           <Button design="Emphasized" icon="paper-plane" tooltip={i18n.getText("UI_POST")} accessibleName={i18n.getText("UI_POST")}
             disabled={posting || !note.trim()} onClick={() => void post()} />
         } />
-      {postError ? <MessageStrip design="Negative" hideCloseButton>{postError}</MessageStrip> : null}
     </div>
   );
 }
 
 export type TimelineComposerProps = Parameters<typeof TimelineComposer>[0];
+
+/** A timeline's problems as page messages: its read failed, or a comment or file was refused. */
+export function timelineMessages(o: { readError?: Error | null; postError?: string | null; group: string; section?: string },
+  t: (key: string) => string): PageMessage[] {
+  return [
+    ...(o.readError ? [{ id: "timeline:read", type: "Negative" as const, text: t("UI_TIMELINE_UNREAD"), detail: o.readError.message, group: o.group, section: o.section }] : []),
+    ...(o.postError ? [{ id: "timeline:post", type: "Negative" as const, text: t("UI_COMMENT_REFUSED"), detail: o.postError, group: o.group, section: o.section }] : []),
+  ];
+}

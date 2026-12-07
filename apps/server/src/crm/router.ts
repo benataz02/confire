@@ -15,6 +15,7 @@ import { findPhone, listRuns, researchOne, saveSettings, settingsView, startRun 
 import { notesContext, reviewCompany } from "./crm.ts";
 import { draftFollowUp, fillFromNotes } from "./research.ts";
 import { assertAssistant, rateLimit, type Meter } from "../assistant/usage.ts";
+import { staffOf } from "../notifications/notifications.ts";
 
 // The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3), staff of a workspace with the CRM add-on
 // (crmProcedure, licensing spec 2026-12-03); pipelines its admins (crmAdminProcedure). The writers are crm.ts, deals.ts and
@@ -122,6 +123,9 @@ const dealFields = (userId: string): SqlFields => ({
 });
 
 export const crmRouter = {
+  /** The workspace's staff: whom a company or a deal may be assigned to. */
+  staff: crmProcedure.handler(({ context }) => staffOf(context.tenantId)),
+
   /** Today's calls, ranked (§5.3). */
   desk: crmProcedure.handler(({ context }) => deskQueue(context.tenantId)),
 

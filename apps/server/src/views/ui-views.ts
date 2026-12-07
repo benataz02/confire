@@ -117,9 +117,6 @@ const NEWEST: ViewState["sortBy"] = [{ field: "DocEntry", direction: "desc" }];
  *  the user's to do. */
 const OPEN_DOC = { DocumentStatus: ["bost_Open"] };
 const ACTIVE = { Frozen: ["tNO"] };
-/** Open = the step's outcome is open (open custom steps and `quoted`) — `outcome` is a pseudo-field each
- *  list resolves from the row's lifecycle (lifecycle-sql.ts). */
-const OPEN = { outcome: ["open"] };
 const MINE = { mine: ["yes"] };
 // Open first: a document list opens on what is still to do.
 const DOCUMENTS = [
@@ -131,8 +128,8 @@ const DOCUMENTS = [
 /** Every workspace's starting views: shared rows, the first of each table its default (the list
  *  shows them by name, so the order says nothing else), which
  *  replaces the declared Standard (`useViews`). `mine` is no column: each list's server reads it
- *  per caller — the sales employee the user picked (B1, `withMine`), the configuration's creator,
- *  the request's assignee. Migrations 0016 and 0030 gave them to the workspaces made before (0033 took
+ *  per caller — the sales employee the user picked (`withMine`); the staff app's Quotations list is
+ *  `b1:Quotations`, drafts and all. Migrations 0016 and 0030 gave them to the workspaces made before (0033 took
  *  Stalled away again); keep them in step.
  *  The names are stored in English and shown translated while unchanged (`viewLabel`, @confire/ui). */
 export const SEEDED_VIEWS: Record<string, readonly (readonly [string, ViewState])[]> = {
@@ -146,16 +143,6 @@ export const SEEDED_VIEWS: Record<string, readonly (readonly [string, ViewState]
   ],
   // An item has no sales employee: no "mine".
   "b1:Items": [["All", seeded()], ["Active", seeded(ACTIVE)]],
-  configs: [
-    ["All", seeded()],
-    ["Open", seeded(OPEN)],
-    ["Created by me", seeded({ ...OPEN, ...MINE })],
-  ],
-  requests: [
-    ["All", seeded()],
-    ["Open", seeded(OPEN)],
-    ["Assigned to me", seeded({ ...OPEN, ...MINE })],
-  ],
 };
 
 /** A new workspace's shared views, authored by whoever created it (auth.ts' hook). */

@@ -229,7 +229,8 @@ export function QuotationLines({
           const from = idxOf(e.detail.source.element);
           const dst = idxOf(e.detail.destination.element);
           if (from === undefined || dst === undefined) return;
-          onChange(moveLine(lines, from, dropTarget(from, dst, e.detail.destination.placement === "After")));
+          const keyboard = e.detail.originalEvent instanceof KeyboardEvent;
+          onChange(moveLine(lines, from, dropTarget(from, dst, e.detail.destination.placement === "After", keyboard)));
         }}>
         {rows}
       </Table>
