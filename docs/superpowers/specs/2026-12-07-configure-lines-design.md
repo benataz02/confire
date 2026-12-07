@@ -1,6 +1,6 @@
 # Configure quotation lines: the line is the configured product
 
-Date: 2026-12-07 · Status: for the founder's approval · Amends `2026-12-06-quotations-design.md` (§5.2 lines,
+Date: 2026-12-07 · Status: approved by the founder 2026-12-07, with §10 · Amends `2026-12-06-quotations-design.md` (§5.2 lines,
 §5.3 posting, §5.11 items table) on the unmerged `quotations` branch. Big-bang rewrite, no backward compatibility.
 
 ## 1. Intent
@@ -327,3 +327,45 @@ The 2026-12-06 spec's §5.2/§5.3/§5.11 point here. Operator docs that mention 
 - Quote item codes are unique per tenant (save refuses).
 - ALUMIGRAF's formulas are fixed by hand; nothing rewrites formulas.
 - The portal's line columns are a fixed list, which is also the customers' allowlist.
+
+## 10. Decided at approval (2026-12-07)
+
+1. **A draft line's identity is SAP's `LineNum`.** The server gives each new line the next number (max + 1, never
+   reused within the draft); the grid echoes it. On a save the server merges by `LineNum`: the fields it owns
+   (`U_CF_Config`, `U_CF_CalcPrice`, an alternative's `LineType`; a customer's `UnitPrice`) come from the stored
+   line, never from the sender, and a configuration's regular lines changed is read off the lines with its tag.
+   Fields SAP derives (`LineTotal`, `VisualOrder`, `LineStatus`, `RemainingOpenQuantity`, `Price`, `GrossTotal`,
+   `OpenAmount`) are dropped on save. Posting sends no `LineNum`: SAP numbers the document's lines.
+2. **hera's test model goes.** Both ALUMIGRAF models quote on `CONFIGURADOR`; `ALUMIGRAF (prueba MCP)`
+   (`4525e6e2…`) is deleted by hand once the branch runs, `ALUMIGRAF Configurador` keeps the item.
+3. **Part code has a value help.** The `U_CF_ItemCode` column offers SAP's sales items; picking one fills
+   `ItemDescription`, `Lengh1` (its `SalesUnitLength`) and `Width1` (its `SalesUnitWidth`). A code SAP does not have
+   stays (a new part): the column does not require the value to exist. Staff only (the portal's columns are §5.8's).
+4. **A refresh that moves prices writes them and bumps the draft.** A stale configuration (model saved, price list
+   or masterdata refilled) is recalculated when read (`liveProject`) and written back; when that changes the draft
+   its `updated_at` moves, so an open form's Save is a CONFLICT and its Post a stale command id. The draft view and
+   posting bring every configuration of the draft up to date first, as the configurator's read does, so the
+   quotation never shows or posts prices older than its configurations. A refresh that moves nothing writes
+   nothing.
+5. **The configurator page shows no lines** (§5.7 as written): the line's fields are edited on the quotation.
+6. **The model builder's preview gets sample lines**: a small grid of `Quantity` and the numeric line fields the
+   model reads, preview only, never saved.
+
+Calls made while planning (check these):
+- **The write-back's transaction lives with the calculation** (`configurator/config-project.ts` `writeBack`), its
+  rules pure in `@confire/db/draft-lines`. §5.5 put it in `drafts.ts`, but the calculation triggers it, and
+  configurator/ importing quotations/ would make a folder pair import each other, which the architecture test
+  refuses. `drafts.ts` stays the writer of everything else in a draft.
+- A posted configuration's lines are frozen into `configuration.tables.lines` at posting, so its read-only page
+  still evaluates `lines_<Field>`.
+- `commandId` hashes the draft alone: every configuration change that moves the document writes the draft.
+- `configs.update` (switch a configuration's model) goes: the line's item names the model (§3.1), and changing it
+  is refused (§5.5).
+- A line SAP derives fields for, or a field the cached Quotations line schema does not have, is dropped on a
+  staff save, never refused.
+- The engine's line fields leave out the ones the server writes or SAP derives (`UnitPrice`, `U_CF_CalcPrice`
+  and §10.1's derived list): a price never feeds its own calculation.
+- A frozen configuration's inputs (`ProjectInputs.tables`) carry its regular lines under `lines`, so a revision
+  still shows lines added or removed.
+- Duplicating a quotation without the Configurator leaves configured lines and their alternatives out.
+- No Configure on a posted quotation: its grid is read-only and its configurations are frozen.
