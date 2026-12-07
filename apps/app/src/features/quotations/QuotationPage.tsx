@@ -9,7 +9,7 @@ import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { useObjectRecord } from "@confire/ui/object-page/useObjectRecord.ts";
 import { QuotationLines } from "@confire/ui/quotation/QuotationLines.tsx";
-import { editableLines, lineEdits, lineInvalid, viewLine, withLine } from "@confire/ui/quotation/lines.ts";
+import { lineInvalid, viewLine, withLine } from "@confire/ui/quotation/lines.ts";
 import { QuotationTimeline, TimelineComposer, timelineMessages } from "@confire/ui/timeline/QuotationTimeline.tsx";
 import { chaptersOf, mergeEntries, stepDates } from "@confire/ui/timeline/chapters.ts";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
@@ -32,7 +32,8 @@ import { CloseQuotations, CopyTo } from "../b1/documents.tsx";
 import { useCodeNames } from "../b1/localize.ts";
 import { MoveMenu, useMoveTo } from "./board/MoveMenu.tsx";
 import { journeyText } from "./journeyText.ts";
-import { HEADER_FIELDS, quotationsFeature } from "./quotations.ts";
+import { quotationsFeature } from "./quotations.ts";
+import { HEADER_FIELDS, saveInput } from "./save.ts";
 import { quotationName } from "./name.ts";
 
 const CflDialog = lazy(() => import("@confire/ui/cfl/CflDialog.tsx"));
@@ -49,23 +50,6 @@ type View = Awaited<ReturnType<typeof client.quotations.get>>;
 type T = (key: string, ...args: Array<string | number>) => string;
 
 const HEADER = new Set<string>(HEADER_FIELDS);
-
-/** What Save sends of the header: the changed fields QuotationHeaderZ takes, CardName with a new CardCode.
- *  shortcut: a cleared customer, date or sales employee is not sent (the draft keeps the old one); give the
- *  server a way to unset a field if that is ever asked for. */
-function headerPatch(diff: Row, formData: Row): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const k of HEADER_FIELDS) {
-    if (!(k in diff)) continue;
-    const v = diff[k];
-    // The value help puts the code's text in the form (useCodeNames' enum); the schema wants a number.
-    if (k === "SalesPersonCode") { if (v !== null && v !== "") out[k] = Number(v); continue; }
-    if (v === null || (v === "" && k !== "Comments" && k !== "NumAtCard")) continue;
-    out[k] = v;
-  }
-  if ("CardCode" in out && formData.CardName) out.CardName = formData.CardName;
-  return out;
-}
 
 export function QuotationPage({ quotation }: { quotation: Ref }) {
   const i18n = useI18n();
@@ -107,10 +91,13 @@ function QuotationForm({ v, quotation, feature, meta, editable, text }: {
   const invalidate = () => qc.invalidateQueries({ queryKey: orpc.quotations.key() });
   const lifecycle = useMemo(() => lifecycleOf({ beas: true }), []);
 
-  const data = useMemo<Row>(() => ({
-    ...v.header, DocEntry: v.docEntry, DocNum: v.docNum, Step: v.step ?? "quoted", lines: v.lines,
-    Title: quotationName(text, { DocNum: v.docNum, DocDate: v.header.DocDate }),
-  }), [v]); // eslint-disable-line react-hooks/exhaustive-deps
+  // `updatedAt`, `etag` and the lines ride on the record: Save reads them off its baseline (save.ts), the read the
+  // edits were made on, since a refetch keeps unsaved edits.
+  const rowOf = (x: View): Row => ({
+    ...x.header, DocEntry: x.docEntry, DocNum: x.docNum, Step: x.step ?? "quoted", lines: x.lines, updatedAt: x.updatedAt, etag: x.etag,
+    Title: quotationName(text, { DocNum: x.docNum, DocDate: x.header.DocDate }),
+  });
+  const data = useMemo<Row>(() => rowOf(v), [v]); // eslint-disable-line react-hooks/exhaustive-deps
   // The header writes what quotations.patch / update take, whatever the user's SAP Write says (a draft needs
   // Read only); `lines` is the template's, declared so a lines-only edit is a change to save.
   const constraints = useMemo<EntityConstraints>(() => ({
@@ -118,7 +105,8 @@ function QuotationForm({ v, quotation, feature, meta, editable, text }: {
     writable: editable,
     fields: {
       ...Object.fromEntries(Object.entries(meta.fields).map(([k, f]) => [k, {
-        ...f, Editable: editable && HEADER.has(k) && !(k === "CardCode" && v.fromPortal),
+        // A portal draft's customer is the client's; a posted quotation's partner never changes (a new one is new).
+        ...f, Editable: editable && HEADER.has(k) && !(k === "CardCode" && (v.fromPortal || v.posted)),
       }])),
       lines: { Editable: editable } as FieldConstraint,
     },
@@ -132,23 +120,18 @@ function QuotationForm({ v, quotation, feature, meta, editable, text }: {
       ? { other: [{ id: "lines", text: text("QUOTATION_LINES_INVALID"), detail: text("QUOTATION_LINES_INVALID_DETAIL"), section: "lines" }] }
       : {}),
     onSave: async (diff, { formData, baseline }) => {
-      const header = headerPatch(diff, formData);
-      const lines = formData.lines as ViewLine[];
-      const h = Object.keys(header).length ? { header } : {};
-      if (!v.posted) {
-        await client.quotations.patch({
-          id: v.id!, ...h, ...(lines !== baseline.lines ? { lines: editableLines(lines) } : {}),
-          expectUpdatedAt: new Date(v.updatedAt!),
-        });
+      const s = saveInput({ id: v.id!, commandId: v.commandId, posted: v.posted }, diff, formData, baseline);
+      if (s.op === "patch") {
+        await client.quotations.patch(s.input as Parameters<typeof client.quotations.patch>[0]);
         toast(text("QUOTATION_SAVED"));
       } else {
-        const e = lineEdits(v.lines, lines);
-        await client.quotations.update({
-          id: v.id!, commandId: v.commandId!, ...h, ...(e.lines.length ? { lines: e.lines } : {}), ...(e.add.length ? { add: e.add } : {}),
-        });
+        await client.quotations.update(s.input as Parameters<typeof client.quotations.update>[0]);
         toast(text("QUOTATION_UPDATED", String(v.docNum ?? v.docEntry)));
       }
       await invalidate();
+      // The record as stored is the next edit's baseline (its new updatedAt / etag), not what was sent.
+      const fresh = qc.getQueryData(orpc.quotations.get.queryKey({ input: quotation }));
+      return fresh ? rowOf(fresh) : undefined;
     },
     onLeave: () => navigate({ to: "/$slug/quotations" }),
   });

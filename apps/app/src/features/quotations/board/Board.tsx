@@ -55,7 +55,13 @@ export function Board({ title, query, toggle }: {
   const qc = useQueryClient();
   const currency = useCurrency();
   // ponytail: the server's SIDE_CAP (500) cards; a board past it needs paging per column.
-  const rows = useQuery({ ...orpc.quotations.board.queryOptions({ input: { filter: query?.filter ?? [] } }), enabled: !!query });
+  // The list's filters and search, less SAP's document status: the board's columns are the steps, and the default
+  // Open view would empty every column past an order (an order closes the SAP quotation).
+  const filter = (query?.filter ?? []).filter((c) => c.field !== "DocumentStatus");
+  const rows = useQuery({
+    ...orpc.quotations.board.queryOptions({ input: { filter, ...(query?.search?.trim() ? { search: query.search.trim() } : {}) } }),
+    enabled: !!query,
+  });
   const cards: BoardCard[] = useMemo(() => (rows.data?.rows ?? []).map((r) => ({
     id: r.QuotationId, name: quotationName(t, r), step: r.Step, portal: r.FromPortal, posted: r.DocEntry !== null,
     customer: r.CardName, value: r.DocTotal, inStep: r.inStep, stepView: r.stepView,

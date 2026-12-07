@@ -68,6 +68,29 @@ test("rows: drafts first, then SAP's quotations with their step", async () => {
   expect(agent.calls.length).toBe(reads);
 });
 
+test("the default Open view keeps posted sides beside the drafts, on the list's side filters and the board", async () => {
+  const w = await world();
+  const draft = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  const quoted = await makeQuotation(w.tenantId, { b1DocEntry: 43, step: "quoted", cardCode: "C1" });
+  const ordered = await makeQuotation(w.tenantId, { b1DocEntry: 44, step: "ordered", cardCode: "C1" });
+  // The seeded Open view (ui-views.ts DOCUMENTS) beside a side-only filter.
+  const open = { field: "DocumentStatus", op: "in" as const, value: ["bost_Open"] };
+  const page = await call(quotationsRouter.rows, { query: { ...Q.query, filter: [open, { field: "Step", op: "in", value: ["draft", "quoted", "ordered"] }] } }, w.ctx);
+  expect(page.rows.map((r) => r.QuotationId).sort()).toEqual([draft.id, quoted.id].sort());
+  const board = await call(quotationsRouter.board, { filter: [open] }, w.ctx);
+  expect(board.rows.map((r) => r.QuotationId).sort()).toEqual([draft.id, quoted.id].sort());
+  // An order closes the SAP quotation: a closed filter finds it.
+  const closed = await call(quotationsRouter.board, { filter: [{ field: "DocumentStatus", op: "eq", value: "bost_Close" }] }, w.ctx);
+  expect(closed.rows.map((r) => r.QuotationId)).toEqual([ordered.id]);
+});
+
+test("the board takes the list's search", async () => {
+  const w = await world();
+  const fagor = await makeQuotation(w.tenantId, { cardCode: "FAG1" });
+  await makeQuotation(w.tenantId, { cardCode: "ORO2" });
+  expect((await call(quotationsRouter.board, { search: "fag" }, w.ctx)).rows.map((r) => r.QuotationId)).toEqual([fagor.id]);
+});
+
 test("a comment on a SAP-made quotation creates its side", async () => {
   const w = await world();
   agent.store.Quotations = [sapDoc(42)];

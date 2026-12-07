@@ -126,6 +126,28 @@ describe("drafts", () => {
     expect(await quotationRow(portal.id)).toMatchObject({ cardCode: "C1", salesPersonCode: 5 });
   });
 
+  test("a staff draft's customer, dates and sales employee are cleared by null; a portal draft's customer stays", async () => {
+    const { tenantId } = await makeTenant();
+    const staff = await staffOf(tenantId);
+    const { id } = await createDraft(tenantId, staff, { cardCode: "C9", cardName: "Nine" });
+    await patchDraft(tenantId, id, staff, {
+      header: { CardCode: null, DocDueDate: null, SalesPersonCode: null }, expectUpdatedAt: (await quotationRow(id)).updatedAt,
+    });
+    const row = await quotationRow(id);
+    expect(row).toMatchObject({ cardCode: null, cardName: null, salesPersonCode: null });
+    expect(row.draft!.header).not.toContainKeys(["CardCode", "CardName", "DocDueDate", "SalesPersonCode"]);
+    expect(row.draft!.header.DocDate).toBe(today());
+
+    const portal = await createDraft(tenantId, client);
+    await submit(tenantId, portal.id, client, { expectUpdatedAt: (await quotationRow(portal.id)).updatedAt });
+    expect(await codeOf(patchDraft(tenantId, portal.id, staff, { header: { CardCode: null }, expectUpdatedAt: (await quotationRow(portal.id)).updatedAt })))
+      .toBe("BAD_REQUEST");
+    // A customer clears nothing: its header edit is NumAtCard and Comments only.
+    const own = await createDraft(tenantId, client);
+    expect(await codeOf(patchDraft(tenantId, own.id, client, { header: { DocDate: null }, expectUpdatedAt: (await quotationRow(own.id)).updatedAt })))
+      .toBe("BAD_REQUEST");
+  });
+
   test("a stale patch is a conflict", async () => {
     const { tenantId } = await makeTenant();
     const staff = await staffOf(tenantId);

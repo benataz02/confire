@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { canRead, db, DraftLineZ, FilterCondZ, ListQueryZ, quotation, QuotationHeaderZ, type ListQuery } from "@confire/db";
+import { canRead, db, DraftHeaderPatchZ, DraftLineZ, FilterCondZ, ListQueryZ, quotation, QuotationHeaderZ, type ListQuery } from "@confire/db";
 import { allows } from "@confire/db/license";
 import { configuratorProcedure, requireSap, userProcedure } from "../orpc/base.ts";
 import { licenseError } from "../platform/license-fence.ts";
@@ -37,8 +37,10 @@ const sideOf = (c: { tenantId: string; userId: string }, r: { id?: string; docEn
 const header = (k: string) => sql<string | null>`${quotation.draft}->'header'->>${k}`;
 const steps = stepFields();
 /** Confire's sides with SAP's field names, so one list query reads drafts, sides and SAP alike. A posted side's
- *  dates, reference and status are not mirrored (§5.1). shortcut: DocumentStatus is "open" on a draft only, so
- *  a status filter beside a step filter leaves posted sides out; mirror it if that view is wanted. */
+ *  dates and reference are not mirrored (§5.1). Its DocumentStatus is read off its step, so the default Open view
+ *  keeps posted sides beside the drafts: open until a document descends from it (SAP closes a quotation it copies
+ *  to an order). shortcut: a quotation closed by hand in SAP reads open here until its step moves; mirror
+ *  DocumentStatus in the list fields if that ever misleads. */
 const SIDE_FIELDS: SqlFields = {
   DocEntry: { col: quotation.b1DocEntry, kind: "number" },
   DocNum: { col: quotation.docNum, kind: "number" },
@@ -50,7 +52,10 @@ const SIDE_FIELDS: SqlFields = {
   NumAtCard: { col: header("NumAtCard"), kind: "string" },
   DocDate: { col: sql`(${header("DocDate")})::date`, kind: "date" },
   DocDueDate: { col: sql`(${header("DocDueDate")})::date`, kind: "date" },
-  DocumentStatus: { col: sql<string | null>`case when ${quotation.draft} is not null then 'bost_Open' end`, kind: "enum" },
+  DocumentStatus: {
+    col: sql<string>`case when ${quotation.draft} is not null or ${quotation.step} in ('draft', 'quoted', 'accepted', 'declined') then 'bost_Open' else 'bost_Close' end`,
+    kind: "enum",
+  },
   Step: steps.step,
   FromPortal: { col: sql<string>`case when ${quotation.fromPortal} then 'yes' else 'no' end`, kind: "enum" },
   outcome: steps.outcome, turn: steps.turn, inStep: steps.inStep, first: steps.first, ours: steps.ours,
@@ -133,9 +138,11 @@ export const quotationsRouter = {
   /** The board: every quotation Confire has a side of (drafts and posted, in the agent's company), with `beas`
    *  (whether the Beas steps are columns). */
   board: quotationsProcedure
-    .input(z.object({ filter: z.array(FilterCondZ).max(20).optional() }))
+    .input(z.object({ filter: z.array(FilterCondZ).max(20).optional(), search: z.string().max(200).optional() }))
     .handler(async ({ input, context }) => {
-      const query = await mineOf(context.tenantId, context.userId, { select: [], filter: input.filter ?? [], orderby: [] });
+      const query = await mineOf(context.tenantId, context.userId, {
+        select: [], filter: input.filter ?? [], orderby: [], ...(input.search ? { search: input.search } : {}),
+      });
       const { where, orderBy } = compileQuery(SIDE_FIELDS, query);
       const [rows, beas] = await Promise.all([
         sideRows(context.tenantId, where, orderBy, await tenantCompany(context.tenantId)), beasOf(db, context.tenantId),
@@ -172,9 +179,9 @@ export const quotationsRouter = {
     }),
 
   patch: quotationsProcedure
-    .meta(openapi({ summary: "Edit a draft quotation", description: "Header fields merged over the draft's; `lines` replaces the lines whole, each configured block's `{ kind: \"block\", configId }` line kept once. `expectUpdatedAt` is the `updatedAt` read: a change since is a CONFLICT." }))
+    .meta(openapi({ summary: "Edit a draft quotation", description: "Header fields merged over the draft's (null clears CardCode, DocDate, DocDueDate or SalesPersonCode); `lines` replaces the lines whole, each configured block's `{ kind: \"block\", configId }` line kept once. `expectUpdatedAt` is the `updatedAt` read: a change since is a CONFLICT." }))
     .input(z.object({
-      id: z.uuid(), header: QuotationHeaderZ.partial().optional(), lines: z.array(DraftLineZ).max(500).optional(), expectUpdatedAt: z.coerce.date(),
+      id: z.uuid(), header: DraftHeaderPatchZ.optional(), lines: z.array(DraftLineZ).max(500).optional(), expectUpdatedAt: z.coerce.date(),
     }))
     .handler(({ input, context }) => patchDraft(context.tenantId, input.id, staff(context.userId), input)),
 
@@ -218,6 +225,8 @@ export const quotationsRouter = {
   update: quotationsProcedure
     .input(z.object({
       id: z.uuid(), commandId: z.string().min(1), header: QuotationHeaderZ.partial().optional(),
+      // The ETag `get` answered: a change made in SAP since that read is a CONFLICT, never overwritten.
+      etag: z.string().min(1).optional(),
       lines: z.array(z.object({ lineNum: z.number().int().nonnegative(), Quantity: z.number().positive().optional(), UnitPrice: z.number().nonnegative().optional(), ItemDescription: z.string().max(100).optional() })).max(500).optional(),
       add: z.array(DraftLineZ).max(500).optional(),
     }))

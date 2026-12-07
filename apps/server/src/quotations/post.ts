@@ -300,7 +300,7 @@ const HEADER_CARRIED = ["CardCode", "Comments", "SalesPersonCode", "DocCurrency"
  * (today's §7.3 rule), found again by its key on a retry.
  */
 export async function updateQuotation(tenantId: string, userId: string, input: {
-  id: string; commandId: string; header?: Partial<QuotationHeader>;
+  id: string; commandId: string; header?: Partial<QuotationHeader>; etag?: string;
   lines?: { lineNum: number; Quantity?: number; UnitPrice?: number; ItemDescription?: string }[]; add?: DraftLine[];
 }): Promise<{ docEntry: number; mode: "updated" | "created" }> {
   const parsed = EditsZ.safeParse({ header: input.header, lines: input.lines, add: input.add });
@@ -351,6 +351,8 @@ export async function updateQuotation(tenantId: string, userId: string, input: {
   if (isOpen && cur.key === key) return quoted(cur.row, "updated", await bestEffort(priced()), false);
   const prior = isOpen ? undefined : await foundByKey(ctx.b1, key, docEntry);
   if (prior) return quoted(prior, "created", await bestEffort(priced()), false);
+  // The page's edits were made on the read it names: SAP changed since (in the SAP client) is the user's to see.
+  if (input.etag && cur.etag && input.etag !== cur.etag) throw new ORPCError("CONFLICT", { message: t("CODE_CONFLICT") });
 
   const { built, totals } = await priced();
   const newItemCode = added.some((l) => l.kind === "new") ? await newItemCodeOf(tenantId) : null;

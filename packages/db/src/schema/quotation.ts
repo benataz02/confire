@@ -23,6 +23,15 @@ export const QuotationHeaderZ = z.object({
   DocCurrency: z.string().max(3).optional(),
   NumAtCard: z.string().max(100).optional(),
 }).strict();
+/** A staff draft's header edit: `null` clears the customer, a date or the sales employee (a draft may have no
+ *  customer yet; posting asks for one). A posted quotation's update takes QuotationHeaderZ's, never a clear. */
+export const DraftHeaderPatchZ = QuotationHeaderZ.partial().extend({
+  CardCode: QuotationHeaderZ.shape.CardCode.unwrap().nullable().optional(),
+  DocDate: QuotationHeaderZ.shape.DocDate.unwrap().nullable().optional(),
+  DocDueDate: QuotationHeaderZ.shape.DocDueDate.unwrap().nullable().optional(),
+  SalesPersonCode: QuotationHeaderZ.shape.SalesPersonCode.unwrap().nullable().optional(),
+}).strict();
+export type DraftHeaderPatch = z.infer<typeof DraftHeaderPatchZ>;
 /** What a customer may edit on its own draft: its CardCode is its company's, locked. */
 export const PortalHeaderZ = QuotationHeaderZ.pick({ NumAtCard: true, Comments: true });
 /** A plain line (an existing item, or a new one SAP will get at posting), or a configured block, whose

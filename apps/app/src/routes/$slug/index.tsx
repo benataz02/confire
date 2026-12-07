@@ -173,11 +173,9 @@ function Home() {
     {
       id: "sap", title: t("NAV_SAP"),
       tiles: [
-        // Quotations first: the drafts, and SAP's open ones (the open count is SAP's).
+        // Quotations first: the drafts. No open count: SAP's would not match the list, whose Open holds the drafts too.
         ...(quotations ? [
           { title: t("NAV_QUOTATIONS"), subtitle: t("HOME_DRAFTS"), icon: "sales-quote", value: o?.drafts, to: "/quotations", search: { Step: "draft" } },
-          { id: "quotations:open", title: t("NAV_QUOTATIONS"), subtitle: t("HOME_OPEN"), icon: "sales-quote", value: openCounts.data?.Quotations,
-            loading: openCounts.isPending, to: "/quotations", search: { DocumentStatus: "bost_Open" } },
         ] : []),
         ...Object.values(B1_FEATURES).filter((f) => (!BEAS_PAGES.has(f.entity) || me?.beas) && !!me?.sap && canRead(me.sap, f.entity)).map((f) => ({
         title: b1Label(f.entity, t), icon: f.icon, to: `/b1/${f.entity}`,

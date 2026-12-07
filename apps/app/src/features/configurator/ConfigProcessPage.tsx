@@ -39,7 +39,7 @@ const GENERAL = new Set(["name_required", "batches_required"]);
 // everything on the page (configs.get's view); this draws it, sends what the user changed, and waits for the
 // answer. Its quotation's step decides whether it is edited (configs.get's canEdit): only a draft is. Done goes
 // back to the quotation, whose lines are this block's.
-export function ConfigProcessPage({ id, quotationId }: { id: string; quotationId: string }) {
+export function ConfigProcessPage({ id }: { id: string }) {
   const i18n = useI18n();
   // getText reads `this`; a bare pass into the pure helpers would lose it.
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
@@ -49,8 +49,10 @@ export function ConfigProcessPage({ id, quotationId }: { id: string; quotationId
   const [page, setPage] = useState<HTMLElement | null>(null);
   const proc = useConfigProcess(id);
   const { q, view, project, form, selection, queue } = proc;
-  // The quotation: the trail's name, and the step that says why a block is read-only. A draft's is Postgres.
-  const quotation = useQuery(orpc.quotations.get.queryOptions({ input: { id: quotationId } })).data;
+  // The quotation the block is of (the view's, never the URL's): the trail's name, and the step that says why a
+  // block is read-only. A draft's read is Postgres.
+  const quotationId = view?.project.quotationId ?? "";
+  const quotation = useQuery({ ...orpc.quotations.get.queryOptions({ input: { id: quotationId } }), enabled: !!quotationId }).data;
   const toQuotation = () => void navigate({ to: "/$slug/quotations/$id", params: { id: quotationId } });
   // What opens the messages by itself: an edit the server refused, a calculation that failed. Never an edit on
   // its way, never a warning.

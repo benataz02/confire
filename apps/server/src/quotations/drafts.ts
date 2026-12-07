@@ -2,8 +2,8 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
-  db, configuration, portalCompany, quotation, DraftLineZ, PortalHeaderZ, QuotationHeaderZ,
-  type DraftLine, type QuotationDraft, type QuotationHeader,
+  db, configuration, portalCompany, quotation, DraftHeaderPatchZ, DraftLineZ, PortalHeaderZ, QuotationHeaderZ,
+  type DraftHeaderPatch, type DraftLine, type QuotationDraft, type QuotationHeader,
 } from "@confire/db";
 import {
   assertWritable, createQuotation, dbNow, listFieldsOf, lockWritable, staffVisible, stillWritable, type Actor,
@@ -107,14 +107,14 @@ export async function createDraft(
  * `expectUpdatedAt`: the quotation the caller read — any write since is a CONFLICT, not lost under this one.
  */
 export async function patchDraft(tenantId: string, id: string, actor: Actor, patch: {
-  header?: Partial<QuotationHeader>; lines?: DraftLine[]; expectUpdatedAt: Date;
+  header?: DraftHeaderPatch; lines?: DraftLine[]; expectUpdatedAt: Date;
 }): Promise<{ updatedAt: Date }> {
   const external = actor.side === "external";
   // What is stored is what parsed, never the caller's object as given.
-  let patchHeader: Partial<QuotationHeader> | undefined;
+  let patchHeader: DraftHeaderPatch | undefined;
   let lines: DraftLine[] | undefined;
   if (patch.header) {
-    const r = (external ? PortalHeaderZ.strict() : QuotationHeaderZ).safeParse(patch.header);
+    const r = (external ? PortalHeaderZ.strict() : DraftHeaderPatchZ).safeParse(patch.header);
     if (!r.success) throw bad("PATCH_NOT_EDITABLE", issues(r.error));
     patchHeader = r.data;
   }
@@ -132,11 +132,12 @@ export async function patchDraft(tenantId: string, id: string, actor: Actor, pat
     if (!row.draft) throw bad("DRAFT_POSTED");
     if (row.updatedAt.getTime() !== patch.expectUpdatedAt.getTime())
       throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
-    const header: QuotationHeader = { ...row.draft.header, ...patchHeader };
-    if (patchHeader?.CardCode !== undefined && patchHeader.CardCode !== row.draft.header.CardCode) {
+    // A null clears the field: it leaves the stored header.
+    const header = Object.fromEntries(Object.entries({ ...row.draft.header, ...patchHeader }).filter(([, v]) => v !== null)) as QuotationHeader;
+    if (patchHeader?.CardCode !== undefined && patchHeader.CardCode !== (row.draft.header.CardCode ?? null)) {
       if (row.fromPortal) throw bad("REQUEST_CUSTOMER_IS_CLIENTS");
-      // The old customer's name is not the new one's.
-      if (patchHeader.CardName === undefined) delete header.CardName;
+      // The old customer's name is not the new one's (nor a cleared customer's).
+      if (patchHeader.CardName === undefined || patchHeader.CardCode === null) delete header.CardName;
     }
     if (lines) {
       // The quotation row is locked: no block is added or removed meanwhile (addBlock and removeBlock lock it).

@@ -69,6 +69,12 @@ function DealPage({ d }: { d: Detail }) {
   }), [d]);
   const update = useMutation(orpc.crm.deals.update.mutationOptions());
   const move = useMoveDeal();
+  // The quotations section's writes: their refusals are this page's messages.
+  const unlink = useMutation(orpc.crm.deals.unlink.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_UNLINKED")); } }));
+  // A draft for the deal's company (its CardCode when the company has one), opened at once.
+  const newQuotation = useMutation(orpc.crm.deals.newQuotation.mutationOptions({
+    onSuccess: (r) => { invalidate(); void navigate({ to: "/$slug/quotations/$id", params: { id: r.id } }); },
+  }));
   const remove = useMutation(orpc.crm.deals.remove.mutationOptions({
     onSuccess: () => { invalidate(); toast(t("CRM_DEAL_DELETED")); void navigate({ to: "/$slug/crm/deals", ignoreBlocker: true }); },
   }));
@@ -104,7 +110,12 @@ function DealPage({ d }: { d: Detail }) {
         ),
       }}
       breadcrumbs={[{ text: t("CRM_DEALS"), to: "/crm/deals" }, { text: d.company.name, to: `/crm/companies/${d.company.id}` }]}
-      messages={[move.error, remove.error].flatMap((e, i) => (e ? [{ id: `action:${i}`, type: "Negative" as const, text: e.message, group: t("CRM_STEP") }] : []))}
+      messages={[
+        ...[move.error, remove.error].flatMap((e, i) => (e ? [{ id: `action:${i}`, type: "Negative" as const, text: e.message, group: t("CRM_STEP") }] : [])),
+        ...[unlink.error, newQuotation.error].flatMap((e, i) => (e ? [{
+          id: `quotations:${i}`, type: "Negative" as const, text: e.message, group: t("CRM_QUOTATIONS"), section: "quotations",
+        }] : [])),
+      ]}
       fieldTemplates={{
         companyName: () => <Link onClick={() => void navigate({ to: "/$slug/crm/companies/$id", params: { id: d.company.id } })}>{d.company.name}</Link>,
       }}
@@ -138,7 +149,7 @@ function DealPage({ d }: { d: Detail }) {
             ) : null}
           </div>
         ),
-        quotations: () => <DealQuotations d={d} />,
+        quotations: () => <DealQuotations d={d} unlink={unlink} create={newQuotation} />,
         activities: () => (
           <>
             <ActivityComposer companyId={d.company.id} dealId={d.deal.id} people={d.people} />
@@ -150,22 +161,19 @@ function DealPage({ d }: { d: Detail }) {
   );
 }
 
-/** The quotations made for this deal, their steps and documents; New quotation and Link existing. */
-function DealQuotations({ d }: { d: Detail }) {
+type Write<I> = { mutate: (input: I) => void; isPending: boolean };
+
+/** The quotations made for this deal, their steps and documents; New quotation and Link existing. The writes are
+ *  the page's (their refusals are its messages). */
+function DealQuotations({ d, unlink, create }: {
+  d: Detail; unlink: Write<{ id: string; quotationId: string }>; create: Write<{ id: string }>;
+}) {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
-  const invalidate = useCrmInvalidate();
   const me = useQuery(meQuery);
   const [linking, setLinking] = useState(false);
-  const unlink = useMutation(orpc.crm.deals.unlink.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_UNLINKED")); } }));
-  // A draft for the deal's company (its CardCode when the company has one), opened at once.
-  const create = useMutation(orpc.crm.deals.newQuotation.mutationOptions({
-    onSuccess: (r) => { invalidate(); void navigate({ to: "/$slug/quotations/$id", params: { id: r.id } }); },
-  }));
-  const error = unlink.error ?? create.error;
   return (
     <div className="confire-crm-people">
-      {error ? <MessageStrip design="Negative" hideCloseButton>{error.message}</MessageStrip> : null}
       {d.quotations.length === 0 ? <Text className="confire-crm-muted">{t("CRM_NO_QUOTATIONS")}</Text> : null}
       {d.quotations.map((c) => (
         <article key={c.id} className="confire-crm-person">

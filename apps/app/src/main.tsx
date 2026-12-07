@@ -27,6 +27,7 @@ const queryClient = createQueryClient(new MutationCache({ onSuccess: (_d, _v, _c
 // each line says how stale it may get. The rest keep staleTime 0. (perf plan Phase 5, approved 2026-12-01)
 queryClient.setQueryDefaults(orpc.quotations.progress.key(), { staleTime: 60_000 }); // an SAP document walk: ≤60 s, as deals already
 queryClient.setQueryDefaults(orpc.quotations.timeline.documents.key(), { staleTime: 60_000 }); // live SAP documents: ≤60 s
+queryClient.setQueryDefaults(orpc.quotations.get.key(), { staleTime: 30_000 }); // a posted quotation is a live SAP read: ≤30 s
 // The configurator's and the builder's whole views: until the page is opened again (writes check updated_at).
 queryClient.setQueryDefaults(orpc.configs.get.key(), { refetchOnWindowFocus: false });
 queryClient.setQueryDefaults(orpc.models.get.key(), { refetchOnWindowFocus: false });

@@ -250,6 +250,19 @@ describe("updating a reopened quotation", () => {
     expect((s.doc(s.docEntry).DocumentLines as Line[]).map((l) => l.LineNum)).toEqual([0, 1, 2, 3]);
   });
 
+  test("an update made on an older read than SAP's is a conflict, before any write", async () => {
+    const s = await posted();
+    await s.reopen(s.id);
+    const read = String(s.doc(s.docEntry)["@odata.etag"] ?? "");
+    s.doc(s.docEntry)["@odata.etag"] = 'W/"edited-in-sap"';
+    const writes = agent.calls.filter((c) => c.route === "/update").length;
+    expect(await failure(s.update(s.id, { etag: read || 'W/"old"', lines: [{ lineNum: 0, Quantity: 7 }] }))).toMatch(/^CONFLICT/);
+    expect(agent.calls.filter((c) => c.route === "/update").length).toBe(writes);
+    expect((await s.row(s.id)).step).toBe("draft");
+    // The read the page holds now: the update goes through.
+    expect(await s.update(s.id, { etag: 'W/"edited-in-sap"', lines: [{ lineNum: 0, Quantity: 7 }] })).toMatchObject({ mode: "updated" });
+  });
+
   test("a lost update answer is not a conflict on retry", async () => {
     const s = await posted();
     await s.reopen(s.id);

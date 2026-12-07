@@ -9,11 +9,6 @@ import { localizeFeature, type AdminText } from "../b1/localize.ts";
 // (QuotationLines, which knows blocks) plus the timeline. One list and one form for drafts and SAP's alike: the
 // list's views stay `b1:Quotations`'s, so a workspace keeps the views it saved on SAP's list.
 
-/** The header fields a quotation's form writes: QuotationHeaderZ's (CardName goes with CardCode). Whatever the
- *  user's Write on Quotations says, a draft takes these (quotations.patch needs Read only); a posted
- *  quotation's update takes the same ones. */
-export const HEADER_FIELDS = ["CardCode", "DocDate", "DocDueDate", "Comments", "SalesPersonCode", "DocCurrency", "NumAtCard"] as const;
-
 export function quotationsFeature(t: AdminText, ui: (key: string) => string): EntityFeature {
   const base = documentFeature("Quotations", { label: "Quotations", one: "quotation", icon: "sales-quote" });
   const yesNo = [{ value: "yes", label: t("ADMIN_YES") }, { value: "no", label: t("ADMIN_NO") }];
