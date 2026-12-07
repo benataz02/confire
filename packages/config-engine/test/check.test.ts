@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { bomItemCodes, checkModel, referencedTables, renameTable, routingOperationIds, syncTables } from "../src/check";
-import { itemsTable, ModelDefZ, type ModelDef } from "../src/model";
+import { ModelDefZ, type LineFields, type ModelDef } from "../src/model";
 import { fieldGroup, linkedModel, model, SHEET_INPUTS, withSheet } from "./fixture";
 
 // The model's namespace: the manual price table it LOOKUPs, and the `Items` query its BOM is
@@ -13,11 +13,28 @@ describe("checkModel", () => {
     expect(checkModel(model, PRICES)).toEqual([]);
   });
 
-  test("a model without an items table cannot be saved", () => {
-    const bad = structuredClone(model);
-    bad.tables = [];
-    expect(checkModel(bad, PRICES).map((i) => i.message))
-      .toContain("a model needs an items table — it is what becomes the quotation lines");
+  const LEN: LineFields = new Map([["Lengh1", { type: "number", label: "Length" }]]);
+  test("checkModel takes a numeric line field SAP has", () => {
+    const m = { ...model, computed: [...model.computed, { key: "len", expr: "IF(lines_count == 1, lines_Lengh1, 0)" }] };
+    expect(checkModel(m, PRICES, undefined, LEN)).toEqual([]);
+  });
+  test("checkModel refuses a line field SAP lacks or that is not a number", () => {
+    const f: LineFields = new Map([["ItemCode", { type: "string", label: "Item" }]]);
+    for (const expr of ["lines_Foo", "lines_ItemCode"]) {
+      const issues = checkModel({ ...model, computed: [{ key: "a", expr }] }, PRICES, undefined, f);
+      expect(issues.map((i) => i.path)).toContain("computed[0].expr");
+      expect(issues[0]!.message).toBe(`SAP's quotation lines have no number field '${expr.slice(6)}'.`);
+    }
+  });
+  test("without line fields any lines_<Field> passes", () => {
+    expect(checkModel({ ...model, computed: [...model.computed, { key: "a", expr: "lines_Whatever + lines_count" }] }, PRICES)).toEqual([]);
+  });
+  test("a calc table may not be keyed lines", () => {
+    const m = { ...model, tables: [{ key: "lines", title: "L", role: "calc" as const, columns: [{ key: "x", label: "X", type: "number" as const, cell: { kind: "input" as const } }] }] };
+    expect(checkModel(m, PRICES).map((i) => i.path)).toContain("tables[0].key");
+  });
+  test("items_count is unknown now", () => {
+    expect(checkModel({ ...model, computed: [{ key: "n", expr: "items_count" }] }, PRICES).map((i) => i.path)).toEqual(["computed[0].expr"]);
   });
 
   test("unknown identifier in a bom expr, with span and path", () => {
@@ -148,24 +165,22 @@ describe("checkModel", () => {
     expect(issues.some((i) => i.path === "history.display[0]")).toBe(true);
   });
 
-  test("history: an items-grid column maps by table, but not a formula one", () => {
+  test("history: a mapping names a line field", () => {
     const m = structuredClone(model);
-    const items = itemsTable();
-    items.columns.push({ key: "area", label: "Area", type: "number", cell: { kind: "formula", expr: "1" } });
-    m.tables = [items];
     m.history = {
       table: "past",
       mappings: [
-        { table: "items", param: "quantity", column: "qty", match: "closeness", weight: 1 },
-        { table: "items", param: "area", column: "qty", match: "exact", weight: 1 },
-        { table: "items", param: "itemname", column: "qty", match: "closeness", weight: 1 },
+        { table: "lines", param: "U_CF_ItemCode", column: "qty", match: "exact", weight: 1 },
+        { table: "items", param: "itemcode", column: "qty", match: "exact", weight: 1 },
+        { table: "lines", param: "Nope", column: "qty", match: "exact", weight: 1 },
       ],
       display: [],
     };
-    const issues = checkModel(m, [...PRICES, { name: "past", columns: ["qty"] }]).filter((i) => i.path.startsWith("history"));
+    const fields: LineFields = new Map([["U_CF_ItemCode", { type: "string", label: "Part" }]]);
+    const issues = checkModel(m, [...PRICES, { name: "past", columns: ["qty"] }], undefined, fields).filter((i) => i.path.startsWith("history"));
     expect(issues.map((i) => i.path)).toEqual(["history.mappings[1]", "history.mappings[2]"]);
-    expect(issues[0]!.message).toContain("items.area");
-    expect(issues[1]!.message).toContain("closeness");
+    // before SAP's line fields load, a line mapping passes
+    expect(checkModel(m, [...PRICES, { name: "past", columns: ["qty"] }]).filter((i) => i.path.startsWith("history")).map((i) => i.path)).toEqual(["history.mappings[1]"]);
   });
 
   test("history: mappings without a query flagged", () => {
@@ -318,13 +333,13 @@ describe("renameTable", () => {
     m.parameters[0]!.domain = { kind: "options", ref: { source: "table", table: "prices", valueCol: "code" } };
     // The same text as a key or an argument is a value, not the table: it stays.
     m.bom[0]!.qty = 'LOOKUP("prices", "code", "prices", "price") + LOOKUP("margins", "k", "std", "v")';
-    m.tables = [{ ...itemsTable(), basisExpr: 'LOOKUP("prices", "code", "x", "price")' }];
+    m.tables = [{ key: "t", title: "T", role: "calc", columns: [{ key: "c", label: "C", type: "number", cell: { kind: "formula", expr: 'LOOKUP("prices", "code", "x", "price")' } }] }];
     m.history = { table: "prices", mappings: [], display: [] };
 
     const r = renameTable(m, "prices", "price_list");
     expect([...syncTables(r)].sort()).toEqual(["margins", "price_list"]);
     expect(r.bom[0]!.qty).toBe('LOOKUP("price_list", "code", "prices", "price") + LOOKUP("margins", "k", "std", "v")');
-    expect(r.tables![0]).toMatchObject({ basisExpr: 'LOOKUP("price_list", "code", "x", "price")' });
+    expect(r.tables![0]!.columns[0]!.cell).toMatchObject({ expr: 'LOOKUP("price_list", "code", "x", "price")' });
     expect(renameTable(model, "nope", "x")).toEqual(model);
   });
 });
@@ -432,13 +447,13 @@ describe("checkModel: tenant visuals", () => {
   });
   test("structure: a visual is placed at most once, and a group holds at most one", () => {
     const twice = withSheet({}, { structure: { sections: [{ key: "s", title: "S", groups: [
-      { key: "g", title: "G", params: ["width", "hoja"] }, { key: "h", title: "H", params: ["hoja"] }, { key: "it", title: "I", params: ["items"] },
+      { key: "g", title: "G", params: ["width", "hoja"] }, { key: "h", title: "H", params: ["hoja"] },
     ] }] } });
     const said = (m: ModelDef) => checkModel(m, [], "hera").filter((i) => i.path === "structure").map((i) => i.message);
     expect(said(twice)).toEqual(["visual 'hoja' is placed more than once"]);
     const two = withSheet({}, {
       visuals: [{ key: "hoja", kind: "hera.sheetLayout", inputs: SHEET_INPUTS }, { key: "hoja2", kind: "hera.sheetLayout", inputs: SHEET_INPUTS }],
-      structure: { sections: [{ key: "s", title: "S", groups: [{ key: "g", title: "G", params: ["width", "hoja", "hoja2"] }, { key: "it", title: "I", params: ["items"] }] }] },
+      structure: { sections: [{ key: "s", title: "S", groups: [{ key: "g", title: "G", params: ["width", "hoja", "hoja2"] }] }] },
     });
     expect(said(two)).toEqual(["A group shows at most one visual."]);
   });

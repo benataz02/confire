@@ -1,6 +1,6 @@
 import { evaluate, parse } from "./dsl";
 import type { Entries, ModelDef, Option, Param, ResolvedLookups, TableRows, Val } from "./model";
-import { derivedKey, derivedColumns, refKeyCols, requiredColumn, structureId, visualOutputKey, QTY_COL } from "./model";
+import { derivedKey, derivedColumns, refKeyCols, requiredColumn, structureId, visualOutputKey } from "./model";
 import { computeVisual, VISUALS } from "./visuals/index.ts";
 import { evalTableRows, tableAggregates } from "./tables";
 
@@ -379,8 +379,8 @@ const blank = (v: Val | undefined) =>
 export type Notice = { key?: string; code: string; params: string[]; message: string };
 
 /** What still has to be filled in before the configuration can be quoted, in form order: required
- *  parameters without a value, then the items grid — at least one row, and no blank required cell.
- *  The calculation waits for it to be empty (calculateProject); quoteBlock refuses on it too. */
+ *  parameters without a value, then the tables' blank required cells. The calculation waits for it
+ *  to be empty (calculateProject). */
 export function missingInputs(
   model: ModelDef, lookups: ResolvedLookups, prop: Propagation, tableRows: TableRows,
 ): Notice[] {
@@ -394,16 +394,12 @@ export function missingInputs(
     if (prop.hiddenTables.has(t.key)) continue;
     const rows = tableRows[t.key] ?? [];
     const title = t.title || t.key;
-    if (t.role === "items" && !rows.length)
-      out.push({ key: t.key, code: "table_empty", params: [title], message: `${title}: add at least one row` });
     // Typed cells and query picks read raw — evalTableRows zero-fills them. A formula's result
     // counts as an answer, and so does a select's first option (cellDefault).
     const evald = evalTableRows(t, rows, prop.values, lookups.tables);
     for (const c of t.columns) {
-      if (!requiredColumn(t, c)) continue;
-      // A sole items row's quantity is the batch's (evalTableRows), so it is never blank.
-      const answered = c.cell.kind === "formula" || (c.cell.kind === "options" && c.cell.ref.source !== "query")
-        || (t.role === "items" && c.key === QTY_COL && rows.length === 1);
+      if (!requiredColumn(c)) continue;
+      const answered = c.cell.kind === "formula" || (c.cell.kind === "options" && c.cell.ref.source !== "query");
       const empty = rows.flatMap((r, i) => (blank(answered ? evald[i]![c.key] : r[c.key]) ? [i + 1] : []));
       if (!empty.length) continue;
       const col = c.label || c.key;

@@ -23,7 +23,7 @@ function base(): ModelSnapshot {
     { key: "width", label: "Width", type: "number", ui: "input", defaultExpr: "100" },
     { key: "height", label: "Height", type: "number", ui: "input" },
   ];
-  d.structure.sections[0]!.groups[0]!.params = ["width", "height", "items"];
+  d.structure.sections[0]!.groups = [{ key: "group", title: "", params: ["width", "height"] }];
   d.bom = [{ itemCode: '"A-01"', qty: "1" }, { itemCode: '"B-01"', qty: "1" }];
   return { definition: d, portal: false, portalPricing: "request" };
 }
@@ -93,14 +93,14 @@ test("a removed parameter is removed rows for each of its fields", () => {
   const a = base();
   const b = edit(a, (d) => {
     d.parameters = d.parameters.filter((p) => p.key !== "height");
-    d.structure.sections[0]!.groups[0]!.params = ["width", "items"];
+    d.structure.sections[0]!.groups[0]!.params = ["width"];
   });
   const rows = modelChanges(a, b, L);
   const height = rows.filter((r) => r.item === "Height (height)");
   expect(height.map((r) => r.path).sort()).toEqual(["parameters[].key", "parameters[].label", "parameters[].type", "parameters[].ui"]);
   for (const r of height) { expect(r.kind).toBe("removed"); expect(r.after).toBeUndefined(); }
   expect(rows).toContainEqual(expect.objectContaining({
-    path: "structure.sections[].groups[].params", kind: "changed", before: "width, height, items", after: "width, items",
+    path: "structure.sections[].groups[].params", kind: "changed", before: "width, height", after: "width",
   }));
 });
 

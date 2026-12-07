@@ -4,7 +4,8 @@ import type { ModelDef, TableDef } from "../src/model";
 import { bindings } from "../src/propagate";
 import { placedTables } from "../src/model";
 import { missingInputs, propagate } from "../src/propagate";
-import { evalTableRows, itemSplit, splitShares, splitWeights, tableAggregates } from "../src/tables";
+import { evalTableRows, lineAggregates, lineSplit, splitShares, tableAggregates } from "../src/tables";
+import { pairMoney } from "../src/money";
 import { fieldGroup, lookups, model as base } from "./fixture";
 
 const known = [{ name: "items", columns: [] }, { name: "prices", columns: ["code", "price"] }];
@@ -42,23 +43,6 @@ const holes: TableDef = {
   ],
 };
 
-/** Merge production: n items out of one configuration, each its own quotation line. */
-const parts: TableDef = {
-  role: "items",
-  key: "parts",
-  title: "Items",
-  basisExpr: "area",
-  map: { code: "U_CF_ItemCode", name: "ItemDescription" },
-  columns: [
-    { key: "code", label: "Item code", type: "string", cell: { kind: "input" } },
-    { key: "name", label: "Description", type: "string", cell: { kind: "input" } },
-    { key: "width", label: "Width", type: "number", unit: "mm", cell: { kind: "input" } },
-    { key: "quantity", label: "Pieces", type: "number", cell: { kind: "input" } },
-    // reads a model parameter as well as its own row
-    { key: "area", label: "Area", type: "number", cell: { kind: "formula", expr: "width * section" } },
-  ],
-};
-
 /** An options column over masterdata: the picked row's other columns come along as
  *  `<column>_<source column>`, exactly as a parameter's options domain does. */
 const bought: TableDef = {
@@ -79,7 +63,7 @@ const bought: TableDef = {
 
 const model: ModelDef = {
   ...base,
-  tables: [holes, parts],
+  tables: [holes],
   structure: {
     sections: [{
       ...base.structure.sections[0]!,
@@ -147,7 +131,11 @@ describe("evalTableRows", () => {
   });
 
   test("a row formula reads model values, and row cells shadow them", () => {
-    const out = evalTableRows(parts, [{ width: 3, quantity: 1 }], { section: 10 }, lookups.tables);
+    const parts: TableDef = { role: "calc", key: "parts", title: "Parts", columns: [
+      { key: "width", label: "Width", type: "number", cell: { kind: "input" } },
+      { key: "area", label: "Area", type: "number", cell: { kind: "formula", expr: "width * section" } },
+    ] };
+    const out = evalTableRows(parts, [{ width: 3 }], { section: 10 }, lookups.tables);
     expect(out[0]!.area).toBe(30);
 
     // a column named after a parameter: the row's own `section` wins over the model's 10
@@ -204,8 +192,6 @@ describe("tableAggregates", () => {
     expect(agg.holes_size).toBe(30);
     expect(agg.holes_perimeter).toBeCloseTo(111.4159, 6);
     expect(agg.holes_minutes).toBeCloseTo(2.228318, 6);
-    expect(agg.parts_count).toBe(0);
-    expect(agg.parts_area).toBe(0);
     // string columns contribute nothing
     expect(agg).not.toHaveProperty("holes_shape");
   });
@@ -250,60 +236,27 @@ describe("splitShares", () => {
   });
 });
 
-describe("splitWeights", () => {
-  test("basis is evaluated per row, then weighted by that row's quantity", () => {
-    // rows arrive already evaluated, so the computed `area` column is there for basisExpr to read
-    const rows = [{ area: 20, quantity: 3 }, { area: 50, quantity: 1 }];
-    expect(splitWeights(parts, rows, {})).toEqual([60, 50]);
+describe("the lines", () => {
+  test("lineAggregates sums each field, counts the lines", () => {
+    expect(lineAggregates([{ Quantity: 4, Lengh1: 100 }, { Quantity: 2, Lengh1: 50 }], ["Lengh1", "Quantity"]))
+      .toEqual({ lines_count: 2, lines_Lengh1: 150, lines_Quantity: 6 });
   });
-
-  test("an undecidable basis weighs nothing rather than throwing", () => {
-    expect(splitWeights({ ...parts, basisExpr: "nope" }, [{ area: 2, quantity: 3 }], {})).toEqual([0]);
+  test("a sole line's Quantity reads 1", () => {
+    expect(lineAggregates([{ Quantity: 50, Lengh1: 120 }], ["Quantity", "Lengh1"])).toEqual({ lines_count: 1, lines_Quantity: 1, lines_Lengh1: 120 });
   });
-});
-
-describe("itemSplit", () => {
-  // width * section, with section = 2 from the fixture scope -> areas 20 and 50, weights 60 and 50.
-  const rows = [
-    { code: "A", name: "Bracket", width: 10, quantity: 3 },
-    { code: "B", name: "Plate", width: 25, quantity: 1 },
-  ];
-  const scope = { section: 2 };
-
-  test("cost and price divide on the same weights, and the shares add up exactly", () => {
-    const out = itemSplit(parts, rows, scope, undefined, 10, { cost: 600, price: 1100 });
-    expect(out.map((l) => l.cost)).toEqual([327.27, 272.73]);
-    expect(out.reduce((n, l) => n + l.cost, 0)).toBeCloseTo(600, 10);
-    expect(out.reduce((n, l) => n + l.price, 0)).toBeCloseTo(1100, 10);
-    // one basis, so the two splits hold the same proportions — to the cent splitShares rounds to
-    expect(out[0]!.cost / 600).toBeCloseTo(out[0]!.price / 1100, 4);
+  test("a field no line has reads 0", () => expect(lineAggregates([{ Quantity: 1 }], ["Width1"]).lines_Width1).toBe(0));
+  test("lineSplit divides by quantity", () => {
+    expect(lineSplit([{ Quantity: 3 }, { Quantity: 1 }], 10, { cost: 100, price: 200 })).toEqual([
+      { index: 0, quantity: 30, cost: 75, price: 150 }, { index: 1, quantity: 10, cost: 25, price: 50 }]);
   });
-
-  test("quantity is the row's pieces times the batch", () => {
-    const out = itemSplit(parts, rows, scope, undefined, 10, { cost: 600, price: 1100 });
-    expect(out.map((l) => l.quantity)).toEqual([30, 10]);
+  test("a sole line ships the batch", () => expect(lineSplit([{ Quantity: 50 }], 50, { cost: 10, price: 20 })[0]!.quantity).toBe(50));
+  test("pairMoney's value is the lines' rounded totals", () => {
+    const pm = pairMoney({ unitPrice: 1 / 3, unitCost: 0.1 }, 3, [{ Quantity: 1 }, { Quantity: 2 }]);
+    expect(pm.value).toBe(pm.lines.reduce((a, l) => a + Math.round(l.unitPrice * l.quantity * 100) / 100, 0));
   });
-
-  test("a sole row ships the batch quantity, whatever its own quantity says", () => {
-    for (const quantity of [3, 0, null]) {
-      const out = itemSplit(parts, [{ ...rows[0]!, quantity }], scope, undefined, 10, { cost: 600, price: 1100 });
-      expect(out.map((l) => [l.quantity, l.cost])).toEqual([[10, 600]]);
-    }
-  });
-
-  test("a row that ships nothing gets no share, and index still points at the grid", () => {
-    const withBlank = [rows[0]!, { code: "C", name: "Offcut", width: 5, quantity: 0 }, rows[1]!];
-    const out = itemSplit(parts, withBlank, scope, undefined, 1, { cost: 600, price: 1100 });
-    expect(out.map((l) => l.index)).toEqual([0, 2]);
-    expect(out.reduce((n, l) => n + l.cost, 0)).toBeCloseTo(600, 10);
-  });
-
-  test("raw keeps the stored row, so a hand-typed price survives evaluation", () => {
-    const priced = [{ ...rows[0]!, unitprice: 42 }, rows[1]!];
-    const out = itemSplit(parts, priced, scope, undefined, 1, { cost: 600, price: 1100 });
-    expect(out[0]!.raw.unitprice).toBe(42);
-    // ...and never reaches the evaluated row, so it cannot feed basisExpr or the aggregates
-    expect(out[0]!.row.unitprice).toBeUndefined();
+  test("a formula reads the lines through the bindings", () => {
+    const m: ModelDef = { ...model, computed: [...model.computed, { key: "len", expr: "lines_Lengh1 * lines_count" }] };
+    expect(bindings(m, lookups, entries, { ...rows, lines: [{ Quantity: 2, Lengh1: 10 }, { Quantity: 1, Lengh1: 5 }] }).values.len).toBe(30);
   });
 });
 
@@ -368,26 +321,6 @@ describe("checkModel", () => {
       structure: base.structure,
     };
     expect(msgs(m)).toContain("unknown identifier 'late'");
-  });
-
-  test("a map target the price split owns", () => {
-    const m: ModelDef = { ...model, tables: [holes, { ...parts, map: { code: "ItemCode" } }] };
-    expect(msgs(m)).toContain("Confire fills ItemCode from the price split — map this field to another one.");
-  });
-
-  test("a basis expression referencing a column the table does not have", () => {
-    const m: ModelDef = { ...model, tables: [holes, { ...parts, basisExpr: "width * depth" }] };
-    expect(msgs(m)).toContain("unknown identifier 'depth'");
-  });
-
-  test("an items table without a number 'quantity' column", () => {
-    const m: ModelDef = { ...model, tables: [holes, { ...parts, basisExpr: "1", columns: parts.columns.slice(0, 3) }] };
-    expect(msgs(m)).toContain("The item grid needs a number field 'quantity' — it sets each line's quantity.");
-  });
-
-  test("two items tables", () => {
-    const m: ModelDef = { ...model, tables: [parts, { ...parts, key: "more" }] };
-    expect(msgs(m)).toContain("at most one items table per model");
   });
 
   test("a group placing a key that is neither parameter nor table", () => {

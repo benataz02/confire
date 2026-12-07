@@ -68,14 +68,8 @@ describe("a section's or group's visibleWhen", () => {
     expect(bindings(m, lookups, { coated: false }, rows).visible.color).toBe(false);
   });
 
-  test("checkModel checks the rules and keeps the item grid's section unconditional", () => {
+  test("checkModel checks the rules", () => {
     const m = ruled("nope", "coated");
-    expect(checkModel(m).map((i) => i.path)).toContain("structure.sections[0].groups[1].visibleWhen");
-    m.structure.sections[1]!.groups.push({ key: "items_g", title: "", params: ["items"] });
-    expect(checkModel(m).map((i) => i.path)).toContain("structure.sections[1].visibleWhen");
-    // …and the group that holds it.
-    m.structure.sections[0]!.groups[1]!.params.push("items");
-    m.structure.sections[1]!.groups.pop();
     expect(checkModel(m).map((i) => i.path)).toContain("structure.sections[0].groups[1].visibleWhen");
   });
 });

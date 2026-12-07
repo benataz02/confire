@@ -1,5 +1,5 @@
 import { type Ast, assertCallArity, DslError, parse } from "./dsl";
-import { aggregateKey, derivedKey, historyFields, historyKey, type LookupRef, type ModelDef, type TableDef, derivedColumns, refKeyCols, visualOutputKey, COST_COL, PRICE_COL, QTY_COL, OPERATION_VARS } from "./model";
+import { aggregateKey, derivedKey, historyFields, historyKey, type LookupRef, type ModelDef, type TableDef, derivedColumns, refKeyCols, visualOutputKey, LINES, type LineFields, OPERATION_VARS } from "./model";
 import { VISUALS } from "./visuals/index.ts";
 
 export type Issue = { path: string; message: string; from?: number; to?: number };
@@ -7,13 +7,6 @@ export type Issue = { path: string; message: string; from?: number; to?: number 
 export type KnownTable = { name: string; columns: string[] };
 
 export const FUNCS = new Set(["IF", "MIN", "MAX", "ROUND", "CEIL", "FLOOR", "ABS", "CONCAT", "HAS", "LOOKUP", "ISBLANK", "SELECTED"]);
-
-/** DocumentLine fields an items table may not map a column to: the price split owns them. */
-export const RESERVED_LINE_FIELDS = new Set(["ItemCode", "Quantity", "UnitPrice", "LineNum"]);
-
-/** Column keys an items table may not declare: the grid renders a runtime column under each, and
- *  a declared one of the same name would be shadowed by it (or shadow it) with no way to tell. */
-const RESERVED_ITEM_COLS = new Set([COST_COL, PRICE_COL]);
 
 /** Scalars a table contributes to every expression scope. */
 export function aggregateKeysOf(t: TableDef): string[] {
@@ -55,8 +48,10 @@ function collectRefs(n: Ast, out: Ref[]): void {
 }
 
 /** `tenant` is the workspace's slug: the server's save passes it, so a visual written for another
- *  tenant is refused there. The builder's own checks pass none — it only offers the tenant's kinds. */
-export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tenant?: string): Issue[] {
+ *  tenant is refused there. The builder's own checks pass none — it only offers the tenant's kinds.
+ *  `lineFields` are SAP's quotation line fields (the cached schema): given, a `lines_<Field>` must
+ *  name a number field there; absent (the builder before its metadata loads), any passes. */
+export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tenant?: string, lineFields?: LineFields): Issue[] {
   const issues: Issue[] = [];
   const paramKeys = model.parameters.map((p) => p.key);
   const computedKeys = model.computed.map((c) => c.key);
@@ -100,6 +95,7 @@ export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tena
   tableDefs.forEach((t, i) => {
     if (seenTable.has(t.key)) issues.push({ path: `tables[${i}]`, message: `Another table is already called '${t.key}'.` });
     seenTable.add(t.key);
+    if (t.key === LINES) issues.push({ path: `tables[${i}].key`, message: `'${LINES}' is taken: formulas read the quotation lines as ${LINES}_<field>.` });
     if (baseKeys.has(t.key)) issues.push({ path: `tables[${i}]`, message: `A parameter or computed value is already called '${t.key}'.` });
     const cols = new Set<string>();
     t.columns.forEach((c, j) => {
@@ -114,12 +110,6 @@ export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tena
       aggregates.push(name);
     }
   });
-  if (tableDefs.filter((t) => t.role === "items").length > 1)
-    issues.push({ path: "tables", message: "at most one items table per model" });
-  // Not optional: its rows are the quotation's lines, and nothing else is (buildQuoteLines has no
-  // generic one-line fallback, which no Crystal layout or production step was built to read).
-  if (!tableDefs.some((t) => t.role === "items"))
-    issues.push({ path: "tables", message: "a model needs an items table — it is what becomes the quotation lines" });
 
   // tenant visuals: the kind (and, given the tenant, whether it may use it), the key, and the outputs
   // they add to scope — collision-checked like aggregates, for the same reason.
@@ -161,7 +151,14 @@ export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tena
       for (const r of refs) {
         if (r.kind === "call") {
           if (!FUNCS.has(r.name)) issues.push({ path, message: `unknown function '${r.name}'`, from: r.from, to: r.to });
-        } else if (!allowed.has(r.name)) {
+        } else if (allowed.has(r.name)) {
+          continue;
+        } else if (r.name.startsWith(`${LINES}_`)) {
+          // the quotation lines: a sum over SAP's DocumentLine field, so it must be a number there
+          const f = r.name.slice(LINES.length + 1);
+          if (f !== "count" && lineFields && lineFields.get(f)?.type !== "number")
+            issues.push({ path, message: `SAP's quotation lines have no number field '${f}'.`, from: r.from, to: r.to });
+        } else {
           issues.push({ path, message: `unknown identifier '${r.name}'`, from: r.from, to: r.to });
         }
       }
@@ -269,18 +266,9 @@ export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tena
   };
   for (const k of computedKeys) visit(k, []);
 
-  // A hidden section's or group's tables count no rows, and the items grid's rows are the quotation's lines.
-  const itemsKey = tableDefs.find((t) => t.role === "items")?.key;
-  const holdsItems = (g: { params: string[] }) => itemsKey !== undefined && g.params.includes(itemsKey);
   model.structure.sections.forEach((s, i) => {
     checkExpr(s.visibleWhen, `structure.sections[${i}].visibleWhen`, base);
-    if (s.visibleWhen !== undefined && s.groups.some(holdsItems))
-      issues.push({ path: `structure.sections[${i}].visibleWhen`, message: "This section holds the item grid, which is always shown — move the grid or put the rule on its groups." });
-    s.groups.forEach((g, j) => {
-      checkExpr(g.visibleWhen, `structure.sections[${i}].groups[${j}].visibleWhen`, base);
-      if (g.visibleWhen !== undefined && holdsItems(g))
-        issues.push({ path: `structure.sections[${i}].groups[${j}].visibleWhen`, message: "This group holds the item grid, which is always shown — move the grid or put the rule on its fields." });
-    });
+    s.groups.forEach((g, j) => checkExpr(g.visibleWhen, `structure.sections[${i}].groups[${j}].visibleWhen`, base));
   });
 
   // structure references: a group's key is a parameter's, a table's or a visual's, each placed once;
@@ -336,33 +324,13 @@ export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tena
       }
       inRow.add(c.key);
     });
-    if (t.role !== "items") return;
-    // The basis sees the whole row, so it is checked once the loop above has admitted every column.
-    checkExpr(t.basisExpr, `tables[${i}].basisExpr`, inRow);
-    checkLookups(t.basisExpr, `tables[${i}].basisExpr`);
-    const declared = new Set(t.columns.map((c) => c.key));
-    if (!t.columns.some((c) => c.key === QTY_COL && c.type === "number"))
-      issues.push({ path: `tables[${i}]`, message: `The item grid needs a number field '${QTY_COL}' — it sets each line's quantity.` });
-    t.columns.forEach((c, j) => {
-      if (RESERVED_ITEM_COLS.has(c.key))
-        issues.push({
-          path: `tables[${i}].columns[${j}].key`,
-          message: `The grid already shows each line's ${c.key} — pick another key.`,
-        });
-    });
-    for (const [col, target] of Object.entries(t.map ?? {})) {
-      if (!declared.has(col)) issues.push({ path: `tables[${i}].map`, message: `The B1 line mapping still names '${col}', which this grid no longer has.` });
-      if (RESERVED_LINE_FIELDS.has(target))
-        // per column, so the dialog can show it on that column's own field
-        issues.push({ path: `tables[${i}].map.${col}`, message: `Confire fills ${target} from the price split — map this field to another one.` });
-    }
   });
 
   // history: named masterdata exists, mapped params exist, closeness only on numbers,
   // columns ⊆ that table. The query itself lives in masterdata, not on the model.
   if (model.history) {
     const h = model.history;
-    const fields = historyFields(model);
+    const fields = historyFields(model, lineFields);
     if (h.mappings.length && !h.table)
       issues.push({ path: "history.table", message: "similarity mappings need a history query" });
     if (h.table && !tableCols.has(h.table))
@@ -370,7 +338,11 @@ export function checkModel(model: ModelDef, knownTables: KnownTable[] = [], tena
     const qCols = (h.table && tableCols.get(h.table)) ?? [];
     h.mappings.forEach((m, i) => {
       const key = historyKey(m), f = fields.get(key);
-      if (!f) issues.push({ path: `history.mappings[${i}]`, message: `unknown parameter '${key}'` });
+      if (m.table !== undefined && m.table !== LINES)
+        issues.push({ path: `history.mappings[${i}]`, message: `unknown parameter '${key}'` });
+      else if (!f && m.table === LINES && !lineFields) {
+        // SAP's line fields not known yet: the save checks it
+      } else if (!f) issues.push({ path: `history.mappings[${i}]`, message: `unknown parameter '${key}'` });
       else if (m.match === "closeness" && f.type !== "number")
         issues.push({ path: `history.mappings[${i}]`, message: `closeness needs a number parameter ('${key}' is ${f.type})` });
       if (qCols.length && !qCols.includes(m.column))
@@ -486,8 +458,7 @@ function lookupTable(n: Ast): { name: string; from: number; to: number } | undef
 
 /** The model with every expression passed through `fn`, everything else as it was. The one list of
  *  where a model keeps expressions: `exprsOf` reads it and `renameTable` rewrites through it, so a
- *  new expression field added here is seen by both. It must include cell formulas and `basisExpr`,
- *  or referencedTables misses the masterdata a LOOKUP() there needs and it fails at runtime with
+ *  new expression field added here is seen by both. It must include cell formulas, or referencedTables misses the masterdata a LOOKUP() there needs and it fails at runtime with
  *  "unknown table" while checkModel reports nothing. */
 function mapExprs(model: ModelDef, fn: (e: string) => string): ModelDef {
   const over = <T extends object>(o: T, keys: readonly (keyof T)[]): T => {
@@ -509,7 +480,7 @@ function mapExprs(model: ModelDef, fn: (e: string) => string): ModelDef {
     ...(model.tables
       ? {
           tables: model.tables.map((t): TableDef => ({
-            ...(t.role === "items" ? over(t, ["basisExpr"]) : t),
+            ...t,
             columns: t.columns.map((c) => (c.cell.kind === "formula" ? { ...c, cell: { ...c.cell, expr: fn(c.cell.expr) } } : c)),
           })),
         }
@@ -551,6 +522,16 @@ export function renameTable(model: ModelDef, from: string, to: string): ModelDef
       ...(m.pricing.operationTable === from ? { operationTable: to } : {}),
     },
   };
+}
+
+/** The `<Field>` of every `lines_<Field>` the model's expressions read (`lines_count` aside), sorted:
+ *  the line fields its engine rows need and the builder's preview grid offers. */
+export function linesRead(model: ModelDef): string[] {
+  const out = new Set<string>();
+  for (const src of exprsOf(model))
+    for (const n of nodesOf(src))
+      if (n.t === "ident" && n.name.startsWith(`${LINES}_`) && n.name !== `${LINES}_count`) out.add(n.name.slice(LINES.length + 1));
+  return [...out].sort();
 }
 
 /** Every expression string in a model. */

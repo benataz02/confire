@@ -18,7 +18,7 @@ import {
   assistantReport, assistantSettings, assistantThread, configModel, configuration, db, licenseGrant, organization, pool,
   portalCompany, sapConnection, user as userTable,
 } from "@confire/db";
-import { itemsTable, type ModelDef } from "@confire/config-engine";
+import type { ModelDef } from "@confire/config-engine";
 import { auth } from "../apps/server/src/platform/auth.ts";
 import { encryptSecret } from "../apps/server/src/platform/crypto.ts";
 import { fill, put } from "../apps/server/src/sap/sap-cache.ts";
@@ -59,11 +59,9 @@ const MODEL: ModelDef = {
     sections: [
       { key: "conveyor", title: "Conveyor", groups: [{ key: "size", title: "Size", params: ["length", "belt"] }, { key: "power", title: "Drive", params: ["motor", "drive"] }] },
       { key: "finish", title: "Finish", groups: [{ key: "frame_g", title: "Frame", params: ["frame"] }] },
-      { key: "lines", title: "Quotation lines", groups: [{ key: "items_g", title: "", params: ["items"] }] },
     ],
   },
   computed: [],
-  tables: [itemsTable()],
   constraints: [
     { kind: "expr", when: "length > 20", assert: 'drive != "standard"', message: "A belt over 20 m needs a heavy-duty or variable-speed drive." },
   ],

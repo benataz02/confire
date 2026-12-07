@@ -1,3 +1,4 @@
+import { linesRead } from "./check";
 import { evaluate } from "./dsl";
 import {
   aggregateKey,
@@ -5,9 +6,8 @@ import {
   derivedKey,
   refKeyCols,
   refRows,
-  PRICE_COL,
-  QTY_COL,
-  type ItemsTable,
+  LINES,
+  type LineRow,
   type LookupRef,
   type ModelDef,
   type Option,
@@ -93,18 +93,14 @@ export function evalTableRows(
   scopeVars: Record<string, Val>,
   tables?: Record<string, ResolvedTable>,
 ): Record<string, Val>[] {
-  // An items grid's sole row is the whole product: the batch quantity is its quantity, so its own
-  // reads 1 (the grid hides the column), whatever an earlier multi-row grid left stored there.
-  const sole = def.role === "items" && rows.length === 1;
   return rows.map((row) => {
     const vars: Record<string, Val> = { ...scopeVars };
     const out: Record<string, Val> = {};
     for (const c of def.columns) {
       if (c.cell.kind === "formula") continue;
-      const v = sole && c.key === QTY_COL ? 1 : row[c.key] ?? cellDefault(c, tables);
+      const v = row[c.key] ?? cellDefault(c, tables);
       out[c.key] = v;
       vars[c.key] = v;
-      // derived cells go into `out` as well as `vars`: basisExpr reads the returned row.
       if (c.cell.kind === "options") {
         const d = derivedCells(c.key, c.cell.ref, v, tables);
         Object.assign(vars, d);
@@ -118,8 +114,7 @@ export function evalTableRows(
       // to the formula, which is why absence — not a sentinel — is what "no override" looks like.
       const override = row[c.key];
       let v: Val;
-      if (sole && c.key === QTY_COL) v = 1;
-      else if (override !== undefined && override !== null) v = override;
+      if (override !== undefined && override !== null) v = override;
       else
         try {
           v = evaluate(c.cell.expr, { vars, tables });
@@ -134,7 +129,8 @@ export function evalTableRows(
 }
 
 /** `<table>_<col>` (Σ over rows, numeric columns only) and `<table>_count`, for every table the
- *  model declares. This is the whole interface between a table and the model's formulas. */
+ *  model declares, plus the quotation lines' (`lineAggregates`). This is the whole interface between
+ *  a table and the model's formulas. */
 export function tableAggregates(
   model: ModelDef,
   rows: TableRows,
@@ -150,31 +146,40 @@ export function tableAggregates(
       out[aggregateKey(def.key, c.key)] = evaluated.reduce((a, r) => a + numOf(r[c.key]), 0);
     }
   }
+  return { ...out, ...lineAggregates(rows[LINES] ?? [], linesRead(model)) };
+}
+
+/** A line's pieces. A sole line is the whole product: the batch quantity is its quantity, so it
+ *  reads 1 and the batches carry the number. */
+const piecesOf = (rows: LineRow[], i: number): number => (rows.length === 1 ? 1 : numOf(rows[i]?.Quantity));
+
+/** `lines_count` and `lines_<Field>` (Σ over the lines; a field a line lacks, or holds as a
+ *  non-number, reads 0) for each field the model reads. */
+export function lineAggregates(rows: LineRow[], fields: Iterable<string>): Record<string, number> {
+  const out: Record<string, number> = { [aggregateKey(LINES, "count")]: rows.length };
+  for (const f of fields)
+    out[aggregateKey(LINES, f)] = rows.reduce((a, r, i) => a + (f === "Quantity" ? piecesOf(rows, i) : numOf(r[f])), 0);
   return out;
 }
 
-/** Each item row's weight in the split: `basisExpr` evaluated against the row (its own cells
- *  shadow model identifiers, exactly as in a formula cell), times the row's quantity. Rows must
- *  already be evaluated — evalTableRows first. */
-export function splitWeights(
-  def: ItemsTable,
-  rows: Record<string, Val>[],
-  scopeVars: Record<string, Val>,
-  tables?: Record<string, ResolvedTable>,
-): number[] {
-  return rows.map((row) => {
-    let basis: number;
-    try {
-      basis = numOf(evaluate(def.basisExpr, { vars: { ...scopeVars, ...row }, tables }));
-    } catch {
-      basis = 0; // an undecidable basis weighs nothing, like a blank column did
-    }
-    return basis * numOf(row[QTY_COL]);
-  });
+/** One line's share of a configuration at one batch quantity. `quantity` is what it ships. */
+export type LineShare = { index: number; quantity: number; cost: number; price: number };
+
+/**
+ * Split one (candidate, batchQty) pair's totals across the lines, by quantity: the joint cost of a
+ * merge run cannot be computed per line, only divided, and both totals divide on the same weights
+ * so margin reads straight off each line.
+ * shortcut: quantity-weighted only; add a split expression when a model needs to weight by area or time.
+ */
+export function lineSplit(rows: LineRow[], batchQty: number, totals: { cost: number; price: number }): LineShare[] {
+  const weights = rows.map((_, i) => piecesOf(rows, i));
+  const cost = splitShares(weights, totals.cost);
+  const price = splitShares(weights, totals.price);
+  return rows.map((_, i) => ({ index: i, quantity: weights[i]! * batchQty, cost: cost[i] ?? 0, price: price[i] ?? 0 }));
 }
 
 /**
- * Split one configuration's total across the item rows by `splitWeights`.
+ * Split one configuration's total across its lines by weight.
  *
  * The joint cost of a merge run cannot be computed per item, only divided, so the configuration
  * total stays authoritative and the lines are derived from it. Largest-remainder to whole cents:
@@ -199,59 +204,4 @@ export function splitShares(weights: number[], total: number): number[] {
     rest--;
   }
   return share.map((c) => c / 100);
-}
-
-/** The unit price a salesperson typed over the split on an items row, or undefined when they left
- *  it alone. Absence, not a sentinel, is what "left alone" looks like — the rule an override on a
- *  formula cell follows. One test for the grid, the rail and the quotation, so none of them can
- *  honour a price another rejects. */
-export const typedPrice = (raw: Record<string, Val> | undefined): number | undefined => {
-  const v = raw?.[PRICE_COL];
-  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
-};
-
-/** One item row's share of a configuration. `raw` is the stored row, which is where a hand-typed
- *  `PRICE_COL` lives — `row` (the evaluated one) cannot carry it, because the price is not a
- *  declared column. `index` points back into the unfiltered rows so a caller can line the figures
- *  up with the grid it drew. */
-export type ItemLine = {
-  index: number;
-  raw: Record<string, Val>;
-  row: Record<string, Val>;
-  /** row quantity x batch — what rides to SAP as DocumentLine.Quantity */
-  quantity: number;
-  cost: number;
-  price: number;
-};
-
-/**
- * Split one (assignment, batchQty) pair across the item rows that actually ship.
- *
- * The joint cost of a merge run cannot be computed per item, only divided — so both totals are
- * divided, on the *same* weights, which is what lets a salesperson read margin straight off the
- * grid. A row shipping nothing gets no share, or the shares would not sum to the total.
- *
- * The one function `buildQuoteLines` and the items grid both call: the number the browser shows
- * and the number the server posts come out of here, so they cannot disagree.
- */
-export function itemSplit(
-  def: ItemsTable,
-  rows: Record<string, Val>[],
-  scopeVars: Record<string, Val>,
-  tables: Record<string, ResolvedTable> | undefined,
-  batchQty: number,
-  totals: { cost: number; price: number },
-): ItemLine[] {
-  const shipping = evalTableRows(def, rows, scopeVars, tables)
-    .map((row, index) => ({ index, raw: rows[index] ?? {}, row }))
-    .filter((p) => typeof p.row[QTY_COL] === "number" && (p.row[QTY_COL] as number) > 0);
-  const weights = splitWeights(def, shipping.map((p) => p.row), scopeVars, tables);
-  const cost = splitShares(weights, totals.cost);
-  const price = splitShares(weights, totals.price);
-  return shipping.map((p, i) => ({
-    ...p,
-    quantity: (p.row[QTY_COL] as number) * batchQty,
-    cost: cost[i] ?? 0,
-    price: price[i] ?? 0,
-  }));
 }

@@ -1,28 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { computeOutputs } from "../src/output";
 import { costBreakdown, pairMoney } from "../src/money";
-import type { ModelDef, ResolvedLookups, TableRows } from "../src/model";
+import type { LineRow, ModelDef, ResolvedLookups } from "../src/model";
 
-// unitCost = 10 (one sheet at 10, no routing), unitPrice = unitCost * 2 = 20.
-// Rows weigh 2:1 by `area`, both shipping one piece per finished unit.
+// unitCost = 10 (one sheet at 10, no routing), unitPrice = unitCost * 2 = 20. Two lines, 2:1 pieces.
 const model: ModelDef = {
   name: "Merged sheet",
-  parameters: [
-    {
-      key: "thickness", label: "Thickness", type: "number", ui: "select",
-      domain: { kind: "options", ref: { source: "manual", options: [{ value: 2 }, { value: 3 }] } },
-    },
-  ],
-  structure: { sections: [{ key: "main", title: "Main", groups: [{ key: "parts_g", title: "", params: ["parts"] }] }] },
+  parameters: [],
+  structure: { sections: [] },
   computed: [],
-  tables: [{
-    role: "items", key: "parts", title: "Parts", basisExpr: "area",
-    columns: [
-      { key: "itemcode", label: "Code", type: "string", cell: { kind: "input" } },
-      { key: "quantity", label: "Pieces", type: "number", cell: { kind: "input" } },
-      { key: "area", label: "Area", type: "number", cell: { kind: "input" } },
-    ],
-  }],
   constraints: [],
   bom: [{ itemCode: '"SHEET"', qty: "1" }],
   routing: [],
@@ -31,110 +17,63 @@ const model: ModelDef = {
 };
 
 const lookups: ResolvedLookups = { domains: {}, tables: {}, prices: { SHEET: 10 } };
-const tables: TableRows = {
-  parts: [
-    { itemcode: "A", quantity: 1, area: 2 },
-    { itemcode: "B", quantity: 1, area: 1 },
-  ],
-};
-const candidatesOf = (m: ModelDef, t: TableRows = tables) => [{
-  assignment: { thickness: 3 },
-  perBatch: [3, 6].map((n) => ({ batchQty: n, outputs: computeOutputs(m, lookups, { thickness: 3 }, n, t) })),
+const lines: LineRow[] = [{ ItemCode: "CFG", Quantity: 2 }, { ItemCode: "CFG", Quantity: 1 }];
+const candidatesOf = (m: ModelDef) => [{
+  perBatch: [3, 6].map((n) => ({ batchQty: n, outputs: computeOutputs(m, lookups, {}, n, { lines }) })),
 }];
-const breakdown = (selection: { candidateIdx: number; batchQty: number }[], m = model, t = tables) =>
-  costBreakdown(m, lookups, t, candidatesOf(m, t), selection, [3, 6]);
+const breakdown = (m = model, rows = lines, pick: number | null = null) => costBreakdown(candidatesOf(m), pick, [3, 6], rows);
 
 describe("costBreakdown", () => {
-  test("prices the first candidate at every batch before anything is selected", () => {
-    const [at3, at6] = breakdown([]);
-    // total price 20 * 3 = 60, split 2:1 -> 40 and 20, over 3 pieces each
+  test("prices the first candidate at every batch before a pick, split by quantity", () => {
+    const [at3, at6] = breakdown();
+    // total price 20 * 3 = 60, split 2:1 -> 40 over 6 pieces and 20 over 3
     expect(at3!.batchQty).toBe(3);
-    expect(at3!.items[0]!.unitPrice).toBeCloseTo(40 / 3, 8);
-    expect(at3!.items[1]!.unitPrice).toBeCloseTo(20 / 3, 8);
-    // cost splits on the same weights: total cost 10 * 3 = 30 -> 20 and 10
-    expect(at3!.items[0]!.unitCost).toBeCloseTo(20 / 3, 8);
-    expect(at3!.items[1]!.unitCost).toBeCloseTo(10 / 3, 8);
-    expect(at3!.items[0]!.lineCost).toBeCloseTo(20, 8);
-    expect(at6!.items[0]!.quantity).toBe(6); // every quantity at once
+    expect(at3!.lines[0]!.quantity).toBe(6);
+    expect(at3!.lines[0]!.unitPrice).toBeCloseTo(40 / 6, 8);
+    expect(at3!.lines[1]!.unitPrice).toBeCloseTo(20 / 3, 8);
+    expect(at3!.lines[0]!.lineCost).toBeCloseTo(20, 8);
+    expect(at3!.price).toBeCloseTo(60, 8);
+    expect(at3!.cost).toBeCloseTo(30, 8);
+    expect(at3!.margin).toBeCloseTo(0.5, 8);
+    expect(at6!.lines[0]!.quantity).toBe(12);
   });
 
-  test("the per-unit figures reconstruct the line totals the quotation carries", () => {
-    const [m] = breakdown([{ candidateIdx: 0, batchQty: 3 }]);
-    const lineTotals = m!.items.map((r) => r!.unitPrice * r!.quantity);
-    expect(lineTotals.reduce((a, b) => a + b, 0)).toBeCloseTo(60, 8);
-    expect(m!.items.map((r) => r!.quantity)).toEqual([3, 3]);
-    expect(m!.price).toBeCloseTo(60, 8);
-    expect(m!.cost).toBeCloseTo(30, 8);
-    expect(m!.margin).toBeCloseTo(0.5, 8);
-  });
-
-  test("each quantity prices its own picks, or the first picked configuration", () => {
-    const [, at6] = breakdown([{ candidateIdx: 0, batchQty: 3 }]);
-    // nothing picked at 6: the configuration picked at 3 previews it
-    expect(at6!.items[0]!.quantity).toBe(6);
-  });
-
-  test("a row that ships nothing gets no figures, and the rest still add up", () => {
-    const withBlank: TableRows = { parts: [tables.parts![0]!, { itemcode: "C", quantity: 0, area: 5 }, tables.parts![1]!] };
-    const [m] = breakdown([{ candidateIdx: 0, batchQty: 3 }], model, withBlank);
-    expect(m!.items[1]).toBeNull();
-    expect(m!.items.filter(Boolean).reduce((a, r) => a + r!.unitPrice * r!.quantity, 0)).toBeCloseTo(60, 8);
+  test("a line that ships nothing gets no figures, and the rest still add up", () => {
+    const [m] = breakdown(model, [lines[0]!, { ItemCode: "CFG", Quantity: 0 }, lines[1]!]);
+    expect(m!.lines[1]).toBeNull();
+    expect(m!.lines.filter(Boolean).reduce((a, r) => a + r!.unitPrice * r!.quantity, 0)).toBeCloseTo(60, 8);
   });
 
   test("the cost lines say what the money is made of, by description", () => {
-    // desc when the builder filled one in, the item code when it did not; routing lands under the
-    // resource. unitCost = 10 material + 16 labor, so the lines must add up to 26 * 3.
     const withOps: ModelDef = {
       ...model,
       bom: [{ itemCode: '"SHEET"', qty: "1", desc: '"Steel sheet"' }],
       routing: [{ resource: "Laser", setupMin: "30", runMinPerUnit: "6", ratePerHour: "60" }],
     };
-    const [m] = breakdown([{ candidateIdx: 0, batchQty: 3 }], withOps);
+    const [m] = breakdown(withOps);
     expect(m!.materials).toEqual([{ label: "Steel sheet", amount: 30 }]);
     expect(m!.operations).toEqual([{ label: "Laser", amount: 48 }]);
-    // same total the Items block splits over the grid
     expect(m!.cost).toBeCloseTo(78, 8);
-    expect(m!.unitCost).toBeCloseTo(26, 8);
-    expect(m!.items.reduce((a, r) => a + (r ? r.lineCost : 0), 0)).toBeCloseTo(78, 8);
+    expect(m!.lines.reduce((a, r) => a + (r ? r.lineCost : 0), 0)).toBeCloseTo(78, 8);
   });
 
   test("an unnamed BOM line falls back to its item code, and repeats merge", () => {
     const twice: ModelDef = { ...model, bom: [{ itemCode: '"SHEET"', qty: "1" }, { itemCode: '"SHEET"', qty: "2" }] };
-    const [m] = breakdown([], twice);
-    expect(m!.materials).toEqual([{ label: "SHEET", amount: 90 }]); // (1 + 2) x 3 sheets
-  });
-
-  test("a typed unit price wins over the split, the way the quotation does", () => {
-    // cost 30 either way; price 40 (split) + 3 pieces typed at 5 = 55 instead of 40 + 20
-    const typed: TableRows = { parts: [tables.parts![0]!, { ...tables.parts![1]!, unitprice: 5 }] };
-    const [m] = breakdown([{ candidateIdx: 0, batchQty: 3 }], model, typed);
-    expect(m!.items[1]).toMatchObject({ unitPrice: 5, typed: true });
-    expect(m!.items[0]!.typed).toBeUndefined();
-    expect(m!.cost).toBeCloseTo(30, 8);
-    expect(m!.price).toBeCloseTo(55, 8);
-  });
-
-  test("a model without an items grid still has its breakdown", () => {
-    const plain: ModelDef = { ...model, tables: [], structure: { sections: [] } };
-    const [m] = breakdown([], plain, {});
-    expect(m!.items).toEqual([]);
-    expect(m!.price).toBeCloseTo(60, 8);
-    expect(m!.materials).toHaveLength(1);
+    expect(breakdown(twice)[0]!.materials).toEqual([{ label: "SHEET", amount: 90 }]);
   });
 
   test("no candidates means no breakdown at all, not a zero", () => {
-    expect(costBreakdown(model, lookups, tables, [], [], [3])).toEqual([]);
+    expect(costBreakdown([], null, [3], lines)).toEqual([]);
   });
 });
 
 describe("pairMoney", () => {
-  test("stored outputs and a fresh computation price the same", () => {
-    const stored = computeOutputs(model, lookups, { thickness: 3 }, 3, tables);
-    expect(pairMoney(model, lookups, { thickness: 3 }, 3, tables, stored)).toEqual(pairMoney(model, lookups, { thickness: 3 }, 3, tables));
-  });
-  test("no shipping rows is one line at the configuration's own price", () => {
-    const pm = pairMoney(model, lookups, { thickness: 3 }, 3, { parts: [] });
+  test("no lines is the configuration's own price", () => {
+    const pm = pairMoney({ unitPrice: 20, unitCost: 10 }, 3, []);
     expect(pm.lines).toEqual([]);
-    expect(pm.value).toBeCloseTo(60, 8);
+    expect(pm.value).toBe(60);
+  });
+  test("a sole line ships the batch at the unit price", () => {
+    expect(pairMoney({ unitPrice: 20, unitCost: 10 }, 5, [{ Quantity: 50 }]).lines).toEqual([{ index: 0, quantity: 5, cost: 50, unitPrice: 20 }]);
   });
 });

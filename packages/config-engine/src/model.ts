@@ -131,7 +131,7 @@ export const OPERATION_VARS = ["beasSetup", "beasRun", "beasRate"] as const;
 
 const HistoryMappingZ = z.object({
   param: KeyZ,
-  /** Set: `param` is a column of this table — the items grid — matched against every row; the best one counts. */
+  /** Set (always `lines`): `param` is a quotation line field, matched against every line; the best one counts. */
   table: KeyZ.optional(),
   column: z.string().min(1),
   match: z.enum(["exact", "closeness", "contains"]),
@@ -142,15 +142,21 @@ const HistoryMappingZ = z.object({
  *  `<table>.<column>` — a dot no KeyZ holds, so the two never collide. */
 export const historyKey = (m: { param: string; table?: string }) => (m.table ? `${m.table}.${m.param}` : m.param);
 
-/** What a mapping may name, by historyKey: every parameter and the items grid's typed columns. A
- *  formula column is left out — its value is computed per read, never in the row a match reads. */
-export function historyFields(model: ModelDef): Map<string, { type: Param["type"]; label: string }> {
+/** What a mapping may name, by historyKey: every parameter and, given SAP's quotation line fields,
+ *  `lines.<Field>` for each of them. */
+export function historyFields(model: ModelDef, lineFields?: LineFields): Map<string, { type: Param["type"]; label: string }> {
   const out = new Map(model.parameters.map((p) => [p.key, { type: p.type, label: p.label }]));
-  const items = model.tables?.find((t) => t.role === "items");
-  for (const c of items?.columns ?? [])
-    if (c.cell.kind !== "formula") out.set(historyKey({ table: items!.key, param: c.key }), { type: c.type, label: c.label });
+  for (const [f, d] of lineFields ?? []) out.set(historyKey({ table: LINES, param: f }), d);
   return out;
 }
+
+/** The key a configuration's quotation lines are read under: `lines_<Field>` in formulas, `lines` in
+ *  its stored tables and in a history mapping. Not a declarable table: the lines are SAP's. */
+export const LINES = "lines";
+/** One quotation line as the engine reads it: its SAP DocumentLine fields (Quantity, Width1…). */
+export type LineRow = Record<string, Val>;
+/** SAP's Quotations DocumentLines fields, from the cached schema: what `lines_<Field>` may name. */
+export type LineFields = ReadonlyMap<string, { type: "string" | "number" | "boolean"; label: string }>;
 
 /** One column of a config table. `cell` is what the salesperson sees: a plain field, a picker
  *  over the same LookupRef params use, or a value the model computes per row. */
@@ -175,55 +181,16 @@ const TableBaseZ = {
   columns: z.array(TableColumnZ).min(1),
 };
 
-/** The items grid's quantity column. Fixed, not a pointer field: every item row carries pieces,
- *  and a configurable name only ever bought a way for it to dangle. */
-export const QTY_COL = "quantity";
+export const requiredColumn = (c: TableColumn): boolean => !!c.required;
 
-/** The items grid's SAP item code column, fixed for the same reason as QTY_COL: every item row
- *  carries a code, so the document history matches on this column instead of a model setting
- *  naming some parameter — one less pointer that can go stale. */
-export const ITEM_COL = "itemcode";
-
-/** The items grid's description column — the quotation line's text. */
-export const ITEM_NAME_COL = "itemname";
-
-/** Code, name and quantity are what make a row a quotation line, so they are required whatever
- *  the column says; any other column only when the author ticks `required`. */
-export const REQUIRED_ITEM_COLS = new Set([ITEM_COL, ITEM_NAME_COL, QTY_COL]);
-export const requiredColumn = (t: TableDef, c: TableColumn): boolean =>
-  !!c.required || (t.role === "items" && REQUIRED_ITEM_COLS.has(c.key));
-
-/** The two money columns the items grid renders at runtime. Deliberately NOT `TableColumn`s: a
- *  model never declares them, so they take no room in the author's namespace and produce no
- *  `items_*` aggregate — and `evalTableRows` therefore ignores a stored one, which is what stops a
- *  hand-typed price feeding back into `basisExpr`. `COST_COL` is display only and never written;
- *  `PRICE_COL` is the one cell a salesperson may store, and storing it means "I typed over the
- *  split", exactly like an override on a formula column. */
-export const COST_COL = "unitcost";
-export const PRICE_COL = "unitprice";
-
-/** `calc` feeds sums into the model's formulas. `items` does that too, and additionally becomes
- *  n quotation lines: merge production is 1 config, 1 BOM, 1 routing, n items. */
-export const TableDefZ = z.discriminatedUnion("role", [
-  z.object({
-    ...TableBaseZ,
-    role: z.literal("calc"),
-    minRows: z.number().int().nonnegative().optional(),
-    maxRows: z.number().int().positive().optional(),
-  }),
-  z.object({
-    ...TableBaseZ,
-    role: z.literal("items"),
-    /** What the joint cost is divided in proportion to — evaluated per row, with that row's own
-     *  columns in scope, then weighted by the row's `quantity`. An items grid always holds at
-     *  least one row and is never capped, so it carries no minRows/maxRows. */
-    basisExpr: z.string(),
-    /** column key -> B1 DocumentLine field. ItemCode/Quantity/UnitPrice are the split's, not yours. */
-    map: z.record(z.string(), z.string()).optional(),
-  }),
-]);
+/** A calc table feeds sums into the model's formulas (`<table>_<col>`, `<table>_count`). */
+export const TableDefZ = z.object({
+  ...TableBaseZ,
+  role: z.literal("calc"),
+  minRows: z.number().int().nonnegative().optional(),
+  maxRows: z.number().int().positive().optional(),
+});
 export type TableDef = z.infer<typeof TableDefZ>;
-export type ItemsTable = Extract<TableDef, { role: "items" }>;
 
 /** Per-project row data, by table key. Formula cells are re-evaluated on every read, like every
  *  other number in this engine — unless the row stores one, which is a manual override (tables.ts). */
@@ -286,7 +253,7 @@ export const ModelDefZ = z.object({
         title: z.string(),
         groups: z.array(GroupZ),
         /** false hides everything in it: its groups' fields, and its tables, whose rows then count
-         *  for nothing. checkModel refuses one on the section or group holding the items grid. */
+         *  for nothing. */
         visibleWhen: z.string().optional(),
       }),
     ),
@@ -303,9 +270,7 @@ export const ModelDefZ = z.object({
   constraints: z.array(ConstraintZ),
   bom: z.array(BomLineZ),
   routing: z.array(OperationZ),
-  // No item-code pointer here: exact help reads the items grid's ITEM_COL column, which every
-  // items table already declares. This object is only the similarity cache's configuration —
-  // `table` names a tenant masterdata query; the query itself is not stored on the model.
+  // The similarity cache's configuration — `table` names a tenant masterdata query; the query itself is not stored on the model.
   history: z
     .object({
       table: z.string().min(1).optional(),
@@ -374,36 +339,16 @@ export { derivedColumns, displayColumns, refKeyCols, refRows } from "./columns.t
 /** Derived value key for a param's source column, e.g. material_density. */
 export const derivedKey = (paramKey: string, col: string) => `${paramKey}_${col}`;
 
-/** The one mandatory item grid every model carries. An `itemcode` that is a SAP item is the line's
- *  ItemCode; any other is a part with no item yet, quoted on the model's generic item with the code
- *  in its mapped UDF (config-quote.ts; RESERVED_LINE_FIELDS keeps a map off ItemCode itself), which
- *  the Crystal Report layouts read.
- *  Basis defaults to 1: the split is then weighted by `quantity` alone, which is the sane answer
- *  before the author says what their shop actually costs by. */
-export const itemsTable = (): ItemsTable => ({
-  key: "items",
-  title: "Items",
-  role: "items",
-  basisExpr: "1",
-  map: { [ITEM_COL]: "U_CF_ItemCode", [ITEM_NAME_COL]: "ItemDescription" },
-  columns: [
-    { key: ITEM_COL, label: "Item code", type: "string", cell: { kind: "input" } },
-    { key: ITEM_NAME_COL, label: "Item name", type: "string", cell: { kind: "input" } },
-    { key: QTY_COL, label: "Quantity", type: "number", cell: { kind: "input" } },
-  ],
-});
-
 /** The minimal model a new one starts from, in the builder (which labels it in the user's language)
  *  and in the assistant alike. It passes checkModel but for the price list (unitCost is in pricing
- *  scope). The item grid is not optional — checkModel refuses a model without one — so it is seeded
- *  as a group of its own; no field group is seeded beside it. */
+ *  scope). */
 export const starterModel = (name: string): ModelDef => ({
   name,
   parameters: [],
-  structure: { sections: [{ key: "main", title: "General", groups: [{ key: "group", title: "", params: ["items"] }] }] },
+  structure: { sections: [{ key: "main", title: "General", groups: [] }] },
   computed: [],
   constraints: [],
-  tables: [itemsTable()],
+  tables: [],
   bom: [],
   routing: [],
   pricing: { margin: 20, quoteItemCode: "" },
