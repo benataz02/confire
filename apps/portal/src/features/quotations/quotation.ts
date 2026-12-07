@@ -1,9 +1,9 @@
-import type { ViewLine } from "@confire/db/schema";
-import { editableLines } from "@confire/ui/quotation/lines.ts";
+import type { DraftLine } from "@confire/db/schema";
+import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
 import { formatDate, parseIsoDate } from "@confire/ui/format/format.ts";
 
-// The customer's quotation, pure (quotations spec §5.7): what it is called, what a seat may do on it, and what Save
-// sends. The server decides each right again; these only say which controls to draw.
+// The customer's quotation, pure (quotations spec §5.7, configure-lines spec §5.8): what it is called, what a seat may
+// do on it, and what Save sends. The server decides each right again; these only say which controls to draw.
 
 type T = (key: string, ...args: string[]) => string;
 
@@ -46,6 +46,14 @@ type Row = Record<string, unknown>;
 /** The header fields a customer writes on its own draft (PortalHeaderZ). */
 const HEADER = ["NumAtCard", "Comments"] as const;
 
+/** A line as the customer's draft stores it: the portal's fields alone (DraftLineZ, strict on the server), no
+ *  empty one, never a price a read put on it. */
+export const draftLine = (l: Row): DraftLine =>
+  Object.fromEntries(Object.entries(l).filter(([k, v]) => PORTAL_LINE_FIELDS.has(k) && v !== null && v !== undefined && v !== "")) as DraftLine;
+
+/** A line Save would be refused for: no item, or no quantity over 0. */
+export const lineInvalid = (l: Row) => !String(l.ItemCode ?? "").trim() || !(Number(l.Quantity) > 0);
+
 /**
  * Save on the customer's draft (`quotations.patch`): the reference and comments it changed, the lines when edited,
  * guarded by the read the edits began on (`baseline.updatedAt`, never a newer refetch's), so a change made since is
@@ -53,11 +61,11 @@ const HEADER = ["NumAtCard", "Comments"] as const;
  */
 export function patchInput(id: string, diff: Row, formData: Row, baseline: Row) {
   const header = Object.fromEntries(HEADER.filter((k) => k in diff).map((k) => [k, String(diff[k] ?? "")]));
-  const lines = formData.lines as ViewLine[];
+  const lines = formData.lines as Row[];
   return {
     id,
     ...(Object.keys(header).length ? { header } : {}),
-    ...(lines !== baseline.lines ? { lines: editableLines(lines) } : {}),
+    ...(lines !== baseline.lines ? { lines: lines.filter((l) => l.LineType !== "dlt_Alternative").map(draftLine) } : {}),
     expectUpdatedAt: new Date(String(baseline.updatedAt)),
   };
 }

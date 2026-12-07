@@ -43,7 +43,7 @@ describe("portal license", () => {
     const s = await setup({ configuratorSince: null });
     expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: true, configurator: false });
     expect(await call(portalRouter.me, undefined, (await setup()).on)).toMatchObject({ available: true, configurator: true });
-    expect(await refusal(call(portalRouter.quotations.addBlock, { id: ID, modelId: ID, name: "x" }, s.on))).toBe("FORBIDDEN:configurator");
+    expect(await refusal(call(portalRouter.quotations.configure, { id: ID, modelId: ID, expectUpdatedAt: new Date() }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.blocks.get, { id: ID }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.models.list, undefined, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.quotations.steps, undefined, s.on))).toBe("OK");
@@ -76,10 +76,13 @@ describe("portal license", () => {
   test("a supplier without Portal notifies no client; staff are still told", async () => {
     const s = await setup();
     const admin = await makeUser("admin", s.tenantId);
+    // An item the company ordered before: what a customer quotes without a configuration.
+    (agent.store.Orders ??= []).push({ DocEntry: agent.store.Orders.length + 1, CardCode: s.company.cardCode, DocDate: new Date().toISOString().slice(0, 10),
+      Cancelled: "tNO", DocumentLines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 5 }] });
     const { id } = await call(portalRouter.quotations.create, undefined, s.on);
     const v = await call(portalRouter.quotations.get, { id }, s.on);
     const { updatedAt } = await call(portalRouter.quotations.patch, {
-      id, lines: [{ kind: "new", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt!),
+      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt!),
     }, s.on);
     await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, s.on);
     await setTestLicense(s.tenantId, { portalSince: null });

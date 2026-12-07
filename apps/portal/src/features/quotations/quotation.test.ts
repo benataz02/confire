@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import type { ViewLine } from "@confire/db/schema";
 import { mayDraft, patchInput, quotationTitle, rightsOf } from "./quotation.ts";
 
 const draft = { posted: false, canEdit: true, canSubmit: true, canWithdraw: false, moves: [] };
@@ -25,17 +24,19 @@ test("a sent draft is no longer the customer's; only a quotation with answers le
 });
 
 test("Save sends what changed, guarded by the read the edits began on", () => {
-  const lines: ViewLine[] = [{ kind: "item", lineNum: null, ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2, UnitPrice: null, LineTotal: null, code: null }];
+  const lines = [{ ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }];
   const baseline = { updatedAt: "2026-12-06T10:00:00.000Z", lines, NumAtCard: "" };
   // A refetch brought a newer updatedAt; the guard is still the baseline's.
   const formData = { updatedAt: "2026-12-06T11:00:00.000Z", lines, NumAtCard: "PO-1" };
   expect(patchInput("q1", { NumAtCard: "PO-1" }, formData, baseline)).toEqual({
     id: "q1", header: { NumAtCard: "PO-1" }, expectUpdatedAt: new Date("2026-12-06T10:00:00.000Z"),
   });
-  const edited = [...lines, { ...lines[0]!, ItemCode: "BI-130", Quantity: 5 }];
+  // An indicative price and its alternative line, put on by the read, never go back; a configured line keeps its tag.
+  const C = "11111111-1111-4111-8111-111111111111";
+  const edited = [...lines, { ItemCode: "CFG", Quantity: 5, U_CF_Config: C, UnitPrice: 7, LineNum: 1 }, { ItemCode: "CFG", Quantity: 50, U_CF_Config: C, LineType: "dlt_Alternative", UnitPrice: 6 }];
   expect(patchInput("q1", { lines: edited, Comments: null }, { ...formData, lines: edited }, baseline)).toMatchObject({
     header: { Comments: "" },
-    lines: [{ kind: "item", ItemCode: "BI-120", Quantity: 2 }, { kind: "item", ItemCode: "BI-130", Quantity: 5 }],
+    lines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }, { ItemCode: "CFG", Quantity: 5, U_CF_Config: C }],
   });
 });
 

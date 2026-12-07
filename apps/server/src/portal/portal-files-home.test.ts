@@ -6,7 +6,6 @@ import { devOutbox, mailDomain } from "../platform/mail/mailer.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import { fileRoutes, imageType, cleanName } from "../files/files.ts";
 import { contrastOnWhite } from "./settings.ts";
-import { currentCommandId } from "../quotations/post.ts";
 import {
   call, insertSeat, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
@@ -54,12 +53,15 @@ async function setup() {
   const viewer = await seat(company.cardCode, t.tenantId, "viewer");
   const as = (cookie: string) => ({ context: { headers: tenantHeaders(t.slug, cookie) } });
   const on = (cookie: string) => ({ context: { headers: tenantHeaders(t.slug, cookie) } });
-  /** A quotation the buyer drafted with one new item and sent: staff's draft now. */
+  /** A quotation the buyer drafted with one item it ordered before and sent: staff's to post now. */
   const sent = async () => {
+    // An item the company ordered before: what a customer quotes without a configuration.
+    (agent.store.Orders ??= []).push({ DocEntry: agent.store.Orders.length + 1, CardCode: company.cardCode, DocDate: new Date().toISOString().slice(0, 10),
+      Cancelled: "tNO", DocumentLines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 5 }] });
     const { id } = await call(portalRouter.quotations.create, undefined, on(buyer.cookie));
     const v = await call(portalRouter.quotations.get, { id }, on(buyer.cookie));
     const { updatedAt } = await call(portalRouter.quotations.patch, {
-      id, lines: [{ kind: "new", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt!),
+      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt!),
     }, on(buyer.cookie));
     await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, on(buyer.cookie));
     return id;
@@ -158,23 +160,17 @@ describe("files", () => {
     expect((await download(external, s.slug, notMine, stranger.cookie)).status).toBe(200);
   });
 
-  test("a staff draft's history stays staff's once posted; what staff share after posting the customer reads", async () => {
+  test("what staff share after posting the customer reads", async () => {
     const s = await setup();
     await seedCache(s.tenantId, "schema", "Quotations", {
       name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"],
       fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }],
     } as never);
-    const { id } = await call(router.quotations.create, { cardCode: s.company.cardCode }, s.as(s.admin.cookie));
-    const v = await call(router.quotations.get, { id }, s.as(s.admin.cookie));
-    await call(router.quotations.patch, {
-      id, lines: [{ kind: "item", ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }], expectUpdatedAt: new Date(v.updatedAt!),
-    }, s.as(s.admin.cookie));
-    // Even marked for the customer, nothing written on the unposted draft reaches it: no customer could see it then.
-    await call(router.quotations.timeline.comment, { id, note: "margin is thin, hold at 12 %", internal: false }, s.as(s.admin.cookie));
-    const sheet = (await (await upload(internal, s.slug, s.admin.cookie, id, "cost sheet", "name=cost.xlsx&internal=0")).json()) as { id: string };
-
+    // Staff quote in SAP's create form: nothing exists in Confire before it posts.
     let m = await mark();
-    await call(router.quotations.post, { id, commandId: await currentCommandId(s.tenantId, id) }, s.as(s.admin.cookie));
+    const { id } = await call(router.quotations.post, {
+      commandId: crypto.randomUUID(), header: { CardCode: s.company.cardCode }, lines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }],
+    }, s.as(s.admin.cookie));
     await call(router.quotations.timeline.comment, { id, note: "for you", internal: false }, s.as(s.admin.cookie));
     await call(router.quotations.timeline.comment, { id, note: "between us" }, s.as(s.admin.cookie)); // internal by default
     const staffFile = (await (await upload(internal, s.slug, s.admin.cookie, id, "staff only")).json()) as { id: string };
@@ -189,13 +185,12 @@ describe("files", () => {
     const staffSeen = await call(router.quotations.timeline.list, { id }, s.as(s.admin.cookie));
     expect(staffSeen.events.find((e) => e.kind === "moved" && (e.payload as { to: string }).to === "quoted")!.payload).toHaveProperty("company");
     expect(staffSeen.events.map((e) => [e.kind, e.visibility])).toEqual([
-      ["created", "internal"], ["comment", "internal"], ["file", "internal"],
-      ["moved", "external"], ["comment", "external"], ["comment", "internal"], ["file", "internal"], ["file", "external"],
+      ["created", "internal"], ["moved", "external"], ["comment", "external"], ["comment", "internal"], ["file", "internal"], ["file", "external"],
     ]);
-    for (const f of [sheet.id, staffFile.id]) expect((await download(external, s.slug, f, s.buyer.cookie)).status).toBe(404);
+    expect((await download(external, s.slug, staffFile.id, s.buyer.cookie)).status).toBe(404);
     expect((await download(external, s.slug, offer.id, s.buyer.cookie)).status).toBe(200);
-    // Nor did a mail of the draft's history go to the customer.
-    expect((await mailSince(m))(s.buyer.email).map((x) => x.subject).some((x) => x.includes("margin"))).toBe(false);
+    // Nothing of staff's own reached the customer by mail.
+    expect((await mailSince(m))(s.buyer.email).map((x) => x.subject).some((x) => x.includes("between us"))).toBe(false);
   });
 
   test("a customer uploads to a posted quotation SAP says is theirs; another company's buyer cannot", async () => {

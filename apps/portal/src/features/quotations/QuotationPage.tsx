@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bar, Button, Dialog, Form, FormItem, Input, Label, MessageStrip, Option, Select } from "@ui5/webcomponents-react";
-import type { ViewLine } from "@confire/db/schema";
+import { Button } from "@ui5/webcomponents-react";
 import { lifecycleOf } from "@confire/db/lifecycle";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { useObjectRecord } from "@confire/ui/object-page/useObjectRecord.ts";
-import { QuotationLines } from "@confire/ui/quotation/QuotationLines.tsx";
-import { lineInvalid, viewLine, withLine } from "@confire/ui/quotation/lines.ts";
+import { EditGrid } from "@confire/ui/list-report/EditGrid.tsx";
+import { GridForm } from "@confire/ui/list-report/Grid.tsx";
 import { QuotationTimeline, TimelineComposer, timelineMessages } from "@confire/ui/timeline/QuotationTimeline.tsx";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
@@ -17,18 +16,18 @@ import { toast } from "@confire/ui/feedback/toast.ts";
 import type { PageMessage } from "@confire/ui/feedback/PageMessages.tsx";
 import { uploadFile } from "@confire/ui/files.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
-import type { FormField, HeaderConfig, Row, Section } from "@confire/ui/types.ts";
+import type { FormField, HeaderConfig, ListColumn, Row, Section } from "@confire/ui/types.ts";
 import { client, meQuery, orpc, type Me } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 import { OrderedBeforeDialog } from "./OrderedBeforeDialog.tsx";
-import { patchInput, quotationTitle, rightsOf } from "./quotation.ts";
+import { lineInvalid, patchInput, quotationTitle, rightsOf } from "./quotation.ts";
 
-// One of the company's quotations (quotations spec §5.2, §5.7): the same object page as the staff app's — the header,
-// the lines with their configured products and the timeline as sections — over the portal's `quotations.get`. Its own
-// draft, not yet sent, is the customer's to edit (the reference, the comments and the lines: items it ordered before,
-// new items, configured products), then Submit; a sent one waits for the supplier (Withdraw while nothing has
-// happened). A posted quotation is SAP's, read-only with SAP's prices: one the customer made here is accepted or
-// declined, once quoted. Nothing here writes to SAP.
+// One of the company's quotations (quotations spec §5.7, configure-lines spec §5.8): the same object page as the staff
+// app's — the header, the lines on the standard grid and the timeline as sections — over the portal's
+// `quotations.get`. Its own draft, not yet sent, is the customer's to edit (the reference, the comments and the lines:
+// items it ordered before, and the supplier's published products configured on their item — Configure), then Submit;
+// a sent one waits for the supplier (Withdraw while nothing has happened). A posted quotation is SAP's, read-only with
+// SAP's prices: one the customer made here is accepted or declined, once quoted. Nothing here writes to SAP.
 
 type Ref = { id: string } | { docEntry: number };
 type View = Awaited<ReturnType<typeof client.quotations.get>>;
@@ -73,7 +72,7 @@ function QuotationForm({ v, quotation, me, rights, t }: {
 
   const record = useObjectRecord({
     data, sections, alwaysEdit: rights.edit, readonly: !rights.edit,
-    validate: (r) => ((r.lines as ViewLine[]).some(lineInvalid)
+    validate: (r) => ((r.lines as Row[]).some(lineInvalid)
       ? { other: [{ id: "lines", text: t("PORTAL_LINES_INVALID"), detail: t("PORTAL_LINES_INVALID_DETAIL"), section: "lines" }] }
       : {}),
     onSave: async (diff, { formData, baseline }) => {
@@ -86,8 +85,8 @@ function QuotationForm({ v, quotation, me, rights, t }: {
     },
     onLeave: () => navigate({ to: "/$slug/quotations" }),
   });
-  const rows = record.formData.lines as ViewLine[];
-  /** A block action or a send writes the quotation at once: unsaved edits would then be a stale save. */
+  const rows = record.formData.lines as Row[];
+  /** Configure or a send writes the quotation at once: unsaved edits would then be a stale save. */
   const guarded = (run: () => unknown) => (record.dirty ? toast(t("PORTAL_SAVE_FIRST")) : run());
 
   // --- the actions ----------------------------------------------------------------------------------------
@@ -98,14 +97,34 @@ function QuotationForm({ v, quotation, me, rights, t }: {
   const remove = useMutation(orpc.quotations.remove.mutationOptions({
     onSuccess: () => { void invalidate(); toast(t("PORTAL_TOAST_DELETED")); void navigate({ to: "/$slug/quotations", ignoreBlocker: true }); },
   }));
-  const openBlock = (cid: string) => void navigate({ to: "/$slug/quotations/$id/configurations/$cid", params: { id: v.id!, cid } });
-  const addBlock = useMutation(orpc.quotations.addBlock.mutationOptions({ onSuccess: (r) => { void invalidate(); openBlock(r.configId); } }));
-  const removeBlock = useMutation(orpc.quotations.removeBlock.mutationOptions({ onSuccess: done(t("PORTAL_TOAST_BLOCK_REMOVED")) }));
-  const acting = submit.isPending || withdraw.isPending || answer.isPending || remove.isPending;
-  const [dialog, setDialog] = useState<"item" | "block" | null>(null);
+  const openConfig = (cid: string) => void navigate({ to: "/$slug/quotations/$id/configurations/$cid", params: { id: v.id!, cid } });
+  const configure = useMutation(orpc.quotations.configure.mutationOptions({ onSuccess: (r) => { void invalidate(); openConfig(r.configId); } }));
+  const acting = submit.isPending || withdraw.isPending || answer.isPending || remove.isPending || configure.isPending;
+  const [dialog, setDialog] = useState(false);
   // Configured products need the Configurator besides the Portal (spec §5.9).
   const models = useQuery({ ...orpc.models.list.queryOptions(), enabled: me.configurator });
-  const modelName = (id: string) => models.data?.find((m) => m.id === id)?.name;
+  const expectUpdatedAt = () => new Date(String(record.baseline?.updatedAt ?? v.updatedAt));
+  /** Configure (§5.3): the lines picked, together; one configured line opens; none asks for a product. */
+  const configureLines = (positions: number[]) => guarded(() => {
+    const tags = [...new Set(positions.map((p) => rows[p]?.U_CF_Config).filter(Boolean))] as string[];
+    if (positions.length && tags.length === 1 && positions.every((p) => rows[p]?.U_CF_Config === tags[0])) return openConfig(tags[0]!);
+    if (!positions.length) return setDialog(true);
+    configure.mutate({ id: v.id!, expectUpdatedAt: expectUpdatedAt(), lines: positions });
+  });
+  const lineColumns = useMemo<ListColumn[]>(() => {
+    const edit = rights.edit;
+    return [
+      { key: "ItemCode", label: t("PORTAL_ITEM"), width: 160, readonly: true, metaEditable: false },
+      { key: "ItemDescription", label: t("PORTAL_DESCRIPTION"), maxLength: 100, metaEditable: edit },
+      { key: "Quantity", label: t("PORTAL_QUANTITY"), type: "number", width: 110, required: true, metaEditable: edit },
+      { key: "Width1", label: t("PORTAL_WIDTH"), type: "number", width: 110, metaEditable: edit },
+      { key: "Lengh1", label: t("PORTAL_LENGTH"), type: "number", width: 110, metaEditable: edit },
+      { key: "WarehouseCode", label: t("PORTAL_WAREHOUSE"), width: 120, maxLength: 8, metaEditable: edit },
+      // SAP's once posted; an indicative product's while drafting: read, never written.
+      { key: "UnitPrice", label: t("PORTAL_UNIT_PRICE"), type: "number", width: 130, readonly: true },
+      ...(v.posted ? [{ key: "LineTotal", label: t("PORTAL_TOTAL"), type: "number" as const, width: 130, readonly: true }] : []),
+    ];
+  }, [rights.edit, v.posted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reply = async (accept: boolean) => {
     const note = accept
@@ -123,7 +142,7 @@ function QuotationForm({ v, quotation, me, rights, t }: {
   const comment = useMutation(orpc.quotations.timeline.comment.mutationOptions({ onSuccess: () => void invalidate() }));
   const [postError, setPostError] = useState<string | null>(null);
 
-  const actionError = submit.error ?? withdraw.error ?? answer.error ?? remove.error ?? addBlock.error ?? removeBlock.error;
+  const actionError = submit.error ?? withdraw.error ?? answer.error ?? remove.error ?? configure.error;
   const messages: PageMessage[] = [
     ...(actionError ? [{ id: "action", type: "Negative" as const, text: t("PORTAL_CHANGE_FAILED"), detail: actionError.message, group: title }] : []),
     ...timelineMessages({ readError: events.error, postError, group: t("PORTAL_TIMELINE"), section: "timeline" }, (k) => ui.getText(k)),
@@ -144,7 +163,7 @@ function QuotationForm({ v, quotation, me, rights, t }: {
           <Button design="Emphasized" icon="paper-plane" disabled={acting || record.dirty || !rows.length}
             tooltip={record.dirty ? t("PORTAL_SAVE_FIRST") : !rows.length ? t("PORTAL_SUBMIT_EMPTY") : undefined}
             // The draft as read when editing began: a change made since is refused, never sent unseen.
-            onClick={() => submit.mutate({ id: v.id!, expectUpdatedAt: new Date(String(record.baseline?.updatedAt ?? v.updatedAt)) })}>
+            onClick={() => submit.mutate({ id: v.id!, expectUpdatedAt: expectUpdatedAt() })}>
             {t("PORTAL_SUBMIT")}
           </Button>
         ) : null}
@@ -173,21 +192,23 @@ function QuotationForm({ v, quotation, me, rights, t }: {
         breadcrumbs={[{ text: t("PORTAL_QUOTATIONS"), to: "/quotations" }]}
         sectionTemplates={{
           lines: (ctx) => (
-            // No price is typed on the portal; SAP's show once posted, a block's indicative ones on its own page.
-            <QuotationLines lines={ctx.formData.lines as ViewLine[]} editable={ctx.isEditMode} prices={v.posted}
-              currency={currency} modelName={modelName}
-              onChange={(l) => ctx.updateField("lines", l)}
-              onAddItem={() => setDialog("item")}
-              onAddNew={() => ctx.updateField("lines", withLine(rows, viewLine({ kind: "new", ItemDescription: "", Quantity: 1 })))}
-              onAddBlock={me.configurator ? () => guarded(() => setDialog("block")) : undefined}
-              onOpenBlock={openBlock}
-              onRemoveBlock={me.configurator ? (cid) => guarded(async () => {
-                const b = rows.find((l) => l.kind === "block" && l.configId === cid);
-                if (await confirm({
-                  title: t("PORTAL_BLOCK_REMOVE_TITLE"), message: t("PORTAL_BLOCK_REMOVE_MESSAGE", b?.kind === "block" ? b.name : ""),
-                  actionText: t("PORTAL_REMOVE"), destructive: true,
-                })) removeBlock.mutate({ id: v.id!, configId: cid });
-              }) : undefined} />
+            // No price is typed on the portal; SAP's show once posted, an indicative product's while drafting.
+            <GridForm name={t("PORTAL_LINES")}>
+              <EditGrid title={t("PORTAL_LINES")} table="lines" columns={lineColumns} rows={ctx.formData.lines as Row[]}
+                readOnly={!ctx.isEditMode} fixedRows
+                onChange={(l) => ctx.updateField("lines", l)}
+                toolbarActions={ctx.isEditMode ? (sel) => (
+                  <>
+                    <Button design="Transparent" icon="add" onClick={() => setDialog(true)}>{t("PORTAL_ADD_LINE")}</Button>
+                    {me.configurator ? (
+                      <Button design="Transparent" icon="settings" disabled={acting}
+                        onClick={() => configureLines(sel.rows.map((r) => r["#i"] as number).sort((a, b) => a - b))}>
+                        {t("PORTAL_CONFIGURE")}
+                      </Button>
+                    ) : null}
+                  </>
+                ) : undefined} />
+            </GridForm>
           ),
           timeline: () => (
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
@@ -207,16 +228,16 @@ function QuotationForm({ v, quotation, me, rights, t }: {
             </div>
           ),
         }} />
-      {dialog === "item" ? (
-        <OrderedBeforeDialog onClose={() => setDialog(null)}
+      {dialog ? (
+        <OrderedBeforeDialog models={me.configurator ? models.data ?? [] : []} onClose={() => setDialog(false)}
           onAdd={(item) => {
-            setDialog(null);
-            record.update((r) => ({ ...r, lines: withLine(r.lines as ViewLine[], viewLine({ kind: "item", ...item })) }));
+            setDialog(false);
+            record.update((r) => ({ ...r, lines: [...(r.lines as Row[]), item] }));
+          }}
+          onModel={(modelId) => {
+            setDialog(false);
+            guarded(() => configure.mutate({ id: v.id!, expectUpdatedAt: expectUpdatedAt(), modelId }));
           }} />
-      ) : null}
-      {dialog === "block" ? (
-        <AddBlockDialog models={models.data ?? []} pending={addBlock.isPending} t={t} onClose={() => setDialog(null)}
-          onAdd={(modelId, name) => addBlock.mutate({ id: v.id!, modelId, name }, { onSettled: () => setDialog(null) })} />
       ) : null}
     </>
   );
@@ -233,38 +254,8 @@ function sectionsOf(t: T, h: View["header"], edit: boolean): Section[] {
   ];
   return [
     { id: "general", label: t("PORTAL_GENERAL"), fields: fields.filter((f) => f.show).map(({ show: _, ...f }) => f) },
-    // Templates: the lines with their configured products, and the conversation.
+    // Templates: the lines, and the conversation.
     { id: "lines", label: t("PORTAL_LINES") },
     { id: "timeline", label: t("PORTAL_TIMELINE") },
   ];
-}
-
-/** Add configured product: one of the supplier's published products and the line's name; its configurator opens. */
-function AddBlockDialog({ models, pending, t, onClose, onAdd }: {
-  models: { id: string; name: string; description: string | null }[]; pending: boolean; t: T;
-  onClose: () => void; onAdd: (modelId: string, name: string) => void;
-}) {
-  const [modelId, setModelId] = useState("");
-  const chosen = modelId || models[0]?.id || "";
-  const [name, setName] = useState<string | null>(null);
-  const shown = name ?? models.find((m) => m.id === chosen)?.name ?? "";
-  return (
-    <Dialog open headerText={t("PORTAL_ADD_BLOCK")} onClose={onClose} style={{ width: "min(28rem, 90vw)" }}
-      footer={<Bar design="Footer" endContent={<>
-        <Button design="Emphasized" disabled={!chosen || !shown.trim() || pending} onClick={() => onAdd(chosen, shown.trim())}>{t("PORTAL_ADD")}</Button>
-        <Button design="Transparent" onClick={onClose}>{t("PORTAL_CANCEL")}</Button>
-      </>} />}>
-      {models.length === 0 ? <MessageStrip design="Information" hideCloseButton>{t("PORTAL_CATALOG_EMPTY_SUB")}</MessageStrip> : null}
-      <Form layout="S1 M1 L1 XL1">
-        <FormItem labelContent={<Label required>{t("PORTAL_PRODUCT")}</Label>}>
-          <Select onChange={(e) => { setModelId(e.detail.selectedOption.dataset.id ?? ""); setName(null); }}>
-            {models.map((m) => <Option key={m.id} data-id={m.id} selected={chosen === m.id} additionalText={m.description ?? undefined}>{m.name}</Option>)}
-          </Select>
-        </FormItem>
-        <FormItem labelContent={<Label required>{t("PORTAL_NAME")}</Label>}>
-          <Input value={shown} maxlength={200} onInput={(e) => setName(e.target.value)} />
-        </FormItem>
-      </Form>
-    </Dialog>
-  );
 }

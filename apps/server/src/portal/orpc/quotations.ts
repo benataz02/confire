@@ -18,6 +18,7 @@ import {
 } from "../projection.ts";
 import { quotationView, refOf, refZ, type QuotationRef } from "../../quotations/view.ts";
 import { bad, configureDraft, createDraft, deleteDraft, patchDraft } from "../../quotations/drafts.ts";
+import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
 import { quotationDocuments, quotationProgress, timelineEvents } from "../../quotations/timeline.ts";
 import {
   addComment, beasOf, fenced, lifecycleFor, move, sidesOf, stateOf, submit, withdraw,
@@ -62,17 +63,17 @@ const ownDrafts = (cardCode: string) => and(
 // --- the view --------------------------------------------------------------------------------------------
 
 
-/** A line as the customer may read it: the supplier's document fields (Settings → Portal, doc-fields.ts) say which
- *  of ItemCode, UnitPrice and LineTotal show; a hidden ItemCode is "" and the part code (U_CF_ItemCode, the item a
- *  configured line becomes) goes with it. The calculated price is the supplier's working figure, never shown. */
+/** The line fields a customer ever reads: what its own grid writes (PORTAL_LINE_FIELDS) and the line's place, kind
+ *  and money — a SAP line carries far more (costs, profit, warehouses' stock), which never leaves. */
+const LINE_FIELDS = new Set([...PORTAL_LINE_FIELDS, "LineNum", "LineType", "UnitPrice", "LineTotal", "U_CF_ItemCode"]);
+
+/** A line as the customer may read it: the allowlist above, then the supplier's document fields (Settings → Portal,
+ *  doc-fields.ts) say which of ItemCode, UnitPrice and LineTotal show; a hidden ItemCode is "" and the part code
+ *  (U_CF_ItemCode, the item a configured line becomes) goes with it. */
 function portalLine(l: DocLine, shows: (field: string) => boolean): DocLine {
-  const { U_CF_CalcPrice: _calc, U_CF_ItemCode: part, UnitPrice, LineTotal, ...rest } = l;
-  return {
-    ...rest, ItemCode: shows("ItemCode") ? l.ItemCode : "",
-    ...(shows("ItemCode") && part !== undefined ? { U_CF_ItemCode: part } : {}),
-    ...(shows("UnitPrice") && UnitPrice !== undefined ? { UnitPrice } : {}),
-    ...(shows("LineTotal") && LineTotal !== undefined ? { LineTotal } : {}),
-  };
+  const kept = Object.fromEntries(Object.entries(l).filter(([k]) => LINE_FIELDS.has(k)
+    && !(k === "U_CF_ItemCode" && !shows("ItemCode")) && !(k === "UnitPrice" && !shows("UnitPrice")) && !(k === "LineTotal" && !shows("LineTotal"))));
+  return { ...kept, ItemCode: shows("ItemCode") ? l.ItemCode : "", Quantity: l.Quantity } as DocLine;
 }
 
 /**
@@ -489,6 +490,8 @@ export const modelsRouter = {
     db.select({
       id: configModel.id, name: configModel.name, portalPricing: configModel.portalPricing,
       description: sql<string | null>`${configModel.definition}->>'description'`,
+      // the item a configured line of it is on
+      quoteItemCode: sql<string>`${configModel.definition}->'pricing'->>'quoteItemCode'`,
     })
       .from(configModel)
       .where(and(eq(configModel.tenantId, context.tenantId), eq(configModel.portal, true)))

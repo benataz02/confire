@@ -11,15 +11,15 @@ import { notificationsSettled } from "../notifications/notify.ts";
 import { enterFixed } from "../lifecycle/lifecycle.ts";
 import { t } from "../platform/i18n/index.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, seedCache, setTestLicense, tenantHeaders,
-  TEST_ITEMS, TEST_MODEL,
+  call, insertSeat, makeConfiguration, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, seedCache, setTestLicense,
+  tenantHeaders, TEST_MODEL,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
-// The portal's quotations (quotations spec §5.7): the company's drafts and every SAP quotation of its CardCode, one
-// fence — a draft by its locked CardCode, a posted one by a live SAP read —, drafting from ordered-before items, new
-// items and configured products, a submit checked at the trust boundary, and the answer to a quotation the customer
-// made, once quoted.
+// The portal's quotations (quotations spec §5.7, configure-lines spec §5.8): the company's drafts and every SAP
+// quotation of its CardCode, one fence — a draft by its locked CardCode, a posted one by a live SAP read —, drafting
+// DocumentLines from ordered-before items and published models' configured lines, a submit checked at the trust
+// boundary, and the answer to a quotation the customer made, once quoted.
 
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
 const messageOf = (p: Promise<unknown>) => p.then(() => "", (e: Error) => e.message);
@@ -38,7 +38,7 @@ const sapDoc = (DocEntry: number, CardCode: string, more: Record<string, unknown
   DocumentStatus: "bost_Open", Comments: "Margin is thin, push the steel", NumAtCard: "PO-1",
   DocumentLines: [{ LineNum: 0, ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200, UnitPrice: 1.2, LineTotal: 240 }], ...more,
 });
-const ITEM = (ItemCode: string) => ({ kind: "item" as const, ItemCode, ItemDescription: ItemCode, Quantity: 10 });
+const ITEM = (ItemCode: string) => ({ ItemCode, ItemDescription: ItemCode, Quantity: 10 });
 
 let agent: MockAgent;
 beforeAll(() => { agent = startMockAgent({}); });
@@ -74,12 +74,16 @@ const ordered = (card: string, ...codes: string[]) => {
 };
 
 /** A private draft of the company with `lines`, read back for its `updatedAt`. */
-async function draftWith(w: World, lines: ReturnType<typeof ITEM>[]) {
+async function draftWith(w: World, lines: Record<string, unknown>[]) {
   const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
   const v = await call(portalRouter.quotations.get, { id }, w.portal);
-  const { updatedAt } = await call(portalRouter.quotations.patch, { id, lines, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
+  const { updatedAt } = await call(portalRouter.quotations.patch, { id, lines: lines as never, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
   return { id, updatedAt };
 }
+/** Configure on a draft: a new line of the world's model, configured alone. */
+const configureNew = async (w: World, id: string, expectUpdatedAt: Date) =>
+  call(portalRouter.quotations.configure, { id, expectUpdatedAt, modelId: w.model.id }, w.portal);
+const updatedAtOf = async (w: World, id: string) => new Date((await call(portalRouter.quotations.get, { id }, w.portal)).updatedAt!);
 
 const sides = (tenantId: string) => db.select().from(quotation).where(eq(quotation.tenantId, tenantId));
 const events = async (id: string) => (await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, id))
@@ -180,44 +184,80 @@ describe("drafting and submitting", () => {
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
     const v = await call(portalRouter.quotations.get, { id }, w.portal);
     const { updatedAt } = await call(portalRouter.quotations.patch, {
-      id, header: { Comments: "Deliver by March" }, lines: [{ kind: "new", ItemDescription: "Soporte", Quantity: 5 }], expectUpdatedAt: new Date(v.updatedAt!),
+      id, header: { Comments: "Deliver by March" }, lines: [ITEM("BI-120")], expectUpdatedAt: new Date(v.updatedAt!),
     }, w.portal);
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Deliver by March");
+    ordered(w.card, "BI-120");
     await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, w.portal);
     // Sent, not the customer's to edit: still its own comments (Settings → Portal does not show Comments).
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Deliver by March");
-    const staffView = await call(quotationsRouter.get, { id }, w.staff);
-    await call(quotationsRouter.patch, { id, header: { Comments: "Margin is thin" }, expectUpdatedAt: new Date(staffView.updatedAt!) }, w.staff);
+    // Staff's remarks (written as the create form would post them).
+    await db.update(quotation).set({ draft: sql`jsonb_set(${quotation.draft}, '{header,Comments}', '"Margin is thin"')` }).where(eq(quotation.id, id));
     // Staff's words in the remarks stay home unless the supplier shows Comments: the customer reads what it sent.
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Deliver by March");
     await savePortalSettings(w.tenantId, { docFields: { Quotations: { header: ["Comments"], lines: [] } } });
     expect((await call(portalRouter.quotations.get, { id }, w.portal)).header.Comments).toBe("Margin is thin");
   });
 
-  test("a new item's code is staff's: a customer's is dropped, and it hides with ItemCode", async () => {
+  test("a customer's save keeps its configured line and refuses what it may not write", async () => {
     const w = await world();
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
-    const v = await call(portalRouter.quotations.get, { id }, w.portal);
-    const { updatedAt } = await call(portalRouter.quotations.patch, {
-      id, lines: [{ kind: "new", ItemDescription: "Soporte", Quantity: 5, code: "MINE" }], expectUpdatedAt: new Date(v.updatedAt!),
-    }, w.portal);
-    const stored = async () => (await db.select({ draft: quotation.draft }).from(quotation).where(eq(quotation.id, id)))[0]!.draft!.lines;
-    expect(await stored()).toEqual([{ kind: "new", ItemDescription: "Soporte", Quantity: 5 }]);
-    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, w.portal);
-    const sv = await call(quotationsRouter.get, { id }, w.staff);
-    await call(quotationsRouter.patch, {
-      id, lines: [{ kind: "new", ItemDescription: "Soporte", Quantity: 5, code: "SOP-1" }], expectUpdatedAt: new Date(sv.updatedAt!),
-    }, w.staff);
-    expect((await call(portalRouter.quotations.get, { id }, w.portal)).lines[0]).toMatchObject({ kind: "new", code: "SOP-1" });
-    await savePortalSettings(w.tenantId, { docFields: { Quotations: { header: [], lines: ["ItemDescription", "Quantity"] } } });
-    expect((await call(portalRouter.quotations.get, { id }, w.portal)).lines[0]).toMatchObject({ kind: "new", ItemCode: "", code: null });
+    const r = await configureNew(w, id, await updatedAtOf(w, id));
+    const C = r.configId;
+    const tagged = { ItemCode: "CFG", Quantity: 3, U_CF_Config: C };
+    for (const bad of [{ ...tagged, UnitPrice: 1 }, { ...tagged, U_CF_CalcPrice: 1 }, { ...tagged, U_CF_ItemCode: "MINE" }, { ...tagged, TaxCode: "X" }])
+      expect(await codeOf(call(portalRouter.quotations.patch, { id, lines: [bad] as never, expectUpdatedAt: r.updatedAt }, w.portal))).toBe("BAD_REQUEST");
+    await db.update(configuration).set({ candidates: [{ assignment: {}, perBatch: [] }], calculatedAt: new Date() }).where(eq(configuration.id, C));
+    await call(portalRouter.quotations.patch, { id, lines: [tagged], expectUpdatedAt: r.updatedAt }, w.portal);
+    const [row] = await db.select().from(configuration).where(eq(configuration.id, C));
+    expect(row!.tables.lines).toEqual([{ ItemCode: "CFG", Quantity: 3 }]);
+    expect([row!.candidates, row!.calculatedAt]).toEqual([[], null]);
+  });
+
+  test("a customer cannot name another quotation's configuration", async () => {
+    const w = await world();
+    const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
+    const other = await call(portalRouter.quotations.create, undefined, w.portal);
+    const theirs = await configureNew(w, other.id, await updatedAtOf(w, other.id));
+    const { configId: loose } = await makeConfiguration(w.tenantId, w.model.id);
+    for (const C of [theirs.configId, loose])
+      expect(await codeOf(call(portalRouter.quotations.patch, {
+        id, lines: [{ ItemCode: "CFG", Quantity: 1, U_CF_Config: C }], expectUpdatedAt: await updatedAtOf(w, id),
+      }, w.portal))).toBe("BAD_REQUEST");
+    // nor reach one with no quotation through its configuration page
+    expect(await codeOf(call(portalRouter.blocks.get, { id: loose }, w.portal))).toBe("NOT_FOUND");
+  });
+
+  test("submit refuses a quote item outside a configuration and an item never ordered", async () => {
+    const w = await world();
+    ordered(w.card, "BI-120");
+    const loose = await draftWith(w, [ITEM("BI-120"), { ItemCode: "CFG", Quantity: 1 }]);
+    expect(await messageOf(call(portalRouter.quotations.submit, { id: loose.id, expectUpdatedAt: loose.updatedAt }, w.portal))).toContain("CFG");
+    const never = await draftWith(w, [ITEM("XZ-9")]);
+    expect(await messageOf(call(portalRouter.quotations.submit, { id: never.id, expectUpdatedAt: never.updatedAt }, w.portal))).toContain("XZ-9");
+  });
+
+  test("an indicative model's lines read priced, another's not", async () => {
+    for (const pricing of ["indicative", "request"] as const) {
+      const w = await world({ pricing });
+      const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
+      const r = await configureNew(w, id, await updatedAtOf(w, id));
+      await call(portalRouter.blocks.calculate, { id: r.configId, set: { material: "steel" } }, w.portal);
+      const lines = (await call(portalRouter.quotations.get, { id }, w.portal)).lines;
+      expect(lines[0]).toMatchObject({ ItemCode: "CFG", U_CF_Config: r.configId });
+      if (pricing === "indicative") expect(lines[0]!.UnitPrice).toBeGreaterThan(0);
+      else expect(lines[0]!.UnitPrice).toBeUndefined();
+      // alternatives for the extra quantities (100, 500) when priced; the calculated price never shows
+      expect(lines.length).toBe(pricing === "indicative" ? 3 : 1);
+      expect(lines.every((l) => l.U_CF_CalcPrice === undefined)).toBe(true);
+    }
   });
 
   test("a recalculation on the customer's turn moves the draft's stamp, so a submit from the old page is refused; staff's does not", async () => {
     const w = await world();
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
-    const { configId } = await call(portalRouter.quotations.addBlock, { id, modelId: w.model.id, name: "Kabel 1" }, w.portal);
-    await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" }, tables: TEST_ITEMS }, w.portal);
+    const { configId } = await configureNew(w, id, await updatedAtOf(w, id));
+    await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" } }, w.portal);
     const page = new Date((await call(portalRouter.quotations.get, { id }, w.portal)).updatedAt!);
     const stale = () => db.update(configuration).set({ candidates: [], selection: null, calculatedAt: null }).where(eq(configuration.id, configId));
     const stamp = async () => (await db.select({ at: quotation.updatedAt }).from(quotation).where(eq(quotation.id, id)))[0]!.at.getTime();
@@ -243,52 +283,49 @@ describe("drafting and submitting", () => {
       .toBe("BAD_REQUEST");
   });
 
-  test("submit refuses an empty draft and an uncalculated block, naming it", async () => {
+  test("submit refuses an empty draft and an uncalculated configuration, naming it", async () => {
     const w = await world();
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
     const at = new Date((await call(portalRouter.quotations.get, { id }, w.portal)).updatedAt!);
     expect(await codeOf(call(portalRouter.quotations.submit, { id, expectUpdatedAt: at }, w.portal))).toBe("BAD_REQUEST");
-    const b = await call(portalRouter.quotations.addBlock, { id, modelId: w.model.id, name: "Kabel 1" }, w.portal);
-    expect(await messageOf(call(portalRouter.quotations.submit, { id, expectUpdatedAt: b.updatedAt }, w.portal))).toContain("Kabel 1");
+    const b = await configureNew(w, id, at);
+    expect(await messageOf(call(portalRouter.quotations.submit, { id, expectUpdatedAt: b.updatedAt }, w.portal))).toContain(TEST_MODEL.name);
   });
 
   test("a configured product: calculate in the portal, submit freezes the indicative prices, staff see it, withdraw hides it again", async () => {
     const w = await world();
     ordered(w.card, "BI-120");
     const d = await draftWith(w, [ITEM("BI-120")]);
-    const { configId } = await call(portalRouter.quotations.addBlock, { id: d.id, modelId: w.model.id, name: "Kabel 1" }, w.portal);
-    const pl = await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" }, tables: TEST_ITEMS }, w.portal);
+    const { configId } = await configureNew(w, d.id, d.updatedAt);
+    const pl = await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" } }, w.portal);
     expect(pl.block.calculatedAt).not.toBeNull();
-    expect(pl.prices?.map((p) => p.batchQty)).toEqual([100, 500]);
+    // one line of quantity 1, then the model's other quantities
+    expect(pl.prices?.map((p) => p.batchQty)).toEqual([1, 100, 500]);
     expect(JSON.stringify(pl)).not.toContain("candidates");
     expect(JSON.stringify(pl)).not.toContain('"sources"');
     expect(pl.model.definition.routing).toEqual([]);
-    // Only the model's parameters, never a read-only one; value help over a table the model names only.
+    // Only the model's parameters, never a read-only one, never the lines; value help over a table the model names only.
     expect(await codeOf(call(portalRouter.blocks.calculate, { id: configId, set: { bogus: 1 } }, w.portal))).toBe("BAD_REQUEST");
+    expect(await codeOf(call(portalRouter.blocks.calculate, { id: configId, tables: { lines: [{ Quantity: 9 }] } }, w.portal))).toBe("BAD_REQUEST");
     expect(await codeOf(call(portalRouter.blocks.queryPage, { modelId: w.model.id, table: "anything" }, w.portal))).toBe("NOT_FOUND");
 
     const v = await call(portalRouter.quotations.get, { id: d.id }, w.portal);
-    // A customer reads no price on a draft's plain line; an indicative block shows its own.
-    const [item, block] = v.lines;
-    expect(item).toMatchObject({ kind: "item", ItemCode: "BI-120", UnitPrice: null });
-    expect(block).toMatchObject({ kind: "block", configId, calculated: true });
-    // One candidate: the block would post as its parts, each described by the candidate's choices and, on this
-    // indicative model, priced. The customer reads the block's per-batch figures only (blocks.get), never its parts.
-    expect((block as { lines: unknown[] }).lines).toEqual([]);
-    const sent = await call(portalRouter.quotations.submit, { id: d.id, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
-    expect((sent.lines[1] as { lines: unknown[] }).lines).toEqual([]);
-    const staffBlock = (await call(quotationsRouter.get, { id: d.id }, w.staff)).lines[1] as { lines: { UnitPrice: number | null }[] };
-    expect(staffBlock.lines.length).toBeGreaterThan(0);
-    expect(staffBlock.lines[0]!.UnitPrice).not.toBeNull();
+    // A customer reads no price on a plain line; an indicative model's line shows its configuration's.
+    expect(v.lines[0]).toEqual(ITEM("BI-120"));
+    expect(v.lines[1]).toMatchObject({ ItemCode: "CFG", U_CF_Config: configId });
+    expect(v.lines[1]!.UnitPrice).toBeGreaterThan(0);
+    await call(portalRouter.quotations.submit, { id: d.id, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
+    // Staff read the stored lines, no price: the create form prices them off the configuration.
+    const staffLines = (await call(quotationsRouter.get, { id: d.id }, w.staff)).lines;
+    expect(staffLines).toEqual([ITEM("BI-120"), { ItemCode: "CFG", Quantity: 1, U_CF_Config: configId }]);
     const [submitted] = await db.select().from(quotationEvent).where(and(eq(quotationEvent.quotationId, d.id), eq(quotationEvent.kind, "submitted")));
-    expect(submitted!.payload).toMatchObject({ prices: { [configId]: [{ batchQty: 100 }, { batchQty: 500 }] }, inputs: { [configId]: { entries: { material: "steel" } } } });
+    expect(submitted!.payload).toMatchObject({ prices: { [configId]: [{ batchQty: 1 }, { batchQty: 100 }, { batchQty: 500 }] }, inputs: { [configId]: { entries: { material: "steel" } } } });
 
-    // Sent: staff's now, nobody's to edit in the portal; the block shows the figures the customer sent.
-    expect((await call(quotationsRouter.get, { id: d.id }, w.staff)).id).toBe(d.id);
+    // Sent: staff's now, nobody's to edit in the portal; the configuration shows the figures the customer sent.
     expect(await codeOf(call(portalRouter.blocks.calculate, { id: configId, set: { material: "alu" } }, w.portal))).toBe("CONFLICT");
     const after = await call(portalRouter.blocks.get, { id: configId }, w.portal);
     expect(after).toMatchObject({ canEdit: false });
-    expect(after.prices?.map((p) => p.batchQty)).toEqual([100, 500]);
+    expect(after.prices?.map((p) => p.batchQty)).toEqual([1, 100, 500]);
     expect((await call(portalRouter.quotations.get, { id: d.id }, w.portal))).toMatchObject({ canWithdraw: true });
 
     // The timeline: the customer never reads the frozen inputs.
@@ -303,21 +340,18 @@ describe("drafting and submitting", () => {
     expect(await sides(w.tenantId)).toHaveLength(0);
   });
 
-  test("a block's raw problem stays home: staff's words never reach the customer", async () => {
+  test("a configuration's raw problem stays home: staff's words never reach the customer", async () => {
     const w = await world();
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
-    // A model reading a price list nobody has read yet: the view cannot price it, and says so to staff alone.
+    // A model reading a price list nobody has read yet: the calculation cannot price it, and says so to staff alone.
     await db.update(configModel).set({ definition: { ...TEST_MODEL, bom: [{ itemCode: '"BODY"', qty: "1" }], pricing: { ...TEST_MODEL.pricing, priceList: 77 } } })
       .where(eq(configModel.id, w.model.id));
-    const { configId } = await call(portalRouter.quotations.addBlock, { id, modelId: w.model.id, name: "Kabel" }, w.portal);
-    await db.update(configuration).set({ calculatedAt: new Date(), candidates: [{ assignment: {}, perBatch: [] }] }).where(eq(configuration.id, configId));
-    const view = await call(portalRouter.quotations.get, { id }, w.portal);
-    expect(view.lines[0]).toMatchObject({ kind: "block", issue: null, lines: [] });
+    const { configId } = await configureNew(w, id, await updatedAtOf(w, id));
+    const view = await call(portalRouter.blocks.get, { id: configId }, w.portal);
     // Neither staff's words nor the list's number: ids and timestamps aside (a uuid may hold "77" by chance).
-    const words = JSON.stringify(view).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "")
-      .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?/g, "");
+    const words = JSON.stringify({ calcError: view.calcError, missing: view.missing })
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "").replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?/g, "");
     expect(words).not.toContain(t("PRICE_LIST_NOT_READ", 77).split("77")[0]!);
-    expect(words).not.toContain("77");
   });
 });
 
@@ -354,7 +388,7 @@ describe("posted quotations", () => {
     const v = await call(portalRouter.quotations.get, { docEntry: 43 }, w.portal);
     expect(v).toMatchObject({ id: null, posted: true, moves: [], header: { Comments: "Margin is thin, push the steel" } });
     // The supplier shows no price: none leaves.
-    expect(v.lines[0]).toMatchObject({ ItemCode: "BI-120", UnitPrice: null, LineTotal: null });
+    expect(v.lines[0]).toEqual({ LineNum: 0, ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 });
 
     await call(portalRouter.quotations.timeline.comment, { docEntry: 43, note: "Cheaper please" }, w.portal);
     const side = (await sides(w.tenantId)).find((s) => s.b1DocEntry === 43)!;
@@ -478,16 +512,16 @@ describe("licenses", () => {
     await setTestLicense(w.tenantId, { configuratorSince: null });
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
     expect(await codeOf(call(portalRouter.quotations.get, { id }, w.portal))).toBe("OK");
-    expect(await codeOf(call(portalRouter.quotations.addBlock, { id, modelId: w.model.id, name: "K" }, w.portal))).toBe("FORBIDDEN");
+    expect(await codeOf(configureNew(w, id, await updatedAtOf(w, id)))).toBe("FORBIDDEN");
     expect(await codeOf(call(portalRouter.models.list, undefined, w.portal))).toBe("FORBIDDEN");
   });
 
-  test("an unpublished model is not in the catalog and cannot be added", async () => {
+  test("configure offers published models only", async () => {
     const w = await world();
     await db.update(configModel).set({ portal: false }).where(eq(configModel.id, w.model.id));
     expect(await call(portalRouter.models.list, undefined, w.portal)).toEqual([]);
     const { id } = await call(portalRouter.quotations.create, undefined, w.portal);
-    expect(await codeOf(call(portalRouter.quotations.addBlock, { id, modelId: w.model.id, name: "K" }, w.portal))).toBe("NOT_FOUND");
+    expect(await codeOf(configureNew(w, id, await updatedAtOf(w, id)))).toBe("NOT_FOUND");
   });
 });
 

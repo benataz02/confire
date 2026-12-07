@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formState, itemsTable, propagate, type ModelDef, type ResolvedLookups, type Visual } from "@confire/config-engine";
+import { formState, propagate, type ModelDef, type ResolvedLookups, type Visual } from "@confire/config-engine";
 import {
   declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows,
 } from "./projection.ts";
@@ -24,7 +24,7 @@ const model: ModelDef = {
   bom: [{ itemCode: '"BODY"', qty: "1" }],
   routing: [{ resource: "SAW", setupMin: "1", runMinPerUnit: "1", ratePerHour: "60" }],
   tables: [{
-    key: "items", title: "Items", role: "items", basisExpr: "quantity * margin", map: { itemcode: "U_CF_ItemCode" },
+    key: "items", title: "Items", role: "calc",
     columns: [
       { key: "itemcode", label: "Code", type: "string", cell: { kind: "input" } },
       { key: "quantity", label: "Qty", type: "number", cell: { kind: "input" } },
@@ -45,7 +45,7 @@ const lookups: ResolvedLookups = {
   prices: { BODY: 3 },
 };
 
-const tables = { items: [{ itemcode: "X1", quantity: 2, unitprice: 99 }, { itemcode: "X2", quantity: 1, double: 50 }] };
+const tables = { items: [{ itemcode: "X1", quantity: 2 }, { itemcode: "X2", quantity: 1, double: 50 }], lines: [{ ItemCode: "CFG", Quantity: 99 }] };
 
 describe("toPortalModelDef", () => {
   const out = toPortalModelDef(model);
@@ -54,7 +54,7 @@ describe("toPortalModelDef", () => {
   test("keeps the form, drops every expression and everything that prices", () => {
     expect(out.parameters.map((p) => p.key)).toEqual(["grade", "secret", "locked"]);
     expect(out.structure).toEqual(model.structure);
-    for (const leak of ["grade_cost", "41 + 1", "visibleWhen", "quantity * 2", "quantity * margin", "U_CF_ItemCode", "BODY", "SAW", "unitCost", "catalog", "Z is out"])
+    for (const leak of ["grade_cost", "41 + 1", "visibleWhen", "quantity * 2", "BODY", "SAW", "unitCost", "catalog", "Z is out"])
       expect(json).not.toContain(leak);
     expect(out.computed).toEqual([]);
     expect(out.bom).toEqual([]);
@@ -88,7 +88,7 @@ describe("toPortalForm / toPortalLookups", () => {
     expect(pf.fields.grade).toMatchObject({ value: "A", required: true });
   });
 
-  test("tables arrive evaluated, declared columns only — a typed unit price stays home", () => {
+  test("tables arrive evaluated, declared columns only — the lines are the draft's, not a table here", () => {
     expect(pf.tables.items).toEqual([
       { itemcode: "X1", quantity: 2, double: 4 },
       { itemcode: "X2", quantity: 1, double: 50 }, // an override shows as its value
@@ -143,7 +143,7 @@ describe("toPortalPrices", () => {
 });
 
 describe("toPortalRows", () => {
-  test("a stored table goes out with its writable cells only: no override, no typed price", () => {
+  test("a stored table goes out with its writable cells only: no override, and never the lines' copy", () => {
     expect(toPortalRows(model, tables)).toEqual({ items: [{ itemcode: "X1", quantity: 2 }, { itemcode: "X2", quantity: 1 }] });
   });
 });
@@ -156,10 +156,9 @@ describe("tenant visuals stay home", () => {
     parameters: [{ key: "width", label: "Width", type: "number", ui: "input" }],
     structure: { sections: [{ key: "s", title: "S", groups: [
       { key: "g", title: "G", params: ["width", "hoja"] },
-      { key: "it", title: "Items", params: ["items"] },
     ] }] },
     computed: [{ key: "perSheet", expr: "hoja_piezas" }],
-    tables: [itemsTable()], constraints: [], bom: [], routing: [],
+    tables: [], constraints: [], bom: [], routing: [],
     pricing: { margin: 20, quoteItemCode: "Q", priceList: 1 },
     batchDefaults: [1],
     visuals: [{ key: "hoja", kind: "hera.sheetLayout", inputs: SHEET_INPUTS, ...over }],

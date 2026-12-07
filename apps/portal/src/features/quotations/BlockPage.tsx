@@ -136,7 +136,8 @@ export function BlockPage({ id }: { id: string }) {
               <FormItem labelContent={<Label showColon>{t("PORTAL_PRODUCT")}</Label>}>
                 <Text>{p.model.name}</Text>
               </FormItem>
-              <BatchField batches={batches} onChange={editable ? (next) => edit({ batches: next }) : undefined} />
+              <BatchField batches={batches} label={t(p.lineCount === 1 ? "PORTAL_EXTRA_QUANTITIES" : "PORTAL_EXTRA_MULTIPLIERS")}
+                onChange={editable ? (next) => edit({ batches: next }) : undefined} />
             </FormGroup>
           </Form>
         </ObjectPageSection>,
@@ -145,7 +146,6 @@ export function BlockPage({ id }: { id: string }) {
           readOnly: !editable, querySource: { modelId: p.block.modelId },
           onChange: (key, v) => edit(v === undefined ? { unset: [key] } : { set: { [key]: v } }),
           rows: tables, onRowsChange: editable ? (key, rows) => edit({ tables: { [key]: rows } }) : undefined,
-          batches,
         }),
         // Only a model set to show indicative prices has any, and only until the quotation is posted (then SAP's).
         !!p.prices && (

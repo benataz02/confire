@@ -9,13 +9,20 @@ import { formatDate, formatNumber, parseIsoDate } from "@confire/ui/format/forma
 import { orpc } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 
-// Add item on a portal quotation (quotations spec §5.7): only what the company has ordered before, read live from
-// SAP (no retry: a down agent says so at once and costs this dialog only). Search, pick one, set the quantity, Add.
-// Submit checks every item again on the server.
+// Add line on a portal quotation (configure-lines spec §5.8): what the company has ordered before, read live from SAP
+// (no retry: a down agent says so at once and costs this dialog only), and the supplier's published products, each a
+// line of its item to configure. Search, pick one, set the quantity, Add — a product goes straight to its
+// configuration. Submit checks every item again on the server.
 
 export type Picked = { ItemCode: string; ItemDescription: string; Quantity: number };
 
-export function OrderedBeforeDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (item: Picked) => void }) {
+export function OrderedBeforeDialog({ models, onClose, onAdd, onModel }: {
+  /** the published products: their item, configured */
+  models: { id: string; name: string; quoteItemCode: string }[];
+  onClose: () => void;
+  onAdd: (item: Picked) => void;
+  onModel: (modelId: string) => void;
+}) {
   const i18n = useI18n();
   const t = (k: string, ...a: string[]) => i18n.getText(k, ...a);
   const items = useQuery({ ...orpc.orderedBefore.queryOptions(), retry: false });
@@ -24,11 +31,16 @@ export function OrderedBeforeDialog({ onClose, onAdd }: { onClose: () => void; o
   const [qty, setQty] = useState<string | null>(null);
   const q = search.trim().toLowerCase();
   const shown = (items.data ?? []).filter((i) => !q || i.ItemCode.toLowerCase().includes(q) || i.ItemDescription.toLowerCase().includes(q));
+  const products = models.filter((m) => !q || m.name.toLowerCase().includes(q) || m.quoteItemCode.toLowerCase().includes(q));
   const picked = items.data?.find((i) => i.ItemCode === code);
+  const product = models.find((m) => `model:${m.id}` === code);
   // The last order's quantity until the customer types another.
   const quantity = Number(qty ?? picked?.lastQuantity ?? 1);
-  const ok = !!picked && Number.isFinite(quantity) && quantity > 0;
-  const add = () => { if (ok) onAdd({ ItemCode: picked.ItemCode, ItemDescription: picked.ItemDescription, Quantity: quantity }); };
+  const ok = (!!picked && Number.isFinite(quantity) && quantity > 0) || !!product;
+  const add = () => {
+    if (product) onModel(product.id);
+    else if (ok && picked) onAdd({ ItemCode: picked.ItemCode, ItemDescription: picked.ItemDescription, Quantity: quantity });
+  };
 
   return (
     <Dialog open headerText={t("PORTAL_ADD_ITEM_TITLE")} onClose={onClose} style={{ width: "min(36rem, 95vw)" }}
@@ -51,12 +63,18 @@ export function OrderedBeforeDialog({ onClose, onAdd }: { onClose: () => void; o
         {items.isPending ? <BusyIndicator active delay={0} style={{ width: "100%", padding: "2rem 0" }} />
         : items.error ? (
           <IllustratedMessage name="ErrorScreen" design="Dialog" titleText={t("PORTAL_ADD_ITEM_UNREAD")} subtitleText={items.error.message} />
-        ) : !items.data.length ? (
+        ) : !items.data.length && !models.length ? (
           <IllustratedMessage name="NoEntries" design="Dialog" titleText={t("PORTAL_ADD_ITEM_NONE")} subtitleText={t("PORTAL_ADD_ITEM_NONE_SUB")} />
         ) : (
           <List selectionMode="Single" accessibleName={t("PORTAL_ADD_ITEM_TITLE")} style={{ maxHeight: "50vh", overflow: "auto" }}
             noDataText={t("PORTAL_ADD_ITEM_NO_MATCH")}
             onSelectionChange={(e) => { setCode((e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.code ?? null); setQty(null); }}>
+            {products.map((m) => (
+              <ListItemStandard key={`model:${m.id}`} data-code={`model:${m.id}`} selected={code === `model:${m.id}`}
+                description={m.quoteItemCode} additionalText={t("PORTAL_CONFIGURED_PRODUCT")}>
+                {m.name}
+              </ListItemStandard>
+            ))}
             {shown.map((i) => {
               const d = parseIsoDate(i.lastDate);
               return (

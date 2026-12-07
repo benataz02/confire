@@ -231,7 +231,8 @@ export async function adoptPosted(
     let id = ins?.id;
     if (ins) {
       const actor = { userId, side: "internal" as const };
-      await append(tx, { tenantId, quotationId: ins.id, kind: "created", actor });
+      // Confire's own post: made by staff, its history staff's until the `quoted` move (a SAP-made one's as it was).
+      await append(tx, { tenantId, quotationId: ins.id, kind: "created", actor, ...(o.quoted ? { visibility: "internal" as const } : {}) });
       // Posted from Confire's create form (quotations/post.ts): its `quoted` move, as posting a draft writes it.
       if (o.quoted) notify = await append(tx, {
         tenantId, quotationId: ins.id, kind: "moved", actor,
