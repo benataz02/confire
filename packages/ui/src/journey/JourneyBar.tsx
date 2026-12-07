@@ -5,7 +5,7 @@ import { useUiI18n } from "../i18n.ts";
 import { stepIcon, stepLabel } from "../timeline/stepView.ts";
 import { ringOf, type JourneyNext, type Ring, type Side } from "./ring.ts";
 
-// A configuration's progress (lifecycle spec 2026-11-29): its lifecycle's steps (journeyOf's labels: no lost
+// A quotation's progress (quotations spec §5.4): its lifecycle's steps (journeyOf's labels: no lost
 // step, no reclamation) as icon nodes joined by a line, the page header's progress bar. UI5 has nothing
 // for a read-only step display (Wizard is for input), so this draws it, every colour a theme variable. The
 // server decides `step` and `next` (journeyOf); `side` is the reader's, and the current node's ring says

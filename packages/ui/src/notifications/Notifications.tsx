@@ -3,11 +3,11 @@ import {
   Bar, BusyIndicator, Button, Label, MessageStrip, NotificationList, NotificationListItem, ResponsivePopover, Switch,
   Table, TableCell, TableGroupRow, TableHeaderCell, TableHeaderRow, TableRow, Text,
 } from "@ui5/webcomponents-react";
-import { ago } from "../format/format.ts";
 import { useUiI18n } from "../i18n.ts";
 import { toast } from "../feedback/toast.ts";
 import { stepLabel } from "../timeline/stepView.ts";
 import type { NotificationItem, NotificationSetting, NotificationsApi, Preference } from "./api.ts";
+import { footnotesOf, quotationOf } from "./labels.ts";
 
 // The bell and the Notifications page (spec docs/superpowers/specs/2026-10-22-notifications-design.md
 // §7, §10), for both apps. The data source is injected like UiSource: each app passes its own
@@ -45,15 +45,16 @@ const DOC: Record<string, string> = {
 /** The bell's text: the type's title over the row's snapshotted params, in the reader's language.
  *  Placeholders: {0} who acted, {1} the quotation's number (none for a draft), {2} the company, {3} the
  *  document number, {4} the document's name (`params.entity`, in the shells' words), {5} the step a move went
- *  to (the supplier's label, else its words in the shells' bundle), {6} a license switched on
- *  (`<prefix>_<LICENSE>`). */
+ *  to (its words in the shells' bundle), {6} a license switched on (`<prefix>_<LICENSE>`), {7} the quotation
+ *  as words ("Quotation 1234", "Draft quotation"). */
 function titleOf(n: NotificationItem, getText: GetText, uiText: GetText) {
   const p = n.params;
   const s = (v: string | number | null | undefined) => (v == null ? "" : String(v));
   const doc = typeof p.entity === "string" && DOC[p.entity] ? uiText(DOC[p.entity]!) : s(p.entity);
-  const step = typeof p.step === "string" ? stepLabel({ key: p.step, label: typeof p.stepLabel === "string" ? p.stepLabel : null }, uiText) : "";
+  const step = typeof p.step === "string" ? stepLabel({ key: p.step }, uiText) : "";
   const license = typeof p.license === "string" ? getText(`${textKey(n.type)}_${p.license.toUpperCase()}`) : "";
-  return getText(`${textKey(n.type)}_TITLE`, s(p.actorName), s(p.quotationNum), s(p.companyName), s(p.docNum), doc, step, license).replace(/\s+/g, " ").trim();
+  return getText(`${textKey(n.type)}_TITLE`, s(p.actorName), s(p.quotationNum), s(p.companyName), s(p.docNum), doc, step, license,
+    s(quotationOf(n, uiText))).replace(/\s+/g, " ").trim();
 }
 
 /** The bell's popover: newest first, an item opens its page (and is read), its close button deletes
@@ -70,6 +71,7 @@ export function NotificationsPopover({ api, opener, open, onClose, getText, onNa
   onSettings: () => void;
 }) {
   const ui = useUiI18n();
+  const uiText: GetText = (k, ...a) => ui.getText(k, ...a);
   const qc = useQueryClient();
   const list = useQuery({ queryKey: LIST, queryFn: () => api.list(), enabled: open });
   const rows = list.data ?? [];
@@ -127,12 +129,9 @@ export function NotificationsPopover({ api, opener, open, onClose, getText, onNa
             if (n) dismiss.mutate(n.id);
           }}>
           {rows.map((n) => (
-            <NotificationListItem key={n.id} data-id={n.id} titleText={titleOf(n, getText, (k, ...a) => ui.getText(k, ...a))} read={n.read} showClose
+            <NotificationListItem key={n.id} data-id={n.id} titleText={titleOf(n, getText, uiText)} read={n.read} showClose
               wrappingType="Normal" state={STATE[n.type] ?? "None"}
-              footnotes={<>
-                <Label>{String(n.params.companyName ?? n.params.cardCode ?? "")}</Label>
-                <Label>{ago(n.createdAt)}</Label>
-              </>}>
+              footnotes={<>{footnotesOf(n, uiText).map((f, i) => <Label key={i}>{f}</Label>)}</>}>
               {String(n.params.note ?? n.params.fileName ?? "")}
             </NotificationListItem>
           ))}

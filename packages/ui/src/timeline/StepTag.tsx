@@ -4,7 +4,7 @@ import type { StepColor } from "@confire/db/lifecycle";
 import { useUiI18n } from "../i18n.ts";
 import { stepLabel, type StepView } from "./stepView.ts";
 
-// The two ways both apps draw a configuration's step, each in the step's own colour (stepColor): UI5's
+// The two ways both apps draw a quotation's step, each in the step's own colour (stepColor): UI5's
 // indication colours, which ObjectStatus names Indication01–20 and Tag Set1/Set2 × colorScheme 1–10.
 // Apart from stepView.ts because UI5 needs a DOM.
 
@@ -14,7 +14,7 @@ const indication = (c: StepColor) => `Indication${String(c).padStart(2, "0")}`;
 export function StepCell({ step }: { step: (StepView & { label?: string }) | undefined }) {
   const ui = useUiI18n();
   if (!step) return null;
-  const text = stepLabel(step, (k) => ui.getText(k));
+  const text = step.label ?? stepLabel(step, (k) => ui.getText(k));
   return (
     // Only an inverted ObjectStatus draws Indication11–20.
     <ObjectStatus inverted state={indication(step.color) as ObjectStatusPropTypes["state"]}>{text}</ObjectStatus>

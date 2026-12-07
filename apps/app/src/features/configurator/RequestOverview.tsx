@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListItemStandard, Modals, SelectDialog, ToolbarButton } from "@ui5/webcomponents-react";
-import { ProjectOverview } from "@confire/ui/project/ProjectOverview.tsx";
+import { QuotationOverview } from "@confire/ui/quotation/QuotationOverview.tsx";
 import { uploadFile } from "@confire/ui/files.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { PageBreadcrumbs } from "@confire/ui/shell/PageBreadcrumbs.tsx";
@@ -74,7 +74,7 @@ export function RequestOverview({ id }: { id: string }) {
 
   return (
     <>
-    <ProjectOverview side="internal" title={name}
+    <QuotationOverview side="internal" title={name}
       subtitle={t("CONFIG_REQUEST_SUB", request.cardName, request.assigneeName ? t("CONFIG_ASSIGNED", request.assigneeName) : t("CONFIG_NOT_ACCEPTED"))}
       breadcrumbs={<PageBreadcrumbs items={[{ text: t("NAV_REQUESTS"), to: "/requests" }]} current={name} />}
       step={v.stepView}

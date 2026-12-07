@@ -7,7 +7,7 @@ import { useCanOpen } from "@confire/ui/shell/EntityLink.tsx";
 import { formatNumber, formatValue } from "@confire/ui/format/format.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { money } from "@confire/ui/format/money.ts";
-import { ProjectTimeline, type TimelineEvent } from "@confire/ui/timeline/ProjectTimeline.tsx";
+import { QuotationTimeline, type TimelineEvent } from "@confire/ui/timeline/QuotationTimeline.tsx";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { useI18n } from "../../../i18n.ts";
 import { orpc, useCurrency } from "../../../orpc.ts";
@@ -317,7 +317,7 @@ function HistoryCard({ configId, out, here }: { configId: string; out: { events:
   const currency = useCurrency();
   return (
     <Card>
-      <ProjectTimeline events={(out?.events ?? []).slice(-5)} side="internal" currency={currency} />
+      <QuotationTimeline events={(out?.events ?? []).slice(-5)} side="internal" currency={currency} />
       {here ? null : (
         <div style={{ padding: "0.5rem 1rem 0.75rem" }}>
           <Link onClick={() => open({ to: `/configurations/${configId}` })}>{i18n.getText("ASSISTANT_CARD_OPEN_CONFIG")}</Link>

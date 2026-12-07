@@ -15,8 +15,8 @@ import { stepInfo, stepState, type Lifecycle, type Step, type StepState } from "
 import { chaptersOf, isDocMove, mergeEntries, oneToOne, type Chapter, type Entry } from "./chapters.ts";
 import { stepIcon, stepLabel } from "./stepView.ts";
 
-// A project's timeline (spec §8), for both apps: one merged, time-ordered feed of the project's
-// events and the SAP documents its quotations became, one entry per document (mergeEntries), and its
+// A quotation's timeline (quotations spec §5.6, §5.7), for both apps: one merged, time-ordered feed of the
+// quotation's events and the SAP documents it became, one entry per document (mergeEntries), and its
 // comment box (TimelineComposer). Props-driven — each app passes its own data and its own comment and
 // upload calls; the fence is the server's (the portal is sent external events only), nothing here hides a secret.
 
@@ -57,13 +57,14 @@ const KIND: Record<string, { title: string; icon: string }> = {
   created: { title: "UI_EVT_CREATED", icon: "add-document" },
   comment: { title: "UI_EVT_COMMENT", icon: "comment" },
   file: { title: "UI_EVT_FILE", icon: "attachment" },
-  // Staff only: the event is internal, so the portal is never sent it.
-  assigned: { title: "UI_EVT_ASSIGNED", icon: "employee" },
+  // A customer's draft sent to the supplier, or taken back (they flip `client_private`; not moves).
+  submitted: { title: "UI_EVT_SUBMITTED", icon: "paper-plane" },
+  withdrawn: { title: "UI_EVT_WITHDRAWN", icon: "undo" },
   // A sales document Confire sent (document-mail spec §5.8); its title is built below.
   document_sent: { title: "UI_EVT_DOC", icon: "email" },
 };
-/** A `moved` event's payload (pipelines spec §5.5): a quotation's when `to` is quoted, a SAP or Beas
- *  document's when `by` is sap. */
+/** A `moved` event's payload: the SAP quotation's when `to` is quoted, a SAP or Beas document's when `by` is
+ *  sap. */
 type Moved = { to: string; from: string; by: "staff" | "client" | "sap"; entity?: string; docEntry?: number; docNum?: number | null; docDate?: string; value?: number; mode?: string };
 
 /** `document_sent`'s payload. `error` reaches staff only: the server drops it for the portal. */
@@ -108,7 +109,7 @@ const tipVars = (tip: string, internal?: string) => ({
   "--cf-tip": JSON.stringify(tip), ...(internal ? { "--cf-internal": JSON.stringify(internal) } : {}),
 }) as CSSProperties;
 
-export function ProjectTimeline({
+export function QuotationTimeline({
   events, loading, error, documents, documentsError, side, currency, onOpenDocument, canPreview, lifecycle, chapters, entryActions,
 }: {
   events: TimelineEvent[] | undefined;
@@ -125,7 +126,7 @@ export function ProjectTimeline({
   /** a Preview of each document's SAP print layout, through the app's source — only for a reader the
    *  server lets print (any seat on the portal, admins internally) */
   canPreview?: boolean;
-  /** the configuration's lifecycle: what a move into each step means */
+  /** the quotation's lifecycle (lifecycleOf): each step's colour and icon on its moves */
   lifecycle?: Lifecycle;
   /** group entries into the progress bar's chapters (journeyOf's labels) */
   chapters?: Step[];
@@ -154,28 +155,21 @@ export function ProjectTimeline({
 
   const t = (k: string) => i18n.getText(k);
   const label = (key: string) => stepLabel({ key }, t);
-  /** What a move says: a quotation sent, a document posted, or who moved it where (spec §5.5). */
+  /** What a move says: the quotation posted, a document posted, the customer's answer, or who moved it where. */
   const moveLook = (m: Moved): Look => {
-    const info = lifecycle ? stepInfo(lifecycle, m.to) : null;
-    const state = info ? stepState(lifecycle!, m.to) : "Information";
-    const icon = stepIcon(info ?? { key: m.to });
+    const state = lifecycle && stepInfo(lifecycle, m.to) ? stepState(lifecycle, m.to) : "Information";
+    const icon = stepIcon({ key: m.to });
     const own = (title: string, look: Partial<Look> = {}) => ({ title, icon, state, ...look });
     if (m.to === "quoted" && m.docEntry !== undefined)
       return own(i18n.getText(m.mode === "updated" ? "UI_QUOTE_UPDATED" : "UI_QUOTE_SENT", m.docNum == null ? "" : String(m.docNum)).replace(/\s+/g, " "));
     if (m.by === "sap") return m.from === "reclamation" ? own(t("UI_EVT_RECLAMATION_CLOSED"), { icon: "accept" }) : own(docName(m.entity ?? "", m.docNum ?? m.docEntry ?? 0));
-    if (m.by === "client") {
-      // Out of quoted, the client answered the quote: forward is a yes, back (or a lost step) a no.
-      if (m.from === "quoted") {
-        const yes = !!info && info.outcome !== "lost" && info.index > stepInfo(lifecycle!, "quoted")!.index;
-        return yes ? own(t(side === "external" ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), { icon: "approvals", state: "Positive" })
-          : own(t(side === "external" ? "UI_EVT_DECLINED_YOU" : "UI_EVT_DECLINED_QUOTE"), { icon: "cancel", state: "Critical" });
-      }
-      if (info?.turn === "client") return own(t("UI_EVT_WITHDRAWN"), { icon: "undo", state: "None" });
-      return own(label(m.to), { icon: "paper-plane" });
-    }
-    // Staff took a quoted configuration back to change it; the next quote updates the quotation.
-    if (m.from === "quoted" && info?.outcome !== "lost") return own(t("UI_EVT_REOPENED"), { icon: "edit", state: "Information" });
-    if (info && !info.fixed && info.turn === "client") return own(t("UI_STEP_CHANGES"));
+    // The customer answers a posted quotation: accepted, or changes asked for (back to draft). Staff may record
+    // the customer's yes too.
+    const yours = m.by === "client" && side === "external";
+    if (m.to === "accepted") return own(t(yours ? "UI_EVT_ACCEPTED_YOU" : "UI_EVT_ACCEPTED"), { icon: "approvals", state: "Positive" });
+    if (m.by === "client") return own(t(yours ? "UI_EVT_CHANGES_YOU" : "UI_EVT_CHANGES"), { icon: "edit", state: "Critical" });
+    // Staff took a quoted quotation back to change it; Update sends the change to SAP.
+    if (m.from === "quoted" && m.to === "draft") return own(t("UI_EVT_REOPENED"), { icon: "edit", state: "Information" });
     return own(label(m.to));
   };
 
@@ -198,7 +192,6 @@ export function ProjectTimeline({
     const entity = x.kind === "doc" ? x.d.entity : sent?.entity ?? step?.entity;
     const title = m ? look.title
       : x.kind === "doc" || sent ? name
-      : e?.kind === "assigned" ? i18n.getText("UI_EVT_ASSIGNED", (e.payload as { assigneeName?: string } | null)?.assigneeName ?? "")
       : e?.kind === "created" && (e.payload as { via?: string } | null)?.via === "assistant" ? i18n.getText("UI_EVT_CREATED_ASSISTANT")
       : e?.kind === "created" && (e.payload as { via?: string } | null)?.via === "mcp" ? i18n.getText("UI_EVT_CREATED_MCP")
       : e && KIND[e.kind] ? i18n.getText(look.title) : look.title;
@@ -277,9 +270,9 @@ export function ProjectTimeline({
   );
 }
 
-export type ProjectTimelineProps = Parameters<typeof ProjectTimeline>[0];
+export type QuotationTimelineProps = Parameters<typeof QuotationTimeline>[0];
 
-/** A project's comment box: a note, staff's internal-only toggle, and a file. ProjectOverview keeps it in
+/** A quotation's comment box: a note, staff's internal-only toggle, and a file. QuotationOverview keeps it in
  *  the page's floating footer, so it stays in view however far the timeline scrolls. */
 export function TimelineComposer({ side, onComment, onUpload, look }: {
   /** who is writing — the internal side gets the internal-only toggle */
@@ -338,7 +331,7 @@ export function TimelineComposer({ side, onComment, onUpload, look }: {
             </FileUploader>
           ) : null}
           {side === "internal" ? (
-            // Off by default: a comment or file on a client's request is for the client unless said otherwise.
+            // Off by default: a comment or file on a customer's quotation is for the customer unless said otherwise.
             <ToggleButton design="Transparent" icon="locked" pressed={internalOnly} disabled={posting}
               tooltip={i18n.getText("UI_INTERNAL_TOGGLE")} onClick={() => setInternalOnly((v) => !v)} />
           ) : null}

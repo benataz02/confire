@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator, Button, MessageStrip, Modals, Text, ToolbarButton } from "@ui5/webcomponents-react";
-import { ProjectOverview } from "@confire/ui/project/ProjectOverview.tsx";
+import { QuotationOverview } from "@confire/ui/quotation/QuotationOverview.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
-import type { TimelineEvent } from "@confire/ui/timeline/ProjectTimeline.tsx";
+import type { TimelineEvent } from "@confire/ui/timeline/QuotationTimeline.tsx";
 import { confirm, promptNote } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { formatDate, parseIsoDate } from "@confire/ui/format/format.ts";
@@ -148,7 +148,7 @@ function ProjectPage({ id }: { id: string }) {
   const work = buyer && (next === "finish" || next === "changes") ? next : null;
 
   return (
-    <ProjectOverview side="external" title={p.project.name} subtitle={p.model.name}
+    <QuotationOverview side="external" title={p.project.name} subtitle={p.model.name}
       breadcrumbs={<PageBreadcrumbs items={[{ text: t("PORTAL_PROJECTS"), to: "/requests" }]} current={p.project.name} />}
       step={p.stepView}
       actions={

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { TextArea, type TextAreaDomRef } from "@ui5/webcomponents-react";
 
-// The chat box both apps write in — the assistant's and a client project's comments — as ChatGPT's:
+// The chat box both apps write in — the assistant's and a quotation's comments — as ChatGPT's:
 // one row (leading buttons, the field, trailing buttons) while the text fits on it; once it does not,
 // the text takes the box's whole width and the buttons drop to a row under it, and it goes back
 // when the text fits again. The field grows a row per line to 8, then scrolls. Enter sends,

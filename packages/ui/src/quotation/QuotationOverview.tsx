@@ -6,27 +6,29 @@ import { JourneyBar } from "../journey/JourneyBar.tsx";
 import type { JourneyNext, Side } from "../journey/ring.ts";
 import { StepTag } from "../timeline/StepTag.tsx";
 import type { StepView } from "../timeline/stepView.ts";
-import { ProjectTimeline, TimelineComposer, type ProjectTimelineProps, type TimelineComposerProps } from "../timeline/ProjectTimeline.tsx";
+import { QuotationTimeline, TimelineComposer, type QuotationTimelineProps, type TimelineComposerProps } from "../timeline/QuotationTimeline.tsx";
 import { chaptersOf, mergeEntries, stepDates } from "../timeline/chapters.ts";
 
-// A client request's page, in both apps (client-project-page spec, "The project page"): the title and
-// its actions, the progress bar as the header, the timeline in chapters as the content and its comment
-// box as the floating footer. A DynamicPage, not an ObjectPage: Fiori's object page is an object in
-// sections, and this page is one thing — the conversation. Props-driven like ProjectTimeline: each
-// app's route passes its data, texts and calls.
+// A quotation's progress and conversation, in both apps (client-project-page spec, "The project page";
+// quotations spec §5.8): the title and its actions, the progress bar as the header, the timeline in chapters
+// as the content and its comment box as the floating footer. A DynamicPage, not an ObjectPage: the form (header
+// and lines, QuotationLines) is the object; this page is one thing — the conversation. Props-driven like
+// QuotationTimeline: each app's route passes its data, texts and calls. A page that wants the form and the
+// conversation in one ObjectPage composes JourneyBar, QuotationTimeline and TimelineComposer itself.
 
-export function ProjectOverview({ side, title, subtitle, breadcrumbs, step, actions, journey, timeline }: {
+export function QuotationOverview({ side, title, subtitle, breadcrumbs, step, actions, journey, timeline }: {
   side: Side;
-  /** the project's name, and the line under it (the portal: the model; staff: client and assignee) */
+  /** the quotation's name ("Quotation 1234", "Draft 6 Dec 2026"), and the line under it (staff: the customer
+   *  and the sales employee; the portal: the customer's reference) */
   title: string; subtitle: string;
   /** a PageBreadcrumbs: a slot, so an element that forwards `slot` */
   breadcrumbs: ReactElement;
   /** One tag, the step alone: the quote's answer is the progress bar's next step and a timeline entry. */
   step: StepView;
-  /** ToolbarButtons; the configuration's comes first */
+  /** ToolbarButtons */
   actions: ReactNode;
   journey: { step: number; next: JourneyNext; labels: Step[]; nextText: string; ariaLabel: string };
-  timeline: Omit<ProjectTimelineProps, "chapters"> & Omit<TimelineComposerProps, "side">;
+  timeline: Omit<QuotationTimelineProps, "chapters"> & Omit<TimelineComposerProps, "side">;
 }) {
   const page = useRef<DynamicPageDomRef>(null);
   const { onComment, onUpload, ...feed } = timeline;
@@ -116,7 +118,7 @@ export function ProjectOverview({ side, title, subtitle, breadcrumbs, step, acti
         </DynamicPageHeader>
       }>
       <div style={{ minHeight: pinned ? undefined : `calc(100% + ${headerHeight + 12}px)` }}>
-        <ProjectTimeline {...feed} chapters={journey.labels} />
+        <QuotationTimeline {...feed} chapters={journey.labels} />
       </div>
     </DynamicPage>
   );

@@ -10,13 +10,13 @@ type Utils = RouterUtils<Client>;
  * Everything the shells read and write, handed in by the app that renders them (portal spec §15
  * P1: the data-source seam). It is shaped as the internal router's own client and query utils on
  * purpose: the query keys stay the app's, so the app's own cache writes still land —
- * QuoteCreatePage seeds `entities.one`, the B1 list's refresh writes `entities.metadata`. Another
+ * a page may seed `entities.one`, the B1 list's refresh writes `entities.metadata`. Another
  * app plugs in by building an object of this shape over its own procedures.
  */
 export type UiSource = {
   client: {
     entities: Pick<Client["entities"], "rows" | "neighbor" | "print">;
-    /** The configurator's value help pages here. The portal plugs its own `projects.queryPage` in. */
+    /** The configurator's value help pages here. The portal plugs its own `blocks.queryPage` in. */
     configs: Pick<Client["configs"], "queryPage">;
     /** Live Beas reads for a `beas` value-help source — the staff app's model builder only. */
     masterdata?: Pick<Client["masterdata"], "queryPage">;

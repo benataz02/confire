@@ -1,14 +1,14 @@
-import type { TimelineDoc, TimelineDocuments, TimelineEvent } from "./ProjectTimeline.tsx";
+import type { TimelineDoc, TimelineDocuments, TimelineEvent } from "./QuotationTimeline.tsx";
 import { parseIsoDate } from "../format/format.ts";
 import { FIXED_DOC } from "./stepView.ts";
 
-// The timeline's entries and chapters (client-project-page spec, "Chapters"; pipelines spec §5.4): pure,
+// The timeline's entries and chapters (client-project-page spec, "Chapters"; quotations spec §5.4): pure,
 // so the rules are tested without a browser. A chapter is a step of the progress bar (`keys`); entries are
 // walked oldest first under a running step that only moves forward, so rework, a withdraw or a declined
 // quote never repeats a chapter.
 
 /** One line of the feed. A quotation is its move into `quoted`, and an order, work order, delivery or
- *  invoice that moved the configuration is its `moved` event (`by: "sap"`), each with the SAP document when
+ *  invoice that moved the quotation is its `moved` event (`by: "sap"`), each with the SAP document when
  *  the fenced read found it (`doc`, for Open and Preview); any other SAP document is its own entry. Each
  *  carries the `document_sent` that mailed it (`sent`), so a document is one entry. */
 export type Entry =
@@ -30,14 +30,14 @@ const DOC_KEY: Record<string, string> = Object.fromEntries(
 );
 const dayEnd = (iso: string | undefined) => { const day = parseIsoDate(iso ?? "")?.getTime(); return day ? day + DAY - 1 : undefined; };
 
-/** The configuration's events and its SAP documents as one feed, oldest first, one entry per document: the
+/** The quotation's events and its SAP documents as one feed, oldest first, one entry per document: the
  *  SAP row of a quotation would repeat its move into `quoted`, and a mailed document folds its
  *  `document_sent` in (a quotation's into the latest `quoted` at or before the send, as a re-quote in place
- *  sends again). A revision is not shown: the configuration page has the inputs, the conversation is what
+ *  sends again). A block's revision is not shown: its configuration page has the inputs, the conversation is what
  *  was said. A document nobody mailed has a posting date, not a time: it sorts after its day's events. */
 export function mergeEntries(events: TimelineEvent[] | undefined, documents: TimelineDocuments | undefined): Entry[] {
   const quotations = new Map((documents?.quotations ?? []).map((q) => [q.quotation.docEntry, q.quotation]));
-  // By entity and DocEntry: an order two of the configuration's quotations went into is one entry.
+  // By entity and DocEntry: an order two of the quotation's SAP quotations (a re-quote) went into is one entry.
   const docs = new Map<string, Entry & { kind: "doc" }>();
   for (const d of (documents?.quotations ?? []).flatMap((q) => q.chain))
     docs.set(`${d.entity}:${d.docEntry}`, { at: dayEnd(d.docDate) ?? 0, kind: "doc", d }); // local day's end; unparsable: first
@@ -79,10 +79,10 @@ export function mergeEntries(events: TimelineEvent[] | undefined, documents: Tim
   return [...out, ...docs.values()].sort((a, b) => a.at - b.at);
 }
 
-/** One person on each side and nobody reassigned: a name on every entry would only repeat itself. */
+/** One person on each side: a name on every entry would only repeat itself. */
 export function oneToOne(events: TimelineEvent[] | undefined): boolean {
   const all = events ?? [];
-  return !all.some((e) => e.kind === "assigned") && (["internal", "external"] as const)
+  return (["internal", "external"] as const)
     .every((side) => new Set(all.filter((e) => e.actorSide === side && e.actorName).map((e) => e.actorName)).size <= 1);
 }
 
@@ -110,8 +110,8 @@ export function chaptersOf(entries: Entry[], keys: readonly string[]): Chapter[]
 }
 
 /** The bar's date per step (epoch ms, `n` of them): its chapter's first entry — the move or document that
- *  opened it — undefined for a step with no chapter. So "Submitted" is the day it was sent, not the draft's
- *  creation. A document's is its posting day, read off the string (not its sort key). */
+ *  opened it — undefined for a step with no chapter. So "Quoted" is the day it was posted, not the
+ *  draft's creation. A document's is its posting day, read off the string (not its sort key). */
 export function stepDates(chapters: Chapter[], n: number): (number | undefined)[] {
   const out: (number | undefined)[] = Array(n).fill(undefined);
   for (const c of chapters) {

@@ -7,12 +7,11 @@ export type JourneyNext = Next;
 export type Side = "internal" | "external";
 export type Ring = "Critical" | "Negative" | "Neutral" | "Information";
 
-/** Critical = the reader's own move, Information = someone else is at work, Neutral = a draft nobody
- *  sent, Negative = lost. [staff's view, client's view]. */
+/** Critical = the reader's own move, Information = someone else is at work, Neutral = a draft the
+ *  customer has not sent, Negative = lost. [staff's view, client's view]. */
 const RINGS: Record<JourneyNext, [Ring, Ring]> = {
   finish: ["Neutral", "Neutral"],
   review: ["Critical", "Information"],
-  changes: ["Information", "Critical"],
   answer: ["Information", "Critical"],
   progress: ["Information", "Information"],
   done: ["Information", "Information"],
