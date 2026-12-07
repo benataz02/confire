@@ -140,6 +140,7 @@ Write these only through their module; both processes import them.
 | staff invitations and accepted staff members | `staff-invitations.tsx` |
 | `quotation.step`, `client_private`, `quotation_event`, timeline `quotation_file`; a new `quotation` row (`createQuotation`, `adoptPosted`) | `lifecycle/lifecycle.ts` (`move`, `enterFixed`, `submit`, `withdraw`, `assertWritable`; pure rules in `@confire/db/lifecycle`, SQL mirror `lifecycle-sql.ts`) |
 | a draft (`quotation.draft`) and its deletion, block create/remove/duplicate | `quotations/drafts.ts` |
+| a quotation's list fields (`card_code`, `card_name`, `sales_person_code`, `doc_num`, `doc_total`, `currency`) | a draft's off its header: `drafts.ts` `patchDraft` (`lifecycle.ts` at insert); a posted one's off SAP: `post.ts` (through `enterFixed`), `lifecycle/walk.ts` `refreshListFields` (the walk, a form open) |
 | SAP quotation posts and updates | `quotations/post.ts` (through `entity-write.ts`) |
 | `notification`, `notification_optout` | `notifications.ts` (who is eligible: `notify.ts`) |
 | `sap_cache` | `sap-cache.ts` |
