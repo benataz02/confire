@@ -1,8 +1,9 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, desc, eq, inArray, max } from "drizzle-orm";
+import { and, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { db, configModel, configModelVersion, configuration, user } from "@confire/db";
-import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type Issue, type KnownTable, type ModelDef, type ModelPatch } from "@confire/config-engine";
+import { applyModelPatch, checkModel, isEmptyPatch, ModelDefZ, ModelPatchZ, syncTables, type Issue, type KnownTable, type LineFields, type ModelDef, type ModelPatch } from "@confire/config-engine";
+import type { B1EntitySchema } from "@confire/b1";
 import { configuratorAdminProcedure } from "../orpc/base.ts";
 import { knownTables, resolveLookups } from "../configurator/lookups.ts";
 import { masterdataRows } from "../configurator/config-project.ts";
@@ -11,14 +12,51 @@ import { ensurePriceList, priceListOf } from "../configurator/price-list.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../platform/list-sql.ts";
 import { copyName } from "../platform/copy-name.ts";
 import { t } from "../platform/i18n/index.ts";
+import { entry } from "../sap/sap-cache.ts";
+import { entitySchema } from "../entities/entity-meta.ts";
+import { tenantConnector, viaB1 } from "../sap/b1.ts";
 import { addModelVersion } from "./model-versions.ts";
 
 // Admin-only configurator model builder API. save is the gate: a model that passes
 // ModelDefZ + checkModel here can never produce a parse/unknown-ref error at runtime.
 
+/** SAP's Quotations DocumentLines fields, what a formula's `lines_<Field>` may name: the cached schema (stale is
+ *  fine: SAP's line fields change with a UDF, rarely), else one read through the agent, else none.
+ *  shortcut: a save with SAP down checks no line field; refuse instead if a typo ever gets through. */
+export async function lineFieldsOf(tenantId: string): Promise<LineFields | undefined> {
+  let schema = (await entry<B1EntitySchema>(tenantId, "schema", "Quotations"))?.data ?? undefined;
+  if (!schema) {
+    try {
+      const { b1 } = await tenantConnector(tenantId);
+      schema = await viaB1(() => entitySchema(tenantId, b1, "Quotations"));
+    } catch {
+      return undefined;
+    }
+  }
+  const lines = schema.fields.find((f) => f.name === "DocumentLines")?.fields;
+  if (!lines) return undefined;
+  return new Map(lines.map((f) => [f.name, {
+    type: f.kind === "number" ? "number" as const : f.kind === "boolean" ? "boolean" as const : "string" as const, label: f.label ?? f.name,
+  }]));
+}
+
+/** The tenant's rules on top of checkModel: one model per quote item (a configured line's item names its model),
+ *  and its formulas' line fields SAP's. `self`: the model being saved, whose own item is no clash. */
+async function tenantGate(tenantId: string, slug: string, definition: ModelDef, known: KnownTable[], self?: string): Promise<Issue[]> {
+  const code = definition.pricing?.quoteItemCode?.trim() ?? "";
+  const [taken] = code ? await db.select({ name: configModel.name }).from(configModel).where(and(
+    eq(configModel.tenantId, tenantId), ...(self ? [ne(configModel.id, self)] : []),
+    sql`upper(trim(${configModel.definition}->'pricing'->>'quoteItemCode')) = ${code.toUpperCase()}`,
+  )).limit(1) : [];
+  return [
+    ...checkModel(definition, known, slug, await lineFieldsOf(tenantId)),
+    ...(taken ? [{ path: "pricing.quoteItemCode", message: t("MODEL_QUOTE_ITEM_TAKEN", code, taken.name) }] : []),
+  ];
+}
+
 /** models.save/create reject an invalid definition with BAD_REQUEST + data.issues (span Issues). */
-function assertValid(definition: ModelDef, known: KnownTable[], tenant: string) {
-  const issues = checkModel(definition, known, tenant);
+async function assertValid(tenantId: string, slug: string, definition: ModelDef, known: KnownTable[], self?: string) {
+  const issues = await tenantGate(tenantId, slug, definition, known, self);
   if (issues.length) throw new ORPCError("BAD_REQUEST", { message: t("MODEL_HAS_ERRORS"), data: { issues } });
 }
 
@@ -29,10 +67,10 @@ const issuePath = (path: PropertyKey[]) =>
 /** Everything the save gate would say of a draft, at once: ModelDefZ's refusals, then checkModel's.
  *  A draft may fail the schema (a new model's empty quote item); checkModel takes it unparsed, as the
  *  builder's own check does. */
-function gateIssues(definition: ModelDef, known: KnownTable[], tenant: string): Issue[] {
+async function gateIssues(tenantId: string, slug: string, definition: ModelDef, known: KnownTable[], self?: string): Promise<Issue[]> {
   const parsed = ModelDefZ.safeParse(definition);
   const schema = parsed.success ? [] : parsed.error.issues.map((i) => ({ path: issuePath(i.path), message: i.message }));
-  return [...schema, ...checkModel(definition, known, tenant)];
+  return [...schema, ...await tenantGate(tenantId, slug, definition, known, self)];
 }
 
 /** A patch to a draft rather than to a save: what a draft may hold, a new model's empty quote item
@@ -82,13 +120,14 @@ export const modelsRouter = {
    *  an edit with before the builder applies it (spec 2026-11-13-model-assistant-design.md §4). `added`
    *  is the patch's own problems — matched by message, since an insertion shifts paths. Writes nothing. */
   check: configuratorAdminProcedure
-    .input(z.object({ definition: z.record(z.string(), z.unknown()), patch: DraftPatchZ.optional() }))
+    .input(z.object({ definition: z.record(z.string(), z.unknown()), patch: DraftPatchZ.optional(), id: z.uuid().optional() }))
     .handler(async ({ input, context }) => {
       const known = knownTables(await masterdataRows(context.tenantId));
       const base = input.definition as unknown as ModelDef;
       const definition = input.patch ? applyModelPatch(base, input.patch as ModelPatch) : base;
-      const issues = gateIssues(definition, known, context.tenantSlug);
-      const had = new Set(input.patch ? gateIssues(base, known, context.tenantSlug).map((i) => i.message) : issues.map((i) => i.message));
+      const gate = (d: ModelDef) => gateIssues(context.tenantId, context.tenantSlug, d, known, input.id);
+      const issues = await gate(definition);
+      const had = new Set((input.patch ? await gate(base) : issues).map((i) => i.message));
       return { definition, issues, added: issues.filter((i) => !had.has(i.message)) };
     }),
 
@@ -97,7 +136,7 @@ export const modelsRouter = {
   create: configuratorAdminProcedure
     .input(z.object({ definition: ModelDefZ, ...PortalZ }))
     .handler(async ({ input, context }) => {
-      assertValid(input.definition, knownTables(await masterdataRows(context.tenantId)), context.tenantSlug);
+      await assertValid(context.tenantId, context.tenantSlug, input.definition, knownTables(await masterdataRows(context.tenantId)));
       const ins = await db.transaction(async (tx) => {
         const [row] = await tx
           .insert(configModel)
@@ -148,7 +187,7 @@ export const modelsRouter = {
         // The stored definition already passed the gate: a portal-only save does not run it again.
         const changed = !isEmptyPatch(input.patch);
         const definition = changed ? applyModelPatch(row.definition, input.patch) : row.definition;
-        if (changed) assertValid(definition, known, context.tenantSlug);
+        if (changed) await assertValid(context.tenantId, context.tenantSlug, definition, known, input.id);
         const priceList = priceListOf(definition);
         if (!changed && !Object.keys(portal).length) return { updatedAt: row.updatedAt, priceList, version: undefined };
         const [updated] = await tx.update(configModel)

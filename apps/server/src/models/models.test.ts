@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db, configModel, configModelVersion } from "@confire/db";
-import { diffModel, itemsTable, starterModel, type ModelDef } from "@confire/config-engine";
+import { diffModel, starterModel, type ModelDef } from "@confire/config-engine";
 import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
-// checkModel refuses a model with no items grid, and TEST_MODEL is stored directly elsewhere.
-const VALID: ModelDef = { ...TEST_MODEL, tables: [itemsTable()] };
+const VALID: ModelDef = TEST_MODEL;
 const relabel = (d: ModelDef, key: string, label: string): ModelDef =>
   ({ ...d, parameters: d.parameters.map((p) => (p.key === key ? { ...p, label } : p)) });
 const versionsOf = (modelId: string) =>
@@ -201,7 +200,7 @@ describe.skipIf(!process.env.DATABASE_URL)("models.check (integration)", () => {
       // A parameter exists only while a group places it (applyModelPatch's keepPlaced), so it comes with its structure.
       patch: {
         parameters: { upsert: [{ key: "w", label: "W", type: "number", ui: "input", defaultExpr: "nope +" }] },
-        structure: { sections: [{ key: "main", title: "General", groups: [{ key: "g", title: "", params: ["w"] }, { key: "group", title: "", params: ["items"] }] }] },
+        structure: { sections: [{ key: "main", title: "General", groups: [{ key: "g", title: "", params: ["w"] }] }] },
       },
     }, ctx);
     expect(p.added.some((i) => i.path === "parameters[0].defaultExpr")).toBe(true);
@@ -215,5 +214,38 @@ describe.skipIf(!process.env.DATABASE_URL)("models.check (integration)", () => {
     const member = await makeUser("member", tenantId);
     const ctx = { context: { headers: tenantHeaders(slug, member.cookie) } };
     await expect(call(router.models.check, { definition: starterModel("") as never }, ctx)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("the save gate's tenant rules", () => {
+  /** The cached Quotations schema, its DocumentLines carrying Lengh1 (a number) and ItemCode (text). */
+  const LINES_SCHEMA = {
+    name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"],
+    fields: [{ name: "DocumentLines", kind: "collection", edmType: "Collection(SAPB1.DocumentLine)", fields: [
+      { name: "ItemCode", kind: "string", edmType: "Edm.String", label: "Item" },
+      { name: "Lengh1", kind: "number", edmType: "Edm.Double", label: "Length" },
+    ] }],
+  };
+  const issuesOf = (p: Promise<unknown>) => p.then(() => [], (e: { data?: { issues?: { path: string; message: string }[] } }) => e.data?.issues ?? []);
+
+  test("one model per quote item, case-blind", async () => {
+    const { ctx } = await adminCtx();
+    const first = await call(router.models.create, { definition: { ...VALID, name: "A", pricing: { ...VALID.pricing, quoteItemCode: "CFG" } } }, ctx);
+    const issues = await issuesOf(call(router.models.create, { definition: { ...VALID, name: "B", pricing: { ...VALID.pricing, quoteItemCode: "cfg" } } }, ctx));
+    expect(issues).toContainEqual({ path: "pricing.quoteItemCode", message: "'cfg' is already the quote item of model 'A'." });
+    // its own item is no clash on a save of itself
+    await call(router.models.save, { id: first.id, patch: diffModel(first.definition, relabel(first.definition, "material", "Mat")) }, ctx);
+    const other = await call(router.models.create, { definition: { ...VALID, name: "C", pricing: { ...VALID.pricing, quoteItemCode: "OTHER" } } }, ctx);
+    const moved = { ...other.definition, pricing: { ...other.definition.pricing, quoteItemCode: "CFG" } };
+    expect((await issuesOf(call(router.models.save, { id: other.id, patch: diffModel(other.definition, moved) }, ctx))).map((i) => i.path)).toContain("pricing.quoteItemCode");
+  });
+
+  test("a formula's line field is checked against SAP's cached quotation lines", async () => {
+    const { tenantId, ctx } = await adminCtx();
+    await seedCache(tenantId, "schema", "Quotations", LINES_SCHEMA);
+    const withLines = (expr: string): ModelDef => ({ ...VALID, computed: [{ key: "len", expr }] });
+    await call(router.models.create, { definition: withLines("lines_Lengh1 / lines_count") }, ctx);
+    const issues = await issuesOf(call(router.models.create, { definition: { ...withLines("lines_Nope"), pricing: { ...VALID.pricing, quoteItemCode: "X2" } } }, ctx));
+    expect(issues).toContainEqual(expect.objectContaining({ path: "computed[0].expr", message: "SAP's quotation lines have no number field 'Nope'." }));
   });
 });

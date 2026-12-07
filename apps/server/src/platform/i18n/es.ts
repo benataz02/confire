@@ -307,4 +307,5 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   CONFIGURE_REFUSED: "Configurar toma líneas del artículo de un solo modelo, en una configuración como mucho",
   QUOTE_CONFIG_NOT_CALCULATED: "Complete y calcule antes de enviar: {0}",
   QUOTE_CONFIG_UNPRICED: "No se ha podido calcular el precio de esta configuración ahora: inténtelo más tarde",
+  MODEL_QUOTE_ITEM_TAKEN: "'{0}' ya es el artículo de oferta del modelo '{1}'.",
 };

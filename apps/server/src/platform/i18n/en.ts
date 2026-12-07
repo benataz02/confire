@@ -323,4 +323,5 @@ export const en = {
   CONFIGURE_REFUSED: "Configure takes lines of one model's item, in at most one configuration",
   QUOTE_CONFIG_NOT_CALCULATED: "Complete and calculate before sending: {0}",
   QUOTE_CONFIG_UNPRICED: "This configuration could not be priced just now: try again later",
+  MODEL_QUOTE_ITEM_TAKEN: "'{0}' is already the quote item of model '{1}'.",
 };
