@@ -10,7 +10,7 @@ import { db, organization, sapConnection, verification } from "@confire/db";
 import { agentPost } from "@confire/b1";
 import { adoptCompany, agentTarget, tenantConnector, type Connector } from "./b1.ts";
 import { forget, put } from "./sap-cache.ts";
-import { CONFIG_UDF, DEDUP_UDF } from "../configurator/config-quote.ts";
+import { CALC_PRICE_UDF, CONFIG_UDF, DEDUP_UDF } from "../configurator/config-quote.ts";
 import { ITEM_UDF } from "../entities/doc-copy.ts";
 import { agentHost, cloudflareConfig, provisionAgent } from "./cloudflare.ts";
 import { encryptSecret } from "../platform/crypto.ts";
@@ -210,6 +210,8 @@ export const CONFIRE_UDFS = [
   { TableName: "QUT1", Name: ITEM_UDF.slice(2), Type: "db_Alpha", Size: 50, Description: "Confire item code" },
   // A configuration's id (uuid): which configuration each quotation line came from.
   { TableName: "QUT1", Name: CONFIG_UDF.slice(2), Type: "db_Alpha", Size: 36, Description: "Confire configuration" },
+  // The configuration's price for the line, beside the UnitPrice the salesperson may type over.
+  { TableName: "QUT1", Name: CALC_PRICE_UDF.slice(2), Type: "db_Float", SubType: "st_Price", Description: "Confire calculated price" },
 ];
 
 const udfsMade = new Map<string, Promise<void>>();

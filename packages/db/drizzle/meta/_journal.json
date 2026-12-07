@@ -309,6 +309,13 @@
       "when": 1796656736442,
       "tag": "0043_quotation_draft_status",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796678595294,
+      "tag": "0044_configure_lines",
+      "breakpoints": true
     }
   ]
 }

@@ -111,11 +111,13 @@ export type ProjectInputs = { entries: Entries; batches: number[]; tables: Table
 
 // One enumerated configuration, priced per batch quantity, and the user's pick of one.
 export type ConfigCandidate = { assignment: Entries; perBatch: { batchQty: number; outputs: Outputs }[] };
-export type ConfigSelection = { candidateIdx: number; batchQty: number };
+/** The picked design: one per configuration. */
+export type ConfigPick = { candidateIdx: number };
 
-// A configuration: a configured block inside one quotation (spec 2026-12-06-quotations-design.md §5.1) — model +
-// entries + batches, plus the single calculation those entries produced. Its customer, step and SAP document
-// are its quotation's. There is no run history and no id but this one — a recalculate overwrites
+// A configuration: one model's run over some quotation lines (spec 2026-12-07-configure-lines-design.md §5.4) —
+// model + entries + batches + a copy of its lines (`tables.lines`), plus the single calculation they produced.
+// Made before its quotation exists (staff: `quotation_id` null until posting links it); its customer, step
+// and SAP document are its quotation's. There is no run history and no id but this one — a recalculate overwrites
 // `candidates` in place.
 //
 // `candidates` are the entries in this same row, enumerated: there is no second copy of `entries`
@@ -128,16 +130,17 @@ export const configuration = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
-    quotationId: uuid("quotation_id").notNull().references(() => quotation.id, { onDelete: "cascade" }),
+    quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
     modelId: uuid("model_id").notNull(),
     // the block's label
     name: text("name").notNull(),
     entries: jsonb("entries").$type<Entries>().notNull().default({}),
+    // The extra quantities (alternatives), beside the regular one its lines set (draft-lines.ts engineBatches).
     batches: jsonb("batches").$type<number[]>().notNull().default([]),
     // This configuration's margin in percent, over the model's `pricing.margin`; null = the model's.
     // An engine input like `batches`: writing it empties the calculation. Staff only (configs.calculate).
     margin: doublePrecision("margin"),
-    // Row data for the model's tables (item matrix, calculation tables), by table key. A sibling
+    // Row data for the model's calc tables, by table key, and its quotation lines' copy under `lines`. A sibling
     // column rather than more keys in `entries`: Entries values are compared with === across
     // propagate/enumerate/enrichLookups, and widening Val to hold row arrays would touch all of it.
     tables: jsonb("tables").$type<TableRows>().notNull().default({}),
@@ -146,7 +149,7 @@ export const configuration = pgTable(
     // key's marker shows while its entry still equals `value`.
     sources: jsonb("sources").$type<ProjectSources>().notNull().default({}),
     candidates: jsonb("candidates").$type<ConfigCandidate[]>().notNull().default([]),
-    selection: jsonb("selection").$type<ConfigSelection[]>(),
+    selection: jsonb("selection").$type<ConfigPick>(),
     // When `candidates` was computed, and null whenever they are empty. Compared against
     // config_model.updatedAt to decide whether a recalculate can be skipped — cheaper than the
     // ModelDef deep-compare it replaces.

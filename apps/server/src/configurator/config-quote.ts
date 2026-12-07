@@ -30,6 +30,10 @@ export const DEDUP_UDF = "U_CF_Key";
  *  (quotations/post.ts). Made with DEDUP_UDF by ensureUdfs. */
 export const CONFIG_UDF = "U_CF_Config";
 
+/** UDF on QUT1 holding the price the configuration gave a line (draft-lines.ts priceLines): a UnitPrice that
+ *  differs from it is the salesperson's own. Made by ensureUdfs. */
+export const CALC_PRICE_UDF = "U_CF_CalcPrice";
+
 /** The picks a quote posts: the stored ones, else — a lone candidate leaves nothing to choose — that
  *  candidate at every batch quantity. */
 export function effectiveSelection(p: { selection: ConfigSelection[] | null; candidates: ConfigCandidate[] }): ConfigSelection[] {

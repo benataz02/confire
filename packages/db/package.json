@@ -10,7 +10,8 @@
     "./sap-access": "./src/sap-access.ts",
     "./crm": "./src/crm.ts",
     "./license": "./src/license.ts",
-    "./preferences": "./src/preferences.ts"
+    "./preferences": "./src/preferences.ts",
+    "./draft-lines": "./src/draft-lines.ts"
   },
   "dependencies": {
     "@confire/config-engine": "workspace:*",

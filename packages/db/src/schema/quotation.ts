@@ -8,7 +8,8 @@ import { bytea } from "./bytea.ts";
 import { configuration, type ProjectInputs } from "./configurator.ts";
 
 // The quotation: Confire's one record for sales work (spec 2026-12-06-quotations-design.md §5.1). Confire's
-// side of a SAP quotation, or the whole of one not yet posted. A configuration is a configured block inside one.
+// side of a SAP quotation, or a portal customer's draft not yet posted. Its configurations price its configured
+// lines (spec 2026-12-07-configure-lines-design.md).
 
 // --- the draft: the quotation while unposted -------------------------------------------------------------
 
@@ -34,25 +35,25 @@ export const DraftHeaderPatchZ = QuotationHeaderZ.partial().extend({
 export type DraftHeaderPatch = z.infer<typeof DraftHeaderPatchZ>;
 /** What a customer may edit on its own draft: its CardCode is its company's, locked. */
 export const PortalHeaderZ = QuotationHeaderZ.pick({ NumAtCard: true, Comments: true });
-/** A plain line (an existing item, or a new one SAP will get at posting), or a configured block, whose
- *  position among the plain lines is its line here; its real lines are never stored (§5.3). */
-export const DraftLineZ = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("item"), ItemCode: z.string().min(1).max(50), ItemDescription: z.string().max(100), Quantity: z.number().positive(), UnitPrice: z.number().nonnegative().optional() }).strict(),
-  z.object({ kind: z.literal("new"), ItemDescription: z.string().min(1).max(100), Quantity: z.number().positive(), code: z.string().max(50).optional(), UnitPrice: z.number().nonnegative().optional() }).strict(),
-  z.object({ kind: z.literal("block"), configId: z.uuid() }).strict(),
-]);
+/** A portal draft's line, with SAP's DocumentLine field names (spec 2026-12-07-configure-lines-design.md §5.2):
+ *  what a customer may write, exactly — never a price. `U_CF_Config` tags a line with its configuration. */
+export const DraftLineZ = z.object({
+  ItemCode: z.string().trim().min(1).max(50),
+  Quantity: z.number().positive(),
+  ItemDescription: z.string().max(100).optional(),
+  WarehouseCode: z.string().max(8).optional(),
+  Width1: z.number().nonnegative().optional(),
+  Lengh1: z.number().nonnegative().optional(),
+  U_CF_Config: z.uuid().optional(),
+}).strict();
 export const QuotationDraftZ = z.object({ header: QuotationHeaderZ, lines: z.array(DraftLineZ).max(500) });
 export type QuotationDraft = z.infer<typeof QuotationDraftZ>;
 export type QuotationHeader = z.infer<typeof QuotationHeaderZ>;
 export type DraftLine = z.infer<typeof DraftLineZ>;
-/** One of a block's lines as computed live (a draft) or read back from SAP (posted). */
-export type BlockLine = { ItemCode: string; ItemDescription: string; Quantity: number; UnitPrice: number | null; LineTotal: number | null; alternative: boolean };
-/** The one line shape the form reads, for a draft and a posted quotation alike. A block's `issue`: why its lines
- *  could not be built now (it does not quote yet, its price list is unread), null when they were or it is not
- *  calculated. */
-export type ViewLine =
-  | { kind: "item" | "new"; lineNum: number | null; ItemCode: string | null; ItemDescription: string; Quantity: number; UnitPrice: number | null; LineTotal: number | null; code: string | null }
-  | { kind: "block"; configId: string; name: string; modelId: string; calculated: boolean; lines: BlockLine[]; issue: string | null };
+/** A quotation line as the create form, SAP or the post hold it: SAP's DocumentLine fields. */
+export type DocLine = Record<string, unknown> & {
+  ItemCode: string; Quantity: number; UnitPrice?: number; U_CF_CalcPrice?: number; U_CF_Config?: string; LineType?: string;
+};
 
 // --- the record ------------------------------------------------------------------------------------------
 
