@@ -1,30 +1,35 @@
 import { expect, test } from "bun:test";
-import { db, configMasterdata, configModel, configuration, invitation } from "@confire/db";
+import { eq } from "drizzle-orm";
+import { db, configMasterdata, configModel, invitation, quotation, sapConnection } from "@confire/db";
 import { fail } from "../sap/sap-cache.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "../../test/harness.ts";
+import { SALES_PERSON_KEY, setUserState } from "../views/ui-views.ts";
+import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
 
-// The home page's counts: each one the caller's or the workspace's, never another tenant's.
+// The home page's counts: each one the caller's or the workspace's, never another tenant's. "Mine" is the
+// quotation's sales employee = the caller's own (spec 2026-12-06-quotations-design.md §5.5).
 
-test("home.overview counts the caller's own work and the workspace's to-dos", async () => {
+test("home.overview counts the caller's own quotations and the workspace's to-dos", async () => {
   const t = await makeTenant();
   const me = await makeUser("member", t.tenantId);
-  const other = await makeUser("member", t.tenantId);
-  const [m] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "Cable", definition: TEST_MODEL }).returning();
-  const p = (v: Partial<typeof configuration.$inferInsert>) =>
-    ({ tenantId: t.tenantId, modelId: m!.id, name: "p", createdBy: me.userId, ...v });
+  await setUserState(t.tenantId, me.userId, SALES_PERSON_KEY, { code: 7 });
+  await db.insert(sapConnection).values({ tenantId: t.tenantId, agentUrl: "http://x", secret: "x", companyDb: TEST_COMPANY });
+  await db.insert(configModel).values({ tenantId: t.tenantId, name: "Cable", definition: TEST_MODEL });
   const lastYear = new Date(Date.now() - 400 * 86_400_000);
-  await db.insert(configuration).values(placed([
-    p({}), // my draft
-    p({ createdBy: other.userId }), // a colleague's draft: the workspace's, not mine
-    p({ portalCardCode: "C1" }), // a client's draft: invisible to staff
-    p({ portalCardCode: "C1", step: "submitted" }), // a new request
-    p({ portalCardCode: "C1", step: "in_review", assigneeId: me.userId }),
-    p({ step: "quoted", quotedAt: new Date(), quotedValue: "1200.50" }),
-    p({ portalCardCode: "C1", step: "quoted", assigneeId: me.userId, quotedAt: new Date(), quotedValue: "800" }),
-    p({ step: "quoted", quotedAt: lastYear, quotedValue: "999" }), // not this month
-    p({ step: "quoted", createdBy: other.userId, quotedAt: new Date(), quotedValue: "5" }), // not mine
-  ]));
+  let doc = 100;
+  const q = async (o: Parameters<typeof makeQuotation>[1], set: Partial<typeof quotation.$inferInsert> = {}) => {
+    const { id } = await makeQuotation(t.tenantId, o);
+    if (Object.keys(set).length) await db.update(quotation).set(set).where(eq(quotation.id, id));
+  };
+  await q({ salesPersonCode: 7 }); // my draft
+  await q({ salesPersonCode: 8 }); // a colleague's draft: the workspace's, not mine
+  await q({ fromPortal: true, clientPrivate: true, cardCode: "C1", salesPersonCode: 7 }); // a client's unsent draft: no one's
+  await q({ fromPortal: true, cardCode: "C1", salesPersonCode: 8 }); // a submitted portal draft, any sales employee
+  await q({ b1DocEntry: doc++, salesPersonCode: 7 }, { docTotal: "1200.50" }); // mine, awaiting the customer, quoted now
+  await q({ b1DocEntry: doc++, salesPersonCode: 7, step: "accepted" }, { docTotal: "800" }); // mine, accepted, quoted now
+  await q({ b1DocEntry: doc++, salesPersonCode: 7 }, { docTotal: "999", quotedAt: lastYear }); // not this month
+  await q({ b1DocEntry: doc++, salesPersonCode: 8 }, { docTotal: "5" }); // not mine
+  await q({ b1DocEntry: doc++, salesPersonCode: 7, b1Company: "OTHERDB" }, { docTotal: "3" }); // another SAP company's
   const [, bad] = await db.insert(configMasterdata).values([
     { tenantId: t.tenantId, name: "ok", kind: "query" },
     { tenantId: t.tenantId, name: "bad", kind: "query" },
@@ -38,11 +43,17 @@ test("home.overview counts the caller's own work and the workspace's to-dos", as
 
   // Another tenant's rows count nowhere.
   const t2 = await makeTenant();
-  await db.insert(configuration).values(placed({ tenantId: t2.tenantId, modelId: m!.id, name: "x", createdBy: me.userId }));
+  await makeQuotation(t2.tenantId, { salesPersonCode: 7 });
 
-  const r = await call(router.home.overview, undefined, { context: { headers: tenantHeaders(t.slug, me.cookie) } });
-  expect(r).toEqual({
-    myDrafts: 1, myInReview: 1, myQuoted: 2, myQuotedValue: 2000.5,
-    drafts: 2, newRequests: 1, models: 1, syncErrors: 1, openInvitations: 1,
+  const as = (cookie: string) => ({ context: { headers: tenantHeaders(t.slug, cookie) } });
+  expect(await call(router.home.overview, undefined, as(me.cookie))).toEqual({
+    myDrafts: 1, newFromPortal: 1, awaitingCustomer: 2, accepted: 1, myQuoted: 2, myQuotedValue: 2000.5,
+    drafts: 3, models: 1, syncErrors: 1, openInvitations: 1,
+  });
+
+  // No sales employee picked: nothing is mine.
+  const nobody = await makeUser("member", t.tenantId);
+  expect(await call(router.home.overview, undefined, as(nobody.cookie))).toMatchObject({
+    myDrafts: 0, awaitingCustomer: 0, accepted: 0, myQuoted: 0, myQuotedValue: 0, newFromPortal: 1, drafts: 3,
   });
 });

@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
-import { activity, company, crmSettings, db, deal, dealConfiguration, configuration, configModel, person, pipeline, user } from "@confire/db";
+import { activity, company, crmSettings, db, deal, dealQuotation, person, pipeline, quotation, user } from "@confire/db";
 import { ADDON_NAME, type Addon } from "@confire/db/license";
 import {
   DEFAULT_SETTINGS, fitOf, intentOf, isStalled, nextStepOf, outcomeOf,
@@ -9,6 +9,8 @@ import {
 } from "@confire/db/crm";
 import { assertStaff, createDeal } from "./deals.ts";
 import { t } from "../platform/i18n/index.ts";
+import { staffVisible } from "../lifecycle/lifecycle.ts";
+import { stepViewOf } from "../lifecycle/lifecycle-sql.ts";
 
 // The CRM's companies, people, activities and channel permissions (spec 2026-11-23 §5.3) — their only
 // writer, and the reads the desk and the company page draw from. Deals and pipelines are deals.ts' and
@@ -116,7 +118,7 @@ export async function updateCompany(tenantId: string, userId: string, id: string
   }
 }
 
-/** With its people, deals and activities (the foreign keys cascade); its configurations stay, unlinked. */
+/** With its people, deals and activities (the foreign keys cascade); its quotations stay, unlinked. */
 export async function removeCompany(tenantId: string, id: string): Promise<void> {
   const gone = await db.delete(company).where(and(eq(company.id, id), eq(company.tenantId, tenantId))).returning({ id: company.id });
   if (!gone.length) throw new ORPCError("NOT_FOUND");
@@ -337,12 +339,22 @@ export async function companyDetail(tenantId: string, id: string, now = new Date
   };
 }
 
-/** The deal page: the deal, its pipeline, its company and people, its activities, and the configurations
- *  made for it — read under the staff rules (never a client's private draft), their step as the app keeps it. */
-export async function dealDetail(tenantId: string, id: string, now = new Date()) {
+/** A quotation as the deal page lists it: its step and the staff-side list fields (§5.1), a draft's customer
+ *  reference off its header. */
+const quotationCols = {
+  id: quotation.id, step: quotation.step, fromPortal: quotation.fromPortal, docEntry: quotation.b1DocEntry, docNum: quotation.docNum,
+  cardCode: quotation.cardCode, cardName: quotation.cardName, numAtCard: sql<string | null>`${quotation.draft}->'header'->>'NumAtCard'`,
+  docTotal: sql<number | null>`${quotation.docTotal}::float8`, currency: quotation.currency, updatedAt: quotation.updatedAt,
+};
+const withStep = <T extends { step: string }>(rows: T[]) => rows.map((r) => ({ ...r, stepView: stepViewOf(r) }));
+
+/** The deal page: the deal, its pipeline, its company and people, its activities, and the quotations made for it
+ *  — read under the staff rules (never a client's unsent draft), their step as the app keeps it. `quotations`:
+ *  whether the caller may read SAP's Quotations (their list fields mirror SAP's); without, none are listed. */
+export async function dealDetail(tenantId: string, id: string, quotations: boolean, now = new Date()) {
   const [d] = await db.select().from(deal).where(and(eq(deal.id, id), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
-  const [p, c, people, activities, configs, assignee] = await Promise.all([
+  const [p, c, people, activities, linked, assignee] = await Promise.all([
     db.select().from(pipeline).where(eq(pipeline.id, d.pipelineId)).limit(1).then((r) => r[0]!),
     companyOf(tenantId, d.companyId),
     db.select({ id: person.id, name: person.name, title: person.title, email: person.email }).from(person).where(eq(person.companyId, d.companyId)).orderBy(asc(person.name)),
@@ -353,14 +365,12 @@ export async function dealDetail(tenantId: string, id: string, now = new Date())
     }).from(activity).leftJoin(user, eq(user.id, activity.userId))
       .where(or(eq(activity.dealId, id), and(eq(activity.companyId, d.companyId), isNull(activity.dealId))))
       .orderBy(desc(activity.createdAt)).limit(100),
-    db.select({
-      id: configuration.id, name: configuration.name, step: configuration.step, portal: sql<boolean>`${configuration.portalCardCode} is not null`,
-      modelName: configModel.name, value: sql<number | null>`${configuration.quotedValue}::float8`, updatedAt: configuration.updatedAt,
-    }).from(dealConfiguration)
-      .innerJoin(configuration, eq(configuration.id, dealConfiguration.configurationId))
-      .innerJoin(configModel, eq(configModel.id, configuration.modelId))
-      .where(and(eq(dealConfiguration.dealId, id), eq(configuration.tenantId, tenantId), eq(configuration.clientPrivate, false)))
-      .orderBy(desc(configuration.updatedAt)),
+    quotations
+      ? db.select(quotationCols).from(dealQuotation)
+        .innerJoin(quotation, eq(quotation.id, dealQuotation.quotationId))
+        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), staffVisible))
+        .orderBy(desc(quotation.updatedAt))
+      : Promise.resolve([]),
     d.assigneeId ? db.select({ name: user.name }).from(user).where(eq(user.id, d.assigneeId)).limit(1) : Promise.resolve([]),
   ]);
   const s = p.steps.find((x) => x.key === d.step);
@@ -370,20 +380,21 @@ export async function dealDetail(tenantId: string, id: string, now = new Date())
     company: { id: c.id, name: c.name, cardCode: c.cardCode },
     people,
     activities,
-    configurations: configs,
+    quotations: withStep(linked),
   };
 }
 
-/** Configurations a deal could link: this tenant's, staff-visible, on no deal yet — for the picker. */
-export async function linkableConfigurations(tenantId: string, search: string) {
+/** Quotations a deal could link: this tenant's, staff-visible, on no deal yet, by customer, number or reference —
+ *  for the picker. */
+export async function linkableQuotations(tenantId: string, search: string) {
   const q = search.trim();
-  return db.select({ id: configuration.id, name: configuration.name, step: configuration.step, modelName: configModel.name })
-    .from(configuration)
-    .innerJoin(configModel, eq(configModel.id, configuration.modelId))
-    .leftJoin(dealConfiguration, eq(dealConfiguration.configurationId, configuration.id))
-    .where(and(eq(configuration.tenantId, tenantId), eq(configuration.clientPrivate, false), isNull(dealConfiguration.dealId),
-      q ? sql`${configuration.name} ilike ${`%${q}%`}` : undefined))
-    .orderBy(desc(configuration.updatedAt)).limit(50);
+  const like = `%${q}%`;
+  return withStep(await db.select(quotationCols).from(quotation)
+    .leftJoin(dealQuotation, eq(dealQuotation.quotationId, quotation.id))
+    .where(and(eq(quotation.tenantId, tenantId), staffVisible, isNull(dealQuotation.dealId),
+      q ? or(sql`${quotation.cardName} ilike ${like}`, sql`${quotation.cardCode} ilike ${like}`, sql`${quotation.docNum}::text = ${q}`,
+        sql`${quotation.draft}->'header'->>'NumAtCard' ilike ${like}`) : undefined))
+    .orderBy(desc(quotation.updatedAt)).limit(50));
 }
 
 // --- inbound demo requests --------------------------------------------------------------------------

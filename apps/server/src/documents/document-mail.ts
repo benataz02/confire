@@ -2,14 +2,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { Hono } from "hono";
 import * as Sentry from "@sentry/bun";
 import { z } from "zod";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import {
-  db, configuration, configurationEvent, DOCUMENT_MAIL_TYPES, documentMail, organization, user, verification,
+  db, DOCUMENT_MAIL_TYPES, documentMail, organization, user, verification,
   type DocumentMailSettings, type DocumentMailType,
 } from "@confire/db";
 import type { B1Transport } from "@confire/b1";
-import { viaB1 } from "../sap/b1.ts";
-import { lineChain } from "../lifecycle/doc-chain.ts";
+import { sideFor } from "../lifecycle/walk.ts";
 import { auth } from "../platform/auth.ts";
 import { decryptSecret, encryptSecret } from "../platform/crypto.ts";
 import { letterHtml, letterSubject, letterTitle } from "./letter.tsx";
@@ -22,13 +21,13 @@ import { assertLicense } from "../platform/license-fence.ts";
 const isActive = (tenantId: string) => assertLicense(tenantId, "active").then(() => true, () => false);
 import { tenantBrand } from "../portal/settings.ts";
 import { printDocument } from "./print.ts";
-import { addDocumentSent, quotedEvent } from "../lifecycle/lifecycle.ts";
+import { addDocumentSent } from "../lifecycle/lifecycle.ts";
 import { appTenantUrl, authUrl, tenantSlug } from "../platform/tenant.ts";
 import { t } from "../platform/i18n/index.ts";
 
 // Document mail (spec docs/superpowers/specs/2026-11-06-document-mail-design.md): a sales document
 // posted from one of Confire's create pages, sent on to the customer from the supplier's own
-// Microsoft 365 mailbox, its PDF attached — and, when it belongs to a project, onto the project's
+// Microsoft 365 mailbox, its PDF attached — and, when it descends from a quotation, onto the quotation's
 // timeline. The ONLY writer of `document_mail`. Confire's own mail (Resend, platform/mail/mailer.ts) stays for
 // notifications: a tenant's business documents never leave from Confire's sending domain.
 //
@@ -361,59 +360,26 @@ async function sendLetter(tenantId: string, l: Letter): Promise<void> {
   }
 }
 
-/** The projects a document belongs to (§5.6): of those whose `quoted` events name one of `quotations`
- *  in this company (a DocEntry means nothing in another), the ones whose own lines of it reached
- *  `doc` (lineChain) — an order of A's lines out of an A+B quotation is A's, not B's. */
-export async function projectsOfQuotations(
-  tenantId: string, b1: B1Transport, companyDb: string | null, quotations: number[], doc: { entity: string; docEntry: number },
-): Promise<string[]> {
-  if (!quotations.length || !companyDb) return [];
-  const docEntry = sql<number>`(${configurationEvent.payload}->>'docEntry')::int`;
-  const rows = await db.selectDistinct({ docEntry, id: configuration.id }).from(configurationEvent)
-    .innerJoin(configuration, eq(configuration.id, configurationEvent.configurationId))
-    .where(and(
-      eq(configurationEvent.tenantId, tenantId), quotedEvent,
-      inArray(docEntry, quotations),
-      eq(configuration.tenantId, tenantId),
-      sql`coalesce(${configurationEvent.payload}->>'company', ${configuration.b1Company}) = ${companyDb}`,
-    ));
-  const byQuotation = new Map<number, string[]>();
-  for (const r of rows) byQuotation.set(r.docEntry, [...(byQuotation.get(r.docEntry) ?? []), r.id]);
-  const chains = await viaB1(() => lineChain(b1, [...byQuotation].map(([q, projects]) => ({ docEntry: q, projects }))));
-  return [...new Set(rows.map((r) => r.id))].filter((id) =>
-    [...(chains.get(id)?.values() ?? [])].some((docs) => docs.some((d) => d.entity === doc.entity && d.docEntry === doc.docEntry)));
-}
-
-/** Each of `quotations` (this company) → the configuration that quoted it, by the same `quoted`
- *  events — so a quotation a re-quote replaced still names its configuration. `portalCardCode`: only
- *  that client company's own projects (the portal's fence; staff's configurations stay unnamed). */
-export async function configsOfQuotations(tenantId: string, companyDb: string | null, quotations: number[], portalCardCode?: string) {
-  const out = new Map<number, { id: string; name: string }>();
-  if (!quotations.length || !companyDb) return out;
-  const docEntry = sql<number>`(${configurationEvent.payload}->>'docEntry')::int`;
-  const rows = await db.selectDistinct({ docEntry, id: configuration.id, name: configuration.name }).from(configurationEvent)
-    .innerJoin(configuration, eq(configuration.id, configurationEvent.configurationId))
-    .where(and(
-      eq(configurationEvent.tenantId, tenantId), quotedEvent,
-      inArray(docEntry, quotations),
-      eq(configuration.tenantId, tenantId),
-      portalCardCode === undefined ? undefined : eq(configuration.portalCardCode, portalCardCode),
-      sql`coalesce(${configurationEvent.payload}->>'company', ${configuration.b1Company}) = ${companyDb}`,
-    ));
-  for (const r of rows) out.set(Number(r.docEntry), { id: r.id, name: r.name });
-  return out;
+/** The quotations a document descends from (`docEntries`, quotationsBehind), as Confire's sides: each one's
+ *  existing side, or one made now (sideFor, §5.1 — sending a document of it is a Confire write that needs one).
+ *  Every line of a quotation is its own (spec 2026-12-06 §5.6): an order merging two quotations is on both
+ *  timelines. One a side cannot be made for (the agent down, a DocEntry SAP lacks) is left out, never the rest. */
+export async function quotationsOf(tenantId: string, userId: string, docEntries: number[]): Promise<string[]> {
+  const sides = await Promise.allSettled(docEntries.map((d) => sideFor(tenantId, d, userId)));
+  for (const s of sides) if (s.status === "rejected") console.error("[document mail] quotation side", s.reason);
+  return [...new Set(sides.flatMap((s) => (s.status === "fulfilled" ? [s.value] : [])))];
 }
 
 type Post = {
   tenantId: string; userId: string; b1: B1Transport; companyDb: string | null;
   entity: DocumentMailType; doc: PostedDoc;
-  /** the projects the document belongs to — run after the response (a copy walks its sources) */
-  projects: () => Promise<string[]>;
+  /** the quotations (Confire ids) the document belongs to — run after the response (a copy walks its sources) */
+  quotations: () => Promise<string[]>;
 };
 
 /**
  * After a post with "Notify the client" on: whom it goes to, read now, and the print, the send and the
- * project side after the response. The project side runs whether or not the mail goes (no email in
+ * quotation side after the response. The quotation side runs whether or not the mail goes (no email in
  * SAP, Microsoft refuses it): a portal client still finds the document and its PDF on the timeline.
  */
 export async function afterPost(p: Post): Promise<MailAnswer> {
@@ -427,12 +393,12 @@ async function run(p: Post, pl: Plan): Promise<void> {
   const docNum = p.doc.DocNum === undefined || p.doc.DocNum === null ? null : Number(p.doc.DocNum);
   const cardCode = String(p.doc.CardCode ?? "");
   const failed = (error: string) => notifyMailFailed({ tenantId: p.tenantId, posterId: p.userId, entity: p.entity, docEntry, docNum, cardCode, error });
-  const projects = await p.projects().catch((e) => {
-    console.error("[document mail] projects", e);
+  const quotations = await p.quotations().catch((e) => {
+    console.error("[document mail] quotations", e);
     return [] as string[];
   });
   // Nothing to send and no timeline to put it on: no print either.
-  if (!("to" in pl) && !projects.length) return;
+  if (!("to" in pl) && !quotations.length) return;
 
   let pdf;
   try {
@@ -465,11 +431,11 @@ async function run(p: Post, pl: Plan): Promise<void> {
       failed(error);
     }
   }
-  // After the send, so an entry never claims a mail that did not leave. One entry per project: an
-  // order merging two projects' quotations is on both timelines.
-  for (const configId of projects) {
-    await addDocumentSent(p.tenantId, configId, { userId: p.userId, side: "internal" }, { name, data }, {
+  // After the send, so an entry never claims a mail that did not leave. One entry per quotation: an
+  // order merging two quotations is on both timelines.
+  for (const quotationId of quotations) {
+    await addDocumentSent(p.tenantId, quotationId, { userId: p.userId, side: "internal" }, { name, data }, {
       entity: p.entity, docEntry, docNum, company: p.companyDb, to, ...(error ? { error } : {}),
-    }).catch((e) => console.error(`[document mail] timeline ${configId}`, e));
+    }).catch((e) => console.error(`[document mail] timeline ${quotationId}`, e));
   }
 }

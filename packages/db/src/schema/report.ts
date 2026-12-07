@@ -47,7 +47,7 @@ export type Derive = z.infer<typeof DeriveZ>;
 
 export const SourceZ = z.object({
   source: z.enum(["b1", "confire"]),
-  entity: z.string().describe("An SAP entity set (Quotations, Orders, Invoices…) or Confire's Configurations"),
+  entity: z.string().describe("An SAP entity set (Quotations, Orders, Invoices…), or Confire's Quotations with source confire"),
   label: z.string().optional().describe("The source's name in `_source`, e.g. Quotation"),
   filter: Filters,
 });
@@ -100,7 +100,7 @@ export type TableWidget = z.infer<typeof TableWidgetZ>;
 
 /** The report's filter bar: a field the user filters the whole report by, as on a list. */
 export const ReportFilterZ = z.object({
-  field: z.string().describe("A field of the datasets (SAP's own name, e.g. DocDate, CardCode, SalesPersonCode, or a Configurations field), applied to every dataset that has it"),
+  field: z.string().describe("A field of the datasets (SAP's own name, e.g. DocDate, CardCode, SalesPersonCode, or a field of Confire's Quotations), applied to every dataset that has it"),
   label: z.string().describe("The filter's label, in the user's language"),
   default: FilterValueZ.optional().describe("The value on open: a date field takes a range { from: \"@startOfYear\", to: \"@today\" }, a code or enum field a list of values, a text field a text"),
 });

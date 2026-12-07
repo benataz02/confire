@@ -7,6 +7,7 @@ import { auth } from "../platform/auth.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { isInternalMember, seatOf } from "../portal/members.ts";
 import { tenantOf } from "../portal/orpc/base.ts";
+import { assertOwn } from "../portal/orpc/quotations.ts";
 import { addFile, quotationFileFor, type Actor, type Side } from "../lifecycle/lifecycle.ts";
 import { errorStatus } from "../platform/serve.ts";
 import { tenantInvoicePdf } from "../billing/invoices.ts";
@@ -15,7 +16,7 @@ import { assertLicense } from "../platform/license-fence.ts";
 
 // Files (spec D14): plain Hono routes, not oRPC — the RPC body cap is 2 MB. Both processes mount
 // them, each with its own side: the same session and the same tenant → membership (staff) or seat
-// (portal) boundary as their procedures, and lifecycle.ts's project fence. The tenant is the
+// (portal) boundary as their procedures, and lifecycle.ts's quotation fence. The tenant is the
 // route's first segment (`/files/<slug>/…`), because a download is a plain link and a link carries no
 // `x-tenant` header. A download is always an attachment with nosniff and a sandbox CSP, so an upload
 // can never run as a page on either origin. The one file served without a session — and without a
@@ -74,6 +75,18 @@ export async function whoFor(side: Side, c: Context): Promise<Who> {
   if (!seat) throw new ORPCError("FORBIDDEN", { message: t("PORTAL_NO_SEAT") });
   // Viewers read and comment; buyers and owners upload (§4.2).
   return { tenantId: tenant.id, actor: { userId, side, cardCode: seat.cardCode }, canUpload: seat.role !== "viewer", isAdmin: false };
+}
+
+/** A customer's proof for the file's quotation (quotations spec §5.7): a posted one is theirs only by SAP's
+ *  CardCode, read now (portal assertOwn); a draft by the CardCode its creation locked. Staff need none. A file
+ *  not found is lifecycle.ts' NOT_FOUND, one fence for both. */
+async function provenFor(who: Who, fileId: string): Promise<string | undefined> {
+  const { actor } = who;
+  if (actor.side !== "external" || !actor.cardCode) return undefined;
+  const [f] = await db.select({ quotationId: quotationFile.quotationId }).from(quotationFile)
+    .where(and(eq(quotationFile.id, fileId), eq(quotationFile.tenantId, who.tenantId))).limit(1);
+  if (!f?.quotationId) return undefined;
+  return (await assertOwn({ tenantId: who.tenantId, cardCode: actor.cardCode, user: { id: actor.userId } }, f.quotationId)).proven;
 }
 
 const asciiName = (name: string) => name.replace(/[^\u0020-\u007e]|["\\]/g, "_");
@@ -170,9 +183,7 @@ export function fileRoutes(side: Side): Hono {
     if (!UUID.test(id)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
     await assertLicense(who.tenantId, side === "external" ? "portal" : "active");
-    // shortcut: no `proven` CardCode, so a customer's download of a posted quotation's file is NOT_FOUND; Task 12
-    // (files on quotations) owns that fence.
-    return fileResponse(await quotationFileFor(who.tenantId, id, who.actor), "attachment", "private, max-age=3600");
+    return fileResponse(await quotationFileFor(who.tenantId, id, who.actor, await provenFor(who, id)), "attachment", "private, max-age=3600");
   }));
 
   return app;

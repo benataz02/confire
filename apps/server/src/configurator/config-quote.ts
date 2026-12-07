@@ -15,7 +15,6 @@ import {
   type Val,
 } from "@confire/config-engine";
 import { escapeLiteral, rowsOf, type B1Transport } from "@confire/b1";
-import { ENTITY_PROFILES } from "../entities/entity-profiles.ts";
 import { blocksCalculation } from "./config-project.ts";
 import { t } from "../platform/i18n/index.ts";
 
@@ -38,12 +37,6 @@ export function effectiveSelection(p: { selection: ConfigSelection[] | null; can
   if (p.candidates.length !== 1) return [];
   return p.candidates[0]!.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty }));
 }
-
-/** Header fields the quote page may set on a configurator quotation. Read off the Quotations
- *  profile so the page's write allowlist and the entity page's cannot drift; deliberately NOT the
- *  profile's `editableCollections` or its `U_` escape hatch — DocumentLines come from the item
- *  matrix and U_CF_Key is the dedup key, both the server's alone. */
-export const QUOTE_HEADER = new Set(ENTITY_PROFILES.Quotations!.editable);
 
 /**
  * The quotation's DocumentLines and the engineered totals behind them, from the persisted project

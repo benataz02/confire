@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
-import { activity, company, db, deal, person, pipeline, user } from "@confire/db";
+import { activity, canRead, company, db, deal, person, pipeline, user } from "@confire/db";
 import { CALL_OUTCOMES, channelRule, EMPLOYEE_BANDS, REJECT_REASONS, RUN_SOURCES } from "@confire/db/crm";
-import { crmAdminProcedure, crmProcedure } from "../orpc/base.ts";
+import { crmAdminProcedure, crmProcedure, requireSap } from "../orpc/base.ts";
 import { compileQuery, listPage, ListPageZ, TOTAL, type SqlFields } from "../platform/list-sql.ts";
 import { LATEST_SIGNAL } from "./crm.ts";
 import {
-  companyDetail, completeTask, createCompany, createPerson, dealDetail, deskQueue, linkableConfigurations, logActivity, logCall,
+  companyDetail, completeTask, createCompany, createPerson, dealDetail, deskQueue, linkableQuotations, logActivity, logCall,
   recordNotice, recordObjection, removeCompany, removePerson, setPermission, updateCompany, updatePerson,
 } from "./crm.ts";
-import { createDeal, linkConfiguration, moveDeal, newDealConfiguration, removeDeal, unlinkConfiguration, updateDeal } from "./deals.ts";
+import { createDeal, linkQuotation, moveDeal, newDealQuotation, removeDeal, unlinkQuotation, updateDeal } from "./deals.ts";
 import { listPipelines, pipelineOf, PipelineInputZ, removePipeline, savePipeline } from "./pipelines.ts";
 import { findPhone, listRuns, researchOne, saveSettings, settingsView, startRun } from "./prospect.ts";
 import { notesContext, reviewCompany } from "./crm.ts";
@@ -22,6 +22,7 @@ import { assertAssistant, rateLimit, type Meter } from "../assistant/usage.ts";
 // or MCP tool (tools.ts lists its procedures by name).
 
 const Id = z.object({ id: z.uuid() });
+const quotationsProcedure = crmProcedure.use(requireSap("read").adaptInput(() => "Quotations"));
 const text = (max: number) => z.string().max(max).nullable().optional();
 const Day = z.coerce.date();
 
@@ -272,7 +273,8 @@ export const crmRouter = {
         .limit(input.top).offset(input.skip ?? 0);
       return listPage(raw, input.top, input.skip);
     }),
-    get: crmProcedure.input(Id).handler(({ input, context }) => dealDetail(context.tenantId, input.id)),
+    get: crmProcedure.input(Id).handler(async ({ input, context }) =>
+      dealDetail(context.tenantId, input.id, canRead(await context.sapAccess(), "Quotations"))),
     create: crmProcedure.input(z.object({
       name: z.string().trim().min(1).max(200), companyId: z.uuid(), personId: z.uuid().nullable().optional(),
       pipelineId: z.uuid().nullable().optional(), value: z.number().nonnegative().max(1e12).nullable().optional(),
@@ -285,14 +287,15 @@ export const crmRouter = {
     move: crmProcedure.input(Id.extend({ to: z.string().min(1).max(40) }))
       .handler(({ input, context }) => moveDeal(context.tenantId, context.userId, input.id, input.to)),
     remove: crmProcedure.input(Id).handler(async ({ input, context }) => { await removeDeal(context.tenantId, input.id); return { ok: true }; }),
-    link: crmProcedure.input(Id.extend({ configurationId: z.uuid() }))
-      .handler(async ({ input, context }) => { await linkConfiguration(context.tenantId, input.id, input.configurationId); return { ok: true }; }),
-    unlink: crmProcedure.input(Id.extend({ configurationId: z.uuid() }))
-      .handler(async ({ input, context }) => { await unlinkConfiguration(context.tenantId, input.id, input.configurationId); return { ok: true }; }),
-    linkable: crmProcedure.input(z.object({ search: z.string().max(200).default("") }))
-      .handler(({ input, context }) => linkableConfigurations(context.tenantId, input.search)),
-    newConfiguration: crmProcedure.input(Id.extend({ modelId: z.uuid(), name: z.string().trim().min(1).max(200) }))
-      .handler(({ input: { id, ...c }, context }) => newDealConfiguration(context.tenantId, context.userId, id, c)),
+    // A deal's quotations mirror SAP's: the caller's Read on Quotations is the fence (sap-access.ts).
+    link: quotationsProcedure.input(Id.extend({ quotationId: z.uuid() }))
+      .handler(async ({ input, context }) => { await linkQuotation(context.tenantId, input.id, input.quotationId); return { ok: true }; }),
+    unlink: quotationsProcedure.input(Id.extend({ quotationId: z.uuid() }))
+      .handler(async ({ input, context }) => { await unlinkQuotation(context.tenantId, input.id, input.quotationId); return { ok: true }; }),
+    linkable: quotationsProcedure.input(z.object({ search: z.string().max(200).default("") }))
+      .handler(({ input, context }) => linkableQuotations(context.tenantId, input.search)),
+    newQuotation: quotationsProcedure.input(Id)
+      .handler(({ input, context }) => newDealQuotation(context.tenantId, context.userId, input.id)),
   },
 
   pipelines: {

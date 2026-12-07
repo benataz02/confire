@@ -1,36 +1,32 @@
 import { and, eq, sql, type Column, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { db, configModel, configuration, user, type FilterCond } from "@confire/db";
+import { db, quotation, user, type FilterCond } from "@confire/db";
 import { compileQuery, TOTAL, type SqlFields } from "../platform/list-sql.ts";
 import { staffVisible } from "../lifecycle/lifecycle.ts";
 
-// Confire's own data as a report source (reports spec §3.5): configurations, client requests among
-// them (`channel` portal). Its own field map, not the configurations list's: a report reads figures
-// the list does not show. Tenant-filtered, and an internal read never sees a client's draft.
+// Confire's own data as a report source (reports spec §3.5): Confire's side of every quotation — its step and
+// dates — with the staff-side list fields it mirrors from SAP under SAP's names (quotations spec §5.1), so a
+// report filter on CardCode or SalesPersonCode applies to SAP datasets and this one alike. Configured blocks are
+// not a source. Tenant-filtered, and an internal read never sees a client's unsent draft. It mirrors SAP's
+// Quotations, so it needs the reader's Read on them (validate.ts).
 
 const creator = alias(user, "report_creator");
-const assignee = alias(user, "report_assignee");
 
 export const CONFIRE_FIELDS = {
-  Configurations: {
-    name: { col: configuration.name, kind: "string" },
-    model: { col: configModel.name, kind: "string" },
-    customerCode: { col: sql<string>`${configuration.customer}->>'cardCode'`, kind: "string" },
-    customerName: { col: sql<string>`${configuration.customer}->>'cardName'`, kind: "string" },
-    // ponytail: named for the configurable pipelines (gone 2026-11-29) so saved reports keep running; rename
-    //           with the CRM if a report ever needs deal pipelines here.
-    pipeline: { col: sql<string>`case when ${configuration.portalCardCode} is null then 'Quotes' else 'Requests' end`, kind: "string" },
-    step: { col: configuration.step, kind: "enum" },
-    stepAt: { col: configuration.stepAt, kind: "date" },
-    channel: { col: sql<string>`case when ${configuration.portalCardCode} is null then 'internal' else 'portal' end`, kind: "enum" },
-    createdAt: { col: configuration.createdAt, kind: "date" },
-    updatedAt: { col: configuration.updatedAt, kind: "date" },
-    quotedAt: { col: configuration.quotedAt, kind: "date" },
-    quotedValue: { col: sql<number>`${configuration.quotedValue}::float8`, kind: "number" },
-    quotedCost: { col: sql<number>`${configuration.quotedCost}::float8`, kind: "number" },
-    margin: { col: configuration.margin, kind: "number" },
+  Quotations: {
+    step: { col: quotation.step, kind: "enum" },
+    stepAt: { col: quotation.stepAt, kind: "date" },
+    channel: { col: sql<string>`case when ${quotation.fromPortal} then 'portal' else 'internal' end`, kind: "enum" },
+    DocNum: { col: quotation.docNum, kind: "number" },
+    CardCode: { col: quotation.cardCode, kind: "string" },
+    CardName: { col: quotation.cardName, kind: "string" },
+    SalesPersonCode: { col: quotation.salesPersonCode, kind: "number" },
+    DocTotal: { col: sql<number>`${quotation.docTotal}::float8`, kind: "number" },
+    DocCurrency: { col: quotation.currency, kind: "string" },
+    createdAt: { col: quotation.createdAt, kind: "date" },
+    updatedAt: { col: quotation.updatedAt, kind: "date" },
+    quotedAt: { col: quotation.quotedAt, kind: "date" },
     createdBy: { col: creator.name, kind: "string" },
-    assignee: { col: assignee.name, kind: "string" },
   },
 } satisfies Record<string, SqlFields>;
 export type ConfireEntity = keyof typeof CONFIRE_FIELDS;
@@ -45,11 +41,9 @@ export async function readConfire(
   const { where, orderBy } = compileQuery(fields, { select: [], filter, orderby });
   const names = (select.length ? select : Object.keys(fields)).filter((n) => fields[n]);
   const cols: Record<string, Column | SQL> = Object.fromEntries(names.map((n) => [n, fields[n]!.col]));
-  const rows = await db.select({ ...cols, _total: TOTAL }).from(configuration)
-    .innerJoin(configModel, eq(configModel.id, configuration.modelId))
-    .leftJoin(creator, eq(creator.id, configuration.createdBy))
-    .leftJoin(assignee, eq(assignee.id, configuration.assigneeId))
-    .where(and(eq(configuration.tenantId, tenantId), staffVisible, where))
+  const rows = await db.select({ ...cols, _total: TOTAL }).from(quotation)
+    .leftJoin(creator, eq(creator.id, quotation.createdBy))
+    .where(and(eq(quotation.tenantId, tenantId), staffVisible, where))
     .orderBy(...orderBy)
     .limit(cap);
   const total = Number((rows[0] as { _total?: number } | undefined)?._total ?? 0);

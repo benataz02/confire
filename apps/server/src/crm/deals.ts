@@ -1,18 +1,17 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
-import { activity, company, configuration, db, deal, dealConfiguration, member, person } from "@confire/db";
+import { activity, company, db, deal, dealQuotation, member, person, quotation } from "@confire/db";
 import { staffOf } from "../notifications/notifications.ts";
 import { defaultPipeline, pipelineOf } from "./pipelines.ts";
-import { createProject } from "../configurator/config-project.ts";
+import { createDraft } from "../quotations/drafts.ts";
 import { t } from "../platform/i18n/index.ts";
-import type { DbOrTx } from "../lifecycle/lifecycle.ts";
+import { staffVisible, type DbOrTx } from "../lifecycle/lifecycle.ts";
 import type { DealQualification } from "@confire/db/crm";
 
-// Deals (CRM spec 2026-11-23 §5.3): the only writer of `deal`, `deal_configuration` and the `move`
-// activities. A deal moves to any step of its pipeline, forward or back — no turns, no fixed steps, and its
-// step never follows its configurations. It reaches them through `deal_configuration`; their tables,
-// lifecycle and pages are the app's and never written here (createConfiguration makes a new one, as
-// configs.create does).
+// Deals (CRM spec 2026-11-23 §5.3): the only writer of `deal`, `deal_quotation` and the `move` activities. A
+// deal moves to any step of its pipeline, forward or back — no turns, no fixed steps, and its step never follows
+// its quotations. It reaches them through `deal_quotation`; their tables, lifecycle and pages are the app's and
+// never written here (a new one is quotations/drafts.ts' createDraft, as quotations.create makes it).
 
 export async function assertStaff(tenantId: string, userId: string | null | undefined): Promise<void> {
   if (!userId) return;
@@ -91,37 +90,35 @@ export async function removeDeal(tenantId: string, id: string): Promise<void> {
   if (!gone.length) throw new ORPCError("NOT_FOUND");
 }
 
-/** A configuration made for this deal. Only this tenant's, never a client's private draft (the staff
- *  rule, `internalVisible`); a configuration belongs to one deal at most. */
-export async function linkConfiguration(tenantId: string, dealId: string, configurationId: string): Promise<void> {
+/** A quotation made for this deal. Only this tenant's, never a client's unsent draft (the staff rule,
+ *  `staffVisible`); a quotation belongs to one deal at most. */
+export async function linkQuotation(tenantId: string, dealId: string, quotationId: string): Promise<void> {
   const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, dealId), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
-  const [c] = await db.select({ id: configuration.id }).from(configuration)
-    .where(and(eq(configuration.id, configurationId), eq(configuration.tenantId, tenantId), eq(configuration.clientPrivate, false))).limit(1);
-  if (!c) throw new ORPCError("NOT_FOUND");
-  const [linked] = await db.insert(dealConfiguration).values({ tenantId, dealId, configurationId })
-    .onConflictDoNothing().returning({ dealId: dealConfiguration.dealId });
+  const [q] = await db.select({ id: quotation.id }).from(quotation)
+    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId), staffVisible)).limit(1);
+  if (!q) throw new ORPCError("NOT_FOUND");
+  const [linked] = await db.insert(dealQuotation).values({ tenantId, dealId, quotationId })
+    .onConflictDoNothing().returning({ dealId: dealQuotation.dealId });
   if (linked) return;
-  const [other] = await db.select({ dealId: dealConfiguration.dealId }).from(dealConfiguration)
-    .where(eq(dealConfiguration.configurationId, configurationId)).limit(1);
-  if (other && other.dealId !== dealId) throw new ORPCError("CONFLICT", { message: t("CRM_CONFIG_LINKED") });
+  const [other] = await db.select({ dealId: dealQuotation.dealId }).from(dealQuotation)
+    .where(eq(dealQuotation.quotationId, quotationId)).limit(1);
+  if (other && other.dealId !== dealId) throw new ORPCError("CONFLICT", { message: t("CRM_QUOTATION_LINKED") });
 }
 
-export async function unlinkConfiguration(tenantId: string, dealId: string, configurationId: string): Promise<void> {
-  await db.delete(dealConfiguration).where(and(
-    eq(dealConfiguration.tenantId, tenantId), eq(dealConfiguration.dealId, dealId), eq(dealConfiguration.configurationId, configurationId)));
+export async function unlinkQuotation(tenantId: string, dealId: string, quotationId: string): Promise<void> {
+  await db.delete(dealQuotation).where(and(
+    eq(dealQuotation.tenantId, tenantId), eq(dealQuotation.dealId, dealId), eq(dealQuotation.quotationId, quotationId)));
 }
 
-/** New configuration on a deal's page: the existing createConfiguration (internal lifecycle, the deal
- *  company's CardCode once it is a SAP business partner), linked in the same request. */
-export async function newDealConfiguration(tenantId: string, userId: string, dealId: string, input: { modelId: string; name: string }) {
-  const [d] = await db.select({ cardCode: company.cardCode, cardName: company.name }).from(deal)
+/** New quotation on a deal's page: a staff draft (createDraft: the caller's sales employee, the deal company's
+ *  CardCode once it is a SAP business partner), linked in the same request. */
+export async function newDealQuotation(tenantId: string, userId: string, dealId: string) {
+  const [d] = await db.select({ cardCode: company.cardCode }).from(deal)
     .innerJoin(company, eq(company.id, deal.companyId))
     .where(and(eq(deal.id, dealId), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
-  const { id } = await createProject(tenantId, userId, {
-    modelId: input.modelId, name: input.name, customer: d.cardCode ? { cardCode: d.cardCode, cardName: d.cardName } : null,
-  });
-  await linkConfiguration(tenantId, dealId, id);
+  const { id } = await createDraft(tenantId, { userId, side: "internal" }, d.cardCode ? { cardCode: d.cardCode } : {});
+  await linkQuotation(tenantId, dealId, id);
   return { id };
 }

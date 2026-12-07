@@ -12,7 +12,7 @@ import { buildCopy, draftConstraints, flowsFrom } from "./doc-copy.ts";
 import { assertCopyAccess, CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } from "./entity-write.ts";
 import { printDocument } from "../documents/print.ts";
 import { quotationsBehind } from "../lifecycle/doc-chain.ts";
-import { afterPost, projectsOfQuotations } from "../documents/document-mail.ts";
+import { afterPost, quotationsOf } from "../documents/document-mail.ts";
 import { sidesOf } from "../lifecycle/lifecycle.ts";
 import type { DocumentMailType, SapAccess } from "@confire/db";
 import { bad, readOne, readRows } from "./entity-read.ts";
@@ -166,7 +166,7 @@ export const entitiesRouter = {
 
   /** Create. `prefer: representation` means the created document comes back in one call.
    *  `notify`: email the document to the customer (document-mail spec §5.3) — a sales document only;
-   *  absent is no. A created document belongs to no project. */
+   *  absent is no. A created document descends from no quotation. */
   create: userProcedure
     .input(z.object({ entity: EntityZ, data: z.record(z.string(), z.unknown()), notify: z.boolean().optional() }))
     .handler(async ({ input, context }) => {
@@ -177,7 +177,7 @@ export const entitiesRouter = {
       const { row, etag } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "create", entity: input.entity, data: input.data }));
       const mail = input.notify ? await afterPost({
         tenantId: context.tenantId, userId: context.userId, b1, companyDb, entity: input.entity as DocumentMailType, doc: row,
-        projects: async () => [],
+        quotations: async () => [],
       }) : null;
       return { row, etag, mail };
     }),
@@ -216,13 +216,12 @@ export const entitiesRouter = {
       const ctx = await writeCtx(context);
       const { b1, companyDb } = ctx;
       const { entity, row } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "copy", input }));
-      // Every copy target is a sales document. Its projects: those whose quotations its sources
-      // descend from, in this company (document-mail spec §5.6).
+      // Every copy target is a sales document. Its quotations: those its sources descend from, in this
+      // company (document-mail spec §5.6).
       const mail = notify ? await afterPost({
         tenantId: context.tenantId, userId: context.userId, b1, companyDb, entity: entity as DocumentMailType, doc: row,
-        projects: async () => projectsOfQuotations(context.tenantId, b1, companyDb, await viaB1(() =>
-          quotationsBehind(b1, input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as DocumentMailType, docEntry })))),
-          { entity, docEntry: Number(row.DocEntry) }),
+        quotations: async () => quotationsOf(context.tenantId, context.userId, await viaB1(() =>
+          quotationsBehind(b1, input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as DocumentMailType, docEntry }))))),
       }) : null;
       return { entity, docEntry: Number(row.DocEntry), docNum: row.DocNum ?? null, row, mail };
     }),

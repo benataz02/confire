@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { LIFECYCLES } from "@confire/db/lifecycle";
 
 // Migration 0030 (pipelines spec §5.5) over a database at 0029 holding every old status, event kind, a file,
 // a quotation two configurations share, opt-outs, a saved view and a report on `status`. It runs through
@@ -122,10 +121,12 @@ describe("migration 0030: pipelines", () => {
     const rows = await sql`select name, kind, default_for, steps from pipeline where tenant_id = ${T} order by name`;
     expect(rows.map((r: { name: string }) => r.name)).toEqual(["Quotes", "Requests"]);
     const byName = Object.fromEntries(rows.map((r: { name: string; steps: unknown; default_for: string }) => [r.name, r]));
-    // 0033 dropped the table for LIFECYCLES (code); the keys 0030 seeded are the ones rows still carry.
+    // 0033 dropped the table for code lifecycles, and the quotations refactor merged those into one: these are the
+    // two lists 0030 seeded, as they stood then.
     const keys = (steps: { key: string }[]) => steps.map((s) => s.key);
-    expect(keys(byName.Requests.steps)).toEqual(LIFECYCLES.request.map((s) => s.key));
-    expect(keys(byName.Quotes.steps)).toEqual(LIFECYCLES.internal.map((s) => s.key));
+    const docs = ["ordered", "in_production", "delivered", "invoiced", "reclamation"];
+    expect(keys(byName.Requests.steps)).toEqual(["draft", "submitted", "in_review", "quoted", "accepted", ...docs, "declined"]);
+    expect(keys(byName.Quotes.steps)).toEqual(["draft", "quoted", ...docs, "lost"]);
     expect(byName.Requests.default_for).toBe("portal");
     expect(byName.Quotes.default_for).toBe("internal");
   });

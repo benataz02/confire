@@ -5,7 +5,7 @@ import { effectiveLicense } from "@confire/db/license";
 import { devOutbox } from "../platform/mail/mailer.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import { createGrant, openGrants, setLicense } from "./license.ts";
-import { makeTenant, makeUser, placed, setTestLicense, TEST_MODEL } from "../../test/harness.ts";
+import { makeBlock, makeQuotation, makeTenant, makeUser, setTestLicense, TEST_MODEL } from "../../test/harness.ts";
 
 // The writer (licensing spec 2026-12-03 §5.5): switching on stamps its date and tells the admins;
 // switching off touches nothing else; demo never notifies.
@@ -36,7 +36,8 @@ test("Configurator on: stamped, its demo request cleared, admins and owners told
 test("Configurator off nulls it and touches no configuration", async () => {
   const { tenantId } = await makeTenant();
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: TEST_MODEL }).returning({ id: configModel.id });
-  const [cfg] = await db.insert(configuration).values(placed({ tenantId, modelId: m!.id, name: "c", createdBy: "test" })).returning();
+  const { configId } = await makeBlock(tenantId, (await makeQuotation(tenantId)).id, m!.id, { name: "c" });
+  const [cfg] = await db.select().from(configuration).where(eq(configuration.id, configId));
   const row = await setLicense(tenantId, { configurator: false }, "op");
   expect(row.configuratorSince).toBeNull();
   expect(row.activeSince).not.toBeNull();

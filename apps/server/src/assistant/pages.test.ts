@@ -33,3 +33,7 @@ test("a configured product's note carries its id, never its name (a customer may
   expect(note).toContain(`(id ${QUOTE})`);
   expect(pageFor("/$slug/quotations/$id_/configurations/$cid").section({ configId: INJECTED, dirty: false })).not.toContain("Ignore");
 });
+
+test("a route id that is an Object.prototype key is the general page, not a crash", () => {
+  for (const id of ["constructor", "__proto__", "toString"]) expect(pageFor(id).section({ dirty: false })).toBe(pageFor("/$slug/").section({ dirty: false }));
+});

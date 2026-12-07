@@ -28,7 +28,7 @@ import { stepText, t } from "../platform/i18n/index.ts";
 //   stale-page check and `withdraw`'s "nothing since" read it.
 
 export type Side = "internal" | "external";
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type DbOrTx = typeof db | Tx;
 
 /** Who acts. `cardCode` is the portal seat's company — the external fence, always read against a
@@ -38,9 +38,6 @@ const turnOf = (a: Actor): "client" | "staff" => (a.side === "external" ? "clien
 
 /** Staff never see a customer's unsent draft: the SQL half, for lists and reads. */
 export const staffVisible = eq(quotation.clientPrivate, false);
-/** A block's candidates are picked, or there is only one (nothing to pick): what posting it needs. */
-export const pickedSql = sql<"yes" | "no">`case when jsonb_array_length(coalesce(${configuration.selection}, '[]'::jsonb)) > 0
-  or jsonb_array_length(${configuration.candidates}) = 1 then 'yes' else 'no' end`;
 /** A `moved` event into `quoted`: one per posting or update of the quotation (its payload names it). */
 export const quotedEvent = sql`(${quotationEvent.kind} = 'moved' and ${quotationEvent.payload}->>'to' = 'quoted')`;
 /** An UPDATE's race guard: it writes only while the quotation is still where assertWritable found it — its

@@ -278,7 +278,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   CRM_PERSON_NOT_OF_COMPANY: "Pertsona hori ez da enpresa honetakoa.",
   CRM_PERMISSION_NEEDS_PERSON: "Aukeratu nork eskatu zuen informazioa emailez.",
   CRM_STEP_UNKNOWN: "Urrats hori ez dago aukeraren pipelinean.",
-  CRM_CONFIG_LINKED: "Konfigurazio hori beste aukera bati lotuta dago jada.",
+  CRM_QUOTATION_LINKED: "Eskaintza hori beste aukera bati lotuta dago jada.",
   CRM_COMPANY_EXISTS: "{0} enpresak badu domeinu hau.",
   CRM_CARD_CODE_TAKEN: "Beste enpresa batek badu bazkide kode hau.",
   CRM_NO_DEFAULT_PIPELINE: "Ez dago pipeline lehenetsirik. Administratzaile batek aukeratzen du CRM → Pipelineak atalean.",

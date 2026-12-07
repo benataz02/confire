@@ -1,15 +1,15 @@
 import { beforeAll, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { activity, company, configModel, configuration, db, deal, dealConfiguration, license, person, pipeline } from "@confire/db";
+import { activity, company, db, deal, dealQuotation, license, person, pipeline, quotation } from "@confire/db";
 import { salesTenant } from "@confire/db/license";
 import { setLicense } from "../license/license.ts";
 import { router } from "../orpc/router.ts";
 import { demoRoutes } from "./demo-request.ts";
 import { seedPipeline } from "./pipelines.ts";
-import { call, makeTenant, makeUser, placed, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 
 // The CRM (spec 2026-11-23 §5.3): an add-on (licensing spec 2026-12-03), every table fenced on the tenant,
-// deals moved by deals.ts with a move activity each, configurations linked from the CRM side only.
+// deals moved by deals.ts with a move activity each, quotations linked from the CRM side only.
 
 const NO_QUERY = { select: [], filter: [], orderby: [] };
 let sales: { tenantId: string; slug: string };
@@ -107,30 +107,42 @@ test("moveDeal writes a move activity per move, to any step of its pipeline", as
   expect(stalled.rows.map((r) => r.id)).toContain(id);
 });
 
-test("linkConfiguration: this tenant's only, one deal each; deleting either side drops the link", async () => {
-  const { id: companyId } = await call(router.crm.companies.create, { name: "Link Co" }, as(member));
+test("linkQuotation: this tenant's staff-visible ones only, one deal each; deleting either side drops the link", async () => {
+  const { id: companyId } = await call(router.crm.companies.create, { name: "Link Co", cardCode: "C-LINK" }, as(member));
   const { id: dealA } = await call(router.crm.deals.create, { companyId, name: "A" }, as(member));
   const { id: dealB } = await call(router.crm.deals.create, { companyId, name: "B" }, as(member));
-  const [model] = await db.insert(configModel).values({ tenantId: sales.tenantId, name: "M", definition: TEST_MODEL }).returning();
-  const [cfg] = await db.insert(configuration).values(placed({ tenantId: sales.tenantId, modelId: model!.id, name: "Cfg", createdBy: member.userId })).returning();
+  const q1 = await makeQuotation(sales.tenantId, { cardCode: "C-LINK" });
 
   const other = await makeTenant();
-  const [otherModel] = await db.insert(configModel).values({ tenantId: other.tenantId, name: "M", definition: TEST_MODEL }).returning();
-  const [foreign] = await db.insert(configuration).values(placed({ tenantId: other.tenantId, modelId: otherModel!.id, name: "F", createdBy: member.userId })).returning();
-  await expect(call(router.crm.deals.link, { id: dealA, configurationId: foreign!.id }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  const foreign = await makeQuotation(other.tenantId);
+  const unsent = await makeQuotation(sales.tenantId, { fromPortal: true, clientPrivate: true, cardCode: "C-LINK" });
+  for (const quotationId of [foreign.id, unsent.id])
+    await expect(call(router.crm.deals.link, { id: dealA, quotationId }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect((await call(router.crm.deals.linkable, { search: "" }, as(member))).map((q) => q.id)).not.toContain(unsent.id);
 
-  await call(router.crm.deals.link, { id: dealA, configurationId: cfg!.id }, as(member));
-  await call(router.crm.deals.link, { id: dealA, configurationId: cfg!.id }, as(member)); // again: no-op
-  await expect(call(router.crm.deals.link, { id: dealB, configurationId: cfg!.id }, as(member))).rejects.toMatchObject({ code: "CONFLICT" });
-  expect((await call(router.crm.deals.get, { id: dealA }, as(member))).configurations.map((c) => c.id)).toEqual([cfg!.id]);
+  await call(router.crm.deals.link, { id: dealA, quotationId: q1.id }, as(member));
+  await call(router.crm.deals.link, { id: dealA, quotationId: q1.id }, as(member)); // again: no-op
+  await expect(call(router.crm.deals.link, { id: dealB, quotationId: q1.id }, as(member))).rejects.toMatchObject({ code: "CONFLICT" });
+  const page = await call(router.crm.deals.get, { id: dealA }, as(member));
+  expect(page.quotations).toEqual([expect.objectContaining({ id: q1.id, step: "draft", cardCode: "C-LINK", stepView: expect.objectContaining({ key: "draft" }) })]);
+  expect((await call(router.crm.deals.linkable, { search: "C-LINK" }, as(member))).map((q) => q.id)).not.toContain(q1.id);
 
-  await db.delete(configuration).where(eq(configuration.id, cfg!.id));
-  expect(await db.select().from(dealConfiguration).where(eq(dealConfiguration.dealId, dealA))).toHaveLength(0);
-  const [cfg2] = await db.insert(configuration).values(placed({ tenantId: sales.tenantId, modelId: model!.id, name: "Cfg2", createdBy: member.userId })).returning();
-  await call(router.crm.deals.link, { id: dealB, configurationId: cfg2!.id }, as(member));
+  await db.delete(quotation).where(eq(quotation.id, q1.id));
+  expect(await db.select().from(dealQuotation).where(eq(dealQuotation.dealId, dealA))).toHaveLength(0);
+  const q2 = await makeQuotation(sales.tenantId);
+  await call(router.crm.deals.link, { id: dealB, quotationId: q2.id }, as(member));
   await call(router.crm.deals.remove, { id: dealB }, as(member));
-  expect(await db.select().from(dealConfiguration).where(eq(dealConfiguration.configurationId, cfg2!.id))).toHaveLength(0);
-  expect(await db.select().from(configuration).where(eq(configuration.id, cfg2!.id))).toHaveLength(1); // the app's row stays
+  expect(await db.select().from(dealQuotation).where(eq(dealQuotation.quotationId, q2.id))).toHaveLength(0);
+  expect(await db.select().from(quotation).where(eq(quotation.id, q2.id))).toHaveLength(1); // the app's row stays
+});
+
+test("newQuotation: a staff draft for the deal's company, linked", async () => {
+  const { id: companyId } = await call(router.crm.companies.create, { name: "New Co" }, as(member));
+  const { id: dealId } = await call(router.crm.deals.create, { companyId, name: "N" }, as(member));
+  const { id } = await call(router.crm.deals.newQuotation, { id: dealId }, as(member));
+  const [q] = await db.select().from(quotation).where(eq(quotation.id, id));
+  expect(q).toMatchObject({ tenantId: sales.tenantId, step: "draft", fromPortal: false, clientPrivate: false, createdBy: member.userId });
+  expect((await call(router.crm.deals.get, { id: dealId }, as(member))).quotations.map((r) => r.id)).toEqual([id]);
 });
 
 test("pipelines: one refusal naming every problem; a step deals sit on cannot go; the default moves", async () => {

@@ -7,14 +7,12 @@ import { notificationsSettled } from "../notifications/notify.ts";
 import { fileRoutes, imageType, cleanName } from "../files/files.ts";
 import { contrastOnWhite } from "./settings.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+  call, insertSeat, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Files on the timeline (D14), branding (D20) and the portal home's documents. Every hop goes through the real
 // routers and file routes. Who hears of what moved to notifications/notify.test.ts; the home's quotations are
 // portal-quotations.test.ts'.
-// shortcut: ported to the quotation's procedures and notification ids blind (Task 10): the file routes are Task 12's,
-// and this file loads only once the staff router does — run it then.
 
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
 const messageOf = (p: Promise<unknown>) => p.then(() => "", (e: Error) => e.message);
@@ -134,6 +132,29 @@ describe("files", () => {
 
     // Counted on the stream, not on what the request claims.
     expect((await upload(external, s.slug, s.buyer.cookie, id, new Uint8Array(10 * 1024 * 1024 + 1))).status).toBe(413);
+  });
+
+  test("a posted quotation's file: the customer downloads it when SAP says the quotation is theirs, never by Confire's fields", async () => {
+    const s = await setup();
+    const stranger = await makePortalUser();
+    const other = await makePortalSeat(s.tenantId, stranger.userId, "buyer", "Other GmbH");
+    (agent.store.Quotations ??= []).push(
+      { DocEntry: 9101, DocNum: 9101, CardCode: s.company.cardCode },
+      // Confire's list fields name the buyer's company; SAP says it is another's.
+      { DocEntry: 9102, DocNum: 9102, CardCode: other.cardCode },
+    );
+    const ours = await makeQuotation(s.tenantId, { b1DocEntry: 9101, cardCode: s.company.cardCode });
+    const theirs = await makeQuotation(s.tenantId, { b1DocEntry: 9102, cardCode: s.company.cardCode });
+    const fileOf = async (quotationId: string) =>
+      ((await (await upload(internal, s.slug, s.admin.cookie, quotationId, "%PDF-1.4 offer")).json()) as { id: string }).id;
+    const [mine, notMine] = [await fileOf(ours.id), await fileOf(theirs.id)];
+
+    const got = await download(external, s.slug, mine, s.viewer.cookie);
+    expect(got.status).toBe(200);
+    expect(await got.text()).toBe("%PDF-1.4 offer");
+    expect((await download(external, s.slug, mine, stranger.cookie)).status).toBe(404);
+    expect((await download(external, s.slug, notMine, s.buyer.cookie)).status).toBe(404);
+    expect((await download(external, s.slug, notMine, stranger.cookie)).status).toBe(200);
   });
 
   test("the logo: admins upload a PNG or JPEG, anyone may fetch it, branding shows on the portal and in mail", async () => {

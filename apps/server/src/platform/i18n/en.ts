@@ -293,7 +293,7 @@ export const en = {
   CRM_PERSON_NOT_OF_COMPANY: "That person does not work at this company.",
   CRM_PERMISSION_NEEDS_PERSON: "Choose who asked for information by email.",
   CRM_STEP_UNKNOWN: "That step is not on the deal's pipeline.",
-  CRM_CONFIG_LINKED: "That configuration is already linked to another deal.",
+  CRM_QUOTATION_LINKED: "That quotation is already linked to another deal.",
   CRM_COMPANY_EXISTS: "{0} already has this domain.",
   CRM_CARD_CODE_TAKEN: "Another company already has this business partner code.",
   CRM_NO_DEFAULT_PIPELINE: "There is no default pipeline. An admin makes one the default in CRM → Pipelines.",

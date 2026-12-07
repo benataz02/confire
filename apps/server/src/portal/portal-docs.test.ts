@@ -61,7 +61,7 @@ describe("portal settings: document fields", () => {
   test("admin reads options without ALWAYS/NEVER/denied and the code defaults", async () => {
     const s = await setup();
     const r = await call(router.portalSettings.get, undefined, s.adminCtx);
-    expect(r.defaults).toEqual({ header: ["DocDueDate", "NumAtCard"], lines: ["ItemCode", "ItemDescription", "Quantity", "UnitPrice", "LineTotal"] });
+    expect(r.defaults).toEqual({ header: ["DocDueDate", "NumAtCard", "SalesPersonCode"], lines: ["ItemCode", "ItemDescription", "Quantity", "UnitPrice", "LineTotal"] });
     expect(r.options.Orders.header.map((o) => o.key)).toEqual(["DocDueDate", "NumAtCard", "Comments"]);
     expect(r.options.Invoices.lines.map((o) => o.key)).not.toContain("GrossBuyPrice");
     expect(r.options.Invoices.lines[0]).toEqual({ key: "ItemCode", label: "ItemCode" });

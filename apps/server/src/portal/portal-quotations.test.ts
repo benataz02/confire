@@ -8,6 +8,7 @@ import { figuresOf, nextSql } from "./journey.ts";
 import { savePortalSettings } from "./settings.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import { enterFixed } from "../lifecycle/lifecycle.ts";
+import { t } from "../platform/i18n/index.ts";
 import {
   call, insertSeat, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, seedCache, setTestLicense, tenantHeaders,
   TEST_ITEMS, TEST_MODEL,
@@ -268,7 +269,11 @@ describe("drafting and submitting", () => {
     await db.update(configuration).set({ calculatedAt: new Date(), candidates: [{ assignment: {}, perBatch: [] }] }).where(eq(configuration.id, configId));
     const view = await call(portalRouter.quotations.get, { id }, w.portal);
     expect(view.lines[0]).toMatchObject({ kind: "block", issue: null, lines: [] });
-    expect(JSON.stringify(view)).not.toContain("77");
+    // Neither staff's words nor the list's number: ids and timestamps aside (a uuid may hold "77" by chance).
+    const words = JSON.stringify(view).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "")
+      .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?/g, "");
+    expect(words).not.toContain(t("PRICE_LIST_NOT_READ", 77).split("77")[0]!);
+    expect(words).not.toContain("77");
   });
 });
 

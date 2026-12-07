@@ -278,7 +278,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   CRM_PERSON_NOT_OF_COMPANY: "Esa persona no trabaja en esta empresa.",
   CRM_PERMISSION_NEEDS_PERSON: "Elige quién pidió información por email.",
   CRM_STEP_UNKNOWN: "Ese paso no está en el pipeline de la oportunidad.",
-  CRM_CONFIG_LINKED: "Esa configuración ya está vinculada a otra oportunidad.",
+  CRM_QUOTATION_LINKED: "Esa oferta ya está vinculada a otra oportunidad.",
   CRM_COMPANY_EXISTS: "{0} ya tiene este dominio.",
   CRM_CARD_CODE_TAKEN: "Otra empresa ya tiene este código de interlocutor.",
   CRM_NO_DEFAULT_PIPELINE: "No hay pipeline por defecto. Un administrador lo elige en CRM → Pipelines.",

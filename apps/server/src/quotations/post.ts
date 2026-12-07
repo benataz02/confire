@@ -18,7 +18,7 @@ import { staffAccessOf } from "../access/sap-access.ts";
 import { tenantConnector, tenantCurrency, viaB1 } from "../sap/b1.ts";
 import { newItemCodeOf } from "../sap/new-item.ts";
 import { canonicalJson } from "../platform/canon.ts";
-import type { MailAnswer } from "../documents/document-mail.ts";
+import { afterPost, type MailAnswer } from "../documents/document-mail.ts";
 import { bad, freshDates, issues } from "./drafts.ts";
 import { t } from "../platform/i18n/index.ts";
 
@@ -119,7 +119,7 @@ type Totals = Map<string, { value: number; cost: number }>;
  * `totals`: each block's engineered value and cost. Blocks are priced in the company's local currency, so a
  * quotation with one is in it unless the draft says otherwise; one of plain lines alone keeps SAP's default.
  */
-export async function buildPayload(tenantId: string, b1: B1Transport, q: Quotation, blocks: ConfigurationRow[]):
+async function buildPayload(tenantId: string, b1: B1Transport, q: Quotation, blocks: ConfigurationRow[]):
   Promise<{ body: Record<string, unknown>; totals: Totals }> {
   if (!q.draft) throw bad("DRAFT_POSTED");
   const byId = new Map(blocks.map((b) => [b.id, b]));
@@ -257,12 +257,10 @@ export async function postQuotation(tenantId: string, userId: string, input: { i
     totals = built.totals;
   }
   const posted = await enterQuoted(tenantId, userId, q, blocks, totals, doc, { mode: "created", company: ctx.companyDb, wrote: !prior });
-  // shortcut: imported on use while document-mail.ts still reads the configuration-era tables (it would fail
-  // this module's load); its port (quotations plan Task 12) makes it static again.
-  const mail: MailAnswer = input.notify && !q.fromPortal ? await (await import("../documents/document-mail.ts")).afterPost({
+  const mail: MailAnswer = input.notify && !q.fromPortal ? await afterPost({
     tenantId, userId, b1: ctx.b1, companyDb: ctx.companyDb, entity: "Quotations",
     doc: prior ? { DocEntry: posted.docEntry } : doc, // the dedup path read a few fields: afterPost reads it
-    projects: async () => [q.id],
+    quotations: async () => [q.id],
   }) : null;
   return { ...posted, mail };
 }

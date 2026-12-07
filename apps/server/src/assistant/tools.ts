@@ -311,7 +311,7 @@ function notPostable(v: QuotationView): { posted: false; note: string } | null {
 
 /** A post the user confirms: what the panel's card shows (Task 14 draws it) and posts with `quotations.post`
  *  and this `commandId` — a draft changed since is CONFLICT, never posted as it now is. */
-export type QuotationProposal = { op: "post_quotation"; id: string; commandId: string; title: string; message: string };
+type QuotationProposal = { op: "post_quotation"; id: string; commandId: string; title: string; message: string };
 
 /** post_quotation in the chat (b1-tools spec §5.3's rule, for a quotation): a proposal the user posts with a
  *  click, unless auto mode is on — and never auto for a quotation from the portal, whose content is the client's. */
@@ -570,7 +570,7 @@ const SHOWN_HEADER = ["NumAtCard", "DocDate", "DocDueDate", "DocCurrency", "Sale
 
 /** A draft as it will post, built from its view, never from the AI's words: the customer, the header, every
  *  line — each configured product's lines under its name. An empty price is SAP's, set on post. */
-export function quotationMessage(v: QuotationView): string {
+function quotationMessage(v: QuotationView): string {
   const h = v.header;
   const price = (p: number | null) => (p === null ? "SAP's price" : shown(p));
   const lines = v.lines.flatMap((l) => l.kind === "block"

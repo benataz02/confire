@@ -30,9 +30,9 @@ async function lapsed(over: Parameters<typeof setTestLicense>[1] = { configurato
   const headers = tenantHeaders(slug, admin.cookie);
   await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: TEST_MODEL }).returning({ id: configModel.id });
-  const { configId: id } = await call(router.quotations.create, { block: { modelId: m!.id, name: "Box" } }, { context: { headers } });
+  const { id: quotationId, configId: id } = await call(router.quotations.create, { block: { modelId: m!.id, name: "Box" } }, { context: { headers } });
   await setTestLicense(tenantId, over);
-  return { tenantId, slug, admin, id: id!, headers };
+  return { tenantId, slug, admin, id: id!, quotationId, headers };
 }
 const usage = (tenantId: string) => db.select().from(aiUsage).where(eq(aiUsage.tenantId, tenantId));
 const REFUSED = { code: "FORBIDDEN", data: { license: "configurator" } };
@@ -48,27 +48,29 @@ test("startQuotation, readRequest and extractInto refuse without Configurator, b
   expect(await usage(w.tenantId)).toHaveLength(0);
 });
 
-test("configuration files: upload and download answer 403 without Configurator", async () => {
+test("a quotation's files and a report over Confire's quotations are base: no Configurator needed", async () => {
   const w = await lapsed();
   const files = fileRoutes("internal");
-  const up = await files.request(`/files/${w.slug}/${w.id}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: w.admin.cookie, "content-type": "application/pdf" } });
-  expect(up.status).toBe(403);
-  expect(((await up.json()) as { message: string }).message).toBe(en.LICENSE_CONFIGURATOR);
-  const down = await files.request(`/files/${w.slug}/${crypto.randomUUID()}`, { headers: { cookie: w.admin.cookie } });
-  expect(down.status).toBe(403);
-});
+  const up = await files.request(`/files/${w.slug}/${w.quotationId}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: w.admin.cookie, "content-type": "application/pdf" } });
+  expect(up.status).toBe(201);
+  const { id: fileId } = (await up.json()) as { id: string };
+  expect((await files.request(`/files/${w.slug}/${fileId}`, { headers: { cookie: w.admin.cookie } })).status).toBe(200);
 
-test("a report over Confire's rows refuses without Configurator; an SAP-only one is not a license matter", async () => {
-  const w = await lapsed();
   const ctx = { tenantId: w.tenantId, access: { fallback: "write" as const, levels: {} } };
-  const kpi = (source: string, entity: string) => ReportDefZ.parse({
+  const kpi = ReportDefZ.parse({
     title: "t", assumptions: [],
-    datasets: { d: { from: [{ source, entity }] } },
+    datasets: { d: { from: [{ source: "confire", entity: "Quotations" }] } },
     widgets: [{ kind: "kpi", title: "n", value: { dataset: "d", agg: "count", label: "n" } }],
   });
-  await expect(runReport(ctx, kpi("confire", "Configurations"))).rejects.toMatchObject(REFUSED);
-  const sapOnly = await runReport(ctx, kpi("b1", "Quotations")).catch((e: unknown) => e);
-  expect(sapOnly).not.toMatchObject(REFUSED);
+  expect((await runReport(ctx, kpi)).widgets[0]).toMatchObject({ value: 1 });
+});
+
+test("an inactive workspace's files answer 403", async () => {
+  const w = await lapsed({ activeSince: null });
+  const files = fileRoutes("internal");
+  const up = await files.request(`/files/${w.slug}/${w.quotationId}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: w.admin.cookie, "content-type": "application/pdf" } });
+  expect(up.status).toBe(403);
+  expect((await files.request(`/files/${w.slug}/${crypto.randomUUID()}`, { headers: { cookie: w.admin.cookie } })).status).toBe(403);
 });
 
 test("/api/assistant: a configuration's thread needs Configurator, any thread needs an active workspace", async () => {

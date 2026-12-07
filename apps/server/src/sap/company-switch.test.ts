@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel, configuration, sapCache, sapConnection } from "@confire/db";
+import { db, configMasterdata, configModel, quotation, sapCache, sapConnection } from "@confire/db";
 import { fill, put } from "./sap-cache.ts";
 import { adoptCompany, tenantConnector, viaB1 } from "./b1.ts";
 import { router } from "../orpc/router.ts";
-import { portalRouter } from "../portal/orpc/router.ts";
-import { call, makePortalSeat, makePortalUser, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // A company switch made on the SAP server (spec 2026-10-21 §6.2): the agent refuses a call built for
@@ -15,6 +14,12 @@ import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-a
 let agent: MockAgent;
 beforeAll(() => { agent = startMockAgent({}); });
 afterAll(() => agent.stop());
+
+/** The Quotations schema a write checks, cached per company: the mock agent's metadata has none. */
+const SCHEMA = {
+  name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"],
+  fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }],
+};
 
 const conn = async (tenantId: string) =>
   (await db.select().from(sapConnection).where(eq(sapConnection.tenantId, tenantId)).limit(1))[0]!;
@@ -51,73 +56,51 @@ describe("following a company switch", () => {
     expect((await Promise.all([1, 2, 3].map(() => adoptCompany(t.tenantId, "THIRD")))).filter(Boolean)).toHaveLength(1);
   });
 
-  test("a quotation stays in its company: elsewhere a re-quote creates; back home it patches", async () => {
+  test("a quotation stays in its company: elsewhere it is refused; back home it patches", async () => {
     agent.company.db = "SBODEMO";
     const t = await makeTenant();
     await connectTenant(t.tenantId, agent);
     // A known currency, so drafting makes no SAP call of its own.
     await seedCache(t.tenantId, "currency", "", "EUR");
     const admin = await makeUser("admin", t.tenantId);
-    const client = await makePortalUser();
-    await makePortalSeat(t.tenantId, client.userId, "buyer");
-    const [model] = await db.insert(configModel)
-      .values({ tenantId: t.tenantId, name: TEST_MODEL.name, definition: TEST_MODEL, portal: true, portalPricing: "request" })
-      .returning();
+    const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: TEST_MODEL.name, definition: TEST_MODEL }).returning();
     const staff = { context: { headers: tenantHeaders(t.slug, admin.cookie) } };
-    const portal = { context: { headers: tenantHeaders(t.slug, client.cookie) } };
     const switchTo = async (company: string) => {
       agent.company.db = company;
       expect(await call(router.sap.agentStatus, undefined, staff)).toMatchObject({ connected: true, companyDb: company });
+      // A switch drops the old company's caches.
+      await seedCache(t.tenantId, "schema", "Quotations", SCHEMA);
     };
-    const draft = () => call(router.configs.quoteDraft, { configIds: [id] }, staff);
-    const post = async () => call(router.configs.createQuote, { configIds: [id], commandId: (await draft()).commandId }, staff);
-    const decline = () => call(portalRouter.projects.move, { id, to: "in_review" }, portal);
-    const project = async () => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
+    await seedCache(t.tenantId, "schema", "Quotations", SCHEMA);
+    const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code);
+    const commandId = async () => (await call(router.quotations.get, { id }, staff)).commandId!;
+    const reopen = () => call(router.quotations.move, { id, to: "draft" }, staff);
+    const row = async () => (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!;
 
-    const { id } = await call(portalRouter.projects.create, { modelId: model!.id, name: "Kabel" }, portal);
-    await call(portalRouter.projects.calculate, { id, set: { material: "steel" }, tables: TEST_ITEMS }, portal);
-    await call(portalRouter.projects.move, { id, to: "submitted" }, portal);
-    await call(router.configs.move, { id, to: "in_review" }, staff);
-    const { candidates: calc } = await call(router.configs.calculate, { id }, staff);
-    await call(router.configs.select, { configId: id, selection: [{ candidateIdx: 0, batchQty: calc.rows[0]!.perBatch[0]!.batchQty }] }, staff);
+    const { id, configId } = await call(router.quotations.create, { cardCode: "C1", block: { modelId: model!.id, name: "Kabel" } }, staff);
+    await call(router.configs.calculate, { id: configId!, set: { material: "steel" }, tables: TEST_ITEMS }, staff);
+    const first = await call(router.quotations.post, { id, commandId: await commandId() }, staff);
+    expect(await row()).toMatchObject({ b1DocEntry: first.docEntry, b1Company: "SBODEMO", step: "quoted" });
+    await reopen();
 
-    const first = await post();
-    expect(first.mode).toBe("created");
-    expect(await project()).toMatchObject({ b1DocEntry: first.docEntry, b1Company: "SBODEMO" });
-    await decline();
-
-    // Elsewhere: no quotation to modify, no link on the page, no SAP chain on the timeline.
+    // Elsewhere: its DocEntry names another document there, so the form, an update and the SAP chain refuse it.
+    const home = await commandId();
     await switchTo("OTHER");
-    expect((await draft()).replaces).toBeNull();
-    const page = await call(router.configs.get, { id }, staff);
-    expect([page.sapCompany, page.project.b1Company]).toEqual(["OTHER", "SBODEMO"]);
-    expect((await call(router.timeline.documents, { configId: id }, staff)).quotations).toEqual([]);
-    expect(await call(portalRouter.projects.quotation, { id }, portal)).toBeNull();
+    expect(await code(call(router.quotations.get, { id }, staff))).toBe("CONFLICT");
+    expect(await code(call(router.quotations.update, { id, commandId: home }, staff))).toBe("CONFLICT");
+    expect((await call(router.quotations.timeline.documents, { id }, staff)).quotations).toEqual([]);
 
     // Home again: the same quotation is patched in place.
     await switchTo("SBODEMO");
-    expect((await draft()).replaces).toMatchObject({ docEntry: first.docEntry });
-    expect(await post()).toMatchObject({ mode: "updated", docEntry: first.docEntry });
-    await decline();
+    expect(await call(router.quotations.update, { id, commandId: await commandId() }, staff)).toMatchObject({ mode: "updated", docEntry: first.docEntry });
+    await reopen();
 
-    // A switch while a re-quote is on its way: refused before SAP, then a new quotation in the new one.
-    // The draft is made at home: one made after the switch is refused itself, its items-row read
-    // being the first to learn of it.
-    await seedCache(t.tenantId, "currency", "", "EUR");
-    const stale = await draft();
-    expect(stale.replaces).toMatchObject({ docEntry: first.docEntry });
+    // A switch while an update is on its way: refused before any PATCH, the quotation still home's.
+    const stale = await commandId();
     agent.company.db = "OTHER";
     const updates = agent.calls.filter((c) => c.route === "/update").length;
-    // Refused before any PATCH: COMPANY_CHANGED from the agent on the post's first SAP read.
-    await expect(call(router.configs.createQuote, { configIds: [id], commandId: stale.commandId }, staff))
-      .rejects.toMatchObject({ code: "CONFLICT" });
-    const second = await post();
-    expect(second.mode).toBe("created");
-    expect(second.docEntry).not.toBe(first.docEntry);
+    expect(await code(call(router.quotations.update, { id, commandId: stale }, staff))).toBe("CONFLICT");
     expect(agent.calls.filter((c) => c.route === "/update").length).toBe(updates);
-    expect(await project()).toMatchObject({ b1DocEntry: second.docEntry, b1Company: "OTHER" });
-    // Each company's timeline names its own quotation only.
-    expect((await call(router.timeline.documents, { configId: id }, staff)).quotations.map((q) => q.quotation.docEntry))
-      .toEqual([second.docEntry]);
+    expect(await row()).toMatchObject({ b1DocEntry: first.docEntry, b1Company: "SBODEMO", step: "draft" });
   });
 });

@@ -329,7 +329,7 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
 
 test("a report over Confire's configurations reads client content; one over SAP alone does not", async () => {
   expect(await readsClientContent("t", "quotations_rows", {})).toBe(true);
-  const confire = { ...PIPELINE_INPUT, datasets: { c: { from: [{ source: "confire", entity: "Configurations" }] } } };
+  const confire = { ...PIPELINE_INPUT, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } } };
   expect(await readsClientContent("t", "report_set", { definition: confire })).toBe(true);
   expect(await readsClientContent("t", "report_set", { definition: PIPELINE_INPUT })).toBe(false);
   expect(await readsClientContent("t", "report_set", { definition: null })).toBe(false);

@@ -43,7 +43,7 @@ export function chainSqlRows(store: MockStore, roots?: number[]): Row[] {
  *  every line of `card`'s orders not cancelled and dated from `since`, newest first, whose item (in `store.Items`, by
  *  the Service Layer's names; an item not there passes) is sold, not frozen, and active on `to` (today) — Valid tNO, or
  *  Valid tYES within ValidFrom/ValidTo. */
-export function orderedBeforeRows(store: MockStore, p: { card?: string; since?: string; to?: string }): Row[] {
+function orderedBeforeRows(store: MockStore, p: { card?: string; since?: string; to?: string }): Row[] {
   const today = p.to ?? "";
   const items = new Map((store.Items ?? []).map((i) => [i.ItemCode, i]));
   const day = (v: unknown) => String(v ?? "").replace(/-/g, "").slice(0, 8);

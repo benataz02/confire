@@ -11,9 +11,11 @@ import { calculateProject } from "../configurator/config-project.ts";
 import { move, quotedEvent, type Actor } from "../lifecycle/lifecycle.ts";
 import { prepareWrite } from "../entities/entity-write.ts";
 import { tenantConnector } from "../sap/b1.ts";
-import { setNewItemCode } from "../sap/new-item.ts";
+import { router } from "../orpc/router.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { insertSeat, makeBlock, makeQuotation, makeTenant, makeUser, seedCache, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
+import {
+  call, insertSeat, makeBlock, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL,
+} from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Posting a quotation to SAP and updating a reopened one (spec 2026-12-06-quotations-design.md §5.2, §5.3): the
@@ -202,7 +204,8 @@ describe("updating a reopened quotation", () => {
     expect(now.map((l) => [l.LineNum, l[CONFIG_UDF] ?? null])).toEqual([[0, null], [3, s.b], [4, s.a], [5, s.a]]);
     expect(now[1]).toEqual(bLine);
     expect((await s.row(s.id)).step).toBe("quoted");
-    const quotes = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, s.id)).then((e) => e.filter((x) => (x.payload as { to?: string } | null)?.to === "quoted"));
+    // In time order: a notification stamps its event's mailedTo, and an updated row moves to the heap's end.
+    const quotes = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, s.id)).orderBy(quotationEvent.at).then((e) => e.filter((x) => (x.payload as { to?: string } | null)?.to === "quoted"));
     expect(quotes.map((e) => (e.payload as { mode: string }).mode)).toEqual(["created", "updated"]);
     // A's change is a revision of A only
     const revised = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, s.id)).then((e) => e.filter((x) => x.kind === "revised"));
@@ -328,14 +331,16 @@ describe("the generic new item", () => {
     expect(await failure(copy([{ baseEntry: 4711, baseLine: 0, quantity: 1 }]))).toBe("OK");
   });
 
-  test("Settings → SAP: the generic item must be a SAP item", async () => {
+  test("Settings → SAP: the generic item must be a SAP item, set by an admin", async () => {
     const s = await setup({ newItemCode: null });
-    // sap.setNewItemCode's body (the router's module cannot load until files/ is ported, plan Task 12)
-    expect(await failure(setNewItemCode(s.tenantId, "NOPE"))).toMatch(/^BAD_REQUEST: NOPE/);
-    expect(await setNewItemCode(s.tenantId, "GEN-NEW")).toEqual({ itemCode: "GEN-NEW" });
+    const set = (itemCode: string | null, cookie = s.owner.cookie) =>
+      call(router.sap.setNewItemCode, { itemCode }, { context: { headers: tenantHeaders(s.slug, cookie) } });
+    expect(await failure(set("NOPE"))).toMatch(/^BAD_REQUEST: NOPE/);
+    expect(await failure(set("GEN-NEW", (await makeUser("member", s.tenantId)).cookie))).toMatch(/^FORBIDDEN/);
+    expect(await set("GEN-NEW")).toEqual({ itemCode: "GEN-NEW" });
     const stored = async () => (await db.select().from(sapConnection).where(eq(sapConnection.tenantId, s.tenantId)))[0]!.newItemCode;
     expect(await stored()).toBe("GEN-NEW");
-    await setNewItemCode(s.tenantId, null);
+    await set(null);
     expect(await stored()).toBeNull();
   });
 });

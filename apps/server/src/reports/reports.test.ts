@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, assistantReport, configModel, configuration, sapCache, sapConnection } from "@confire/db";
+import { db, assistantReport, configModel, quotation, sapCache, sapConnection } from "@confire/db";
 import { router } from "../orpc/router.ts";
 import { auth } from "../platform/auth.ts";
 import { serve } from "../platform/serve.ts";
@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { storeResult } from "./store.ts";
 import { appendMessages, blankThread, listThreads, ownThread, releaseLease, takeLease, threadFor } from "../assistant/threads.ts";
 import type { ReportResult } from "./types.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL, placed } from "../../test/harness.ts";
+import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Reports' storage and router (reports spec §4, §6.1, §7): a report and its chat, the chat's own
@@ -149,28 +149,33 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     expect(row).toMatchObject({ reportId: w.r.id, reportTitle: "Open quotations", configId: null });
   });
 
-  test("a Confire report reads this workspace's configurations, a client's draft never", async () => {
+  test("a Confire report reads this workspace's quotations, a client's unsent draft never", async () => {
     const w = await world();
-    const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    const p = (o: Partial<typeof configuration.$inferInsert>) => ({ tenantId: w.tenantId, modelId: m!.id, name: "p", createdBy: w.u.userId, ...o });
-    await db.insert(configuration).values(placed([
-      p({ step: "quoted", quotedValue: "100" }), p({ step: "quoted", quotedValue: "50" }),
-      p({ portalCardCode: "C1", quotedValue: "1000" }),
-    ]));
-    const def = { ...DEF, datasets: { c: { from: [{ source: "confire", entity: "Configurations" }] } },
-      widgets: [{ kind: "kpi", title: "Quoted", value: { dataset: "c", agg: "sum", field: "quotedValue", label: "q" } },
+    const q = async (o: Parameters<typeof makeQuotation>[1], docTotal: string) => {
+      const { id } = await makeQuotation(w.tenantId, o);
+      await db.update(quotation).set({ docTotal }).where(eq(quotation.id, id));
+    };
+    await q({ b1DocEntry: 1, salesPersonCode: 3 }, "100");
+    await q({ b1DocEntry: 2, salesPersonCode: 4 }, "50");
+    await q({ fromPortal: true, clientPrivate: true, cardCode: "C1" }, "1000");
+    await makeQuotation((await makeTenant()).tenantId, { b1DocEntry: 1 }); // another workspace's
+    const def = { ...DEF, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } },
+      widgets: [{ kind: "kpi", title: "Quoted", value: { dataset: "c", agg: "sum", field: "DocTotal", label: "q" } },
         { kind: "kpi", title: "All", value: { dataset: "c", agg: "count", label: "n" } }] };
     const out = await call(router.reports.set, { definition: def }, w.chat);
     expect(out.widgets).toEqual([{ kpi: "Quoted", value: 150, compare: null }, { kpi: "All", value: 2, compare: null }]);
+    // Blocks are no source: the old dataset is refused by name.
+    const old = { ...def, datasets: { c: { from: [{ source: "confire", entity: "Configurations" }] } } };
+    expect(await code(call(router.reports.set, { definition: old }, w.chat))).not.toBe("ok");
   });
 
-  test("a live run gets two minutes before Bun's idle timeout; other calls keep it", async () => {
+  test("a live run gets two minutes before Bun's idle timeout; other calls the agent's 75 s", async () => {
     const app = serve({ auth, router, title: "t", routes: new Hono(), spaDist: "/nonexistent", port: 0, origin: "http://localhost" });
     const seen: number[] = [];
     const env = { timeout: (_r: Request, s: number) => { seen.push(s); } };
     await app.fetch(new Request("http://localhost/rpc/reports/run", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), env as never);
     await app.fetch(new Request("http://localhost/rpc/reports/tiles", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), env as never);
-    expect(seen).toEqual([120]);
+    expect(seen).toEqual([120, 75]);
   });
 
   test("a run of an older definition never overwrites the newer one's result", async () => {

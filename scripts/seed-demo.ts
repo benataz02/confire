@@ -23,7 +23,7 @@ import { auth } from "../apps/server/src/platform/auth.ts";
 import { encryptSecret } from "../apps/server/src/platform/crypto.ts";
 import { fill, put } from "../apps/server/src/sap/sap-cache.ts";
 import { addPortalMember } from "../apps/server/src/portal/members.ts";
-import { addComment, addFile, enterFixed } from "../apps/server/src/lifecycle/lifecycle.ts";
+import { addComment, addFile, enterFixed, listFieldsOf } from "../apps/server/src/lifecycle/lifecycle.ts";
 import { appendMessages, newThread } from "../apps/server/src/assistant/threads.ts";
 import { notificationsSettled } from "../apps/server/src/notifications/notify.ts";
 import { router } from "../apps/server/src/orpc/router.ts";
@@ -133,63 +133,69 @@ async function main(): Promise<void> {
   const modelId = found?.id ?? (await call(router.models.create, { definition: MODEL, portal: true, portalPricing: "indicative" }, asStaff)).id;
   say("model", MODEL.name, !found);
 
-  // The internal configuration a customer's email filled: each value carries what it was read from.
-  const project = async (name: string) =>
-    (await db.select({ id: configuration.id }).from(configuration).where(and(eq(configuration.tenantId, tenantId), eq(configuration.name, name))))[0]?.id;
-  const CONFIG = "Nordic Handling · 4 conveyors, line 3";
-  let configId = await project(CONFIG);
-  const madeConfig = !configId;
-  if (!configId) {
-    configId = (await call(router.configs.create, { modelId, name: CONFIG, customer: CUSTOMER }, asStaff)).id;
+  // A quotation has no name of its own: the seed finds each of its quotations by its configured block's.
+  const byBlock = async (name: string) => (await db.select({ id: configuration.quotationId, configId: configuration.id })
+    .from(configuration).where(and(eq(configuration.tenantId, tenantId), eq(configuration.name, name))).limit(1))[0];
+
+  // The staff draft a customer's email filled: a spare drive and the configured conveyor, each value carrying
+  // what it was read from.
+  const DRAFT = "Nordic Handling · 4 conveyors, line 3";
+  let draft = await byBlock(DRAFT);
+  const madeDraft = !draft;
+  if (!draft) {
+    const { id, configId } = await call(router.quotations.create, { cardCode: CUSTOMER.cardCode, block: { modelId, name: DRAFT } }, asStaff);
     const read = (quote: string) => ({ file: "Quote request - 4 conveyors.eml", page: null, quote });
     await call(router.configs.calculate, {
-      id: configId, set: { length: 12, belt: 800, motor: 5.5 }, batches: [4], tables: { items: ITEMS(12, 800, 5.5) },
+      id: configId!, set: { length: 12, belt: 800, motor: 5.5 }, batches: [4], tables: { items: ITEMS(12, 800, 5.5) },
       sources: { length: read("12 m long"), belt: read("an 800 mm belt"), motor: read("a 5.5 kW motor") },
     }, asStaff);
+    const v = await call(router.quotations.get, { id }, asStaff);
+    await call(router.quotations.patch, {
+      id, expectUpdatedAt: new Date(v.updatedAt!), header: { CardName: CUSTOMER.cardName, NumAtCard: "NH-2026-118" },
+      lines: [{ kind: "item", ItemCode: "CV-DRV-VS", ItemDescription: "Variable speed drive (spare)", Quantity: 1, UnitPrice: 2640 }, { kind: "block", configId: configId! }],
+    }, asStaff);
+    draft = { id, configId: configId! };
   }
-  say("config", CONFIG, madeConfig);
+  say("draft", DRAFT, madeDraft);
 
   // The customer's company and its owner, the one writer of seats doing the writing.
   await db.insert(portalCompany).values({ tenantId, ...CUSTOMER, cardType: "cCustomer", languageCode: 3 }).onConflictDoNothing();
   await db.transaction((tx) => addPortalMember(tx, { tenantId, cardCode: CUSTOMER.cardCode, userId: portal.userId, role: "owner" }));
   const client = { userId: portal.userId, side: "external" as const, cardCode: CUSTOMER.cardCode };
 
-  // Three requests at three points of one lifecycle, each step through lifecycle.ts.
-  const REQUESTS = [
-    { name: "Packing hall extension", set: { length: 18, belt: 650, motor: 4 }, stage: "in_review" },
-    { name: "Line 3 conveyors", set: { length: 12, belt: 800, motor: 5.5 }, stage: "quoted", docEntry: 10482 },
-    { name: "Spare drives 2027", set: { length: 8, belt: 500, motor: 4 }, stage: "ordered", docEntry: 10455 },
+  // The customer's quotations, drafted and sent in the portal, then posted — `enterFixed` as post.ts calls it,
+  // minus the SAP post this workspace has no agent for — and one taken on to an order.
+  const POSTED = [
+    { name: "Line 3 conveyors", set: { length: 12, belt: 800, motor: 5.5 }, docEntry: 10482, ordered: false },
+    { name: "Spare drives 2027", set: { length: 8, belt: 500, motor: 4 }, docEntry: 10455, ordered: true },
   ] as const;
   const ids: Record<string, string> = {};
-  for (const r of REQUESTS) {
-    let id = await project(r.name);
+  for (const r of POSTED) {
+    let id = (await byBlock(r.name))?.id;
     const made = !id;
     if (!id) {
-      id = (await call(portalRouter.projects.create, { modelId, name: r.name }, asClient)).id;
-      await call(portalRouter.projects.calculate, { id, set: r.set, tables: { items: ITEMS(r.set.length, r.set.belt, r.set.motor) } }, asClient);
-      await call(portalRouter.projects.move, { id, to: "submitted" }, asClient);
-      await call(router.configs.move, { id, to: "in_review" }, asStaff);
-      if (r.stage !== "in_review") {
-        const view = await call(router.configs.calculate, { id }, asStaff);
-        const pick = view.candidates.rows[0]!;
-        await call(router.configs.select, { configId: id, selection: pick.perBatch.map((b) => ({ candidateIdx: 0, batchQty: b.batchQty })) }, asStaff);
-        // createQuote's own move, minus the SAP post this workspace has no agent for.
-        const value = pick.perBatch.reduce((n, b) => n + (b.total ?? 0), 0);
-        await enterFixed(tenantId, id, "quoted",
-          { docEntry: r.docEntry, docNum: r.docEntry, value, mode: "created", inputs: { entries: {}, batches: [], tables: {} }, company: COMPANY_DB },
-          staff.userId,
-          { b1DocEntry: r.docEntry, b1Company: COMPANY_DB, quotedAt: new Date(), quotedValue: value.toFixed(4), quotedCost: (value * 0.68).toFixed(4) });
-      }
-      if (r.stage === "ordered") {
+      id = (await call(portalRouter.quotations.create, undefined, asClient)).id;
+      const { configId } = await call(portalRouter.quotations.addBlock, { id, modelId, name: r.name }, asClient);
+      await call(portalRouter.blocks.calculate, { id: configId, set: r.set, tables: { items: ITEMS(r.set.length, r.set.belt, r.set.motor) } }, asClient);
+      const v = await call(portalRouter.quotations.get, { id }, asClient);
+      await call(portalRouter.quotations.submit, { id, expectUpdatedAt: new Date(v.updatedAt!) }, asClient);
+      const [block] = await db.select({ candidates: configuration.candidates }).from(configuration).where(eq(configuration.id, configId));
+      const value = (block!.candidates[0]?.perBatch ?? []).reduce((n, b) => n + b.outputs.batchTotal, 0);
+      await enterFixed(tenantId, id, "quoted",
+        { docEntry: r.docEntry, docNum: r.docEntry, value, mode: "created", company: COMPANY_DB },
+        staff.userId,
+        { draft: null, b1DocEntry: r.docEntry, b1Company: COMPANY_DB, quotedAt: new Date(),
+          ...listFieldsOf({ CardCode: CUSTOMER.cardCode, CardName: CUSTOMER.cardName, DocNum: r.docEntry, DocTotal: value, DocCurrency: "EUR" }) });
+      if (r.ordered) {
         await enterFixed(tenantId, id, "ordered", { entity: "Orders", docEntry: 5120, docNum: 5120, docDate: "2026-11-05", company: COMPANY_DB }, staff.userId);
-      }
-      if (r.stage === "quoted") {
-        await addComment(tenantId, id, client, "Could the frames be galvanised instead of stainless?", false);
-        await addFile(tenantId, id, client, { name: "Hall 2 layout.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4\n%illustrative\n") }, false);
+      } else {
+        // The customer's own, proven theirs as the portal proves it: SAP's CardCode (here the seed's word for it).
+        await addComment(tenantId, id, client, "Could the frames be galvanised instead of stainless?", false, CUSTOMER.cardCode);
+        await addFile(tenantId, id, client, { name: "Hall 2 layout.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4\n%illustrative\n") }, false, CUSTOMER.cardCode);
       }
     }
     ids[r.name] = id;
-    say("request", `${r.name} (${r.stage})`, made);
+    say("posted", `${r.name} (${r.ordered ? "ordered" : "quoted"})`, made);
   }
 
   // The assistant: a chat that asked SAP for a total and proposed a change, and a report's chat.
@@ -241,7 +247,8 @@ async function main(): Promise<void> {
   await notificationsSettled();
   const out = {
     slug: SLUG, staff: { email: STAFF.email, password: STAFF.password }, portal: { email: PORTAL.email, password: PORTAL.password },
-    modelId, configId, requestId: ids["Line 3 conveyors"]!, orderedId: ids["Spare drives 2027"]!, reportId: report!.id, threadId,
+    modelId, quotationId: draft.id, configId: draft.configId, requestId: ids["Line 3 conveyors"]!, orderedId: ids["Spare drives 2027"]!,
+    reportId: report!.id, threadId,
   };
   await Bun.write(OUT, JSON.stringify(out, null, 2) + "\n");
   console.log(`\nwrote ${OUT}\nsign in: http://localhost:5173/login as ${STAFF.email} / ${STAFF.password}`);

@@ -20,7 +20,7 @@ const SEED = new URL("../../../.perf/seed.json", import.meta.url).pathname;
 const PORT = 3200;
 
 const { eq, sql } = await import("drizzle-orm");
-const { db, configModel, configuration, notification, organization, portalCompany } = await import("@confire/db");
+const { db, configModel, configuration, notification, organization, portalCompany, quotation } = await import("@confire/db");
 const { current_database } = (await db.execute(sql`select current_database()`)).rows[0] as { current_database: string };
 console.log("database:", current_database);
 if (current_database !== "confire_test") throw new Error(`refusing to seed ${current_database}`);
@@ -38,7 +38,7 @@ const { put, fill } = await import("../../../apps/server/src/sap/sap-cache.ts");
 type Seed = { tenantId: string; slug: string; userId: string; email: string; cookie: string; models: { test: string; fixture: string }; configId: string; configs: number };
 
 const N_CONFIGS = 2000;
-const STEPS = ["draft", "draft", "draft", "quoted", "quoted", "ordered", "delivered", "invoiced", "lost"];
+const STEPS = ["draft", "draft", "draft", "quoted", "quoted", "ordered", "delivered", "invoiced", "declined"];
 const CUSTOMERS = Array.from({ length: 60 }, (_, i) => ({ cardCode: `C${String(i + 1).padStart(5, "0")}`, cardName: `Customer ${i + 1} S.L.` }));
 
 let seed: Seed;
@@ -51,34 +51,51 @@ if (alive) {
   const [test] = await db.insert(configModel).values({ tenantId, name: "Cable", definition: harness.TEST_MODEL }).returning();
   const [fixture] = await db.insert(configModel).values({ tenantId, name: FIXTURE.name, definition: FIXTURE }).returning();
   await db.insert(portalCompany).values({ tenantId, cardCode: CUSTOMERS[0]!.cardCode, cardName: CUSTOMERS[0]!.cardName, cardType: "cCustomer" });
-  const rows = Array.from({ length: N_CONFIGS }, (_, i) => {
-    const step = STEPS[i % STEPS.length]!;
+  // One quotation per configured block: a draft holds its block's line, a posted one its SAP link (one DocEntry each:
+  // a SAP quotation has one Confire side).
+  const quotations: (typeof quotation.$inferInsert)[] = [];
+  const blocks: (typeof configuration.$inferInsert)[] = [];
+  const add = (i: number, step: string, o: { fromPortal?: boolean; docEntry: number; customer: (typeof CUSTOMERS)[number]; block: Omit<typeof configuration.$inferInsert, "tenantId" | "quotationId"> }) => {
+    const id = crypto.randomUUID(), configId = crypto.randomUUID();
+    const posted = step !== "draft" && step !== "declined";
+    quotations.push({
+      id, tenantId, step, fromPortal: o.fromPortal ?? false, createdBy: u.userId, cardCode: o.customer.cardCode, cardName: o.customer.cardName,
+      ...(posted
+        ? { b1DocEntry: o.docEntry, b1Company: "SBODEMO", docNum: 10_000 + o.docEntry, quotedAt: new Date() }
+        : { draft: { header: { CardCode: o.customer.cardCode, CardName: o.customer.cardName }, lines: [{ kind: "block" as const, configId }] } }),
+    });
+    blocks.push({ id: configId, tenantId, quotationId: id, ...o.block });
+    return configId;
+  };
+  for (let i = 0; i < N_CONFIGS; i++) {
     const fx = i % 2 === 0;
-    return {
-      tenantId, modelId: fx ? fixture!.id : test!.id, name: `${fx ? "Cable assembly" : "Cable"} #${i + 1}`, createdBy: u.userId, step,
-      stepAt: new Date(Date.now() - i * 3_600_000), updatedAt: new Date(Date.now() - i * 3_600_000),
-      customer: CUSTOMERS[i % CUSTOMERS.length],
-      entries: fx ? { material: i % 4 ? "steel" : "alu", section: 16, coated: i % 3 === 0, ...(i % 3 === 0 ? { color: "black" } : {}) } : { material: "steel" },
-      batches: fx ? [100, 500, 1000] : [100, 500],
-      ...(step !== "draft" && step !== "lost" ? { b1DocEntry: (i % 500) + 1, b1Company: "SBODEMO" } : {}),
-    };
-  });
-  // 100 client requests on the request lifecycle, beside the internal ones.
-  const requests = Array.from({ length: 100 }, (_, i) => ({
-    tenantId, modelId: fixture!.id, name: `Request #${i + 1}`, createdBy: u.userId, portalCardCode: CUSTOMERS[0]!.cardCode,
-    step: ["submitted", "in_review", "quoted", "accepted"][i % 4]!, customer: CUSTOMERS[0], entries: { material: "steel", section: 10 }, batches: [100],
-  }));
-  const ids: string[] = [];
-  for (let i = 0; i < rows.length; i += 500)
-    ids.push(...(await db.insert(configuration).values(harness.placed(rows.slice(i, i + 500))).returning({ id: configuration.id })).map((r) => r.id));
-  await db.insert(configuration).values(harness.placed(requests));
-  // 40 bell rows, half unread, pointing at real configurations.
+    add(i, STEPS[i % STEPS.length]!, {
+      docEntry: i + 1, customer: CUSTOMERS[i % CUSTOMERS.length]!,
+      block: {
+        modelId: fx ? fixture!.id : test!.id, name: `${fx ? "Cable assembly" : "Cable"} #${i + 1}`, createdBy: u.userId,
+        entries: fx ? { material: i % 4 ? "steel" : "alu", section: 16, coated: i % 3 === 0, ...(i % 3 === 0 ? { color: "black" } : {}) } : { material: "steel" },
+        batches: fx ? [100, 500, 1000] : [100, 500],
+      },
+    });
+  }
+  // 100 customers' quotations from the portal, beside staff's.
+  for (let i = 0; i < 100; i++) {
+    add(i, ["draft", "draft", "quoted", "accepted"][i % 4]!, {
+      fromPortal: true, docEntry: N_CONFIGS + i + 1, customer: CUSTOMERS[0]!,
+      block: { modelId: fixture!.id, name: `Request #${i + 1}`, createdBy: u.userId, entries: { material: "steel", section: 10 }, batches: [100] },
+    });
+  }
+  for (let i = 0; i < quotations.length; i += 500) {
+    await db.insert(quotation).values(quotations.slice(i, i + 500));
+    await db.insert(configuration).values(blocks.slice(i, i + 500));
+  }
+  // 40 bell rows, half unread, pointing at real quotations.
   await db.insert(notification).values(Array.from({ length: 40 }, (_, i) => ({
-    tenantId, userId: u.userId, type: "request.comment", params: { projectName: `Request #${i + 1}`, actorName: "Erik Lund", note: "Can you check the coating?" },
-    path: `/configurations/${ids[i]}`, createdAt: new Date(Date.now() - i * 600_000), ...(i % 2 ? { readAt: new Date() } : {}),
+    tenantId, userId: u.userId, type: "quotation.comment", params: { quotationNum: 10_001 + i, actorName: "Erik Lund", note: "Can you check the coating?" },
+    path: `/quotations/${quotations[i]!.id}`, createdAt: new Date(Date.now() - i * 600_000), ...(i % 2 ? { readAt: new Date() } : {}),
   })));
-  seed = { tenantId, slug, userId: u.userId, email: u.email, cookie: u.cookie, models: { test: test!.id, fixture: fixture!.id }, configId: ids[0]!, configs: N_CONFIGS };
-  console.log(`seeded tenant ${slug}: ${N_CONFIGS} configurations, 100 requests, 40 notifications`);
+  seed = { tenantId, slug, userId: u.userId, email: u.email, cookie: u.cookie, models: { test: test!.id, fixture: fixture!.id }, configId: blocks[0]!.id!, configs: N_CONFIGS };
+  console.log(`seeded tenant ${slug}: ${N_CONFIGS} quotations, 100 from the portal, 40 notifications`);
 }
 await Bun.write(SEED, JSON.stringify(seed, null, 2));
 

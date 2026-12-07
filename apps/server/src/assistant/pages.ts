@@ -52,12 +52,12 @@ export const SKILL_TOOLS: Readonly<Record<string, readonly string[]>> = {
 // all. A crafted link (`/quotations/<words>`) must never write into the channel the model trusts.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `v` if it is a uuid, else null. */
-export const idOf = (v: string | null | undefined): string | null => (v && UUID.test(v) ? v : null);
+const idOf = (v: string | null | undefined): string | null => (v && UUID.test(v) ? v : null);
 /** `v` if it is a positive whole number (a DocEntry), else null. */
-export const docEntryOf = (v: string | null | undefined): string | null => (v && /^[1-9]\d{0,9}$/.test(v) ? v : null);
+const docEntryOf = (v: string | null | undefined): string | null => (v && /^[1-9]\d{0,9}$/.test(v) ? v : null);
 /** A name as a short quoted label: one line, no tags, at most 80 characters. Only the builder's own model
  *  name, which the admin typed; a configured product's name is never put here (a customer may have written it). */
-export const label = (v: string): string => JSON.stringify(v.replace(/[<>\r\n]/g, " ").slice(0, 80));
+const label = (v: string): string => JSON.stringify(v.replace(/[<>\r\n]/g, " ").slice(0, 80));
 
 const about = (p: { configId?: string }) =>
   `This chat is about a configured product (id ${idOf(p.configId) ?? "?"}) of a quotation. Load the configure skill if it is not in this chat yet. Read it with configs_get before answering about it: the user may have changed it since you last looked. Its quotation is the answer's project.quotationId (quotations_get).`;
@@ -126,7 +126,9 @@ const PAGES: Record<string, Page> = {
  *  versions pages — the deepest match is what the panel sends. */
 const MODEL_ROUTE = /^\/\$slug\/models\/(\$id|new)(\/|$)/;
 
-export const pageFor = (routeId: string): Page => PAGES[routeId] ?? (MODEL_ROUTE.test(routeId) ? model : GENERAL);
+// own keys only: a route id such as "constructor" must not reach Object.prototype
+export const pageFor = (routeId: string): Page =>
+  (Object.hasOwn(PAGES, routeId) ? PAGES[routeId] : undefined) ?? (MODEL_ROUTE.test(routeId) ? model : GENERAL);
 
 /** Told when the Configurator is off, so the AI says why (the chat's prompt and the MCP server's instructions). */
 export const NO_CONFIGURATOR = "This workspace does not have the Configurator: configured products are not available; quotations of SAP items are. An admin can ask for a demo in Confire.";
