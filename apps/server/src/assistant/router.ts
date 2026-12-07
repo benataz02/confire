@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, assistantSettings } from "@confire/db";
 import { adminProcedure, userProcedure } from "../orpc/base.ts";
 import { quotationsRouter } from "../quotations/router.ts";
+import { assertSap } from "../access/sap-access.ts";
 import { extractInto } from "./extract.ts";
 import { copyToQuotation, fileParts, FileRefZ, type FileRef } from "./files.ts";
 import { ASSISTANT_MODEL, available } from "./model.ts";
@@ -96,6 +97,8 @@ export const assistantRouter = {
       const t = input.id
         ? await ownThread(context.tenantId, context.userId, input.id)
         : await threadFor(context.tenantId, context.userId, input.configId ?? null);
+      // A block's chat reads the block: Read on SAP's Quotations, as the block itself (configs.get).
+      if (t.configId) await assertSap(context, "read", "Quotations");
       return { id: t.id, configId: t.configId, reportId: t.reportId, messages: modelMessagesToUIMessages(withoutContext(t.messages)) };
     }),
 
@@ -143,6 +146,7 @@ export const assistantRouter = {
     .handler(async ({ input, context }) => {
       const t = await ownThread(context.tenantId, context.userId, input.threadId);
       if (t.configId !== input.configId) throw new ORPCError("BAD_REQUEST", { message: text("CHAT_OTHER_CONFIG") });
+      await assertSap(context, "read", "Quotations");
       return withThread(t.id, async () => {
         rateLimit(context.userId);
         const given = !!input.text?.trim() || !!input.refs?.length;

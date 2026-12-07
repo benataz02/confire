@@ -6,8 +6,9 @@ import { devOutbox, mailDomain } from "../platform/mail/mailer.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import { fileRoutes, imageType, cleanName } from "../files/files.ts";
 import { contrastOnWhite } from "./settings.ts";
+import { currentCommandId } from "../quotations/post.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+  call, insertSeat, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Files on the timeline (D14), branding (D20) and the portal home's documents. Every hop goes through the real
@@ -146,7 +147,7 @@ describe("files", () => {
     const ours = await makeQuotation(s.tenantId, { b1DocEntry: 9101, cardCode: s.company.cardCode });
     const theirs = await makeQuotation(s.tenantId, { b1DocEntry: 9102, cardCode: s.company.cardCode });
     const fileOf = async (quotationId: string) =>
-      ((await (await upload(internal, s.slug, s.admin.cookie, quotationId, "%PDF-1.4 offer")).json()) as { id: string }).id;
+      ((await (await upload(internal, s.slug, s.admin.cookie, quotationId, "%PDF-1.4 offer", "name=offer.pdf&internal=0")).json()) as { id: string }).id;
     const [mine, notMine] = [await fileOf(ours.id), await fileOf(theirs.id)];
 
     const got = await download(external, s.slug, mine, s.viewer.cookie);
@@ -155,6 +156,61 @@ describe("files", () => {
     expect((await download(external, s.slug, mine, stranger.cookie)).status).toBe(404);
     expect((await download(external, s.slug, notMine, s.buyer.cookie)).status).toBe(404);
     expect((await download(external, s.slug, notMine, stranger.cookie)).status).toBe(200);
+  });
+
+  test("a staff draft's history stays staff's once posted; what staff share after posting the customer reads", async () => {
+    const s = await setup();
+    await seedCache(s.tenantId, "schema", "Quotations", {
+      name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"],
+      fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }],
+    } as never);
+    const { id } = await call(router.quotations.create, { cardCode: s.company.cardCode }, s.as(s.admin.cookie));
+    const v = await call(router.quotations.get, { id }, s.as(s.admin.cookie));
+    await call(router.quotations.patch, {
+      id, lines: [{ kind: "item", ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }], expectUpdatedAt: new Date(v.updatedAt!),
+    }, s.as(s.admin.cookie));
+    // Even marked for the customer, nothing written on the unposted draft reaches it: no customer could see it then.
+    await call(router.quotations.timeline.comment, { id, note: "margin is thin, hold at 12 %", internal: false }, s.as(s.admin.cookie));
+    const sheet = (await (await upload(internal, s.slug, s.admin.cookie, id, "cost sheet", "name=cost.xlsx&internal=0")).json()) as { id: string };
+    await call(router.quotations.move, { id, to: "declined", note: "parked" }, s.as(s.admin.cookie));
+    await call(router.quotations.move, { id, to: "draft" }, s.as(s.admin.cookie));
+
+    let m = await mark();
+    await call(router.quotations.post, { id, commandId: await currentCommandId(s.tenantId, id) }, s.as(s.admin.cookie));
+    await call(router.quotations.timeline.comment, { id, note: "for you", internal: false }, s.as(s.admin.cookie));
+    await call(router.quotations.timeline.comment, { id, note: "between us" }, s.as(s.admin.cookie)); // internal by default
+    const staffFile = (await (await upload(internal, s.slug, s.admin.cookie, id, "staff only")).json()) as { id: string };
+    const offer = (await (await upload(internal, s.slug, s.admin.cookie, id, "offer", "name=offer.pdf&internal=0")).json()) as { id: string };
+
+    const seen = await call(portalRouter.quotations.timeline.list, { id }, s.on(s.buyer.cookie));
+    expect(seen.events.map((e) => e.note ?? `${e.kind}${(e.payload as { to?: string } | null)?.to ? `:${(e.payload as { to: string }).to}` : ""}`))
+      .toEqual(["moved:quoted", "for you", "file"]);
+    expect(seen.events[2]!.payload).toMatchObject({ fileId: offer.id });
+    // The customer's copy of the quote names no SAP company and carries no Confire keys; staff's does.
+    expect(Object.keys(seen.events[0]!.payload!).sort()).toEqual(["by", "docEntry", "docNum", "from", "mode", "to", "value"]);
+    const staffSeen = await call(router.quotations.timeline.list, { id }, s.as(s.admin.cookie));
+    expect(staffSeen.events.find((e) => e.kind === "moved" && (e.payload as { to: string }).to === "quoted")!.payload).toHaveProperty("company");
+    expect(staffSeen.events.map((e) => [e.kind, e.visibility])).toEqual([
+      ["created", "internal"], ["comment", "internal"], ["file", "internal"], ["moved", "internal"], ["moved", "internal"],
+      ["moved", "external"], ["comment", "external"], ["comment", "internal"], ["file", "internal"], ["file", "external"],
+    ]);
+    for (const f of [sheet.id, staffFile.id]) expect((await download(external, s.slug, f, s.buyer.cookie)).status).toBe(404);
+    expect((await download(external, s.slug, offer.id, s.buyer.cookie)).status).toBe(200);
+    // Nor did a mail of the draft's history go to the customer.
+    expect((await mailSince(m))(s.buyer.email).map((x) => x.subject).some((x) => x.includes("margin"))).toBe(false);
+  });
+
+  test("a customer uploads to a posted quotation SAP says is theirs; another company's buyer cannot", async () => {
+    const s = await setup();
+    const stranger = await makePortalUser();
+    await makePortalSeat(s.tenantId, stranger.userId, "buyer", "Other GmbH");
+    (agent.store.Quotations ??= []).push({ DocEntry: 9103, DocNum: 9103, CardCode: s.company.cardCode });
+    const { id } = await makeQuotation(s.tenantId, { b1DocEntry: 9103, cardCode: s.company.cardCode });
+    const res = await upload(external, s.slug, s.buyer.cookie, id, "%PDF-1.4 revised drawing");
+    expect(res.status).toBe(201);
+    const { id: fileId } = (await res.json()) as { id: string };
+    expect((await download(internal, s.slug, fileId, s.rep.cookie)).status).toBe(200);
+    expect((await upload(external, s.slug, stranger.cookie, id, "x")).status).toBe(404);
   });
 
   test("the logo: admins upload a PNG or JPEG, anyone may fetch it, branding shows on the portal and in mail", async () => {
@@ -197,8 +253,9 @@ describe("files", () => {
 describe("home", () => {
   test("home.documents: CardCode-fenced, ALWAYS fields only", async () => {
     const s = await setup();
+    const before = agent.calls.length;
     await call(portalRouter.home.documents, undefined, s.on(s.buyer.cookie));
-    const reads = agent.calls.filter((c) => c.route === "/entity-set" && ["Quotations", "Orders", "DeliveryNotes", "Invoices"].includes(c.body.entitySet as string)).slice(-4);
+    const reads = agent.calls.slice(before).filter((c) => c.route === "/entity-set" && ["Quotations", "Orders", "DeliveryNotes", "Invoices"].includes(c.body.entitySet as string)).slice(-4);
     for (const r of reads) {
       const q = r.body.query as { filter: string; select: string[] };
       expect(q.filter).toStartWith(`CardCode eq '${s.company.cardCode}'`);

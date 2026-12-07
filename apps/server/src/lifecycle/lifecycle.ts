@@ -145,6 +145,13 @@ async function append(q: DbOrTx, e: {
 }
 
 type FenceRow = Pick<Quotation, "fromPortal" | "clientPrivate" | "draft" | "b1DocEntry">;
+
+/** What is written on an unposted staff draft stays staff's after posting (§5.7: a staff draft is never visible in
+ *  the portal, its history neither): decided here, at write time, from the quotation as it stands — never guessed on
+ *  read. Its first customer-visible event is the `quoted` move that posts it. */
+const staffDraft = (row: Pick<Quotation, "fromPortal" | "b1DocEntry">) => !row.fromPortal && row.b1DocEntry === null;
+const visibilityOf = (row: Pick<Quotation, "fromPortal" | "b1DocEntry">, actor: Actor, internalOnly = false): "internal" | "external" =>
+  actor.side === "internal" && (internalOnly || staffDraft(row)) ? "internal" : "external";
 const fenceCols = { fromPortal: quotation.fromPortal, clientPrivate: quotation.clientPrivate, draft: quotation.draft, b1DocEntry: quotation.b1DocEntry };
 
 /**
@@ -194,7 +201,10 @@ export async function createQuotation(tenantId: string, actor: Actor, values: {
       tenantId, fromPortal, draft: { ...values.draft, header }, step: "draft",
       clientPrivate: fromPortal, createdBy: actor.userId, ...listFieldsOf(header),
     }).returning({ id: quotation.id });
-    await append(tx, { tenantId, quotationId: ins!.id, kind: "created", actor, payload: via ? { via } : null });
+    await append(tx, {
+      tenantId, quotationId: ins!.id, kind: "created", actor, payload: via ? { via } : null,
+      visibility: visibilityOf({ fromPortal, b1DocEntry: null }, actor),
+    });
     return { id: ins!.id };
   };
   return q ? run(q) : db.transaction(run);
@@ -273,7 +283,7 @@ export async function move(tenantId: string, quotationId: string, to: string, ac
     }
     await tx.update(quotation).set({ step: to, stepAt: dbNow, clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     const eventId = await append(tx, {
-      tenantId, quotationId: row.id, kind: "moved", actor, note: o.note?.trim() || null,
+      tenantId, quotationId: row.id, kind: "moved", actor, note: o.note?.trim() || null, visibility: visibilityOf(row, actor),
       payload: { to, from: row.step, by: turnOf(actor), ...o.payload?.(row) } as QuotationEventPayload,
     });
     return { from: row.step, eventId };
@@ -397,39 +407,38 @@ export async function lockWritable(tx: Tx, tenantId: string, quotationId: string
   return row;
 }
 
-/** A comment, both ways (§8). A customer's is always external; staff choose. `proven`: see `fenced`. */
+/** A comment, both ways (§8). A customer's is always external; staff choose, except on an unposted staff draft
+ *  (`visibilityOf`). `proven`: see `fenced`. */
 export async function addComment(tenantId: string, quotationId: string, actor: Actor, note: string, internalOnly: boolean, proven?: string) {
-  await fencedRow(db, tenantId, quotationId, actor, proven);
-  const id = await append(db, {
-    tenantId, quotationId, kind: "comment", actor, note,
-    visibility: actor.side === "internal" && internalOnly ? "internal" : "external",
-  });
+  const row = await fencedRow(db, tenantId, quotationId, actor, proven);
+  const id = await append(db, { tenantId, quotationId, kind: "comment", actor, note, visibility: visibilityOf(row, actor, internalOnly) });
   notifyInBackground(tenantId, id);
   return id;
 }
 
 /** A file on the timeline (D14), in any step a comment may be posted in — staff may keep it internal,
- *  as a note. The file and its event are one transaction; nothing deletes either. */
+ *  as a note, and on an unposted staff draft it is (`visibilityOf`). The file and its event are one transaction;
+ *  nothing deletes either. */
 export async function addFile(
   tenantId: string, quotationId: string, actor: Actor,
   file: { name: string; mime: string; data: Buffer }, internalOnly: boolean, proven?: string,
 ): Promise<{ id: string; eventId: string }> {
-  const visibility = actor.side === "internal" && internalOnly ? "internal" : "external";
-  return withFile(tenantId, quotationId, actor, file, visibility, async (tx, fileId) => {
-    await fencedRow(tx, tenantId, quotationId, actor, proven);
-    return append(tx, { tenantId, quotationId, kind: "file", actor, visibility, payload: { fileId, name: file.name, size: file.data.length } });
+  return withFile(tenantId, quotationId, actor, file, async (tx, fileId) => {
+    const visibility = visibilityOf(await fencedRow(tx, tenantId, quotationId, actor, proven), actor, internalOnly);
+    const eventId = await append(tx, { tenantId, quotationId, kind: "file", actor, visibility, payload: { fileId, name: file.name, size: file.data.length } });
+    return { eventId, visibility };
   });
 }
 
-/** A file and the event that carries it (`event`, given the file's id), in one transaction — then the
- *  event's notification. */
+/** A file and the event that carries it (`event`, given the file's id; it says the visibility both share), in one
+ *  transaction — then the event's notification. */
 async function withFile(
   tenantId: string, quotationId: string, actor: Actor, file: { name: string; mime: string; data: Buffer },
-  visibility: "internal" | "external", event: (tx: Tx, fileId: string) => Promise<string>,
+  event: (tx: Tx, fileId: string) => Promise<{ eventId: string; visibility: "internal" | "external" }>,
 ): Promise<{ id: string; eventId: string }> {
   const id = crypto.randomUUID();
   const eventId = await db.transaction(async (tx) => {
-    const eventId = await event(tx, id);
+    const { eventId, visibility } = await event(tx, id);
     await tx.insert(quotationFile).values({
       id, tenantId, quotationId, eventId, name: file.name, mime: file.mime, size: file.data.length, data: file.data,
       uploadedBy: actor.userId, visibility,
@@ -448,8 +457,8 @@ export async function addDocumentSent(
   file: { name: string; data: Buffer }, sent: Omit<DocumentSentPayload, "fileId">,
 ): Promise<string> {
   if (actor.side !== "internal") throw new ORPCError("FORBIDDEN");
-  const r = await withFile(tenantId, quotationId, actor, { ...file, mime: "application/pdf" }, "external",
-    (tx, fileId) => append(tx, { tenantId, quotationId, kind: "document_sent", actor, payload: { ...sent, fileId } }));
+  const r = await withFile(tenantId, quotationId, actor, { ...file, mime: "application/pdf" }, async (tx, fileId) =>
+    ({ eventId: await append(tx, { tenantId, quotationId, kind: "document_sent", actor, payload: { ...sent, fileId } }), visibility: "external" }));
   return r.eventId;
 }
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { db, configModel, configuration, quotation } from "@confire/db";
 import { EntriesZ, historyFields, historyKey, referencedTables, type Entries, type Val } from "@confire/config-engine";
-import { configuratorProcedure } from "../orpc/base.ts";
+import { configuratorProcedure, requireSap } from "../orpc/base.ts";
 import { queryRowOf } from "./lookups.ts";
 import { ensureFresh, rowCache } from "../masterdata/masterdata-sync.ts";
 import { scoreRows } from "./similarity.ts";
@@ -33,6 +33,9 @@ import { t } from "../platform/i18n/index.ts";
 const visible = (tenantId: string, id: string) =>
   and(eq(configuration.id, id), eq(configuration.tenantId, tenantId), staffVisible)!;
 const staff = (userId: string): Actor => ({ userId, side: "internal" });
+/** A block is part of a quotation: Read on SAP's Quotations, as every quotations procedure (sap-access.ts: Confire is
+ *  the only fence), its writes included — a draft is not SAP's; posting checks Write (quotations/post.ts). */
+const blockProcedure = configuratorProcedure.use(requireSap("read").adaptInput(() => "Quotations"));
 
 // Similarity help: rank cached historic rows against the live (unsaved) entries. `values` are
 // the row's mapped param values, coerced to each param's type — what the Copy button applies.
@@ -114,7 +117,7 @@ export const configsRouter = {
       .orderBy(configModel.name),
   ),
 
-  get: configuratorProcedure
+  get: blockProcedure
     .meta(openapi({
       summary: "Read a configuration",
       description: "A configured block of a quotation as the process page shows it: its fields, the model, the form state of every parameter (value, options, visibility, requiredness, price badge), the option tables the model names (`tables`: the first rows of each, for drawing value helps and table cells), what is still `missing`, the candidates with their prices per batch quantity, the cost breakdown per batch quantity, and the messages (`issues`). A stale calculation is brought up to date first. Fill what `missing` lists with `configs.calculate`.",
@@ -124,7 +127,7 @@ export const configsRouter = {
 
   // The model switch, and nothing else: it wipes every input, so it stays a separate, deliberate
   // act. Every field the user fills is configs.calculate.
-  update: configuratorProcedure
+  update: blockProcedure
     .meta(openapi({
       summary: "Switch a configuration's model",
       description: "Point a configured block at another model. Every parameter value, batch quantity and table row starts over (a key only means something inside its own model); re-sending the current model changes nothing. Refused on a client's quotation, whose model was the client's pick. Answers what `configs.get` answers.",
@@ -165,7 +168,7 @@ export const configsRouter = {
 
   // Similarity help: rank cached historic rows against the live (unsaved) entries. `values` are
   // the row's mapped param values, coerced to each param's type — what the Copy button applies.
-  similar: configuratorProcedure
+  similar: blockProcedure
     .meta(openapi({
       summary: "Find similar past documents",
       description: "Rank the model's history rows against the given parameter values, best first. An items-grid column is keyed `<table>.<column>`; `items` holds one entry per grid row, in order, and a past row matches the parameters together with whichever grid row it fits best — its index is the result's `item`. Each result's `values` uses the same keys: a parameter's can be written back with `configs.calculate`'s `set`, a column's into grid row `item`.",
@@ -180,7 +183,7 @@ export const configsRouter = {
 
   // One edit is one call: write what changed and answer the view it produced. The page sends a
   // commit at once (a field's change, a pick, a row), one call in flight; there is no timer.
-  calculate: configuratorProcedure
+  calculate: blockProcedure
     .meta(openapi({
       summary: "Fill in a configuration",
       description: "Write what changed — the block's name, parameter values (`set`), cleared parameters (`unset`), the batch quantities, whole tables — and answer the configuration as `configs.get` does, without the model. A field not named is left alone, so two clients editing different fields never overwrite each other. Refused with one message naming every problem: a key that is not a parameter, a read-only parameter, a value of the wrong type, a table or column the model does not declare, or a quotation that is not a draft or not the caller's to edit. Candidates are calculated once `missing` is empty; a calculation that cannot complete keeps the inputs and says why in `calculation`. Call with only the id to read the current state.",
@@ -235,7 +238,7 @@ export const configsRouter = {
 
   // Store the user's candidate/batch/override picks; totals are recomputed HERE against the live
   // model and lookups — client-sent numbers are never persisted. The FOR UPDATE below is the fence.
-  select: configuratorProcedure
+  select: blockProcedure
     .meta(openapi({
       summary: "Pick what to quote",
       description: "Store which candidates to quote at which batch quantities — each pick is one quotation line (or one per items-grid row). Indices refer to `candidates.rows` of the current calculation. Answers what `configs.calculate` answers.",

@@ -28,11 +28,13 @@ export function refuseFile(f: File): DropError {
   return null;
 }
 
-export async function extractDrop(a: { configId: string; threadId: string; files: File[]; text: string }): Promise<UIMessage[]> {
+export async function extractDrop(a: { configId: string; quotationId?: string; threadId: string; files: File[]; text: string }): Promise<UIMessage[]> {
   const configId = a.configId;
-  // Internal-only on a client's request: the client's copy is theirs; these are the staff's reading.
+  // Files are the block's quotation's: the page's read names it, else one read does.
+  const quotationId = a.quotationId ?? (await client.configs.get({ id: configId })).project.quotationId;
+  // Internal-only: these are the staff's reading, never the customer's unless shared.
   const refs = await Promise.all(a.files.map(async (f) => ({
-    kind: "project" as const, id: (await uploadFile(configId, f, true)).id, name: f.name, mime: f.type,
+    kind: "project" as const, id: (await uploadFile(quotationId, f, true)).id, name: f.name, mime: f.type,
   })));
   return (await client.assistant.extract({ threadId: a.threadId, configId, text: a.text, refs })).messages as UIMessage[];
 }

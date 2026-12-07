@@ -259,7 +259,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     if (configId) {
       setPending(t("ASSISTANT_READING", files.map((f) => f.name).join(", ")));
       try {
-        append(await extractDrop({ configId, threadId: thread.id, files, text: msg }));
+        append(await extractDrop({ configId, quotationId, threadId: thread.id, files, text: msg }));
         setFiles([]);
         setText("");
       } catch (e) {

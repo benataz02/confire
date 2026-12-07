@@ -253,7 +253,7 @@ export const quotationsRouter = {
       .handler(({ input, context }) => timelineEvents(context.tenantId, input.id, staff(context.userId))),
 
     comment: quotationsProcedure
-      .input(refZ({ note: z.string().trim().min(1).max(4000), internal: z.boolean().default(false) }))
+      .input(refZ({ note: z.string().trim().min(1).max(4000), internal: z.boolean().default(true) }))
       .handler(async ({ input, context }) => ({
         id: await addComment(context.tenantId, await sideOf(context, input), staff(context.userId), input.note, input.internal),
       })),

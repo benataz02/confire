@@ -253,7 +253,10 @@ lines' descendants (orders, deliveries, invoices, Beas work orders and reclamati
 - **Fence**: a draft by its `draft.CardCode` (locked to the creating company); a posted quotation by
   a live SAP read checked against the session's CardCode (`portal/doc-fields.ts` filters fields).
   The CardCode is always the session's company (`portal/orpc/base.ts`), never an input. A staff
-  draft is never visible in the portal.
+  draft is never visible in the portal, nor its history: what is written while it is an unposted staff draft
+  (its creation, comments, files, moves) stays internal after posting, decided at write time (`lifecycle.ts`).
+  Staff share a comment or file explicitly: the composer and the API default to internal, and an assistant
+  drop is always internal. A customer's timeline names no SAP company.
 - **Ordered before**: one stored SQL query (SQLQueries, the `CHAIN_SQL` / `open-counts.ts`
   pattern), parameters `:card` and `:since` (today minus 24 months): order lines of that CardCode,
   orders not cancelled, items valid, not frozen, sales items. Grouped per `ItemCode` (description,

@@ -285,7 +285,8 @@ export function TimelineComposer({ side, onComment, onUpload, onError }: {
 }) {
   const i18n = useUiI18n();
   const [note, setNote] = useState("");
-  const [internalOnly, setInternalOnly] = useState(false);
+  // On by default: sharing a comment or file with the customer is an explicit choice (the server's default too).
+  const [internalOnly, setInternalOnly] = useState(true);
   const [posting, setPosting] = useState(false);
   const setPostError = onError;
   // Remounts the uploader after each pick, so choosing the same file again still fires a change.
@@ -297,7 +298,7 @@ export function TimelineComposer({ side, onComment, onUpload, onError }: {
     try {
       await work();
       after();
-      setInternalOnly(false);
+      setInternalOnly(true);
     } catch (e) {
       setPostError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -330,7 +331,6 @@ export function TimelineComposer({ side, onComment, onUpload, onError }: {
             </FileUploader>
           ) : null}
           {side === "internal" ? (
-            // Off by default: a comment or file on a customer's quotation is for the customer unless said otherwise.
             <ToggleButton design="Transparent" icon="locked" pressed={internalOnly} disabled={posting}
               tooltip={i18n.getText("UI_INTERNAL_TOGGLE")} onClick={() => setInternalOnly((v) => !v)} />
           ) : null}

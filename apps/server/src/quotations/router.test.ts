@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configuration, quotation, sapConnection } from "@confire/db";
+import { db, configModel, configuration, DEFAULT_PRESETS, quotation, sapConnection } from "@confire/db";
 import { quotationsRouter } from "./router.ts";
+import { router } from "../orpc/router.ts";
+import { fileRoutes } from "../files/files.ts";
+import { storePreset } from "../access/sap-access.ts";
 import { quotationView } from "./view.ts";
 import { calculateProject } from "../configurator/config-project.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
@@ -118,6 +121,33 @@ test("blocks need the Configurator, quotations do not", async () => {
   const before = (await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length;
   expect(await failure(call(quotationsRouter.create, { block: { modelId: crypto.randomUUID(), name: "Fagor" } }, w.ctx))).toEqual(refused);
   expect((await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length).toBe(before);
+});
+
+test("without Read on Quotations a quotation's blocks, files and block chat are refused too (fails closed)", async () => {
+  const w = await world();
+  const rep = await makeUser("member", w.tenantId);
+  const on = { context: { headers: tenantHeaders(w.slug, rep.cookie) } };
+  const { id } = await makeQuotation(w.tenantId, { cardCode: "C1" });
+  const { configId, modelId } = await w.block(id);
+  const files = fileRoutes("internal");
+  const upload = (cookie: string) => files.request(`/files/${w.slug}/${id}?name=a.pdf`, { method: "POST", body: "%PDF", headers: { cookie } });
+  const shared = (await (await upload(w.owner.cookie)).json()) as { id: string };
+  // With the default preset the member reads them.
+  expect((await call(router.configs.get, { id: configId }, on)).project.id).toBe(configId);
+  await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
+
+  const refused = { code: "FORBIDDEN", data: undefined };
+  expect(await failure(call(router.configs.get, { id: configId }, on))).toEqual(refused);
+  expect(await failure(call(router.configs.calculate, { id: configId, set: { material: "alu" } }, on))).toEqual(refused);
+  expect(await failure(call(router.configs.select, { configId, selection: [] }, on))).toEqual(refused);
+  expect(await failure(call(router.configs.similar, { id: configId, entries: {} }, on))).toEqual(refused);
+  expect(await failure(call(router.configs.update, { id: configId, modelId }, on))).toEqual(refused);
+  expect(await failure(call(router.assistant.thread, { configId }, on))).toEqual(refused);
+  expect((await upload(rep.cookie)).status).toBe(403);
+  expect((await files.request(`/files/${w.slug}/${shared.id}`, { headers: { cookie: rep.cookie } })).status).toBe(403);
+  // Nothing was written by the refused edit.
+  const [b] = await db.select({ entries: configuration.entries }).from(configuration).where(eq(configuration.id, configId));
+  expect(b!.entries).toEqual({ material: "steel" });
 });
 
 test("create with a block: the draft's one line is its configuration, made together", async () => {

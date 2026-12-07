@@ -8,6 +8,7 @@ import { membershipOf } from "../orpc/base.ts";
 import { isInternalMember, seatOf } from "../portal/members.ts";
 import { tenantOf } from "../portal/orpc/base.ts";
 import { assertOwn } from "../portal/proof.ts";
+import { accessOf, assertSap } from "../access/sap-access.ts";
 import { addFile, quotationFileFor, type Actor, type Side } from "../lifecycle/lifecycle.ts";
 import { errorStatus } from "../platform/serve.ts";
 import { tenantInvoicePdf } from "../billing/invoices.ts";
@@ -56,7 +57,7 @@ export const imageType = (b: Buffer): "image/png" | "image/jpeg" | null =>
   : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? "image/jpeg"
   : null;
 
-type Who = { tenantId: string; actor: Actor; canUpload: boolean; isAdmin: boolean };
+type Who = { tenantId: string; actor: Actor; canUpload: boolean; isAdmin: boolean; member?: { id: string; role: string } };
 
 /** The procedures' own boundary, for a plain route: a session, then the path's tenant joined to this
  *  user's membership (staff) or seat (portal — and never the supplier's own staff). */
@@ -67,7 +68,10 @@ export async function whoFor(side: Side, c: Context): Promise<Who> {
   const userId = data.user.id;
   if (side === "internal") {
     const m = await membershipOf(c.req.param("tenant"), userId);
-    return { tenantId: m.tenantId, actor: { userId, side }, canUpload: true, isAdmin: m.role === "admin" || m.role === "owner" };
+    return {
+      tenantId: m.tenantId, actor: { userId, side }, canUpload: true, isAdmin: m.role === "admin" || m.role === "owner",
+      member: { id: m.memberId, role: m.role },
+    };
   }
   const tenant = await tenantOf(c.req.param("tenant"));
   if (await isInternalMember(tenant.id, userId)) throw new ORPCError("FORBIDDEN", { message: t("PORTAL_STAFF_REFUSED") });
@@ -87,6 +91,12 @@ async function provenFor(who: Who, fileId: string): Promise<string | undefined> 
     .where(and(eq(quotationFile.id, fileId), eq(quotationFile.tenantId, who.tenantId))).limit(1);
   if (!f?.quotationId) return undefined;
   return (await assertOwn({ tenantId: who.tenantId, cardCode: actor.cardCode, user: { id: actor.userId } }, f.quotationId)).proven;
+}
+
+/** Staff read a quotation's files with Read on SAP's Quotations, as its procedures (quotations/router.ts): fails
+ *  closed. A customer's fence is the quotation's (provenFor, lifecycle.ts). */
+async function readsQuotations(who: Who): Promise<void> {
+  if (who.member) await assertSap({ sapAccess: () => accessOf(who.tenantId, who.member!.id, who.member!.role) }, "read", "Quotations");
 }
 
 const asciiName = (name: string) => name.replace(/[^\u0020-\u007e]|["\\]/g, "_");
@@ -151,20 +161,25 @@ export function fileRoutes(side: Side): Hono {
     }));
   }
 
-  /** Upload to a quotation's timeline: the raw body, `?name=` the file name, `&internal=1` (staff) an
-   *  internal-only file. ≤ 10 MB, any type. */
+  /** Upload to a quotation's timeline: the raw body, `?name=` the file name; staff's is internal-only unless
+   *  `&internal=0` shares it with the customer (the composer's default, so sharing is a choice). ≤ 10 MB, any type.
+   *  A customer proves a posted quotation as on download (provenFor). */
   app.post("/files/:tenant/:quotationId", handle(async (c) => {
     const quotationId = c.req.param("quotationId")!;
     if (!UUID.test(quotationId)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
     await assertLicense(who.tenantId, side === "external" ? "portal" : "active");
     if (!who.canUpload) throw new ORPCError("FORBIDDEN", { message: t("FILE_BUYERS_OWNERS") });
+    await readsQuotations(who);
     const data = await readCapped(c.req.raw, FILE_MAX);
     if (!data) throw new ORPCError("PAYLOAD_TOO_LARGE", { message: t("FILE_TOO_LARGE") });
     if (!data.length) throw new ORPCError("BAD_REQUEST", { message: t("FILE_EMPTY") });
+    const proven = who.actor.side === "external" && who.actor.cardCode
+      ? (await assertOwn({ tenantId: who.tenantId, cardCode: who.actor.cardCode, user: { id: who.actor.userId } }, quotationId)).proven
+      : undefined;
     const r = await addFile(who.tenantId, quotationId, who.actor, {
       name: cleanName(c.req.query("name")), mime: cleanMime(c.req.header("content-type")), data,
-    }, c.req.query("internal") === "1");
+    }, c.req.query("internal") !== "0", proven);
     return c.json(r, 201);
   }));
 
@@ -183,6 +198,7 @@ export function fileRoutes(side: Side): Hono {
     if (!UUID.test(id)) throw new ORPCError("NOT_FOUND");
     const who = await whoFor(side, c);
     await assertLicense(who.tenantId, side === "external" ? "portal" : "active");
+    await readsQuotations(who);
     return fileResponse(await quotationFileFor(who.tenantId, id, who.actor, await provenFor(who, id)), "attachment", "private, max-age=3600");
   }));
 

@@ -76,6 +76,25 @@ test("events: the portal reads its external ones of a quotation SAP proved its o
   expect(await failure(timelineEvents(w.tenantId, id, w.customer("C2"), "C1"))).toBe("NOT_FOUND");
 });
 
+test("events: a customer's payloads name no SAP company, carry no block keys nor a mail's error", async () => {
+  const w = await world();
+  const { id } = await makeQuotation(w.tenantId, { b1DocEntry: 11, cardCode: "C1" });
+  const fileId = crypto.randomUUID();
+  await db.insert(quotationEvent).values([
+    { kind: "moved" as const, payload: { to: "quoted", from: "draft", by: "staff", docEntry: 11, docNum: 1011, value: 240, mode: "created", inputs: {}, company: TEST_COMPANY, blockKeys: { b: "k" } } },
+    { kind: "moved" as const, payload: { to: "ordered", from: "quoted", by: "sap", entity: "Orders", docEntry: 70, docNum: 1070, docDate: "2026-12-01", company: TEST_COMPANY } },
+    { kind: "document_sent" as const, payload: { entity: "Orders", docEntry: 70, docNum: 1070, company: TEST_COMPANY, fileId, to: [], error: "mailbox full" } },
+  ].map((e) => ({ ...e, tenantId: w.tenantId, quotationId: id, actorSide: "internal" as const, payload: e.payload as never })));
+  const client = await timelineEvents(w.tenantId, id, w.customer("C1"), "C1");
+  expect(client.events.map((e) => e.payload)).toEqual([
+    { to: "quoted", from: "draft", by: "staff", docEntry: 11, docNum: 1011, value: 240, mode: "created" },
+    { to: "ordered", from: "quoted", by: "sap", entity: "Orders", docEntry: 70, docNum: 1070, docDate: "2026-12-01" },
+    { entity: "Orders", docEntry: 70, docNum: 1070, fileId, to: [] },
+  ]);
+  const staff = await timelineEvents(w.tenantId, id, w.staff);
+  expect(staff.events.every((e) => (e.payload as { company?: string }).company === TEST_COMPANY)).toBe(true);
+});
+
 test("progress: the page's walk answers whether it moved", async () => {
   const w = await world();
   const { id } = await makeQuotation(w.tenantId, { b1DocEntry: 11, cardCode: "C1" });

@@ -13,6 +13,7 @@ import { configuration } from "@confire/db";
 import { auth } from "../platform/auth.ts";
 import { configView } from "../configurator/config-view.ts";
 import { membershipOf } from "../orpc/base.ts";
+import { accessOf, assertSap } from "../access/sap-access.ts";
 import { effectiveLicense } from "@confire/db/license";
 import { staffVisible } from "../lifecycle/lifecycle.ts";
 import { errorStatus } from "../platform/serve.ts";
@@ -217,6 +218,8 @@ export function assistantRoutes(): Hono {
       props = parsed.data;
       thread = await ownThread(tenantId, userId, params.threadId);
       if (thread.configId && !lic.configurator) throw licenseError("configurator");
+      // A block's chat reads the block into its prompt: Read on SAP's Quotations, as configs.get.
+      if (thread.configId) await assertSap({ sapAccess: () => accessOf(tenantId, membership.memberId, membership.role) }, "read", "Quotations");
       // Client-sent tools and history are ignored: the last message's text is all that is taken.
       const last = params.messages.at(-1);
       text = last && last.role === "user" ? textOf(last).trim() : "";

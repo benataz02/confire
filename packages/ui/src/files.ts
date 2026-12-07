@@ -24,9 +24,10 @@ async function post<T>(url: string, file: File): Promise<T> {
   return body as T;
 }
 
-/** One file onto a quotation's timeline. `internalOnly` is staff's: the portal never sees it. */
-export const uploadFile = (quotationId: string, file: File, internalOnly = false) =>
-  post<{ id: string; eventId: string }>(`${tenantFiles()}/${quotationId}?${new URLSearchParams({ name: file.name, ...(internalOnly ? { internal: "1" } : {}) })}`, file);
+/** One file onto a quotation's timeline. `internalOnly` is staff's (the server's default too): the portal never sees
+ *  it. A customer's file is always the quotation's both ways; the flag is ignored for it. */
+export const uploadFile = (quotationId: string, file: File, internalOnly = true) =>
+  post<{ id: string; eventId: string }>(`${tenantFiles()}/${quotationId}?${new URLSearchParams({ name: file.name, internal: internalOnly ? "1" : "0" })}`, file);
 
 /** The tenant's branding logo (D20): internal admins, PNG or JPEG, 1 MB. */
 export const uploadLogo = (file: File) => post<{ id: string }>(`${tenantFiles()}/logo`, file);

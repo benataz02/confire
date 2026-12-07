@@ -137,7 +137,8 @@ export function assistantFileRoutes(): Hono {
 }
 
 /** A drop becomes the quotation's files: each assistant file through `addFile`, which writes its `file`
- *  event. Answers the refs as the quotation now holds them (kind "project": stored threads name it so). */
+ *  event — internal: a drop is staff's reading material (a cost sheet, another customer's drawing), never the
+ *  customer's unless staff share it. Answers the refs as the quotation now holds them (kind "project": stored threads name it so). */
 export async function copyToQuotation(tenantId: string, quotationId: string, actor: Actor, refs: FileRef[]): Promise<FileRef[]> {
   const bytes = await fileBytes(tenantId, refs.filter((r) => r.kind === "assistant"));
   const out: FileRef[] = [];
@@ -145,7 +146,7 @@ export async function copyToQuotation(tenantId: string, quotationId: string, act
     const data = ref.kind === "assistant" ? bytes.get(ref.id) : undefined;
     if (ref.kind === "project") { out.push(ref); continue; }
     if (!data) continue;
-    const { id } = await addFile(tenantId, quotationId, actor, { name: ref.name, mime: ref.mime, data }, false);
+    const { id } = await addFile(tenantId, quotationId, actor, { name: ref.name, mime: ref.mime, data }, true);
     out.push({ kind: "project", id, name: ref.name, mime: ref.mime });
   }
   return out;

@@ -8,7 +8,7 @@ import {
   appendMessages, dehydrate, hydrate, lastDrop, newThread, ownThread, stamped, threadFor, withThread,
 } from "./threads.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
 // Threads (assistant spec §4.7): one per (user, configuration) plus general ones, server-owned,
 // append-only, one run at a time; their dropped files stored apart and referenced, never inlined.
@@ -221,5 +221,9 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant files", () => {
     const events = await db.select().from(quotationEvent)
       .where(and(eq(quotationEvent.quotationId, w.quotationId), eq(quotationEvent.kind, "file")));
     expect(events).toHaveLength(1);
+    // Staff's reading material, even on a quotation the customer reads: never shared unless staff share it.
+    const posted = await makeQuotation(w.tenantId, { b1DocEntry: 77, cardCode: "C1" });
+    const [onPosted] = await copyToQuotation(w.tenantId, posted.id, { userId: w.a.userId, side: "internal" }, [ref]);
+    expect((await db.select().from(quotationFile).where(eq(quotationFile.id, onPosted!.id)))[0]!.visibility).toBe("internal");
   });
 });
