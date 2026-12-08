@@ -66,7 +66,7 @@ export function NotificationsPopover({ api, opener, open, onClose, getText, onNa
   open: boolean;
   onClose: () => void;
   getText: GetText;
-  /** a tenant-relative path, `useEntityNav`'s */
+  /** a tenant-relative path, its search and hash included (`/Quotations?quotation=…#create`) */
   onNavigate: (path: string) => void;
   onSettings: () => void;
 }) {

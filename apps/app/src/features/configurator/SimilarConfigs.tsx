@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, IllustratedMessage, MessageStrip, ObjectStatus } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/BeforeSearch.js";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoEntries.js";
-import { historyFields, historyKey, type Entries, type ModelDef, type TableRows, type Val } from "@confire/config-engine";
+import { historyFields, historyKey, type Entries, type ModelDef, type Val } from "@confire/config-engine";
 import { Grid, type CellTemplate, type GridState } from "@confire/ui/list-report/Grid.tsx";
 import { formatValue } from "@confire/ui/format/format.ts";
 import type { ListColumn, Row } from "@confire/ui/types.ts";

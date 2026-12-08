@@ -132,7 +132,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
 
   switch (part.name) {
     case "quotations_rows":
-      return list(t("ASSISTANT_CARD_QUOTATIONS"), quotationItems(out, t), openAllOf("/quotations", input.query ?? { filter: [] }));
+      return list(t("ASSISTANT_CARD_QUOTATIONS"), quotationItems(out, t), openAllOf("/Quotations", input.query ?? { filter: [] }));
     case "entities_rows": {
       const entity = String(input.entity ?? "");
       const d = documentItems(entity, out, canOpen, t);
@@ -286,9 +286,9 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
   );
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))", gap: "0.5rem" }} aria-label={t("ASSISTANT_CARD_MONTH")}>
-      {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/quotations", search: { DocumentStatus: "draft", mine: "yes" } })}
-      {tile(t("HOME_AWAITING"), o.awaitingCustomer ?? 0, { to: "/quotations", search: { Step: "quoted", mine: "yes" } })}
-      {tile(t("HOME_ACCEPTED"), o.accepted ?? 0, { to: "/quotations", search: { Step: "accepted", mine: "yes" } }, (o.accepted ?? 0) > 0 ? "Critical" : "None")}
+      {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/Quotations", search: { DocumentStatus: "draft", mine: "yes" } })}
+      {tile(t("HOME_AWAITING"), o.awaitingCustomer ?? 0, { to: "/Quotations", search: { Step: "quoted", mine: "yes" } })}
+      {tile(t("HOME_ACCEPTED"), o.accepted ?? 0, { to: "/Quotations", search: { Step: "accepted", mine: "yes" } }, (o.accepted ?? 0) > 0 ? "Critical" : "None")}
       {tile(t("HOME_MY_QUOTED"), formatNumber(o.myQuotedValue ?? 0, "compact"), null, "None", currency)}
     </div>
   );

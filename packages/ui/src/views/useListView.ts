@@ -36,7 +36,7 @@ const flatten = (data: InfiniteData<Page> | undefined) => (data?.pages ?? []).fl
  * `options` is an oRPC `infiniteOptions(...)` (or any infinite-query options whose pages carry
  * `rows`). `nav`: where a row opens (`entityPath(route, keyOf(row))`) and, with `create`, where
  * ListReport's Create goes: `true` is `route#create` (the createModeMatch of Beas), a string a route
- * of its own (`/quotations/new`).
+ * of its own (`/models/new`).
  */
 export function useListView(options: object, nav?: { route: string; keyOf: (row: Row) => unknown; create?: true | string }): ListData {
   const open = useEntityNav();

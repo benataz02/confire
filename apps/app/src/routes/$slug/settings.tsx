@@ -9,8 +9,6 @@ import {
 import { useViewportRange } from "@ui5/webcomponents-react-base/hooks";
 import { formatDateTime } from "@confire/ui/format/format.ts";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
-import { CflField } from "@confire/ui/cfl/CflField.tsx";
-import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 import { PairingCode } from "../../features/docs/PairingCode.tsx";

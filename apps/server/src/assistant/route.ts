@@ -8,8 +8,6 @@ import {
   chat, chatParamsFromRequestBody, convertSchemaToJsonSchema, maxIterations, toServerSentEventsResponse,
   type AgentLoopStrategy, type AnyServerTool, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk, type UIMessage,
 } from "@tanstack/ai";
-import { and, eq } from "drizzle-orm";
-import { configuration } from "@confire/db";
 import { auth } from "../platform/auth.ts";
 import { configView } from "../configurator/config-view.ts";
 import { membershipOf } from "../orpc/base.ts";

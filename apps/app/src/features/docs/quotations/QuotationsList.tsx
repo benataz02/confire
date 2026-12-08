@@ -1,49 +1,32 @@
-import { quotationLink } from "../../../features/docs/quotations/open.ts";
 import { useMemo, useState } from "react";
-import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@ui5/webcomponents-react";
-import { canRead } from "@confire/db/sap-access";
+import { useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { ListReport, ListReportSkeleton } from "@confire/ui/list-report/ListReport.tsx";
 import { useBoardView, ViewToggle } from "@confire/ui/list-report/ViewToggle.tsx";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
-import { confirm } from "@confire/ui/feedback/confirm.ts";
-import { toast } from "@confire/ui/feedback/toast.ts";
 import { PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { useFieldConstraints } from "@confire/ui/views/metadata.ts";
 import { useListView } from "@confire/ui/views/useListView.ts";
-import { viewsQuery } from "@confire/ui/views/views.ts";
 import type { ListQuery, Row } from "@confire/ui/types.ts";
-import { client, orpc } from "../../../orpc.ts";
+import { orpc } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
-import { t, title } from "../../../head.ts";
-import { CloseQuotations, CopyTo } from "../../../features/docs/documents.tsx";
-import { useCodeNames } from "../../../features/docs/localize.ts";
-import { Board } from "../../../features/docs/quotations/board/Board.tsx";
-import { quotationsFeature } from "../../../features/docs/quotations/quotations.tsx";
-import { quotationName } from "../../../features/docs/quotations/name.ts";
+import { CloseQuotations, CopyTo } from "../documents.tsx";
+import { useCodeNames } from "../localize.ts";
+import { Board } from "./board/Board.tsx";
+import { quotationsFeature } from "./quotations.tsx";
+import { draftLink } from "./open.ts";
 
-// Quotations (quotations spec §5.8): Confire's drafts first (DocumentStatus `draft`, Confire's beside SAP's), then
-// every SAP quotation newest first; `?view=board` draws the board (the sides alone) in the grid's place.
-// The list's views are SAP Quotations' own (`b1:Quotations`), so the seeded Open / All / Assigned to me apply.
-
-export const Route = createFileRoute("/$slug/quotations/")({
-  head: () => title(t("NAV_QUOTATIONS")),
-  // Every quotation procedure needs Read on Quotations (the server's fence); this is the not-found page instead.
-  beforeLoad: ({ context }) => {
-    if (!canRead(context.me.sap, "Quotations")) throw notFound();
-  },
-  loader: ({ context }) => void context.queryClient.prefetchQuery(viewsQuery(orpc, "b1:Quotations")),
-  // Free-form: the list's URL filters (`?DocumentStatus=draft&mine=yes`, the home tiles') and the view switch.
-  validateSearch: (s: Record<string, unknown>) => s as Record<string, unknown> & { view?: string },
-  component: Quotations,
-});
+// Quotations' list, `/Quotations` like every SAP set's (quotations spec §5.8): portal customers' drafts first
+// (DocumentStatus `draft`, Confire's beside SAP's), then every SAP quotation newest first; `?view=board` draws the
+// board (the sides alone) in the grid's place. Its views are SAP Quotations' own (`b1:Quotations`), so the seeded
+// Open / All / Assigned to me apply. A row opens as any SAP record (`/Quotations/<DocEntry>`), a draft in the
+// create form filled from it.
 
 const NO_QUERY: ListQuery = { select: [], filter: [], orderby: [] };
 const isDraft = (r: Row) => r.DocEntry == null;
 
-function Quotations() {
+export function QuotationsList() {
   const i18n = useI18n();
   const ui = useUiI18n();
   const text = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a);
@@ -68,14 +51,10 @@ function Quotations() {
     getNextPageParam: (last) => last.nextCursor,
   });
   const list = useListView({ ...options, enabled: !!query && !!meta.data && !board },
-    { route: "/quotations", keyOf: () => undefined, create: "/Quotations#create" });
+    { route: "/Quotations", keyOf: (r) => r.DocEntry, create: true });
   // SAP did not answer page 1: its drafts are listed, and the list says why the rest is missing.
   const sapError = list.pending || board ? undefined : qc.getQueryData(options.queryKey)?.pages[0]?.sapError;
-  // A portal customer's draft opens in SAP's create form, filled from it; a SAP quotation on its SAP record.
-  const data = {
-    ...list,
-    onRowClick: (r: Row) => void navigate(quotationLink({ id: String(r.QuotationId), docEntry: isDraft(r) ? null : Number(r.DocEntry) })),
-  };
+  const data = { ...list, onRowClick: (r: Row) => (isDraft(r) ? void navigate(draftLink(String(r.QuotationId))) : list.onRowClick!(r)) };
 
   if (meta.error) return <PageError error={meta.error} />;
   if (meta.isPending || !constraints) return <ListReportSkeleton />;

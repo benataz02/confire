@@ -14,12 +14,14 @@ export type TileProps = {
   /** tenant-relative (`/quotations`); no `to` = a figure, not a link */
   to?: string;
   search?: Record<string, string>;
+  /** `create`: the page's create form (`/Quotations#create`) */
+  hash?: string;
   wide?: boolean;
   /** the value is on its way: a shimmer bar (global.css' skeleton) holds its place */
   loading?: boolean;
 };
 
-export function Tile({ to, search, wide, loading, ...c }: TileProps) {
+export function Tile({ to, search, hash, wide, loading, ...c }: TileProps) {
   const body = (
     <>
       <span className="cf-tile-title">{c.title}</span>
@@ -36,6 +38,6 @@ export function Tile({ to, search, wide, loading, ...c }: TileProps) {
   const className = wide ? "cf-tile cf-tile-wide" : "cf-tile";
   // A real <a>: keyboard, middle-click and "open in new tab" come with it.
   return to
-    ? <Link to={`/$slug${to}` as string} search={search} className={className}>{body}</Link>
+    ? <Link to={`/$slug${to}` as string} search={search} hash={hash} className={className}>{body}</Link>
     : <div className={className}>{body}</div>;
 }

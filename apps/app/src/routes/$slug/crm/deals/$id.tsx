@@ -1,4 +1,4 @@
-import { newQuotationLink, quotationLink } from "../../../../features/docs/quotations/open.ts";
+import { quotationLink } from "../../../../features/docs/quotations/open.ts";
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -190,7 +190,7 @@ function DealQuotations({ d, unlink }: {
       ))}
       <div className="confire-crm-tags">
         {me.data?.sapOptional ? null : (
-          <Button icon="add" design="Transparent" onClick={() => void navigate(newQuotationLink({ cardCode: d.company.cardCode, deal: d.deal.id }))}>{t("CRM_NEW_QUOTATION")}</Button>
+          <Button icon="add" design="Transparent" onClick={() => void navigate({ to: "/$slug/$entity", params: { entity: "Quotations" }, hash: "create", search: { CardCode: d.company.cardCode, deal: d.deal.id } })}>{t("CRM_NEW_QUOTATION")}</Button>
         )}
         <Button icon="chain-link" design="Transparent" onClick={() => setLinking(true)}>{t("CRM_LINK_QUOTATION")}</Button>
       </div>

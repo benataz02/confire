@@ -10,7 +10,7 @@ import { LINES, type LineRow, type ModelDef } from "@confire/config-engine";
 import {
   assertWritable, createQuotation, dbNow, lockWritable, stillWritable, type Actor,
 } from "../lifecycle/lifecycle.ts";
-import { linesOf, loadModel } from "../configurator/config-project.ts";
+import { linesOf } from "../configurator/config-project.ts";
 import { CALC_PRICE_UDF, CONFIG_UDF, type ConfigurationRow } from "../configurator/config-quote.ts";
 import { agentRequester, DirectTransport } from "@confire/b1";
 import { agentTarget, tenantConnector, viaB1 } from "../sap/b1.ts";

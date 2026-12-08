@@ -34,5 +34,5 @@ test("open all carries eq and in filters", () => {
     { field: "CardCode", op: "eq", value: "C1" }, { field: "DocumentStatus", op: "in", value: ["bost_Open"] },
     { field: "CardName", op: "contains", value: "AC" },
   ], orderby: [], select: [] })).toEqual({ to: "/Quotations", search: { CardCode: "C1", DocumentStatus: "bost_Open" } });
-  expect(openAllOf("/quotations", { filter: [], orderby: [], select: [], search: "acme" })).toEqual({ to: "/quotations", search: { search: "acme" } });
+  expect(openAllOf("/Quotations", { filter: [], orderby: [], select: [], search: "acme" })).toEqual({ to: "/Quotations", search: { search: "acme" } });
 });

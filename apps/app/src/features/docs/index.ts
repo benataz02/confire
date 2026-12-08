@@ -5,8 +5,8 @@ import { reclamations } from "./reclamations.ts";
 import type { EntityFeature } from "@confire/ui/types.ts";
 
 // The declared set of B1 entities. This IS the B1 surface of the app: the SAP set routes (`/<slug>/<Entity>`) accept only
-// these, and the side nav and the shellbar search list them. Quotations are not listed: their list is the Quotations
-// page (docs/quotations), drafts and SAP's alike, and /Quotations redirects there; a posted quotation is a record here
+// these, and the side nav and the shellbar search list them. Quotations are not listed: `/Quotations` draws their own
+// list (docs/quotations, portal drafts and SAP's alike) and create form; a posted quotation is a record here
 // (`/Quotations/<DocEntry>`, b1Feature). Adding an entity (or a Beas one — the transport is the same) is one more
 // feature here. Every copy target (doc-copy.ts' DOCUMENT_FLOWS)
 // and every document a project's timeline links is one of these documents, so Copy to and Open never

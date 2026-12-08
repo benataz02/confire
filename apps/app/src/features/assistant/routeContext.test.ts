@@ -7,8 +7,8 @@ import { routeContext, threadInput } from "./routeContext.ts";
 const m = (routeId: string, params: Record<string, string> = {}) => ({ routeId, params });
 
 test("the deepest match wins", () => {
-  expect(routeContext([m("__root__"), m("/$slug", { slug: "acme" }), m("/$slug/quotations/", { slug: "acme" })]))
-    .toEqual({ routeId: "/$slug/quotations/", params: { slug: "acme" }, configId: null });
+  expect(routeContext([m("__root__"), m("/$slug", { slug: "acme" }), m("/$slug/$entity", { slug: "acme", entity: "Quotations" })]))
+    .toEqual({ routeId: "/$slug/$entity", params: { slug: "acme", entity: "Quotations" }, configId: null });
 });
 
 test("a configuration's page carries its configuration", () => {

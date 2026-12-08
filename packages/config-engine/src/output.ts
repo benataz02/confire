@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { DslError, evaluate, type Scope } from "./dsl";
 import type { Entries, ModelDef, ResolvedLookups, TableRows } from "./model";
 import { bindings, paramPrices, type CostElement } from "./propagate";

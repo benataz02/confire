@@ -16,14 +16,7 @@ export function useCanOpen(): (route: string) => boolean {
 export function useEntityNav() {
   const navigate = useNavigate();
   return useCallback((route: string, key?: unknown, hash?: string) => {
-    // A stored path (a notification's) may carry its search and hash: `/Quotations?quotation=…#create`.
-    const [rest, own] = route.split("#", 2);
-    const [path, query] = rest!.split("?", 2);
-    void navigate({
-      to: `/$slug${key === undefined ? path : entityPath(path!, key)}` as string,
-      ...(query ? { search: Object.fromEntries(new URLSearchParams(query)) as never } : {}),
-      hash: hash ?? own,
-    });
+    void navigate({ to: `/$slug${key === undefined ? route : entityPath(route, key)}` as string, hash });
   }, [navigate]);
 }
 

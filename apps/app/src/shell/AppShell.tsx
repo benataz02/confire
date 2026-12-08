@@ -9,7 +9,7 @@ import { authClient } from "../auth-client.ts";
 import { client, lobbyQuery, meQuery, notifications, orpc } from "../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../roleAreas.ts";
-import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
+import { authUrl, currentSlug, hardRedirect, tenantPath } from "@confire/ui/host.ts";
 import { ImpersonationStrip } from "@confire/ui/shell/ImpersonationStrip.tsx";
 import { useAccounts } from "@confire/ui/shell/accounts.ts";
 import { initials } from "@confire/ui/format/format.ts";
@@ -52,7 +52,7 @@ function Shell() {
   const router = useRouter();
   // Lower case, as the router matches: a posted quotation's /Quotations/41 is under Quotations.
   const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname).toLowerCase() });
-  /** On the page `to` or one under it (`/quotations/…`); home only on itself. */
+  /** On the page `to` or one under it (`/Quotations/…`); home only on itself. */
   const at = (to: string) => pathname === to.toLowerCase() || (to !== "/" && pathname.startsWith(`${to.toLowerCase()}/`));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const navLayoutRef = useRef<NavigationLayoutDomRef>(null);
@@ -148,7 +148,7 @@ function Shell() {
     }] : []),
     { text: t("NAV_SALES"), items: [
       // Quotations, drafts and SAP's alike (quotations spec §5.8): base, behind Read on Quotations.
-      ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [{ text: t("NAV_QUOTATIONS"), icon: "sales-quote", to: "/quotations" }] : []),
+      ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [{ text: t("NAV_QUOTATIONS"), icon: "sales-quote", to: "/Quotations" }] : []),
       ...locked("configurator"), ...locked("crm"),
       ...b1((e) => B1_DOCUMENTS.has(e)), ...b1(beas),
     ] },
@@ -318,7 +318,7 @@ function Shell() {
           )}
           {bellOpener && <NotificationsPopover api={notifications} opener={bellOpener} open
             onClose={() => setBellOpener(null)} getText={t}
-            onNavigate={go} onSettings={() => setSettingsItem("notifications")} />}
+            onNavigate={(path) => void router.navigate({ href: `/${currentSlug()}${path}` })} onSettings={() => setSettingsItem("notifications")} />}
         </>
       }
       sideContent={

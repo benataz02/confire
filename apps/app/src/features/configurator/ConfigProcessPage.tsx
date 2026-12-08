@@ -58,9 +58,10 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
     : quotation?.posted && quotation.docEntry
       ? { text: quotationName(t, { DocNum: quotation.docNum, DocDate: quotation.header.DocDate }), to: `/Quotations/${quotation.docEntry}` }
       : null;
-  const goBack = () => void navigate(back
-    ? { to: `/$slug${back.to}` as string, ...(back.search ? { search: back.search } : {}), ...(back.hash ? { hash: back.hash } : {}) }
-    : { to: "/$slug/quotations" });
+  const goBack = () => {
+    const to: Crumb = back ?? { text: "", to: "/Quotations" };
+    void navigate({ to: `/$slug${to.to}` as string, ...(to.search ? { search: to.search } : {}), ...(to.hash ? { hash: to.hash } : {}) });
+  };
   // What opens the messages by itself: an edit the server refused, a calculation that failed. Never an edit on
   // its way, never a warning.
   const refused = useRefusals(
@@ -68,9 +69,6 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
     view?.canEdit && view.calculation.state === "failed" ? `calc:${view.calculation.message ?? ""}` : null,
   );
 
-  // The quantity the rail is priced at. Read through the view's quantities below, so a deleted one falls back
-  // to the first rather than pricing at one that no longer exists.
-  const [viewQty, setViewQty] = useState<number | null>(null);
   const [railOpen, setRailOpen] = useState(true);
   // Whether the footer is mounted. It outlives `showFooter` by its out animation, which is what
   // clears this; `showFooter` turning true sets it straight away (below).
@@ -123,8 +121,8 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
   // Nothing missing that a picked candidate does not fill, and not locked. The quote itself waits for
   // a current calculation and a pick (below).
   const ready = !locked && view.blocking.length === 0;
-  // The rail prices one quantity at a time — every quantity is in the view.
-  const cost = view.costs.find((c) => c.batchQty === viewQty) ?? view.costs[0];
+  // The rail prices the lines' own quantity, the view's first.
+  const cost = view.costs[0];
   // What the candidates are priced at: the typed one while it is on its way, else the view's.
   const margin = queue.pending?.margin ?? view.margin;
 
@@ -223,7 +221,7 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
       titleArea={
         <ObjectPageTitle
           breadcrumbs={<PageBreadcrumbs current={name} items={[
-            { text: t("NAV_QUOTATIONS"), to: "/quotations" },
+            { text: t("NAV_QUOTATIONS"), to: "/Quotations" },
             ...(back ? [back] : []),
           ]} />}
           header={<Title>{name}</Title>}

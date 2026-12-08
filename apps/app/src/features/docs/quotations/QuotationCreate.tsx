@@ -119,7 +119,7 @@ function CreateForm({ formKey, feature, constraints, seed }: {
       void qc.invalidateQueries({ queryKey: orpc.entities.rows.key() });
       void navigate({ to: "/$slug/$entity/$key", params: { entity: "Quotations", key: String(r.docEntry) }, ignoreBlocker: true });
     },
-    onLeave: () => { dropForm(formKey); void navigate({ to: "/$slug/quotations" }); },
+    onLeave: () => { dropForm(formKey); void navigate({ to: "/$slug/$entity", params: { entity: "Quotations" } }); },
   });
   usePricedLines(record);
 
@@ -138,7 +138,7 @@ function CreateForm({ formKey, feature, constraints, seed }: {
             onClick={() => void mover.run(quotationId, "declined").then((moved) => {
               if (!moved) return;
               dropForm(formKey);
-              void navigate({ to: "/$slug/quotations", ignoreBlocker: true });
+              void navigate({ to: "/$slug/$entity", params: { entity: "Quotations" }, ignoreBlocker: true });
             })}>
             {text("QUOTATION_DECLINE")}
           </Button>
