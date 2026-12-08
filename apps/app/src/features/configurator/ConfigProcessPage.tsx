@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
-  IllustratedMessage, Input, Label,
+  Button, IllustratedMessage, Input, Label,
   Link, ObjectPage, ObjectPageSection, ObjectPageTitle, Popover, ResponsivePopover, Text, Title,
   ToggleButton, Toolbar,
   ToolbarButton, ToolbarItem,
@@ -12,6 +12,8 @@ import { historyKey, type Val } from "@confire/config-engine";
 import { orpc, useCurrency } from "../../orpc.ts";
 import { lifecycleOf, stepInfo } from "@confire/db/lifecycle";
 import { toast } from "@confire/ui/feedback/toast.ts";
+import { errorBox } from "@confire/ui/feedback/confirm.ts";
+import { useUiI18n } from "@confire/ui/i18n.ts";
 import { configuratorSections } from "@confire/ui/configurator/ConfiguratorForm.tsx";
 import { GENERAL_SECTION } from "@confire/ui/configurator/formHelpers.ts";
 import { GridForm } from "@confire/ui/list-report/Grid.tsx";
@@ -24,6 +26,7 @@ import { GeneralForm } from "./GeneralForm.tsx";
 import { ProcessFooter } from "./ProcessFooter.tsx";
 import { useConfigProcess } from "./useConfigProcess.ts";
 import { quotationName } from "../docs/quotations/name.ts";
+import { formRoute, isEdit, loadForm } from "../docs/quotations/form.ts";
 import { PageMessages, useRefusals } from "@confire/ui/feedback/PageMessages.tsx";
 import { PageBreadcrumbs, type Crumb } from "@confire/ui/shell/PageBreadcrumbs.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
@@ -36,13 +39,17 @@ const GENERAL = new Set(["name_required", "batches_required"]);
 
 // A configuration (configure-lines spec §5.7): one scrolling page — General, the model's sections, Candidates and
 // Similar configurations — with the cost rail beside every section. The server computes everything on the page
-// (configs.get's view); this draws it, sends what the user changed, and waits for the answer. It is edited while it
-// has no quotation, or while its portal draft is staff's (configs.get's canEdit). Done goes back to the create form
-// it came from (`form`, its session key), whose configured lines take this configuration's prices.
-export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: string }) {
+// (configs.get's view); this draws it, previews what the user changed, and waits for the answer. It shows the
+// configuration as stored; Edit (where configs.get's canEdit says it may be written) starts an edit that nothing
+// stores until Save, Cancel drops (document-lines-edit spec §6.6). Opened from a quotation form (`form`, its session
+// key) it opens in edit mode, and Save or Cancel go back to the form, whose configured lines take this
+// configuration's prices. A posted quotation's opened on its own is view only: it is edited from its quotation's Edit.
+// `onBack`: drawn over the form it came from (QuotationCreate), which Save, Cancel and the trail return to.
+export function ConfigProcessPage({ id, form: formKey, onBack }: { id: string; form?: string; onBack?: () => void }) {
   const i18n = useI18n();
   // getText reads `this`; a bare pass into the pure helpers would lose it.
   const t = (key: string, ...params: string[]) => i18n.getText(key, ...params);
+  const ui = useUiI18n();
   const navigate = useNavigate({ from: "/$slug" });
   const currency = useCurrency();
   // The ObjectPage's root: the scroller the rail sticks in, and what a section jump scrolls.
@@ -54,14 +61,31 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
   const quotationId = view?.project.quotationId ?? "";
   const quotation = useQuery({ ...orpc.quotations.get.queryOptions({ input: { id: quotationId } }), enabled: !!quotationId && !formKey }).data;
   // Where Done and the trail go: the create form it came from, else the posted quotation, else the list.
-  const back: Crumb | null = formKey ? { text: t("QUOTATION_NEW"), to: "/Quotations", hash: "create", search: { form: formKey } }
+  const stored = formKey ? loadForm(formKey) : null;
+  const back: Crumb | null = formKey
+    ? { text: isEdit(stored) ? quotationName(t, { DocNum: stored.docNum }) : t("ADMIN_NEW_QUOTATION"), ...formRoute(formKey, stored), onPress: onBack }
     : quotation?.posted && quotation.docEntry
-      ? { text: quotationName(t, { DocNum: quotation.docNum, DocDate: quotation.header.DocDate }), to: `/Quotations/${quotation.docEntry}` }
+      ? { text: quotationName(t, { DocNum: quotation.docNum }), to: `/Quotations/${quotation.docEntry}` }
+      : view?.project.requestId ? { text: t("NAV_REQUESTS"), to: `/Requests/${view.project.requestId}` }
       : null;
   const goBack = () => {
+    if (onBack) return onBack();
     const to: Crumb = back ?? { text: "", to: "/Quotations" };
     void navigate({ to: `/$slug${to.to}` as string, ...(to.search ? { search: to.search } : {}), ...(to.hash ? { hash: to.hash } : {}) });
   };
+  const { edit } = proc;
+  // From a quotation form: editing at once. On its own, a posted quotation's is view only.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!formKey || started.current || !view?.canEdit) return;
+    started.current = true;
+    proc.startEdit();
+  }, [view?.canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = () => void edit.save().then(() => {
+    toast(t("CONFIG_SAVED"));
+    if (formKey) goBack();
+  }, (e: Error) => void errorBox({ title: ui.getText("UI_SAVE_FAILED"), message: e.message }));
+  const cancel = () => void edit.cancel().then((ended) => { if (ended && formKey) goBack(); });
   // What opens the messages by itself: an edit the server refused, a calculation that failed. Never an edit on
   // its way, never a warning.
   const refused = useRefusals(
@@ -79,9 +103,11 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
   const batches = project?.batches ?? [];
   const tables = project?.tables ?? {};
   const entries = project?.entries ?? {};
-  // The server's lock (every write is fenced): the page goes read-only rather than letting every edit walk into
-  // that error.
-  const locked = !!view && !view.canEdit;
+  // The server's lock (every write is fenced): no Edit rather than every edit walking into that error. Not editing,
+  // the page shows the configuration as stored.
+  const readOnly = !!view && !view.canEdit;
+  const locked = readOnly || !edit.editing;
+  const viewOnly = !!view?.project.quotationId && !formKey;
   const cur = quotation?.step ? stepInfo(lifecycleOf({ beas: true }), quotation.step) : null;
   // The assistant (spec §4.1): the page tells the panel when an edit is still on its way, and draws
   // which values the assistant wrote and which wait on a question in the panel.
@@ -118,19 +144,13 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
   const candidates = view.candidates;
   // The configurator waits for General: the server lists what it still needs.
   const headReady = !view.missing.some((m) => GENERAL.has(m.code));
-  // Nothing missing that a picked candidate does not fill, and not locked. The quote itself waits for
-  // a current calculation and a pick (below).
-  const ready = !locked && view.blocking.length === 0;
   // The rail prices the lines' own quantity, the view's first.
   const cost = view.costs[0];
   // What the candidates are priced at: the typed one while it is on its way, else the view's.
   const margin = queue.pending?.margin ?? view.margin;
 
-  // Which design to quote is chosen in the Candidates section. A single candidate leaves nothing to
-  // pick. The bar stays down until the lines can be priced — messages already say why they can't —
-  // then slides in. An edit in flight does not drop it: the button waits, the bar does not bounce.
-  const needsPick = candidates.rows.length > 1 && view.selection.pick === null;
-  const showFooter = ready && view.calculation.state === "current" && candidates.rows.length > 0 && !needsPick && !queue.error;
+  // Save and Cancel, while editing.
+  const showFooter = edit.editing;
   if (showFooter && !footerUp) setFooterUp(true);
   // Focus first: focus entering the content is what sets the ObjectPage's scroll padding (the sticky
   // title and anchor bar), so the section lands below them rather than under.
@@ -156,7 +176,7 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
   };
 
   // A read-only configuration has nothing to configure, so the rail starts collapsed and stays that way.
-  const railShown = railOpen && !locked;
+  const railShown = railOpen && !readOnly;
 
   // No ObjectPageHeader and no message strips: everything the page has to say is one list behind
   // the title's MessageViewButton, grouped by the section it belongs to.
@@ -165,7 +185,7 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
     missing: view.missing, issues: view.issues, form, calculation: view.calculation,
     writeError: queue.error,
     configErrors: [],
-    locked: locked && cur ? { step: cur } : false,
+    locked: readOnly && cur ? { step: cur } : false,
   });
 
   // The model's margin until this configuration sets its own. An engine input like the batches: a
@@ -209,8 +229,10 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
   );
 
   const footer = (
-    <ProcessFooter shown={showFooter} onGone={() => setFooterUp(false)}
-      done={{ text: t("QUOTATION_TO_QUOTATION"), pending: queue.busy, onClick: goBack }} />
+    <ProcessFooter shown={showFooter} onGone={() => setFooterUp(false)}>
+      <Button design="Emphasized" disabled={queue.busy || edit.saving} onClick={save}>{ui.getText("UI_SAVE")}</Button>
+      <Button disabled={edit.saving} onClick={cancel}>{ui.getText("UI_CANCEL")}</Button>
+    </ProcessFooter>
   );
 
   return (
@@ -225,7 +247,7 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
             ...(back ? [back] : []),
           ]} />}
           header={<Title>{name}</Title>}
-          subHeader={model.name ? <Text>{model.name}</Text> : undefined}
+          subHeader={model.name && model.name !== name ? <Text>{model.name}</Text> : undefined}
           actionsBar={
             <Toolbar design="Transparent">
               {/* A Toolbar only measures — and overflows — its own item types: the plain
@@ -237,6 +259,9 @@ export function ConfigProcessPage({ id, form: formKey }: { id: string; form?: st
               {/* An edit that never reached the server is kept; this sends it again. */}
               {queue.error && !queue.error.refused ? (
                 <ToolbarButton icon="refresh" design="Transparent" text={t("CONFIG_RETRY")} onClick={queue.retry} />
+              ) : null}
+              {!edit.editing && !readOnly && !viewOnly ? (
+                <ToolbarButton design="Emphasized" text={ui.getText("UI_EDIT")} onClick={proc.startEdit} />
               ) : null}
               {/* A toggle, so the pressed state is announced — Fiori's trigger for side content. */}
               <ToolbarItem overflowPriority="NeverOverflow">

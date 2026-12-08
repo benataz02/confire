@@ -2,9 +2,14 @@ import { formatDate, parseIsoDate } from "@confire/ui/format/format.ts";
 
 // Pure (no UI5): the assistant's cards and their tests read it too.
 
-/** A quotation's name (spec §5.1: no `name`): its number once posted, "Draft" and its date before. */
-export function quotationName(t: (key: string, ...args: string[]) => string, q: { DocNum?: unknown; DocDate?: unknown }): string {
-  if (q.DocNum != null && q.DocNum !== "") return t("QUOTATION_TITLE", String(q.DocNum));
-  const d = typeof q.DocDate === "string" ? parseIsoDate(q.DocDate) : null;
-  return t("QUOTATION_DRAFT", d ? formatDate(d, "dayMonthYear") : "");
-}
+type T = (key: string, ...args: string[]) => string;
+const day = (v: unknown) => {
+  const d = typeof v === "string" ? parseIsoDate(v) : null;
+  return d ? formatDate(d, "dayMonthYear") : "";
+};
+
+/** A quotation's name (spec §5.1: no `name`): its number. */
+export const quotationName = (t: T, q: { DocNum?: unknown }): string => t("QUOTATION_TITLE", String(q.DocNum ?? ""));
+
+/** A request's name: "Request" and its date. */
+export const requestName = (t: T, r: { DocDate?: unknown }): string => t("REQUEST_TITLE", day(r.DocDate));

@@ -8,6 +8,7 @@ import { makeConfiguration, makeQuotation, makeTenant, makeUser, TEST_COMPANY, T
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // A quotation's timeline (quotations spec §5.6, §5.7): its events, fenced per side, and the SAP documents it became.
+// A request's is the same read on its own events (lifecycle.test.ts).
 
 let agent: MockAgent;
 beforeAll(() => { agent = startMockAgent({}); });
@@ -47,33 +48,25 @@ test("documents: every SAP quotation it has had, newest first, each with what SA
   expect(agent.calls.slice(before).map((c) => `${c.route}:${c.body.key}`)).toEqual(["/entity:7"]);
 });
 
-test("documents: a draft has none, and asks SAP nothing", async () => {
-  const w = await world();
-  const { id } = await makeQuotation(w.tenantId, { cardCode: "C1" });
-  const calls = agent.calls.length;
-  expect(await quotationDocuments(w.tenantId, id, w.staff)).toEqual({ quotations: [] });
-  expect(agent.calls.length).toBe(calls);
-});
-
 test("events: the portal reads its external ones of a quotation SAP proved its own; labels per block", async () => {
   const w = await world();
   const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning();
   const { id } = await makeQuotation(w.tenantId, { b1DocEntry: 9, cardCode: "C1" });
   const { configId } = await makeConfiguration(w.tenantId, m!.id, { quotationId: id });
-  await addComment(w.tenantId, id, w.staff, "between us", true);
-  await addComment(w.tenantId, id, w.staff, "for the client", false);
+  await addComment(w.tenantId, { quotationId: id }, w.staff, "between us", true);
+  await addComment(w.tenantId, { quotationId: id }, w.staff, "for the client", false);
   await db.insert(quotationEvent).values({
     tenantId: w.tenantId, quotationId: id, kind: "submitted", actorSide: "external",
     payload: { inputs: { [configId]: { entries: {}, batches: [1], tables: {} } } },
   });
-  const staff = await timelineEvents(w.tenantId, id, w.staff);
+  const staff = await timelineEvents(w.tenantId, { quotationId: id }, w.staff);
   expect(staff.events.map((e) => e.note ?? e.kind)).toEqual(["between us", "for the client", "submitted"]);
   expect(Object.keys(staff.labels)).toEqual([configId]);
-  const client = await timelineEvents(w.tenantId, id, w.customer("C1"), "C1");
+  const client = await timelineEvents(w.tenantId, { quotationId: id }, w.customer("C1"), "C1");
   expect(client.events.map((e) => e.note ?? e.kind)).toEqual(["for the client", "submitted"]);
   expect(client.events[1]!.payload).toEqual({}); // the frozen inputs stay home
-  expect(await failure(timelineEvents(w.tenantId, id, w.customer("C1")))).toBe("NOT_FOUND"); // posted: proof needed
-  expect(await failure(timelineEvents(w.tenantId, id, w.customer("C2"), "C1"))).toBe("NOT_FOUND");
+  expect(await failure(timelineEvents(w.tenantId, { quotationId: id }, w.customer("C1")))).toBe("NOT_FOUND"); // posted: proof needed
+  expect(await failure(timelineEvents(w.tenantId, { quotationId: id }, w.customer("C2"), "C1"))).toBe("NOT_FOUND");
 });
 
 test("events: a customer's payloads name no SAP company, carry no block keys nor a mail's error", async () => {
@@ -85,13 +78,13 @@ test("events: a customer's payloads name no SAP company, carry no block keys nor
     { kind: "moved" as const, payload: { to: "ordered", from: "quoted", by: "sap", entity: "Orders", docEntry: 70, docNum: 1070, docDate: "2026-12-01", company: TEST_COMPANY } },
     { kind: "document_sent" as const, payload: { entity: "Orders", docEntry: 70, docNum: 1070, company: TEST_COMPANY, fileId, to: [], error: "mailbox full" } },
   ].map((e) => ({ ...e, tenantId: w.tenantId, quotationId: id, actorSide: "internal" as const, payload: e.payload as never })));
-  const client = await timelineEvents(w.tenantId, id, w.customer("C1"), "C1");
+  const client = await timelineEvents(w.tenantId, { quotationId: id }, w.customer("C1"), "C1");
   expect(client.events.map((e) => e.payload)).toEqual([
     { to: "quoted", from: "draft", by: "staff", docEntry: 11, docNum: 1011, value: 240, mode: "created" },
     { to: "ordered", from: "quoted", by: "sap", entity: "Orders", docEntry: 70, docNum: 1070, docDate: "2026-12-01" },
     { entity: "Orders", docEntry: 70, docNum: 1070, fileId, to: [] },
   ]);
-  const staff = await timelineEvents(w.tenantId, id, w.staff);
+  const staff = await timelineEvents(w.tenantId, { quotationId: id }, w.staff);
   expect(staff.events.every((e) => (e.payload as { company?: string }).company === TEST_COMPANY)).toBe(true);
 });
 

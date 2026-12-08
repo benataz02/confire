@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import type { InferRouterInputs } from "@orpc/server";
-import { db, configMasterdata, configModel, configuration, quotation } from "@confire/db";
+import { db, configMasterdata, configModel, configuration, request } from "@confire/db";
 import { fill } from "../sap/sap-cache.ts";
 import type { ModelDef } from "@confire/config-engine";
 import type { DocLine } from "@confire/db";
@@ -11,7 +11,7 @@ import { pricedOf } from "./config-quote.ts";
 import { configsRouter } from "./router.ts";
 import { submit, type Actor } from "../lifecycle/lifecycle.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 
 // A configuration's process through the real procedures (spec 2026-10-24; configure-lines spec §5.4): the
 // server computes, the page sends patches and draws the view. Every price comes out of the masterdata
@@ -155,7 +155,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     expect((await call(configsRouter.get, { id }, s.ctx)).calculation.state).toBe("failed");
   });
 
-  test("staleness: a price sync and a model edit reach the candidates; a quoted configuration never recalculates", async () => {
+  test("staleness: a price sync and a model edit reach the candidates; a quoted configuration only once an edit empties it", async () => {
     const s = await setup(PRICED, 3);
     const id = await s.create();
     const price = (v: { candidates: { rows: { perBatch: { unitPrice: number }[] }[] } }) => v.candidates.rows[0]!.perBatch[0]!.unitPrice;
@@ -172,7 +172,30 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
     await db.update(configuration).set({ quotationId: posted.id }).where(eq(configuration.id, id));
     await s.sync(7);
     const v = await call(configsRouter.get, { id }, s.ctx);
-    expect([v.canEdit, price(v)]).toEqual([false, 20]);
+    // Staff with Write on Quotations edit it from the quotation's edit; a price sync alone never moves it.
+    expect([v.canEdit, price(v)]).toEqual([true, 20]);
+    expect(price(await s.calc({ id, set: { size: "L" } }))).toBeCloseTo(7 * 2 * 4); // 2 × 7, × 4 at 75%
+  });
+
+  test("the configurator's Edit: a preview writes nothing; Save stores the edit and its pick; a write since is a conflict", async () => {
+    const s = await setup(PRICED, 3);
+    const id = await s.create();
+    const stored = await s.calc({ id, set: { size: "S" } });
+    const before = await load(id);
+    const preview = await call(configsRouter.preview, { id, set: { size: "L", note: "x" }, pick: 0 }, s.ctx);
+    expect(preview.project.entries).toMatchObject({ size: "L", note: "x" });
+    expect(preview.candidates.rows[0]!.perBatch[0]!.unitPrice).toBeCloseTo(12); // 2 × 3, × 2
+    expect(preview.selection.pick).toBe(0);
+    const after = await load(id);
+    expect([after.entries, after.updatedAt, after.candidates]).toEqual([before.entries, before.updatedAt, before.candidates]);
+
+    const version = new Date(stored.project.updatedAt).toISOString();
+    const saved = await call(configsRouter.save, { id, version, set: { size: "L" }, pick: 0 }, s.ctx);
+    expect(saved.project.entries).toMatchObject({ size: "L" });
+    expect(saved.selection.pick).toBe(0);
+    expect((await load(id)).selection).toEqual({ candidateIdx: 0 });
+    // The edit began before that Save: its own Save is refused.
+    expect(await call(configsRouter.save, { id, version, set: { note: "late" } }, s.ctx).then(() => "ok", (e: { code: string }) => e.code)).toBe("CONFLICT");
   });
 
   test("a refill with unchanged prices keeps the calculation and its selection", async () => {
@@ -286,17 +309,17 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
   });
 });
 
-describe.skipIf(!process.env.DATABASE_URL)("a configuration with a quotation is its quotation's", () => {
+describe.skipIf(!process.env.DATABASE_URL)("a configuration of a request is its request's", () => {
   const quotationOf = async (id: string) =>
-    (await db.select().from(quotation).where(eq(quotation.id, (await load(id)).quotationId!)))[0]!;
+    (await db.select().from(request).where(eq(request.id, (await load(id)).requestId!)))[0]!;
   const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
-  /** A portal draft's configuration: private to the customer unless submitted. */
+  /** A customer's request's configuration: private to the customer unless submitted. */
   const portalConfig = async (s: Awaited<ReturnType<typeof setup>>, clientPrivate: boolean) => {
-    const q = await makeQuotation(s.tenantId, { fromPortal: true, clientPrivate, cardCode: "C1", lines: [{ ItemCode: "BOX", Quantity: 1 }] });
-    return { q: q.id, id: (await makeConfiguration(s.tenantId, s.modelId, { quotationId: q.id, lines: [{ ItemCode: "BOX", Quantity: 10 }] })).configId };
+    const q = await makeRequest(s.tenantId, { cardCode: "C1", status: clientPrivate ? "private" : "submitted", lines: [{ ItemCode: "BOX", Quantity: 1 }] });
+    return { q: q.id, id: (await makeConfiguration(s.tenantId, s.modelId, { requestId: q.id, lines: [{ ItemCode: "BOX", Quantity: 10 }] })).configId };
   };
 
-  test("every content write stamps the quotation: a submit checked before it is refused", async () => {
+  test("every staff write stamps the sent request: a withdraw is no longer the customer's", async () => {
     const s = await setup();
     const { id } = await portalConfig(s, false);
     let at = (await quotationOf(id)).updatedAt;
@@ -326,7 +349,7 @@ describe.skipIf(!process.env.DATABASE_URL)("a configuration with a quotation is 
     expect([after.selection, after.calculatedAt]).toEqual([frozen.selection, frozen.calculatedAt]);
   });
 
-  test("staff never read a configuration of a private draft; a submitted one is theirs", async () => {
+  test("staff never read a configuration of a private request; a submitted one is theirs", async () => {
     const s = await setup();
     const client: Actor = { userId: "c1", side: "external", cardCode: "C1" };
     const { q, id } = await portalConfig(s, true);

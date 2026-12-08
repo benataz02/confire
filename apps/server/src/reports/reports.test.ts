@@ -151,7 +151,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     expect(row).toMatchObject({ reportId: w.r.id, reportTitle: "Open quotations", configId: null });
   });
 
-  test("a Confire report reads this workspace's quotations as the board lists them, a client's unsent draft never", async () => {
+  test("a Confire report reads this workspace's quotations as the board lists them", async () => {
     const w = await world();
     const q = async (o: Parameters<typeof makeQuotation>[1], docTotal: string) => {
       const { id } = await makeQuotation(w.tenantId, o);
@@ -159,7 +159,6 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     };
     await q({ b1DocEntry: 1, salesPersonCode: 3 }, "100");
     await q({ b1DocEntry: 2, salesPersonCode: 4 }, "50");
-    await q({ fromPortal: true, clientPrivate: true, cardCode: "C1" }, "1000");
     await q({ b1DocEntry: 3, b1Company: "OTHERDB" }, "7"); // posted in another SAP company: its DocEntry means nothing here
     await makeQuotation((await makeTenant()).tenantId, { b1DocEntry: 1 }); // another workspace's
     const def = { ...DEF, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } },

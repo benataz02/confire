@@ -4,7 +4,7 @@ import { DOCUMENT_STATUS, documentStatusText, statusState } from "@confire/ui/fo
 import { formatDate } from "@confire/ui/format/format.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { entityPath } from "@confire/ui/shell/navigation.ts";
-import { quotationName } from "../../docs/quotations/name.ts";
+import { quotationName, requestName } from "../../docs/quotations/name.ts";
 
 // A tool's output as card rows (pure; every label through `t`). The rows are the server's: a card
 // draws them, it never asks the model for them.
@@ -21,8 +21,8 @@ type Page<R> = { rows: R[]; total?: number | null; nextSkip?: number };
 
 const join = (...xs: (string | null | undefined)[]) => xs.filter((x) => x).join(" · ");
 
-/** quotations.rows' rows (quotations_rows): a draft opens by its id, a SAP quotation by its DocEntry. Its step
- *  when Confire has a side of it, else its total. */
+/** quotations.rows' rows (quotations_rows): a SAP quotation, opened by its DocEntry. Its step when Confire has a side
+ *  of it, else its total. */
 type QuotationRow = { DocNum?: unknown; DocDate?: unknown; [field: string]: unknown; stepView?: StepView | null };
 export function quotationItems(out: Page<QuotationRow>, t: T): ListCardData {
   return {
@@ -31,8 +31,20 @@ export function quotationItems(out: Page<QuotationRow>, t: T): ListCardData {
       description: join(r.CardName as string | null, r.NumAtCard as string | null),
       ...(r.stepView ? { info: stepLabel(r.stepView, t), infoState: r.stepView.state }
         : typeof r.DocTotal === "number" ? { info: money(r.DocTotal, r.DocCurrency ? String(r.DocCurrency) : undefined) } : {}),
-      // a portal customer's draft opens in SAP's create form, filled from it (configure-lines spec §5.2)
-      link: r.DocEntry == null ? { to: "/Quotations", hash: "create", search: { quotation: String(r.QuotationId) } } : { to: `/Quotations/${String(r.DocEntry)}` },
+      link: { to: `/Quotations/${String(r.DocEntry)}` },
+    })),
+    total: out.total ?? out.rows.length,
+    openAll: null,
+  };
+}
+
+/** requests.rows' rows (requests_rows): a customer's request, opened on its page, with its status. */
+type RequestRow = { Key: string; DocDate?: string | null; CardName?: string | null; NumAtCard?: string | null; stepView: StepView };
+export function requestItems(out: Page<RequestRow>, t: T): ListCardData {
+  return {
+    items: out.rows.map((r) => ({
+      id: r.Key, title: requestName((k, ...a) => t(k, ...a), r), description: join(r.CardName, r.NumAtCard),
+      info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/Requests/${r.Key}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,

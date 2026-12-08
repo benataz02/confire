@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
   account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf, quotation,
-  session, user, type CacheKind, type DraftLine, type PortalRole,
+  request, session, user, type CacheKind, type PortalRole, type RequestLine, type RequestStatus,
 } from "@confire/db";
 import type { LineRow, ModelDef } from "@confire/config-engine";
 import { auth, OPERATOR } from "../src/platform/auth.ts";
@@ -40,24 +40,31 @@ export async function makeGrant(email: string, values: Partial<typeof licenseGra
 /** The company a posted test quotation lives in unless said otherwise: the mock agent's (mock-agent.ts). */
 export const TEST_COMPANY = "SBODEMO";
 
-/** A quotation row as tests need it, inserted directly: a draft (`draft` = the CardCode and `lines`) unless
- *  `b1DocEntry` makes it a posted one (no draft, at `quoted` in TEST_COMPANY, quoted now, unless said
- *  otherwise). Staff-visible unless `clientPrivate`. */
+/** A quotation side as tests need it, inserted directly: at `quoted` in TEST_COMPANY, quoted now, unless said
+ *  otherwise. */
 export async function makeQuotation(tenantId: string, o: {
-  fromPortal?: boolean; cardCode?: string; step?: string; clientPrivate?: boolean; lines?: DraftLine[];
-  b1DocEntry?: number; b1Company?: string; salesPersonCode?: number; createdBy?: string;
-} = {}): Promise<{ id: string }> {
-  const posted = o.b1DocEntry !== undefined;
+  b1DocEntry: number; fromPortal?: boolean; cardCode?: string; step?: string; b1Company?: string; salesPersonCode?: number; createdBy?: string;
+}): Promise<{ id: string }> {
   const [q] = await db.insert(quotation).values({
-    tenantId, fromPortal: o.fromPortal ?? false, clientPrivate: o.clientPrivate ?? false, step: o.step ?? (posted ? "quoted" : "draft"),
-    draft: posted ? null : { header: { CardCode: o.cardCode }, lines: o.lines ?? [] },
+    tenantId, fromPortal: o.fromPortal ?? false, step: o.step ?? "quoted",
     cardCode: o.cardCode ?? null, salesPersonCode: o.salesPersonCode ?? null, createdBy: o.createdBy ?? null,
-    b1DocEntry: o.b1DocEntry ?? null, b1Company: posted ? o.b1Company ?? TEST_COMPANY : null, quotedAt: posted ? new Date() : null,
+    b1DocEntry: o.b1DocEntry, b1Company: o.b1Company ?? TEST_COMPANY, quotedAt: new Date(),
   }).returning({ id: quotation.id });
   return q!;
 }
 
-/** A configuration of `modelId`: with no quotation unless `quotationId`, over `lines` (engine rows, in
+/** A customer's request as tests need it, inserted directly: sent unless said otherwise. */
+export async function makeRequest(tenantId: string, o: {
+  cardCode: string; status?: RequestStatus; lines?: RequestLine[]; salesPersonCode?: number; createdBy?: string;
+}): Promise<{ id: string }> {
+  const [r] = await db.insert(request).values({
+    tenantId, cardCode: o.cardCode, status: o.status ?? "submitted", header: { CardCode: o.cardCode }, lines: o.lines ?? [],
+    salesPersonCode: o.salesPersonCode ?? null, createdBy: o.createdBy ?? null,
+  }).returning({ id: request.id });
+  return r!;
+}
+
+/** A configuration of `modelId`: of no request or quotation unless `requestId` or `quotationId`, over `lines` (engine rows, in
  *  `tables.lines`; default one line of TEST_MODEL's quote item). */
 export async function makeConfiguration(
   tenantId: string, modelId: string,

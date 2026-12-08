@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Menu, MenuItem, MenuSeparator, type ButtonDomRef } from "@ui5/webcomponents-react";
+import { Button, Label, Menu, MenuItem, MenuSeparator, Text, type ButtonDomRef } from "@ui5/webcomponents-react";
 import { useI18n } from "../../i18n.ts";
-import { orpc } from "../../orpc.ts";
+import { orpc, useCurrency } from "../../orpc.ts";
+import { money } from "@confire/ui/format/money.ts";
+import { documentTotals } from "./totals.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { confirm, errorBox, promptNote } from "@confire/ui/feedback/confirm.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
@@ -11,14 +13,15 @@ import { stepIcon, stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
 import { DOCUMENT_STATUS } from "@confire/ui/format/documentStatus.ts";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
-import { toIsoDay } from "@confire/ui/format/format.ts";
+import { formatLocale, numberFormat, toIsoDay } from "@confire/ui/format/format.ts";
+import { movedOn } from "@confire/db/draft-lines";
 import type { EntityFeature, FilterField, HeaderActionContext, Row } from "@confire/ui/types.ts";
 
 // The B1 marketing documents, declared. One builder for all four: Quotations and Orders are
 // writable, DeliveryNotes and Invoices read-only — which is the server's word (entities.metadata
 // `writable`/`Editable`), not a flag here. Labels, types and options come from metadata; this file
 // says which fields, in what layout, with which value helps and links. A posted quotation is SAP's and
-// opens here like any document; a new one is SAP's create form with Configure (quotations/QuotationCreate.tsx).
+// opens in the quotation form, new or posted (quotations/QuotationCreate.tsx).
 
 /** Close open quotations in SAP (spec §7.3): the Quotations page's header action and the list's
  *  selection action. A refusal is a message box, as PrintActions' is: the button has no field to put
@@ -119,7 +122,7 @@ export function CopyTo({ entity, flows, rows, disabled, steps = [], onStep }: {
 
 /** quotations.move: a portal customer's answer, recorded by staff (movesFor). Declining asks an optional note,
  *  which goes on the timeline. Everything the step changes refetches: the lists, the board, the page. */
-export function useMoveTo() {
+function useMoveTo() {
   const i18n = useI18n();
   const ui = useUiI18n();
   const qc = useQueryClient();
@@ -174,6 +177,33 @@ function DocumentActions({ entity, ctx }: { entity: string; ctx: HeaderActionCon
       {entity === "Quotations" ? <QuotationCopyTo ctx={ctx} docEntry={docEntry} disabled={ctx.isEditMode} />
         : <CopyTo entity={entity} flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={ctx.isEditMode} />}
     </>
+  );
+}
+
+const TOTALS: CSSProperties = {
+  display: "grid", gridTemplateColumns: "auto auto auto", justifyContent: "end", justifyItems: "end", alignItems: "baseline",
+  columnGap: "1.5rem", rowGap: "0.5rem", width: "100%", paddingBlockStart: "0.75rem", fontVariantNumeric: "tabular-nums",
+};
+const STRONG: CSSProperties = { fontWeight: "bold" };
+
+/** SAP's document footer under the lines, right-aligned: label, the discount's percent, amount (totals.ts). */
+function DocumentTotals({ entity, doc }: { entity: string; doc: Row }) {
+  const i18n = useI18n();
+  const { currency, rows } = documentTotals(entity, doc, useCurrency());
+  const percent = numberFormat(formatLocale(), { style: "percent", maximumFractionDigits: 2 });
+  return (
+    <div role="group" aria-label={i18n.getText("ADMIN_TOTALS")} style={TOTALS}>
+      {rows.map((r) => {
+        const strong = r.key === "ADMIN_TOTAL" ? STRONG : undefined;
+        return (
+          <Fragment key={r.key}>
+            <Label showColon style={{ justifySelf: "start", ...strong }}>{i18n.getText(r.key)}</Label>
+            <Text>{r.percent === undefined ? "" : percent.format(r.percent / 100)}</Text>
+            <Text style={strong}>{money(r.amount, currency)}</Text>
+          </Fragment>
+        );
+      })}
+    </div>
   );
 }
 
@@ -283,13 +313,22 @@ export function documentFeature(entity: string, o: {
           label: "Lines",
           table: {
             key: "DocumentLines",
+            // A line that moved on to another document (copied, closed) is SAP's history: never changed or
+            // deleted (document-lines-edit spec §6.1). A closed document's are all closed, and it takes no new one.
+            rowLocked: (line, doc) => doc.DocumentStatus === "bost_Close"
+              || ((doc.DocumentLines as Row[] | undefined) ?? []).some((b) => b.LineNum === line.LineNum && line.LineNum != null && movedOn(b)),
+            fixedRows: (doc) => doc.DocumentStatus === "bost_Close",
+            // SAP's totals are the saved document's: not while editing (or creating), when the lines no longer match them.
+            footer: (ctx) => (ctx.isEditMode ? null : <DocumentTotals entity={entity} doc={ctx.formData} />),
             columns: [
               { key: "VisualOrder", width: 60, readonly: true },
               // Only a quotation has alternative lines: B1 leaves them out of DocTotal (an offer's options).
               ...(entity === "Quotations" ? [{ key: "LineType", width: 60, readonly: true }] : []),
               {
-                key: "ItemCode", width: 160, cflConfig: cfl.salesItems(), linkConfig: { route: "/Items" },
-                onRowSelect: (row) => ({ ItemDescription: row.ItemName ?? null }),
+                // A floor of its own: the grid's default (100px) leaves a value help's code a few characters.
+                key: "ItemCode", width: 160, minWidth: 160, cflConfig: cfl.salesItems(), linkConfig: { route: "/Items" },
+                // The old item's price is not the new one's: cleared, SAP prices the line on Save (§6.1).
+                onRowSelect: (row) => ({ ItemDescription: row.ItemName ?? null, UnitPrice: null }),
               },
               { key: "ItemDescription" },
               { key: "Quantity", width: 110 },
@@ -314,7 +353,7 @@ export function documentFeature(entity: string, o: {
               { key: "Width1", width: 110, hidden: true },
               { key: "Lengh1", width: 110, hidden: true },
               {
-                key: "U_CF_ItemCode", width: 160, hidden: true, cflMustExist: false,
+                key: "U_CF_ItemCode", width: 160, minWidth: 160, hidden: true, cflMustExist: false,
                 cflConfig: cfl.salesItems({ columns: [
                   { key: "ItemCode", width: 160 }, { key: "ItemName" },
                   { key: "SalesUnitLength", hidden: true }, { key: "SalesUnitWidth", hidden: true },

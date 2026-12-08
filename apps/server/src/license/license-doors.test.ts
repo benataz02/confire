@@ -14,7 +14,8 @@ import { runReport } from "../reports/run.ts";
 import { documentMailRoutes } from "../documents/document-mail.ts";
 import { en } from "../platform/i18n/en.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
-import { call, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_MODEL, makeQuotation, makeConfiguration } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_COMPANY, TEST_MODEL, makeQuotation, makeConfiguration } from "../../test/harness.ts";
+import { connectTenant, type MockAgent } from "../../test/mock-agent.ts";
 
 // The doors outside the procedures (licensing spec 2026-12-03 §5.2): each refuses before it reads
 // configurator data or calls a model.
@@ -30,7 +31,9 @@ async function lapsed(over: Parameters<typeof setTestLicense>[1] = { configurato
   const headers = tenantHeaders(slug, admin.cookie);
   await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: TEST_MODEL }).returning({ id: configModel.id });
-  const { id: quotationId } = await makeQuotation(tenantId, { fromPortal: true, cardCode: "C1" });
+  // An agent in TEST_COMPANY that is never called: the quotations Confire lists are that company's (listedIn).
+  await connectTenant(tenantId, { url: "http://127.0.0.1:9", company: { db: TEST_COMPANY } } as MockAgent);
+  const { id: quotationId } = await makeQuotation(tenantId, { b1DocEntry: 1, fromPortal: true, cardCode: "C1" });
   const { configId: id } = await makeConfiguration(tenantId, m!.id);
   await setTestLicense(tenantId, over);
   return { tenantId, slug, admin, id: id!, quotationId, headers };

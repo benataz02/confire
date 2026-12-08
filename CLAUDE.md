@@ -82,8 +82,8 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
 - **Server** (`apps/server/src/`): one folder per feature. Its procedures are `router.ts` (or `<name>-router.ts`: `entities/b1-router.ts`,
   `portal/staff-router.ts`, `access/invitations-router.ts`); its mail templates and its tests
   (`*.test.ts`) sit beside it; `test/` keeps the harness, mock agent and fixtures. Sales work:
-  `quotations/` (drafts, post, the view, timeline reads, the procedures), `lifecycle/` (step, events,
-  files, the SAP walk), `configurator/` (configurations: a quotation's configured lines). `platform/` is what every feature
+  `quotations/` (post, duplicate, the view, timeline reads, the procedures), `requests/` (a portal customer's
+  request: the writer, the view, staff's procedures), `lifecycle/` (step, status, events, files, the SAP walk), `configurator/` (configurations: a quotation's configured lines). `platform/` is what every feature
   stands on (auth, serve, tenant, i18n, mail transport, crypto, list SQL). `orpc/base.ts` holds the
   builders; `orpc/router.ts`, `portal/orpc/router.ts` and `admin/orpc/router.ts` compose the three APIs.
 - **Frontends**: `src/routes/` (file routes; paths are URLs, never imported), `src/shell/` (the
@@ -126,8 +126,8 @@ Staff on `app.<DOMAIN>/<slug>/…`, portal on
   login, so **Confire is the only fence**. Pure rule in `@confire/db/sap-access`; `sap-access.ts`
   reads and writes it (fails closed); procedures use `requireSap` / `assertSap`; every write is
   checked once in `prepareWrite`. Background reads are exempt.
-- Portal reads are fenced by CardCode (`portal/orpc/docs.ts`; quotations `portal/proof.ts`: a draft by its
-  locked `CardCode`, a posted one by a live SAP read); `portal/doc-fields.ts` filters fields
+- Portal reads are fenced by CardCode (`portal/orpc/docs.ts`; a request by its locked `card_code`, lifecycle.ts
+  `fencedRequest`; a quotation by a live SAP read, `portal/proof.ts`); `portal/doc-fields.ts` filters fields
   on read. The portal never receives a `ModelDef`: `portal/projection.ts` is the fence.
 
 ## Single writers
@@ -138,11 +138,11 @@ Write these only through their module; both processes import them.
 |---|---|
 | external member rows, portal invitations, company domains | `portal/members.ts` |
 | staff invitations and accepted staff members | `staff-invitations.tsx` |
-| `quotation.step`, `client_private`, `quotation_event`, timeline `quotation_file`; a new `quotation` row (`createQuotation`, `adoptPosted`) | `lifecycle/lifecycle.ts` (`move`, `enterFixed`, `submit`, `withdraw`, `assertWritable`; pure rules in `@confire/db/lifecycle`, SQL mirror `lifecycle-sql.ts`) |
-| a portal customer's draft (`quotation.draft`), its Configure and its deletion; a quotation's duplicate | `quotations/drafts.ts` |
+| `quotation.step`, `request.status`, `quotation_event`, timeline `quotation_file`; a new `quotation` or `request` row (`adoptPosted`, which takes a request over at posting; `createRequest`) | `lifecycle/lifecycle.ts` (`move`, `enterFixed`, `submit`, `withdraw`, `decline`, `assertRequestWritable`; pure rules in `@confire/db/lifecycle`, SQL mirror `lifecycle-sql.ts`) |
+| a request's header and lines, its Configure and its deletion | `requests/requests.ts` |
 | a configuration's `quotation_id` (linked at posting), its quoted figures | `quotations/post.ts` |
-| a quotation's list fields (`card_code`, `card_name`, `sales_person_code`, `doc_num`, `doc_total`, `currency`) | a portal draft's off its header: `drafts.ts` `patchDraft` (`lifecycle.ts` at insert); a posted one's off SAP: `post.ts` (through `enterFixed`), `lifecycle/walk.ts` `refreshListFields` (the walk, a form open) |
-| SAP quotation posts and updates | `quotations/post.ts` (through `entity-write.ts`) |
+| a quotation's list fields (`card_code`, `card_name`, `sales_person_code`, `doc_num`, `doc_total`, `currency`) | off SAP: `post.ts` (through `adoptPosted`), `lifecycle/walk.ts` `refreshListFields` (the walk, a form open); a request's off its header (`requests.ts`) |
+| SAP quotation posts and updates | `quotations/post.ts` (`postQuotation`, `updateQuotation` = `quotations.update`, through `entity-write.ts`); `entities.update` refuses Quotations |
 | `notification`, `notification_optout` | `notifications.ts` (who is eligible: `notify.ts`) |
 | `sap_cache` | `sap-cache.ts` |
 | SAP access tables | `sap-access.ts` |
@@ -154,21 +154,23 @@ Write these only through their module; both processes import them.
 
 ## Domain map
 
-- **Quotations** (`2026-12-06-quotations-design.md`, `2026-12-07-configure-lines-design.md`): the one record
-  for sales work, staff and portal. Staff quote in SAP's create form (`QuotationCreate`, kept in session
-  storage): nothing exists in Confire until Save posts it (`quotations.post`, header + lines), which makes the
-  side at `quoted` and links the lines' configurations. Only a portal customer keeps a draft
-  (`quotation.draft`, SAP's field names). A configured line is a line on a model's quote item tagged
+- **Quotations** (`2026-12-06-quotations-design.md`, `2026-12-07-configure-lines-design.md`,
+  `2026-12-08-requests-design.md`): Confire's side of a SAP quotation. Staff quote in SAP's create form
+  (`QuotationCreate`, kept in session storage): nothing exists in Confire until Save posts it (`quotations.post`,
+  header + lines), which makes the side at `quoted` and links the lines' configurations. Only a portal customer
+  keeps an unposted quotation: a **request** (`request` table, `/Requests` in both apps; `private` · `submitted` ·
+  `declined`), posted from the create form filled from it (`/Requests/<id>`), which moves its events, files and
+  configurations to the new quotation and deletes it. A configured line is a line on a model's quote item tagged
   `U_CF_Config`; a configuration prices its lines together (`priceLines`, `@confire/db/draft-lines`; extra
   quantities post as `dlt_Alternative`), one design picked. Configure starts one (`configs.create`) before any
-  quotation exists. The list is every SAP quotation plus the portal drafts; Confire's side of a SAP-made one is
+  quotation exists. The list is every SAP quotation; Confire's side of a SAP-made one is
   made on the first write that needs it (`sideFor`, `walk.ts`). The assignee is SAP's `SalesPersonCode`
   (notifications route by it). Quotations, step and timeline are base; configured lines need the
   Configurator, the portal's quotations the Portal.
 - **Lifecycle** (`2026-12-06-quotations-design.md` §5.4): every quotation has a step on one lifecycle fixed
-  in code (`draft` · `quoted` · `accepted` · the fixed steps · `declined`); nothing is configurable —
-  editable pipelines are the CRM's, for deals. A customer's unsent draft is `client_private` (Submit /
-  Withdraw flip it). Custom steps are moved by people; fixed steps (`quoted`, `ordered`, `delivered`,
+  in code (`quoted` · `accepted` · the fixed steps · `declined`); nothing is configurable —
+  editable pipelines are the CRM's, for deals. A request has its own status (Submit / Withdraw flip `private` and
+  `submitted`; staff Decline). Custom steps are moved by people; fixed steps (`quoted`, `ordered`, `delivered`,
   `invoiced`, Beas `in_production`/`reclamation`) only by SAP documents: `lifecycle/walk.ts` follows every
   line of the quotation's SAP document (`doc-chain.ts` `quotationChain`, one stored SQL query).
 - **CRM** (`2026-11-23-sales-lifecycle-crm-design.md` §5.3–5.4): an add-on like Configurator and Portal
@@ -177,10 +179,10 @@ Write these only through their module; both processes import them.
   `prospect.ts` (runs, `crm_settings`). AI research (`research.ts`) keeps a web fact only if its quote is
   in a page fetched in that call; outside requests go through `prospect.ts`' `net` (refused in tests).
   Nothing sends: `tel:` / `mailto:` only.
-- **Portal**: customers draft quotations from what their company ordered before
+- **Portal**: customers request quotations from what their company ordered before
   (`portal/ordered-before.ts`, one stored SQL query) and published models' configured lines; submit is
   validated at the trust boundary and staff post. The engine runs server-side. Documents lists orders,
-  deliveries and invoices; quotations live under Quotations. Files are `quotation_file` rows behind
+  deliveries and invoices; quotations live under Quotations (`/Quotations/<DocEntry>`), requests under Requests. Files are `quotation_file` rows behind
   `files.ts`. Onboarding: `portal/onboarding-form.ts`.
 - **Mail** (`platform/mail/`; each template beside its feature, e.g. `documents/letter.tsx`): `sendMail` is Resend or console; fire-and-forget, never throws,
   except the demo form, which awaits. Client mail uses the company's SAP language. Business documents
@@ -240,8 +242,9 @@ list (`price-list.ts`); a missing price costs 0 and is flagged, never an error.
 
 List Report / Object Page shells driven by **declared** feature configs (`apps/app/src/features/`);
 metadata only merges, it never generates a page. Data comes through injected `UiSource`. Two ways to
-save: the shared `ObjectPage` (explicit Save, `useObjectRecord`) or the configurator's autosave
-(`usePatchQueue`). Problems are messages (`PageMessages.tsx`), never a red strip. Never set
+save, both explicit: the shared `ObjectPage` (Save, `useObjectRecord`; an existing B1 document's lines go as
+one replace PATCH, `entity-write.ts` `replaceLines`, a moved-on line locked) or the configurator's Edit/Save
+(`useConfigEdit`: previews through `usePatchQueue`, nothing stored until Save). Problems are messages (`PageMessages.tsx`), never a red strip. Never set
 `labelSpan`. Texts go through UI5 i18n (`messagebundle_<locale>.properties`).
 
 ## Conventions

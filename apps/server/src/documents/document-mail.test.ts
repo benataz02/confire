@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, documentMail, quotation, quotationFile } from "@confire/db";
+import { db, configModel, documentMail, quotation, quotationFile, request } from "@confire/db";
 import type { B1EntitySchema } from "@confire/b1";
 import { router } from "../orpc/router.ts";
 import { portalRouter } from "../portal/orpc/router.ts";
@@ -74,23 +74,25 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   const connect = () => db.insert(documentMail).values({
     tenantId: t.tenantId, account: "sales@supplier.example", refreshToken: encryptSecret("refresh"), connectedBy: admin.userId, connectedAt: new Date(),
   });
-  /** Staff post a customer's draft from the create form it fills, a configured line's part code typed in (the
+  /** Staff post a customer's request from the create form it fills, a configured line's part code typed in (the
    *  form sends its configuration the lines as they now are, as the page does). */
-  const post = async (id: string, notify?: boolean) => {
-    const [row] = await db.select({ draft: quotation.draft }).from(quotation).where(eq(quotation.id, id));
-    const lines = row!.draft!.lines.map((l) => (l.U_CF_Config ? { ...l, U_CF_ItemCode: "CABLE" } : l));
+  const post = async (requestId: string, notify?: boolean) => {
+    const [row] = await db.select().from(request).where(eq(request.id, requestId));
+    const lines = row!.lines.map((l) => (l.U_CF_Config ? { ...l, U_CF_ItemCode: "CABLE" } : l));
     for (const cid of new Set(lines.flatMap((l) => (l.U_CF_Config ? [l.U_CF_Config] : []))))
       await call(router.configs.calculate, { id: cid, lines: lines.filter((l) => l.U_CF_Config === cid) }, staff);
-    return call(router.quotations.post, { commandId: crypto.randomUUID(), header: row!.draft!.header, lines, quotationId: id, notify }, staff);
+    return call(router.quotations.post, { commandId: crypto.randomUUID(), header: row!.header, lines, requestId, notify }, staff);
   };
-  /** A customer's quotation with a configured line, sent from the portal and posted by staff: its id and the post. */
+  /** A customer's request with a configured line, sent from the portal and posted by staff: the quotation's id and
+   *  the post. */
   const quoted = async (notify?: boolean) => {
-    const { id } = await call(portalRouter.quotations.create, undefined, client);
-    const at = async () => new Date((await call(portalRouter.quotations.get, { id }, client)).updatedAt!);
-    const { configId } = await call(portalRouter.quotations.configure, { id, expectUpdatedAt: await at(), modelId: model!.id }, client);
+    const { id } = await call(portalRouter.requests.create, undefined, client);
+    const at = async () => new Date((await call(portalRouter.requests.get, { id }, client)).updatedAt);
+    const { configId } = await call(portalRouter.requests.configure, { id, expectUpdatedAt: await at(), modelId: model!.id }, client);
     await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" } }, client);
-    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: await at() }, client);
-    return { id, configId, posted: await post(id, notify) };
+    await call(portalRouter.requests.submit, { id, expectUpdatedAt: await at() }, client);
+    const posted = await post(id, notify);
+    return { id: posted.id, configId, posted };
   };
   const copy = (sourceEntity: string, targetEntity: string, docEntry: number, notify?: boolean) =>
     call(router.entities.copy, { sourceEntity, targetEntity, docEntries: [docEntry], notify }, staff);
@@ -98,7 +100,8 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
     await notificationsSettled();
     return side === "staff"
       ? (await call(router.quotations.timeline.list, { id }, staff)).events
-      : (await call(portalRouter.quotations.timeline.list, { id }, client)).events;
+      : (await call(portalRouter.quotations.timeline.list,
+        { docEntry: (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!.b1DocEntry! }, client)).events;
   };
   const bell = async (who: "admin" | "buyer") => {
     await notificationsSettled();
@@ -162,13 +165,13 @@ describe("document mail", () => {
     // by their own switches: no attachment, a link to the quotation, in the company's stored language
     // (unset here, so English) — not the letter's. Once: the mail itself tells nobody.
     expect((await s.bell("buyer")).slice(0, 2)).toMatchObject([
-      { type: "quotation.client.invoice", path: `/quotations/${id}`, params: { docNum: invoice.docNum } },
+      { type: "quotation.client.invoice", path: `/Quotations/${posted.docEntry}`, params: { docNum: invoice.docNum } },
       { type: "quotation.client.order", params: { docNum: order.docNum } },
     ]);
     expect(await s.step(id)).toBe("invoiced");
     const notice = since(devOutbox, m.mails).filter((x) => x.to === s.buyer.email);
     expect(notice.map((x) => x.subject)).toEqual([`Invoice ${invoice.docNum} for Quotation ${posted.docNum}`]);
-    expect(notice[0]!.text).toContain(`/quotations/${id}`);
+    expect(notice[0]!.text).toContain(`/Quotations/${posted.docEntry}`);
   });
 
   test("a client's request quoted with notify on: Confire's quoted notice only, never the tenant's mailbox", async () => {

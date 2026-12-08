@@ -36,7 +36,7 @@ test("Configurator on: stamped, its demo request cleared, admins and owners told
 test("Configurator off nulls it and touches no configuration", async () => {
   const { tenantId } = await makeTenant();
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: TEST_MODEL }).returning({ id: configModel.id });
-  const { configId } = await makeConfiguration(tenantId, m!.id, { quotationId: (await makeQuotation(tenantId)).id, name: "c" });
+  const { configId } = await makeConfiguration(tenantId, m!.id, { quotationId: (await makeQuotation(tenantId, { b1DocEntry: 1 })).id, name: "c" });
   const [cfg] = await db.select().from(configuration).where(eq(configuration.id, configId));
   const row = await setLicense(tenantId, { configurator: false }, "op");
   expect(row.configuratorSince).toBeNull();

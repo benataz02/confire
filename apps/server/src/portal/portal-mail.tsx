@@ -84,11 +84,11 @@ export const invitationMail = ({ id, to, ...p }: InvitationProps & { id: string;
   body: <PortalInvitation {...p} />,
 });
 
-/** A quotation as mail names it: its number once posted, else the draft and its date (it has no name). */
+/** A quotation as mail names it: its number; a request (no number) by its date (neither has a name). */
 export function quotationLabel(docNum: number | null, createdAt: Date, lang: MailLang): string {
   if (docNum !== null) return `${lang === "es" ? "Oferta" : "Quotation"} ${docNum}`;
   const day = createdAt.toLocaleDateString(MAIL_LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
-  return lang === "es" ? `Borrador de oferta del ${day}` : `Draft quotation of ${day}`;
+  return lang === "es" ? `Solicitud del ${day}` : `Request of ${day}`;
 }
 
 /** What staff changed in a round (§7.4), as lines; written with the (re-)quote and listed in its mail —
@@ -234,7 +234,7 @@ export const clientQuotationMail = (p: ClientQuotationProps & { to: string }): M
   body: <ClientQuotationMail {...p} />,
 });
 
-/** What a customer did, for staff: sent its draft (`submitted`), answered a quote (`quote_accepted`,
+/** What a customer did, for staff: sent its request (`submitted`), answered a quote (`quote_accepted`,
  *  `quote_declined`), a comment, a file; or a Beas reclamation opened on the quotation's delivery or
  *  invoice. */
 export type StaffEventKind = "submitted" | "comment" | "file" | "quote_accepted" | "quote_declined" | "reclamation";

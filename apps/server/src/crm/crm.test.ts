@@ -7,7 +7,11 @@ import { setLicense } from "../license/license.ts";
 import { router } from "../orpc/router.ts";
 import { demoRoutes } from "./demo-request.ts";
 import { seedPipeline } from "./pipelines.ts";
-import { call, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_COMPANY } from "../../test/harness.ts";
+import { connectTenant, type MockAgent } from "../../test/mock-agent.ts";
+
+/** An agent in TEST_COMPANY that is never called: the quotations Confire lists are that company's (listedIn). */
+const NO_AGENT = { url: "http://127.0.0.1:9", company: { db: TEST_COMPANY } } as MockAgent;
 
 // The CRM (spec 2026-11-23 §5.3): an add-on (licensing spec 2026-12-03), every table fenced on the tenant,
 // deals moved by deals.ts with a move activity each, quotations linked from the CRM side only.
@@ -20,6 +24,7 @@ const as = (u: { cookie: string }, slug = sales.slug) => ({ context: { headers: 
 
 beforeAll(async () => {
   sales = await makeTenant();
+  await connectTenant(sales.tenantId, NO_AGENT);
   await seedPipeline(sales.tenantId); // makeTenant inserts the org directly, past auth.ts' hook
   await setLicense(sales.tenantId, { sales: true }, "test"); // where the site form's leads land
   admin = await makeUser("admin", sales.tenantId);
@@ -108,29 +113,26 @@ test("moveDeal writes a move activity per move, to any step of its pipeline", as
   expect(stalled.rows.map((r) => r.id)).toContain(id);
 });
 
-test("linkQuotation: this tenant's staff-visible ones only, one deal each; deleting either side drops the link", async () => {
+test("linkQuotation: this tenant's ones only, one deal each; deleting either side drops the link", async () => {
   const { id: companyId } = await call(router.crm.companies.create, { name: "Link Co", cardCode: "C-LINK" }, as(member));
   const { id: dealA } = await call(router.crm.deals.create, { companyId, name: "A" }, as(member));
   const { id: dealB } = await call(router.crm.deals.create, { companyId, name: "B" }, as(member));
-  const q1 = await makeQuotation(sales.tenantId, { cardCode: "C-LINK" });
+  const q1 = await makeQuotation(sales.tenantId, { b1DocEntry: 1, cardCode: "C-LINK" });
 
   const other = await makeTenant();
-  const foreign = await makeQuotation(other.tenantId);
-  const unsent = await makeQuotation(sales.tenantId, { fromPortal: true, clientPrivate: true, cardCode: "C-LINK" });
-  for (const quotationId of [foreign.id, unsent.id])
-    await expect(call(router.crm.deals.link, { id: dealA, quotationId }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
-  expect((await call(router.crm.deals.linkable, { search: "" }, as(member))).map((q) => q.id)).not.toContain(unsent.id);
+  const foreign = await makeQuotation(other.tenantId, { b1DocEntry: 1 });
+  await expect(call(router.crm.deals.link, { id: dealA, quotationId: foreign.id }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
 
   await call(router.crm.deals.link, { id: dealA, quotationId: q1.id }, as(member));
   await call(router.crm.deals.link, { id: dealA, quotationId: q1.id }, as(member)); // again: no-op
   await expect(call(router.crm.deals.link, { id: dealB, quotationId: q1.id }, as(member))).rejects.toMatchObject({ code: "CONFLICT" });
   const page = await call(router.crm.deals.get, { id: dealA }, as(member));
-  expect(page.quotations).toEqual([expect.objectContaining({ id: q1.id, step: "draft", cardCode: "C-LINK", stepView: expect.objectContaining({ key: "draft" }) })]);
+  expect(page.quotations).toEqual([expect.objectContaining({ id: q1.id, step: "quoted", cardCode: "C-LINK", stepView: expect.objectContaining({ key: "quoted" }) })]);
   expect((await call(router.crm.deals.linkable, { search: "C-LINK" }, as(member))).map((q) => q.id)).not.toContain(q1.id);
 
   await db.delete(quotation).where(eq(quotation.id, q1.id));
   expect(await db.select().from(dealQuotation).where(eq(dealQuotation.dealId, dealA))).toHaveLength(0);
-  const q2 = await makeQuotation(sales.tenantId);
+  const q2 = await makeQuotation(sales.tenantId, { b1DocEntry: 2 });
   await call(router.crm.deals.link, { id: dealB, quotationId: q2.id }, as(member));
   await call(router.crm.deals.remove, { id: dealB }, as(member));
   expect(await db.select().from(dealQuotation).where(eq(dealQuotation.quotationId, q2.id))).toHaveLength(0);
@@ -145,7 +147,8 @@ test("without Read on Quotations a deal lists none, and linking one is refused",
   const on = (u: { cookie: string }) => as(u, t.slug);
   const { id: companyId } = await call(router.crm.companies.create, { name: "Fenced Co" }, on(boss));
   const { id } = await call(router.crm.deals.create, { companyId, name: "F" }, on(boss));
-  const q = await makeQuotation(t.tenantId);
+  await connectTenant(t.tenantId, NO_AGENT);
+  const q = await makeQuotation(t.tenantId, { b1DocEntry: 1 });
   await call(router.crm.deals.link, { id, quotationId: q.id }, on(boss));
   await storePreset(t.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
 

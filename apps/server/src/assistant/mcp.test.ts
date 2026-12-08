@@ -22,7 +22,7 @@ test("the MCP tool set is the chat's, less the thread's, plus the confirmed writ
   const tools = mcpTools(() => ({ headers: new Headers() }));
   const names = tools.map((t) => t.name);
   expect(names).toEqual([...MCP_TOOL_NAMES]);
-  for (const n of ["b1_post", "b1_post_many", "b1_write_many", "ask_user", "read_request", "extract_values", "propose_quotation", "configs_rows", "quotations_create", "quotations_patch", "requests_rows", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
+  for (const n of ["b1_post", "b1_post_many", "b1_write_many", "ask_user", "read_request", "extract_values", "propose_quotation", "configs_rows", "quotations_create", "quotations_patch", "requests_patch", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
   const hint = (k: string) => tools.filter((t) => (t.metadata as { annotations?: Record<string, boolean> } | undefined)?.annotations?.[k]).map((t) => t.name);
   const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
   expect(names.filter((n) => !hint("readOnlyHint").includes(n))).toEqual(writes);
@@ -58,7 +58,7 @@ test("the MCP tool set follows the license: quotations are base, configured prod
 });
 
 const BASE_TOOLS = [
-  "quotations_rows", "quotations_get", "timeline_list", "home_overview", "entities_rows",
+  "quotations_rows", "quotations_get", "timeline_list", "requests_rows", "requests_get", "home_overview", "entities_rows",
   "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
 ];
 

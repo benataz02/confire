@@ -45,8 +45,9 @@ const idOf = (tile: HomeTile) => tile.id ?? `${tile.to}${tile.search ? `?${new U
 
 /** A pinned tile's count: its list's own read (the same fence), one row, the total. */
 const COUNTS: Record<string, (query: ListQuery) => object> = {
-  // Page 1 counts SAP's and the drafts together (a step filter counts Confire's sides alone).
+  // SAP's count (a step filter counts Confire's sides alone).
   "/Quotations": (query) => orpc.quotations.rows.queryOptions({ input: { query, count: true } }),
+  "/Requests": (query) => orpc.requests.rows.queryOptions({ input: { query, top: 1 } }),
   "/models": (query) => orpc.models.rows.queryOptions({ input: { query, top: 1 } }),
   "/reports": (query) => orpc.reports.rows.queryOptions({ input: { query, top: 1 } }),
   "/masterdata": (query) => orpc.masterdata.rows.queryOptions({ input: { query, top: 1 } }),
@@ -55,9 +56,9 @@ const COUNTS: Record<string, (query: ListQuery) => object> = {
 const countQuery = (p: PinnedTile, license: ShellLicense | undefined): object | null => {
   // A list the license leaves out is neither counted nor shown.
   if (!pageAllowed(p.to, license)) return null;
+  if (COUNTS[p.to]) return COUNTS[p.to]!(p.query);
   const entity = /^\/([A-Z][^/]*)$/.exec(p.to)?.[1];
-  if (entity) return orpc.entities.rows.queryOptions({ input: { entity, query: p.query, count: true } });
-  return COUNTS[p.to]?.(p.query) ?? null;
+  return entity ? orpc.entities.rows.queryOptions({ input: { entity, query: p.query, count: true } }) : null;
 };
 
 function Home() {
@@ -124,7 +125,6 @@ function Home() {
         // The caller's own quotations: their sales employee's (`mine`), each tile its list filtered.
         ...(quotations ? [
           { title: t("QUOTATION_NEW"), icon: "add", to: "/Quotations", hash: "create" },
-          { title: t("HOME_MY_DRAFTS"), subtitle: t("HOME_MY_DRAFTS_SUB"), icon: "edit", value: o?.myDrafts, to: "/Quotations", search: { DocumentStatus: "draft", mine: "yes" } },
           { title: t("HOME_AWAITING"), subtitle: t("HOME_AWAITING_SUB"), icon: "pending", value: o?.awaitingCustomer, to: "/Quotations", search: { Step: "quoted", mine: "yes" } },
           { title: t("HOME_ACCEPTED"), subtitle: t("HOME_ACCEPTED_SUB"), icon: "accept", value: o?.accepted, state: flag(o?.accepted, "Critical"), to: "/Quotations", search: { Step: "accepted", mine: "yes" } },
         ] : []),
@@ -159,11 +159,12 @@ function Home() {
     {
       id: "portal", title: t("NAV_PORTAL"),
       tiles: [
-        // Drafts customers submitted, waiting on staff (quotations from the portal).
-        ...(quotations ? [{
-          title: t("NAV_QUOTATIONS"), subtitle: t("HOME_NEW_FROM_PORTAL"), icon: "inbox", value: o?.newFromPortal, state: flag(o?.newFromPortal, "Critical"),
-          to: "/Quotations", search: { DocumentStatus: "draft", FromPortal: "yes" },
-        }] : []),
+        // Requests customers sent, waiting on staff: the caller's sales employee's, and everyone's.
+        ...(quotations && pageAllowed("/Requests", me?.license) ? [
+          { title: t("HOME_MY_REQUESTS"), subtitle: t("HOME_MY_REQUESTS_SUB"), icon: "inbox", value: o?.myRequests, state: flag(o?.myRequests, "Critical"),
+            to: "/Requests", search: { Status: "submitted", mine: "yes" } },
+          { title: t("NAV_REQUESTS"), subtitle: t("HOME_NEW_FROM_PORTAL"), icon: "inbox", value: o?.requests, to: "/Requests", search: { Status: "submitted" } },
+        ] : []),
         ...(hasArea(me?.role, "invitations") ? [
           { title: t("NAV_INVITATIONS"), subtitle: t("HOME_OPEN"), icon: "paper-plane", value: o?.openInvitations, to: "/portal/invitations", search: { state: "pending" } },
         ] : []),
@@ -173,9 +174,9 @@ function Home() {
     {
       id: "sap", title: t("NAV_SAP"),
       tiles: [
-        // Quotations first: the drafts. No open count: SAP's would not match the list, whose Open holds the drafts too.
         ...(quotations ? [
-          { title: t("NAV_QUOTATIONS"), subtitle: t("HOME_DRAFTS"), icon: "sales-quote", value: o?.drafts, to: "/Quotations", search: { DocumentStatus: "draft" } },
+          { title: t("NAV_QUOTATIONS"), subtitle: t("HOME_OPEN"), icon: "sales-quote", value: openCounts.data?.Quotations, loading: openCounts.isPending,
+            to: "/Quotations", search: { DocumentStatus: "bost_Open" } },
         ] : []),
         ...Object.values(B1_FEATURES).filter((f) => (!BEAS_PAGES.has(f.entity) || me?.beas) && !!me?.sap && canRead(me.sap, f.entity)).map((f) => ({
         title: b1Label(f.entity, t), icon: f.icon, to: `/${f.entity}`,

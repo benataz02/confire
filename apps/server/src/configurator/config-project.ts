@@ -2,7 +2,10 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { canEdit, db, configMasterdata, configModel, configuration, quotation, type ConfigCandidate, type Configuration } from "@confire/db";
+import {
+  canEditRequest, canWrite, db, configMasterdata, configModel, configuration, quotation, request,
+  type ConfigCandidate, type Configuration, type RequestStatus,
+} from "@confire/db";
 import {
   computeOutputs, DslError, LINES, ValZ, enumerate, missingInputs, propagate, syncTables,
   type Entries, type LineRow, type ModelDef, type Notice, type Propagation, type ResolvedLookups, type TableRows,
@@ -16,9 +19,10 @@ import { ensureFresh, pageRows, rowCache } from "../masterdata/masterdata-sync.t
 import { header } from "../sap/sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
 import { viaB1 } from "../sap/b1.ts";
-import { assertWritable, dbNow, lifecycleFor, lockWritable, staffVisible, stillWritable, type Actor, type DbOrTx, type Side } from "../lifecycle/lifecycle.ts";
-import type { InputPatch } from "./config-patch.ts";
-import { t } from "../platform/i18n/index.ts";
+import { assertRequestWritable, dbNow, lockRequest, type Actor, type DbOrTx, type Side } from "../lifecycle/lifecycle.ts";
+import { touchesEngine, type InputPatch } from "./config-patch.ts";
+import { staffAccessOf } from "../access/sap-access.ts";
+import { stepText, t } from "../platform/i18n/index.ts";
 
 // The configuration engine's server half: model, lookups, calculate, value-help paging. Moved out
 // of the configs router (configurator/router.ts, spec §7.5) because that module imports orpc/base.ts and with it the
@@ -182,10 +186,11 @@ export const linesOf = (tables: TableRows): LineRow[] => (tables[LINES] ?? []) a
 /** The quantities the engine prices: the regular batch its lines set, then the stored extras. */
 export const batchesOf = (p: Pick<Configuration, "tables" | "batches">): number[] => engineBatches(linesOf(p.tables), p.batches);
 
-/** A configuration staff can see: this tenant's, with no quotation yet or in one staff see (never a client's
- *  private draft). Over configuration left-joined to its quotation. */
+/** A configuration staff can see: this tenant's, of no request or of one staff see (never a customer's private
+ *  request). */
 export const configVisible = (tenantId: string, id: string) =>
-  and(eq(configuration.id, id), eq(configuration.tenantId, tenantId), or(isNull(configuration.quotationId), staffVisible))!;
+  and(eq(configuration.id, id), eq(configuration.tenantId, tenantId), or(isNull(configuration.requestId),
+    sql`exists (select 1 from ${request} where ${request.id} = ${configuration.requestId} and ${request.status} <> 'private')`))!;
 
 /** The positions (from 1) of the lines not on the model's quote item: a configuration's lines are its item's. */
 export const notConfigurable = (model: ModelDef, lines: { ItemCode: string }[]): number[] => {
@@ -288,14 +293,10 @@ export async function keepsCandidates(
 
 /** The row as the calculation reads it, plus its version: `updated_at` as text, exact to the
  *  microsecond — a JS Date would round a database-set default to the millisecond and never match —
- *  and its quotation's step and `clientPrivate`, whose turn it is to edit it (null: no quotation yet).
- *  `where` may name the quotation's columns (`configVisible`). */
+ *  and its request's status, whose turn it is to edit it (null: no request). */
 const projectRow = (where: SQL) =>
-  db.select({
-    ...getTableColumns(configuration), version: sql<string>`${configuration.updatedAt}::text`,
-    step: quotation.step, clientPrivate: quotation.clientPrivate, b1DocEntry: quotation.b1DocEntry,
-  })
-    .from(configuration).leftJoin(quotation, eq(quotation.id, configuration.quotationId)).where(where).limit(1).then((r) => r[0]);
+  db.select({ ...getTableColumns(configuration), version: sql<string>`${configuration.updatedAt}::text`, requestStatus: request.status })
+    .from(configuration).leftJoin(request, eq(request.id, configuration.requestId)).where(where).limit(1).then((r) => r[0]);
 export type ProjectRow = NonNullable<Awaited<ReturnType<typeof projectRow>>>;
 
 /**
@@ -304,27 +305,29 @@ export type ProjectRow = NonNullable<Awaited<ReturnType<typeof projectRow>>>;
  * error: the inputs are kept, and it is not stored — the next read of a complete project tries again, which picks up a fixed model or a refilled cache.
  *
  * The write is the calculation only (candidates, selection, calculatedAt), and only if the row is
- * still at the version it was read at, and its quotation (when it has one) still where it was read
- * (`stillWritable`): a patch that landed meanwhile wins, and a submit or a quote freezes it as it was. `lost` says the
- * result was dropped; the newer writer's own call calculates. On staff's turn it touches neither `updatedAt` — a
- * refresh on read is not an edit, so lists do not reorder under it, an open form does not go stale, and a staff
- * open never takes the customer's Withdraw away ("nothing since"). On the customer's turn (its private draft) it
- * stamps the quotation's, in the same transaction: the customer's figures moved, so a Submit from a page that
- * showed the old ones is refused (`expectUpdatedAt`) rather than freezing prices it never saw.
+ * still at the version it was read at, with the owner it was read with — its request still where it was read, or
+ * neither request nor quotation: a patch that landed meanwhile wins, and a submit or a post freezes it as it was. `lost` says
+ * the result was dropped; the newer writer's own call calculates. It never touches the configuration's
+ * `updatedAt` (a refresh on read is not an edit, so an open form does not go stale), nor a sent request's (a staff
+ * open never takes the customer's Withdraw away, "nothing since"). On a customer's private request it stamps the
+ * request's, in the same transaction: the customer's figures moved, so a Submit from a page that showed the old
+ * ones is refused (`expectUpdatedAt`) rather than freezing prices it never saw.
  */
 export async function recalculate(
   tenantId: string, row: ProjectRow, model: LoadedModel, lookups: ResolvedLookups,
   gate: { missing: Notice[]; conflicts: unknown[] },
 ): Promise<Calculation & { lost: boolean }> {
   const write = (set: Partial<typeof configuration.$inferInsert>) => db.transaction(async (tx) => {
-    const q = row.quotationId === null || row.step === null ? undefined : { id: row.quotationId, step: row.step, clientPrivate: !!row.clientPrivate };
     const done = await tx.update(configuration).set(set)
       .where(and(eq(configuration.id, row.id), eq(configuration.tenantId, tenantId),
         sql`${configuration.updatedAt} = ${row.version}::timestamptz`,
-        q ? sql`exists (select 1 from ${quotation} where ${quotation.id} = ${configuration.quotationId} and ${stillWritable(q)})`
-          : sql`${configuration.quotationId} is null`))
+        row.requestId && row.requestStatus
+          ? and(ownedBy({ requestId: row.requestId, status: row.requestStatus }),
+            sql`exists (select 1 from ${request} where ${request.id} = ${configuration.requestId} and ${request.status} = ${row.requestStatus})`)
+          : ownedBy({ requestId: null, ...(row.quotationId ? { quotationId: row.quotationId } : {}) })))
       .returning({ id: configuration.id });
-    if (done.length && q?.clientPrivate) await tx.update(quotation).set({ updatedAt: dbNow }).where(eq(quotation.id, q.id));
+    // The customer's figures moved: its stale page may not submit them. A refresh on staff's turn is not an edit.
+    if (done.length && row.requestId && row.requestStatus === "private") await tx.update(request).set({ updatedAt: dbNow }).where(eq(request.id, row.requestId));
     return done.length === 0;
   });
   // A missing input or a failure drops the candidates: nothing replaces them. A broken rule does
@@ -332,25 +335,50 @@ export async function recalculate(
   const clear = () => (row.candidates.length ? write({ candidates: [], selection: null, calculatedAt: null }) : Promise.resolve(false));
   if (gate.missing.length) return { state: "waiting", lost: await clear() };
   if (gate.conflicts.length) return { state: "waiting", lost: false };
-  let candidates: ConfigCandidate[];
-  try {
-    const en = enumerate(model.definition, lookups, row.entries, 200, row.tables);
-    if (!en.candidates.length)
-      return { state: "failed", message: t("CALC_NO_SOLUTION"), noSolution: true, lost: await clear() };
-    const batches = batchesOf(row);
-    candidates = en.candidates.map((assignment) => ({
-      assignment,
-      perBatch: batches.map((batchQty) => ({
-        batchQty, outputs: computeOutputs(model.definition, lookups, assignment, batchQty, row.tables),
-      })),
-    }));
-  } catch (e) {
-    if (e instanceof DslError || e instanceof RangeError) return { state: "failed", message: e.message, lost: await clear() };
-    throw e;
-  }
+  const c = candidatesOf(model, lookups, row);
+  if (c.state === "failed") return { ...c, lost: await clear() };
   // calculatedAt going non-null is the only claim that inputs and candidates match. The selection
   // goes too: it is indices into the list being replaced.
-  return { state: "current", lost: await write({ candidates, selection: null, calculatedAt: new Date() }) };
+  return { state: "current", lost: await write({ candidates: c.candidates, selection: null, calculatedAt: new Date() }) };
+}
+
+/** The candidates of a complete project, in memory: what `recalculate` stores and a preview shows. */
+function candidatesOf(model: LoadedModel, lookups: ResolvedLookups, row: ProjectRow):
+  { state: "current"; candidates: ConfigCandidate[] } | { state: "failed"; message: string; noSolution?: true } {
+  try {
+    const en = enumerate(model.definition, lookups, row.entries, 200, row.tables);
+    if (!en.candidates.length) return { state: "failed", message: t("CALC_NO_SOLUTION"), noSolution: true };
+    const batches = batchesOf(row);
+    return {
+      state: "current",
+      candidates: en.candidates.map((assignment) => ({
+        assignment,
+        perBatch: batches.map((batchQty) => ({
+          batchQty, outputs: computeOutputs(model.definition, lookups, assignment, batchQty, row.tables),
+        })),
+      })),
+    };
+  } catch (e) {
+    if (e instanceof DslError || e instanceof RangeError) return { state: "failed", message: e.message };
+    throw e;
+  }
+}
+
+/** An edit not stored yet (the configurator's Edit, spec 2026-12-08-document-lines-edit-design.md §6.6): its inputs and
+ *  its pick, laid over the stored configuration by a preview. */
+export type EditBuffer = InputPatch & { name?: string; margin?: number | null; pick?: number | null };
+
+/** The row with `b` laid over it, as `writeConfig` would merge it (patchColumns). */
+function overlaid(row: ProjectRow, b: EditBuffer): ProjectRow {
+  const entries = { ...row.entries, ...b.set };
+  for (const k of b.unset ?? []) delete entries[k];
+  return {
+    ...row, entries,
+    tables: { ...row.tables, ...b.tables, ...(b.lines ? { [LINES]: b.lines } : {}) },
+    ...(b.batches !== undefined ? { batches: b.batches } : {}),
+    ...(b.name !== undefined ? { name: b.name } : {}),
+    ...(b.margin !== undefined ? { margin: b.margin } : {}),
+  };
 }
 
 /**
@@ -359,7 +387,7 @@ export async function recalculate(
  * or stale. A locked project shows its stored calculation as it is. Both processes' views and
  * `calculateProject` come through here, so a view is always current without a client effect.
  */
-export async function liveProject(tenantId: string, where: SQL, side: Side, cache?: RowCache) {
+export async function liveProject(tenantId: string, where: SQL, side: Side, cache?: RowCache, preview?: EditBuffer) {
   const read = async () => {
     const row = await projectRow(where);
     if (!row) throw new ORPCError("NOT_FOUND");
@@ -379,6 +407,7 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   const shown = (row: ProjectRow): Calculation => ({ state: row.candidates.length ? "current" : "waiting" });
 
   let row = await read();
+  if (preview) row = overlaid(row, preview);
   const model = withMargin(await loadModel(tenantId, row.modelId), row.margin);
   const md = await masterdataRows(tenantId);
   const prices = await priceState(tenantId, priceListOf(model.definition));
@@ -387,11 +416,29 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
   const blocking = blocksCalculation(d.missing, d.prop);
   const gateOpen = !blocking.length && !d.prop.conflicts.length;
-  // No quotation yet: staff's to edit (configVisible keeps it from every customer).
-  const lifecycle = row.step === null ? null : await lifecycleFor(db, tenantId, { step: row.step });
-  const writable = row.quotationId === null ? side === "internal"
-    : !!lifecycle && row.b1DocEntry === null && canEdit(lifecycle, { step: row.step!, clientPrivate: !!row.clientPrivate }, side === "external" ? "client" : "staff");
-  if (writable && isStale(row.calculatedAt, model, md, prices) && (gateOpen || row.candidates.length)) {
+  // A request's: the customer's while private. Neither: staff's (configVisible keeps it from every customer). A
+  // posted quotation's: staff's, through its quotation's edit (writableConfig checks their Write on Quotations).
+  const writable = row.quotationId !== null ? side === "internal"
+    : row.requestStatus ? canEditRequest(row.requestStatus, side === "external" ? "client" : "staff")
+    : side === "internal";
+  // A posted quotation's is calculated again only once an edit emptied it: a price sync never moves what was quoted.
+  const refresh = row.quotationId === null ? isStale(row.calculatedAt, model, md, prices) : row.calculatedAt === null;
+  if (preview) {
+    // Calculated in memory, never stored: what the edit would make. A broken rule keeps the last calculation, as a
+    // write would; untouched inputs keep the stored one.
+    const engine = touchesEngine(preview) || preview.margin !== undefined || refresh;
+    if (engine && blocking.length) row = { ...row, candidates: [], selection: null, calculatedAt: null };
+    else if (engine && !d.prop.conflicts.length) {
+      const c = candidatesOf(model, d.lookups, row);
+      row = { ...row, candidates: c.state === "current" ? c.candidates : [], selection: null, calculatedAt: c.state === "current" ? new Date() : null };
+      calculation = c.state === "current" ? { state: "current" } : { state: "failed", message: c.message, ...(c.noSolution ? { noSolution: true } : {}) };
+    }
+    if (blocking.length) calculation = { state: "waiting" };
+    if (preview.pick !== undefined)
+      row = { ...row, selection: preview.pick === null || !row.candidates[preview.pick] ? null : { candidateIdx: preview.pick } };
+    return { row, model, md, prices, ...d, calculation, writable };
+  }
+  if (writable && refresh && (gateOpen || row.candidates.length)) {
     const r = await recalculate(tenantId, row, model, d.lookups, { missing: blocking, conflicts: d.prop.conflicts });
     row = await read();
     // Lost: the newer row is built once, as it is — no loop.
@@ -401,7 +448,7 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
     }
     else calculation = { state: r.state, ...(r.message ? { message: r.message } : {}), ...(r.noSolution ? { noSolution: r.noSolution } : {}) };
   }
-  return { row, model, md, prices, ...d, calculation, lifecycle, writable };
+  return { row, model, md, prices, ...d, calculation, writable };
 }
 export type LiveProject = Awaited<ReturnType<typeof liveProject>>;
 
@@ -411,36 +458,51 @@ export async function calculateProject(tenantId: string, configId: string, cache
   return live.calculation;
 }
 
-/** Where a configuration's writes may go: none yet (staff only), or its quotation's state as `assertWritable`
- *  found it — the UPDATE repeats it under `lockWritable`. */
-export type Writable = { quotationId: null } | ({ quotationId: string } & Awaited<ReturnType<typeof assertWritable>>);
+/** Where a configuration's writes may go: its request as `writableConfig` found it, its posted quotation
+ *  (`quotationId`), or neither (staff's). */
+export type Writable = { requestId: null; quotationId?: string } | { requestId: string; status: RequestStatus };
+/** A configuration still owned as `w` says: its quotation or none, and the same request or none. */
+export const ownedBy = (w: Writable) => and(
+  w.requestId === null && w.quotationId ? eq(configuration.quotationId, w.quotationId) : isNull(configuration.quotationId),
+  w.requestId === null ? isNull(configuration.requestId) : eq(configuration.requestId, w.requestId))!;
 
-/** A configuration as `actor` may write it. One with no quotation is the tenant's staff's alone: a customer
- *  gets NOT_FOUND, as for a configuration of a quotation it cannot see. */
+/** A configuration as `actor` may write it. One with no request is the tenant's staff's alone: a customer gets
+ *  NOT_FOUND for it, as for a request it cannot see. A posted quotation's is written by staff with Write on
+ *  Quotations, from that quotation's edit (document-lines-edit spec §6.6), and by no one else. */
 export async function writableConfig(tenantId: string, configId: string, actor: Actor): Promise<Writable> {
-  const [c] = await db.select({ quotationId: configuration.quotationId }).from(configuration)
+  const [c] = await db.select({ quotationId: configuration.quotationId, requestId: configuration.requestId, step: quotation.step })
+    .from(configuration).leftJoin(quotation, eq(quotation.id, configuration.quotationId))
     .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).limit(1);
-  if (!c || (c.quotationId === null && actor.side === "external")) throw new ORPCError("NOT_FOUND");
-  if (c.quotationId === null) return { quotationId: null };
-  return { quotationId: c.quotationId, ...(await assertWritable(tenantId, c.quotationId, actor)) };
+  if (!c || (c.requestId === null && actor.side === "external")) throw new ORPCError("NOT_FOUND");
+  if (c.quotationId !== null) {
+    if (actor.side === "internal" && actor.userId && canWrite(await staffAccessOf(tenantId, actor.userId), "Quotations"))
+      return { requestId: null, quotationId: c.quotationId };
+    throw new ORPCError("CONFLICT", { message: t("QUOTATION_LOCKED", stepText(c.step ?? "quoted")) });
+  }
+  if (c.requestId === null) return { requestId: null };
+  return { requestId: c.requestId, status: (await assertRequestWritable(tenantId, c.requestId, actor)).status };
 }
 
-/** Write a configuration while it is where `writableConfig` found it — still with no quotation, or its quotation
- *  still writable, stamping the quotation's `updated_at` in the same transaction (submit's stale-page check reads
- *  it). The configuration's own `updated_at` is the calculation's version (recalculate). `tx`: inside a caller's
+/** Write a configuration while it is where `writableConfig` found it — still with no request, or its request still
+ *  where it was, stamping the request's `updated_at` in the same transaction (submit's stale-page check and
+ *  withdraw's "nothing since" read it). The
+ *  configuration's own `updated_at` is the calculation's version (recalculate). `tx`: inside a caller's
  *  transaction. */
 export async function writeConfig(
   tenantId: string, id: string, w: Writable, set: PgUpdateSetSource<typeof configuration>, tx?: DbOrTx,
+  /** the configuration's `updatedAt` an edit started from: a write since is CONFLICT (the configurator's Save) */
+  version?: string,
 ) {
   const run = async (q: DbOrTx) => {
-    if (w.quotationId !== null) await lockWritable(q as Parameters<typeof lockWritable>[0], tenantId, w.quotationId, w);
+    if (w.requestId !== null) await lockRequest(q as Parameters<typeof lockRequest>[0], tenantId, w.requestId, w.status);
     const done = await q.update(configuration).set({ ...set, updatedAt: new Date() })
-      .where(and(eq(configuration.id, id), eq(configuration.tenantId, tenantId),
-        w.quotationId === null ? sql`${configuration.quotationId} is null` : eq(configuration.quotationId, w.quotationId)))
+      .where(and(eq(configuration.id, id), eq(configuration.tenantId, tenantId), ownedBy(w),
+        // The view's `updatedAt` is a JS Date: exact to the millisecond.
+        version ? sql`date_trunc('milliseconds', ${configuration.updatedAt}) = ${version}::timestamptz` : undefined))
       .returning({ id: configuration.id });
-    // posted (linked) or deleted meanwhile
-    if (!done.length) throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
-    if (w.quotationId !== null) await q.update(quotation).set({ updatedAt: dbNow }).where(eq(quotation.id, w.quotationId));
+    // posted (linked), deleted, or (`version`) written meanwhile
+    if (!done.length) throw new ORPCError("CONFLICT", { message: t(version ? "CONFIG_CHANGED_SINCE_EDIT" : "REQUEST_STALE") });
+    if (w.requestId !== null) await q.update(request).set({ updatedAt: dbNow }).where(eq(request.id, w.requestId));
   };
   if (tx) await run(tx);
   else await db.transaction(run);

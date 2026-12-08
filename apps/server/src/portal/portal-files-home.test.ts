@@ -53,17 +53,17 @@ async function setup() {
   const viewer = await seat(company.cardCode, t.tenantId, "viewer");
   const as = (cookie: string) => ({ context: { headers: tenantHeaders(t.slug, cookie) } });
   const on = (cookie: string) => ({ context: { headers: tenantHeaders(t.slug, cookie) } });
-  /** A quotation the buyer drafted with one item it ordered before and sent: staff's to post now. */
+  /** A request the buyer made with one item it ordered before and sent: staff's to post now. */
   const sent = async () => {
     // An item the company ordered before: what a customer quotes without a configuration.
     (agent.store.Orders ??= []).push({ DocEntry: agent.store.Orders.length + 1, CardCode: company.cardCode, DocDate: new Date().toISOString().slice(0, 10),
       Cancelled: "tNO", DocumentLines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 5 }] });
-    const { id } = await call(portalRouter.quotations.create, undefined, on(buyer.cookie));
-    const v = await call(portalRouter.quotations.get, { id }, on(buyer.cookie));
-    const { updatedAt } = await call(portalRouter.quotations.patch, {
-      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt!),
+    const { id } = await call(portalRouter.requests.create, undefined, on(buyer.cookie));
+    const v = await call(portalRouter.requests.get, { id }, on(buyer.cookie));
+    const { updatedAt } = await call(portalRouter.requests.patch, {
+      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt),
     }, on(buyer.cookie));
-    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, on(buyer.cookie));
+    await call(portalRouter.requests.submit, { id, expectUpdatedAt: updatedAt }, on(buyer.cookie));
     return id;
   };
   /** A user's bell at this tenant, newest first, through their own app's router, once every
@@ -81,24 +81,26 @@ describe("files", () => {
   const internal = fileRoutes("internal");
   const external = fileRoutes("external");
   // The tenant is the route's first segment (a download is a plain link: no x-tenant header).
-  const upload = (app: typeof internal, slug: string, cookie: string, quotationId: string, body: Uint8Array | string, q = "name=Zeichnung%20%C3%BC.pdf") =>
-    app.request(`/files/${slug}/${quotationId}?${q}`, { method: "POST", body, headers: { cookie, "content-type": "application/pdf" } });
+  /** `on`: a quotation's id, or `requests/<id>` for a request's timeline. */
+  const upload = (app: typeof internal, slug: string, cookie: string, on: string, body: Uint8Array | string, q = "name=Zeichnung%20%C3%BC.pdf") =>
+    app.request(`/files/${slug}/${on}?${q}`, { method: "POST", body, headers: { cookie, "content-type": "application/pdf" } });
   const download = (app: typeof internal, slug: string, fileId: string, cookie?: string) =>
     app.request(`/files/${slug}/${fileId}`, { headers: cookie ? { cookie } : {} });
 
   test("upload on the timeline, download as an attachment, fenced per side; viewers read only; 10 MB", async () => {
     const s = await setup();
     const id = await s.sent();
+    const on = `requests/${id}`;
 
     let m = await mark();
-    const res = await upload(external, s.slug, s.buyer.cookie, id, "%PDF-1.4 drawing");
+    const res = await upload(external, s.slug, s.buyer.cookie, on, "%PDF-1.4 drawing");
     expect(res.status).toBe(201);
     const { id: fileId } = (await res.json()) as { id: string };
     const to = await mailSince(m);
     expect(to(s.admin.email).map((x) => x.subject)).toEqual([expect.stringContaining(`${s.buyer.email} (Kunde GmbH) added a file to`)]);
     expect((await s.bell(s.admin))[0]).toMatchObject({ type: "quotation.file", params: { fileName: "Zeichnung ü.pdf" } });
 
-    const tl = await call(portalRouter.quotations.timeline.list, { id }, s.on(s.buyer.cookie));
+    const tl = await call(portalRouter.requests.timeline.list, { id }, s.on(s.buyer.cookie));
     expect(tl.events.find((e) => e.kind === "file")!.payload).toEqual({ fileId, name: "Zeichnung ü.pdf", size: 16 });
 
     for (const [app, cookie] of [[external, s.viewer.cookie], [internal, s.rep.cookie]] as const) {
@@ -111,19 +113,19 @@ describe("files", () => {
 
     // Staff may keep a file internal: the portal cannot list it, fetch it or hear of it.
     m = await mark();
-    const secret = await upload(internal, s.slug, s.admin.cookie, id, "costing", "name=calc.xlsx&internal=1");
+    const secret = await upload(internal, s.slug, s.admin.cookie, on, "costing", "name=calc.xlsx&internal=1");
     const { id: secretId } = (await secret.json()) as { id: string };
     expect((await download(external, s.slug, secretId, s.buyer.cookie)).status).toBe(404);
     expect((await mailSince(m))(s.buyer.email)).toHaveLength(0);
-    const seen = await call(portalRouter.quotations.timeline.list, { id }, s.on(s.buyer.cookie));
+    const seen = await call(portalRouter.requests.timeline.list, { id }, s.on(s.buyer.cookie));
     expect(seen.events.filter((e) => e.kind === "file")).toHaveLength(1);
 
     // Viewers don't upload; another company's buyer sees nothing; no session, nothing.
-    expect((await upload(external, s.slug, s.viewer.cookie, id, "x")).status).toBe(403);
+    expect((await upload(external, s.slug, s.viewer.cookie, on, "x")).status).toBe(403);
     const stranger = await makePortalUser();
     await makePortalSeat(s.tenantId, stranger.userId, "buyer", "Other GmbH");
     expect((await download(external, s.slug, fileId, stranger.cookie)).status).toBe(404);
-    expect((await upload(external, s.slug, stranger.cookie, id, "x")).status).toBe(404);
+    expect((await upload(external, s.slug, stranger.cookie, on, "x")).status).toBe(404);
     expect((await download(external, s.slug, fileId)).status).toBe(401);
     // Another tenant in the path: the buyer has no seat there, and staff no membership.
     const other = await makeTenant();
@@ -134,7 +136,7 @@ describe("files", () => {
     expect((await download(internal, s.slug, fileId, s.buyer.cookie)).status).toBe(403);
 
     // Counted on the stream, not on what the request claims.
-    expect((await upload(external, s.slug, s.buyer.cookie, id, new Uint8Array(10 * 1024 * 1024 + 1))).status).toBe(413);
+    expect((await upload(external, s.slug, s.buyer.cookie, on, new Uint8Array(10 * 1024 * 1024 + 1))).status).toBe(413);
   });
 
   test("a posted quotation's file: the customer downloads it when SAP says the quotation is theirs, never by Confire's fields", async () => {
@@ -168,7 +170,7 @@ describe("files", () => {
     } as never);
     // Staff quote in SAP's create form: nothing exists in Confire before it posts.
     let m = await mark();
-    const { id } = await call(router.quotations.post, {
+    const { id, docEntry } = await call(router.quotations.post, {
       commandId: crypto.randomUUID(), header: { CardCode: s.company.cardCode }, lines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }],
     }, s.as(s.admin.cookie));
     await call(router.quotations.timeline.comment, { id, note: "for you", internal: false }, s.as(s.admin.cookie));
@@ -176,7 +178,7 @@ describe("files", () => {
     const staffFile = (await (await upload(internal, s.slug, s.admin.cookie, id, "staff only")).json()) as { id: string };
     const offer = (await (await upload(internal, s.slug, s.admin.cookie, id, "offer", "name=offer.pdf&internal=0")).json()) as { id: string };
 
-    const seen = await call(portalRouter.quotations.timeline.list, { id }, s.on(s.buyer.cookie));
+    const seen = await call(portalRouter.quotations.timeline.list, { docEntry }, s.on(s.buyer.cookie));
     expect(seen.events.map((e) => e.note ?? `${e.kind}${(e.payload as { to?: string } | null)?.to ? `:${(e.payload as { to: string }).to}` : ""}`))
       .toEqual(["moved:quoted", "for you", "file"]);
     expect(seen.events[2]!.payload).toMatchObject({ fileId: offer.id });
@@ -233,7 +235,7 @@ describe("files", () => {
 
     const m = await mark();
     const id = await s.sent();
-    await call(router.quotations.move, { id, to: "declined" }, s.as(s.admin.cookie));
+    await call(router.requests.decline, { id }, s.as(s.admin.cookie));
     const mail = (await mailSince(m))(s.buyer.email)[0]!;
     expect(mail.from).toBe(`"Müller & Söhne" <${s.slug}@${mailDomain}>`);
     // A plain-http logo (the test's localhost) cannot load in a mail client: the name's initial stands in.

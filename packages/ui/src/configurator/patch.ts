@@ -1,5 +1,8 @@
 import { useReducer, useRef, useState } from "react";
+import { useBlocker } from "@tanstack/react-router";
 import type { Entries, FormState, TableRows } from "@confire/config-engine";
+import { confirm } from "../feedback/confirm.ts";
+import { useUiI18n } from "../i18n.ts";
 
 // What a configuration page sends: the fields that changed, nothing else — the same shape the
 // staff `configs.calculate` and the portal's `blocks.calculate` take. Both pages queue it here.
@@ -156,5 +159,95 @@ export function usePatchQueue<A>(send: (op: QueueOp) => Promise<A>, on: { answer
     /** something the user did is not stored yet */
     busy: s.flight !== null || s.patch !== null || s.select !== null,
     error,
+  };
+}
+
+/** An edit's buffer: the inputs changed so far and the design picked (undefined: the stored pick). */
+export type EditBuffer = { buffer: InputPatch; pick?: number | null };
+
+/** An engine input: a change recalculates, so a pick made before it points into a list about to be replaced. */
+const engineInput = (p: InputPatch) => !!(p.set || p.unset || p.tables || p.batches || p.margin !== undefined);
+
+/**
+ * The configurator's Edit / Save / Cancel (spec 2026-12-08-document-lines-edit-design.md §6.6), staff's and the
+ * portal's: nothing is stored until Save. `start` begins an edit from the configuration's version (its `updatedAt`);
+ * each change goes through the queue as a preview of the whole buffer laid over the stored configuration (one in
+ * flight, nothing written), whose answer the page draws (`preview`). `save` stores the buffer in one write,
+ * conditional on that version; `cancel` drops it, asking when there are changes, as leaving the page does.
+ */
+export function useConfigEdit<A>(o: {
+  preview: (e: EditBuffer) => Promise<A>;
+  save: (version: string, e: EditBuffer) => Promise<A>;
+  /** the stored answer, for the page's cache */
+  saved: (a: A) => void;
+}) {
+  const i18n = useUiI18n();
+  const t = (k: string) => i18n.getText(k);
+  const ed = useRef<{ version: string; now: EditBuffer; next?: EditBuffer } | null>(null);
+  const [preview, setPreview] = useState<A | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [, render] = useReducer((n: number) => n + 1, 0);
+  const latest = useRef(o);
+  latest.current = o;
+
+  const queue = usePatchQueue<A>((op) => {
+    const e = ed.current;
+    if (!e) return Promise.reject(new Error(t("UI_READ_ONLY")));
+    const next: EditBuffer = "patch" in op
+      ? { buffer: mergePatch(e.now.buffer, op.patch), pick: engineInput(op.patch) ? undefined : e.now.pick }
+      : { buffer: e.now.buffer, pick: op.select[0]?.candidateIdx ?? null };
+    e.next = next;
+    return latest.current.preview(next);
+  }, {
+    answer: (a) => {
+      const e = ed.current;
+      if (!e?.next) return;
+      e.now = e.next;
+      e.next = undefined;
+      setPreview(a);
+    },
+    // The last accepted buffer stands, and its preview with it.
+    refused: () => { if (ed.current) ed.current.next = undefined; },
+  });
+
+  const e = ed.current;
+  const dirty = !!e && (Object.keys(e.now.buffer).length > 0 || e.now.pick !== undefined || queue.busy);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const ask = () => confirm({ title: t("UI_DISCARD_TITLE"), message: t("UI_DISCARD_RECORD"), actionText: t("UI_DISCARD"), destructive: true });
+  useBlocker({
+    shouldBlockFn: async () => dirtyRef.current
+      && !(await confirm({ title: t("UI_DISCARD_TITLE"), message: t("UI_DISCARD_LEAVE"), actionText: t("UI_DISCARD"), destructive: true })),
+    enableBeforeUnload: () => dirtyRef.current,
+  });
+  const end = () => { ed.current = null; dirtyRef.current = false; setPreview(null); render(); };
+
+  return {
+    queue,
+    editing: !!e,
+    dirty,
+    saving,
+    /** the last preview: the page draws it over the stored view while editing */
+    preview: e ? preview : null,
+    start: (version: string) => { ed.current = { version, now: { buffer: {} } }; setPreview(null); render(); },
+    /** Resolves whether it ended: a Cancel asked about changes may be called off. */
+    cancel: async () => {
+      if (dirtyRef.current && !(await ask())) return false;
+      end();
+      return true;
+    },
+    /** Rejects with the server's refusal (a write since the edit began is CONFLICT); the edit stays. */
+    save: async () => {
+      const cur = ed.current;
+      if (!cur || queue.busy) return;
+      setSaving(true);
+      try {
+        const a = await latest.current.save(cur.version, cur.now);
+        end();
+        latest.current.saved(a);
+      } finally {
+        setSaving(false);
+      }
+    },
   };
 }

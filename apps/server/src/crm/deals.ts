@@ -4,7 +4,7 @@ import { activity, company, db, deal, dealQuotation, member, person, quotation }
 import { staffOf } from "../notifications/notifications.ts";
 import { defaultPipeline, pipelineOf } from "./pipelines.ts";
 import { t } from "../platform/i18n/index.ts";
-import { staffVisible, type DbOrTx } from "../lifecycle/lifecycle.ts";
+import type { DbOrTx } from "../lifecycle/lifecycle.ts";
 import type { DealQualification } from "@confire/db/crm";
 
 // Deals (CRM spec 2026-11-23 §5.3): the only writer of `deal`, `deal_quotation` and the `move` activities. A
@@ -89,13 +89,12 @@ export async function removeDeal(tenantId: string, id: string): Promise<void> {
   if (!gone.length) throw new ORPCError("NOT_FOUND");
 }
 
-/** A quotation made for this deal. Only this tenant's, never a client's unsent draft (the staff rule,
- *  `staffVisible`); a quotation belongs to one deal at most. */
+/** A quotation made for this deal. Only this tenant's; a quotation belongs to one deal at most. */
 export async function linkQuotation(tenantId: string, dealId: string, quotationId: string): Promise<void> {
   const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, dealId), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
   const [q] = await db.select({ id: quotation.id }).from(quotation)
-    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId), staffVisible)).limit(1);
+    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
   if (!q) throw new ORPCError("NOT_FOUND");
   const [linked] = await db.insert(dealQuotation).values({ tenantId, dealId, quotationId })
     .onConflictDoNothing().returning({ dealId: dealQuotation.dealId });

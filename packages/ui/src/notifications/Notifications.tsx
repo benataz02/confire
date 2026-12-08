@@ -43,10 +43,10 @@ const DOC: Record<string, string> = {
 };
 
 /** The bell's text: the type's title over the row's snapshotted params, in the reader's language.
- *  Placeholders: {0} who acted, {1} the quotation's number (none for a draft), {2} the company, {3} the
+ *  Placeholders: {0} who acted, {1} the quotation's number (none for a request), {2} the company, {3} the
  *  document number, {4} the document's name (`params.entity`, in the shells' words), {5} the step a move went
  *  to (its words in the shells' bundle), {6} a license switched on (`<prefix>_<LICENSE>`), {7} the quotation
- *  as words ("Quotation 1234", "Draft quotation"). */
+ *  as words ("Quotation 1234", "Request"). */
 function titleOf(n: NotificationItem, getText: GetText, uiText: GetText) {
   const p = n.params;
   const s = (v: string | number | null | undefined) => (v == null ? "" : String(v));

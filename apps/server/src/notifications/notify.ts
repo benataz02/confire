@@ -1,7 +1,7 @@
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
-  canRead, db, configModel, configuration, quotation, quotationEvent, EXTERNAL_ROLES, member, portalCompany, uiUserState, user,
+  canRead, db, configModel, configuration, quotation, quotationEvent, request, EXTERNAL_ROLES, member, portalCompany, uiUserState, user,
   type MovedPayload, type NotificationParams, type QuotationEventKind, type QuotedPayload, type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import { licenseOf } from "@confire/db/license";
@@ -152,7 +152,7 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
     .select({
       kind: quotationEvent.kind, actorSide: quotationEvent.actorSide, actorUserId: quotationEvent.actorUserId,
       visibility: quotationEvent.visibility, note: quotationEvent.note, payload: quotationEvent.payload,
-      quotationId: quotationEvent.quotationId, actorName: user.name,
+      quotationId: quotationEvent.quotationId, requestId: quotationEvent.requestId, actorName: user.name,
     })
     .from(quotationEvent).leftJoin(user, eq(user.id, quotationEvent.actorUserId))
     .where(and(eq(quotationEvent.id, eventId), eq(quotationEvent.tenantId, tenantId)))
@@ -160,26 +160,29 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   if (!e) return;
   const type = typeOf(e);
   if (!type) return;
-  const [q] = await db
-    .select({
-      fromPortal: quotation.fromPortal, clientPrivate: quotation.clientPrivate, docEntry: quotation.b1DocEntry,
-      cardCode: quotation.cardCode, cardName: quotation.cardName, salesPersonCode: quotation.salesPersonCode,
-      docNum: quotation.docNum, currency: quotation.currency, createdAt: quotation.createdAt,
-      companyName: portalCompany.cardName, languageCode: portalCompany.languageCode,
-    })
-    .from(quotation)
-    .leftJoin(portalCompany, and(eq(portalCompany.tenantId, quotation.tenantId), eq(portalCompany.cardCode, quotation.cardCode)))
-    .where(and(eq(quotation.id, e.quotationId), eq(quotation.tenantId, tenantId)))
-    .limit(1);
-  // A customer's private draft is theirs alone (its comments and files reach no one): staff never see it.
-  if (!q || q.clientPrivate) return;
+  const company = (cardCode: typeof quotation.cardCode | typeof request.cardCode) =>
+    and(eq(portalCompany.tenantId, tenantId), eq(portalCompany.cardCode, cardCode));
+  const lang = { companyName: portalCompany.cardName, languageCode: portalCompany.languageCode };
+  const [q] = e.requestId
+    ? await db.select({
+      private: sql<boolean>`${request.status} = 'private'`, docEntry: sql<number | null>`null`, cardCode: request.cardCode,
+      cardName: request.cardName, salesPersonCode: request.salesPersonCode, docNum: sql<number | null>`null`,
+      currency: sql<string | null>`null`, createdAt: request.createdAt, ...lang,
+    }).from(request).leftJoin(portalCompany, company(request.cardCode))
+      .where(and(eq(request.id, e.requestId), eq(request.tenantId, tenantId))).limit(1)
+    : await db.select({
+      private: sql<boolean>`false`, docEntry: quotation.b1DocEntry, cardCode: quotation.cardCode, cardName: quotation.cardName,
+      salesPersonCode: quotation.salesPersonCode, docNum: quotation.docNum, currency: quotation.currency, createdAt: quotation.createdAt, ...lang,
+    }).from(quotation).leftJoin(portalCompany, company(quotation.cardCode))
+      .where(and(eq(quotation.id, e.quotationId!), eq(quotation.tenantId, tenantId))).limit(1);
+  // A customer's private request is theirs alone (its comments and files reach no one): staff never see it.
+  if (!q || q.private) return;
   const client = type.startsWith("quotation.client.");
-  // The customer hears of a posted quotation to its company, whoever made it, and of a draft only when it is
-  // the portal's: a staff draft is never visible there. The company is the mirrored CardCode (§5.1).
-  // A supplier without the Portal license tells no customer anything (staff still hear of it).
+  // The customer hears of its company's requests and of every quotation to it, whoever made it. The company is the
+  // request's CardCode, or the quotation's mirrored one (§5.1). A supplier without the Portal license tells no
+  // customer anything (staff still hear of it).
   const eligible = !client ? await salesStaff(tenantId, q.salesPersonCode)
-    : q.cardCode && (q.docEntry !== null || q.fromPortal) && (await licenseOf(tenantId)).effective.portal
-      ? await seatsOf(tenantId, q.cardCode) : [];
+    : q.cardCode && (await licenseOf(tenantId)).effective.portal ? await seatsOf(tenantId, q.cardCode) : [];
   const to = eligible.filter((x) => x.userId !== e.actorUserId);
   if (!to.length) return;
 
@@ -191,9 +194,8 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   const actorName = e.actorName ?? "Someone";
   const fileName = e.kind === "file" ? ((e.payload as { name?: string } | null)?.name ?? null) : null;
   const companyName = q.companyName ?? q.cardName ?? "";
-  // Staff open a portal draft in SAP's create form filled from it (configure-lines spec §5.2) and a posted quotation
-  // on its SAP record; the portal has one page for both.
-  const path = client ? `/quotations/${e.quotationId}` : q.docEntry === null ? `/Quotations?quotation=${e.quotationId}#create` : `/Quotations/${q.docEntry}`;
+  // One path in both apps: a request's page, or the quotation's SAP record.
+  const path = e.requestId ? `/Requests/${e.requestId}` : `/Quotations/${q.docEntry}`;
   // The bell's inputs: the step as its key and the document's entity (each app translates them).
   const params: NotificationParams = {
     actorName, companyName, quotationNum, note: excerpt(e.note), fileName,

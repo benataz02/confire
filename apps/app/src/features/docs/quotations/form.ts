@@ -25,6 +25,29 @@ export function loadForm(key: string, store: FormStore = sessionStorage): Row | 
   }
 }
 
+/** A posted quotation's edit, kept for the configurator's round trip (document-lines-edit spec §6.3): the form, the
+ *  record it started from and that record's ETag, and each configuration's first price in the edit. */
+export type StoredEdit = { docEntry: number; docNum: unknown; etag: string; form: Row; baseline: Row; priced: Record<string, string> };
+
+export const isEdit = (r: Row | null): r is StoredEdit & Row => typeof r?.docEntry === "number" && !!r.form && !!r.baseline;
+
+/** Where the form under `key` lives, inside the workspace: a posted quotation's edit at `/Quotations/<DocEntry>`, a
+ *  request's at `/Requests/<id>` (its `requestId`), else the create form. What the configurator's Done and the form's
+ *  own URL go to. */
+export const formRoute = (key: string, record: Row | null = loadForm(key)): { to: string; hash?: string; search: { form: string } } =>
+  (isEdit(record) ? { to: `/Quotations/${record.docEntry}`, search: { form: key } }
+    : typeof record?.requestId === "string"
+    ? { to: `/Requests/${record.requestId}`, search: { form: key } }
+    : { to: "/Quotations", hash: "create", search: { form: key } });
+
+/** A SAP line as the quotation form holds it: the grid's fields (`keys`) and its LineNum. SAP's other fields stay
+ *  SAP's (the update leaves out what a line does not send), and a configuration is sent no field nobody sees. */
+export const trimLines = (r: Row, keys: ReadonlySet<string>): Row => ({
+  ...r,
+  DocumentLines: (Array.isArray(r.DocumentLines) ? (r.DocumentLines as Row[]) : [])
+    .map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k === "LineNum" || keys.has(k)))),
+});
+
 /** A posted (or abandoned) form's entry. */
 export const dropForm = (key: string, store: FormStore = sessionStorage) => store.removeItem(KEY + key);
 

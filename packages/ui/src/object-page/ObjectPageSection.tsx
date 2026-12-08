@@ -36,6 +36,8 @@ export type SectionContext = FormContext & {
   cellErrors: Record<string, Record<string, string>>;
   isEditable: (f: Field) => boolean;
   isTableEditable: (key: string) => boolean;
+  /** the record as last saved, while editing */
+  baseline: Row | null;
   onExistenceError: (key: string, message: string | null) => void;
   onCheckStarted: (p: Promise<unknown>) => void;
   onRowSelect: (f: Field, row: Row) => void;
@@ -112,9 +114,10 @@ function tableOf(t: SectionTable, label: string, blockId: string, ctx: SectionCo
     <div data-field={t.key}>
       {ctx.errors[t.key] ? <Label style={{ color: "var(--sapNegativeTextColor)" }}>{ctx.errors[t.key]}</Label> : null}
       {/* a Form of its own for the card padding a field section gets from formOf */}
-      <GridForm name={label}>
+      <GridForm name={label} footer={t.footer?.(ctx)}>
         <EditGrid title={label} table={t.key} columns={t.columns} rows={rows} readOnly={!ctx.isTableEditable(t.key)}
-          fixedRows={t.fixedRows} newRow={t.newRow} errors={ctx.cellErrors[t.key]} controls={ctx.templates.controls}
+          fixedRows={typeof t.fixedRows === "function" ? t.fixedRows(ctx.formData) : t.fixedRows} newRow={t.newRow}
+          rowLocked={t.rowLocked && !ctx.isNew && ctx.baseline ? (row) => t.rowLocked!(row, ctx.baseline!) : undefined} errors={ctx.cellErrors[t.key]} controls={ctx.templates.controls}
           toolbarActions={ctx.templates.tableActions?.[blockId]}
           onColumnsChange={ctx.onTableColumns ? (keys) => ctx.onTableColumns!(blockId, keys) : undefined}
           onChange={(next) => ctx.updateField(t.key, next)} />

@@ -5,7 +5,7 @@ import { storePreset } from "../access/sap-access.ts";
 import { fail } from "../sap/sap-cache.ts";
 import { router } from "../orpc/router.ts";
 import { SALES_PERSON_KEY, setUserState } from "../views/ui-views.ts";
-import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeQuotation, makeRequest, makeTenant, makeUser, tenantHeaders, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
 
 // The home page's counts: each one the caller's or the workspace's, never another tenant's. "Mine" is the
 // quotation's sales employee = the caller's own (spec 2026-12-06-quotations-design.md §5.5).
@@ -22,10 +22,10 @@ test("home.overview counts the caller's own quotations and the workspace's to-do
     const { id } = await makeQuotation(t.tenantId, o);
     if (Object.keys(set).length) await db.update(quotation).set(set).where(eq(quotation.id, id));
   };
-  await q({ salesPersonCode: 7 }); // my draft
-  await q({ salesPersonCode: 8 }); // a colleague's draft: the workspace's, not mine
-  await q({ fromPortal: true, clientPrivate: true, cardCode: "C1", salesPersonCode: 7 }); // a client's unsent draft: no one's
-  await q({ fromPortal: true, cardCode: "C1", salesPersonCode: 8 }); // a submitted portal draft, any sales employee
+  await makeRequest(t.tenantId, { cardCode: "C1", salesPersonCode: 7 }); // a request for me
+  await makeRequest(t.tenantId, { cardCode: "C1", salesPersonCode: 8 }); // a colleague's: the workspace's, not mine
+  await makeRequest(t.tenantId, { cardCode: "C1", salesPersonCode: 7, status: "private" }); // a client's unsent one: no one's
+  await makeRequest(t.tenantId, { cardCode: "C1", salesPersonCode: 7, status: "declined" }); // declined: done
   await q({ b1DocEntry: doc++, salesPersonCode: 7 }, { docTotal: "1200.50" }); // mine, awaiting the customer, quoted now
   await q({ b1DocEntry: doc++, salesPersonCode: 7, step: "accepted" }, { docTotal: "800" }); // mine, accepted, quoted now
   await q({ b1DocEntry: doc++, salesPersonCode: 7 }, { docTotal: "999", quotedAt: lastYear }); // not this month
@@ -44,12 +44,12 @@ test("home.overview counts the caller's own quotations and the workspace's to-do
 
   // Another tenant's rows count nowhere.
   const t2 = await makeTenant();
-  await makeQuotation(t2.tenantId, { salesPersonCode: 7 });
+  await makeRequest(t2.tenantId, { cardCode: "C1", salesPersonCode: 7 });
 
   const as = (cookie: string) => ({ context: { headers: tenantHeaders(t.slug, cookie) } });
   expect(await call(router.home.overview, undefined, as(me.cookie))).toEqual({
-    myDrafts: 1, newFromPortal: 1, awaitingCustomer: 2, accepted: 1, myQuoted: 2, myQuotedValue: 2000.5,
-    drafts: 3, models: 1, syncErrors: 1, openInvitations: 1,
+    myRequests: 1, requests: 2, awaitingCustomer: 2, accepted: 1, myQuoted: 2, myQuotedValue: 2000.5,
+    models: 1, syncErrors: 1, openInvitations: 1,
   });
 
   // Quotations mirror SAP's: without Read on them, every quotation figure is 0, the workspace's counts included.
@@ -57,14 +57,14 @@ test("home.overview counts the caller's own quotations and the workspace's to-do
   await setUserState(t.tenantId, fenced.userId, SALES_PERSON_KEY, { code: 7 });
   await storePreset(t.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
   expect(await call(router.home.overview, undefined, as(fenced.cookie))).toEqual({
-    myDrafts: 0, newFromPortal: 0, awaitingCustomer: 0, accepted: 0, myQuoted: 0, myQuotedValue: 0,
-    drafts: 0, models: 1, syncErrors: 1, openInvitations: 1,
+    myRequests: 0, requests: 0, awaitingCustomer: 0, accepted: 0, myQuoted: 0, myQuotedValue: 0,
+    models: 1, syncErrors: 1, openInvitations: 1,
   });
   await storePreset(t.tenantId, "member", DEFAULT_PRESETS.member);
 
   // No sales employee picked: nothing is mine.
   const nobody = await makeUser("member", t.tenantId);
   expect(await call(router.home.overview, undefined, as(nobody.cookie))).toMatchObject({
-    myDrafts: 0, awaitingCustomer: 0, accepted: 0, myQuoted: 0, myQuotedValue: 0, newFromPortal: 1, drafts: 3,
+    myRequests: 0, awaitingCustomer: 0, accepted: 0, myQuoted: 0, myQuotedValue: 0, requests: 2,
   });
 });

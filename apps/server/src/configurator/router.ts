@@ -2,7 +2,8 @@ import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
-import { db, configModel, configuration, DocLineZ, quotation } from "@confire/db";
+import { canWrite, db, configModel, configuration, DocLineZ, request } from "@confire/db";
+import { staffAccessOf } from "../access/sap-access.ts";
 import { engineBatches, engineRows, seedExtras } from "@confire/db/draft-lines";
 import { agentRequester, DirectTransport } from "@confire/b1";
 import { EntriesZ, historyFields, historyKey, LINES, referencedTables, type Entries, type Val } from "@confire/config-engine";
@@ -12,17 +13,17 @@ import { ensureFresh, rowCache } from "../masterdata/masterdata-sync.ts";
 import { scoreRows } from "./similarity.ts";
 import {
   configVisible, keepsCandidates, linesOf, linesPatch, loadModel, masterdataRows, notConfigurable, QueryPageZ, queryTablePage,
-  writableConfig, writeConfig,
+  calculateProject, ownedBy, writableConfig, writeConfig, type EditBuffer,
 } from "./config-project.ts";
 import { PatchZ, SourcesZ, patchColumns, patchProblems, touchesEngine, writtenOf, type InputPatch } from "./config-patch.ts";
 import { configView } from "./config-view.ts";
-import { dbNow, lockWritable, type Actor } from "../lifecycle/lifecycle.ts";
+import { dbNow, lockRequest, type Actor } from "../lifecycle/lifecycle.ts";
 import { agentTarget } from "../sap/b1.ts";
 import { t } from "../platform/i18n/index.ts";
 // A configuration, as staff work it (spec 2026-12-07-configure-lines-design.md §5.4): one model's run over some
 // quotation lines on its quote item. Made from the create form before its quotation exists (`create`), its lines
 // kept in step by whoever holds them (`calculate`'s `lines`), linked to its quotation at posting
-// (quotations/post.ts). Whose turn it is to edit one with a quotation is the quotation's (assertWritable). The
+// (quotations/post.ts). A request's is the customer's while private (writableConfig); a quotation's nobody's. The
 // engine lives in config-project.ts, shared with the portal process.
 // Trust model: the server is the one source of every figure. The page sends what the user changed
 // and draws the view it gets back (config-view.ts); the engine runs in the browser only in the model
@@ -60,7 +61,6 @@ async function searchSimilarRows(tenantId: string, configId: string, entries: En
   const [project] = await db
     .select({ modelId: configuration.modelId, tables: configuration.tables })
     .from(configuration)
-    .leftJoin(quotation, eq(quotation.id, configuration.quotationId))
     .where(visible(tenantId, configId))
     .limit(1);
   if (!project) throw new ORPCError("NOT_FOUND");
@@ -99,27 +99,105 @@ const LinesZ = z.array(DocLineZ).min(1).max(500);
 
 /** What every edit answers. Deliberately no model: it is a large jsonb document an edit cannot change, so
  *  the client keeps the one `get` gave it and merges this over it. */
-async function viewOf(tenantId: string, id: string) {
-  const { live, view } = await configView(tenantId, visible(tenantId, id));
+async function viewOf(tenantId: string, id: string, preview?: EditBuffer) {
+  const { live, view } = await configView(tenantId, visible(tenantId, id), undefined, preview);
   return { ...view, live };
 }
 
 /** viewOf plus what only a page load or a model switch can change: the model, the option tables it names
  *  (value-help seeds, table-cell options; already resolved for this read), and whether the caller may edit
  *  it now (its quotation's turn). The quotation's step, moves and journey are the quotation's view. */
-async function fullView(tenantId: string, id: string) {
+async function fullView(tenantId: string, id: string, userId: string) {
   const { live, ...view } = await viewOf(tenantId, id);
   const m = live.model;
   const named = referencedTables(m.definition);
   const tables = Object.fromEntries(Object.entries(live.lookups.tables).filter(([k]) => named.has(k)));
-  return { ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables, canEdit: live.writable };
+  // A posted quotation's: staff with Write on Quotations, as writableConfig says.
+  const canEdit = live.writable && (live.row.quotationId === null || canWrite(await staffAccessOf(tenantId, userId), "Quotations"));
+  return { ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables, canEdit };
 }
 
 /** What a partial answer is: the view without `live` (server-side only). */
-const partial = async (tenantId: string, id: string) => {
-  const { live: _live, ...view } = await viewOf(tenantId, id);
+const partial = async (tenantId: string, id: string, preview?: EditBuffer) => {
+  const { live: _live, ...view } = await viewOf(tenantId, id, preview);
   return view;
 };
+
+const EditZ = z.object({
+  id: z.uuid().describe("The configuration's id"),
+  name: z.string().trim().min(1).optional().describe("Rename the configuration"),
+  ...PatchZ,
+  lines: z.array(DocLineZ).min(1).max(500).optional().describe("The configuration's regular quotation lines, in order, with SAP DocumentLine fields"),
+  // Not in PatchZ: the portal takes that, and a client never sets the supplier's margin.
+  margin: z.number().min(0).lt(100).nullable().optional()
+    .describe("This configuration's margin, in percent of the price (price = cost / (1 - margin/100)); null = the model's"),
+});
+type EditInput = z.infer<typeof EditZ> & { sources?: z.infer<typeof SourcesZ> };
+
+/** One edit written: what `calculate` writes, and the configurator's Save (`version`: the `updatedAt` its edit
+ *  started from, a write since is CONFLICT). Inputs and candidates move in one statement. */
+async function writeEdit(tenantId: string, userId: string, input: EditInput, version?: string) {
+  const { id, name, sources, margin, lines, ...rest } = input;
+  const written = writtenOf(rest);
+  for (const k of Object.keys(sources ?? {}))
+    if (!(k in written)) throw new ORPCError("BAD_REQUEST", { message: t("SOURCES_NOT_WRITTEN", k) });
+  const w = await writableConfig(tenantId, id, staff(userId));
+  const [row] = await db.select({
+    modelId: configuration.modelId, name: configuration.name,
+    batches: configuration.batches, entries: configuration.entries, tables: configuration.tables,
+    margin: configuration.margin,
+  }).from(configuration)
+    .where(and(eq(configuration.id, id), eq(configuration.tenantId, tenantId))).limit(1);
+  const def = (await loadModel(tenantId, row!.modelId)).definition;
+  let patch: InputPatch = rest;
+  if (lines) {
+    const off = notConfigurable(def, lines);
+    if (off.length) throw new ORPCError("BAD_REQUEST", { message: t("CONFIGURE_NOT_CONFIGURABLE", off.join(", "), def.pricing.quoteItemCode) });
+    patch = { ...linesPatch(def, row!, engineRows(lines)), ...rest };
+  }
+  const engine = touchesEngine(patch) || margin !== undefined;
+  // A broken rule, with nothing else missing, keeps the last calculation. The prices stay; the
+  // rule is the message. Every other engine edit drops the candidates in this same write.
+  let keep = false;
+  if (engine) {
+    const problems = patchProblems(def, patch, "internal");
+    if (problems.length) throw new ORPCError("BAD_REQUEST", { message: t("PATCH_NOT_ACCEPTED", problems.join("; ")) });
+    keep = await keepsCandidates(tenantId, row!, patch, { name });
+  }
+  if (engine || name !== undefined || sources !== undefined) {
+    // Inputs and candidates move in ONE statement: a reader sees the old inputs with their
+    // candidates or the new inputs with none, never a mismatched pair. A name feeds no figure,
+    // so it keeps the candidates and the picks. A broken rule is the exception: the last
+    // calculation stays.
+    await writeConfig(tenantId, id, w, {
+      ...patchColumns(patch, sources),
+      ...(name !== undefined ? { name } : {}),
+      ...(margin !== undefined ? { margin } : {}),
+      ...(engine && !keep ? { candidates: [], selection: null, calculatedAt: null } : {}),
+    }, undefined, version);
+  }
+  return w;
+}
+
+/** Store the pick: an index into the stored candidates (one that is not there is refused), or none. */
+async function writePick(tenantId: string, configId: string, userId: string, candidateIdx: number | null) {
+  const w = await writableConfig(tenantId, configId, staff(userId));
+  await db.transaction(async (tx) => {
+    if (w.requestId !== null) await lockRequest(tx, tenantId, w.requestId, w.status);
+    const [project] = await tx
+      .select({ candidates: configuration.candidates })
+      .from(configuration)
+      .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId), ownedBy(w)))
+      .for("update");
+    if (!project) throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
+    if (candidateIdx !== null && !project.candidates[candidateIdx])
+      throw new ORPCError("BAD_REQUEST", { message: t("SELECTION_MISMATCH") });
+    // Not the configuration's updated_at: that is the calculation's version, which a pick does not change.
+    await tx.update(configuration).set({ selection: candidateIdx === null ? null : { candidateIdx } })
+      .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId)));
+    if (w.requestId !== null) await tx.update(request).set({ updatedAt: dbNow }).where(eq(request.id, w.requestId));
+  });
+}
 
 export const configsRouter = {
   // Members can list models (id + name only) to start a configuration; editing stays admin-only.
@@ -155,13 +233,13 @@ export const configsRouter = {
       const rows = engineRows(input.lines ?? [line]);
       const [row] = await db.transaction(async (tx) => {
         await tx.delete(configuration).where(and(eq(configuration.tenantId, context.tenantId), isNull(configuration.quotationId),
-          lt(configuration.updatedAt, sql`now() - make_interval(days => ${UNPOSTED_DAYS})`)));
+          isNull(configuration.requestId), lt(configuration.updatedAt, sql`now() - make_interval(days => ${UNPOSTED_DAYS})`)));
         return tx.insert(configuration).values({
           tenantId: context.tenantId, modelId: model.id, name: model.name, createdBy: context.userId,
           tables: { [LINES]: rows }, batches: seedExtras(model.definition.batchDefaults, engineBatches(rows, [])[0]!),
         }).returning({ id: configuration.id });
       });
-      return { configId: row!.id, line, ...(await fullView(context.tenantId, row!.id)) };
+      return { configId: row!.id, line, ...(await fullView(context.tenantId, row!.id, context.userId)) };
     }),
 
   get: blockProcedure
@@ -170,7 +248,7 @@ export const configsRouter = {
       description: "A configured block of a quotation as the process page shows it: its fields, the model, the form state of every parameter (value, options, visibility, requiredness, price badge), the option tables the model names (`tables`: the first rows of each, for drawing value helps and table cells), what is still `missing`, the candidates with their prices per batch quantity, the cost breakdown per batch quantity, and the messages (`issues`). A stale calculation is brought up to date first. Fill what `missing` lists with `configs.calculate`.",
     }))
     .input(z.object({ id: z.uuid().describe("The configuration's id") }))
-    .handler(({ input, context }) => fullView(context.tenantId, input.id)),
+    .handler(({ input, context }) => fullView(context.tenantId, input.id, context.userId)),
 
   // Value help paging for a query-backed parameter (see queryTablePage).
   queryPage: configuratorProcedure
@@ -203,60 +281,44 @@ export const configsRouter = {
   calculate: blockProcedure
     .meta(openapi({
       summary: "Fill in a configuration",
-      description: "Write what changed — the name, parameter values (`set`), cleared parameters (`unset`), the extra quantities (`batches`), whole calculation tables, the configuration's quotation lines (`lines`, its whole set, as the quotation now holds them) — and answer the configuration as `configs.get` does, without the model. A field not named is left alone, so two clients editing different fields never overwrite each other. Refused with one message naming every problem: a key that is not a parameter, a read-only parameter, a value of the wrong type, a table or column the model does not declare, a line not on the model's quote item, or a quotation that is not a draft or not the caller's to edit. Candidates are calculated once `missing` is empty; a calculation that cannot complete keeps the inputs and says why in `calculation`. Call with only the id to read the current state.",
+      description: "Write what changed — the name, parameter values (`set`), cleared parameters (`unset`), the extra quantities (`batches`), whole calculation tables, the configuration's quotation lines (`lines`, its whole set, as the quotation now holds them) — and answer the configuration as `configs.get` does, without the model. A field not named is left alone, so two clients editing different fields never overwrite each other. Refused with one message naming every problem: a key that is not a parameter, a read-only parameter, a value of the wrong type, a table or column the model does not declare, a line not on the model's quote item, or a configuration not the caller's to edit (a posted quotation's, or a customer's request not sent). Candidates are calculated once `missing` is empty; a calculation that cannot complete keeps the inputs and says why in `calculation`. Call with only the id to read the current state.",
     }))
-    .input(z.object({
-      id: z.uuid().describe("The configuration's id"),
-      name: z.string().trim().min(1).optional().describe("Rename the configuration"),
-      ...PatchZ,
-      lines: LinesZ.optional().describe("The configuration's regular quotation lines, in order, with SAP DocumentLine fields"),
-      // Not in PatchZ: the portal takes that, and a client never sets the supplier's margin.
-      margin: z.number().min(0).lt(100).nullable().optional()
-        .describe("This configuration's margin, in percent of the price (price = cost / (1 - margin/100)); null = the model's"),
+    .input(EditZ.extend({
       sources: SourcesZ.optional()
         .describe("Where each written value came from, by field key (a parameter, a table or `batches`): the exact text read off a file with its page, or the user's own words. Optional; the in-app assistant always sends it."),
     }))
     .handler(async ({ input, context }) => {
-      const { id, name, sources, margin, lines, ...rest } = input;
-      const written = writtenOf(rest);
-      for (const k of Object.keys(sources ?? {}))
-        if (!(k in written)) throw new ORPCError("BAD_REQUEST", { message: t("SOURCES_NOT_WRITTEN", k) });
-      const w = await writableConfig(context.tenantId, id, staff(context.userId));
-      const [row] = await db.select({
-        modelId: configuration.modelId, name: configuration.name,
-        batches: configuration.batches, entries: configuration.entries, tables: configuration.tables,
-        margin: configuration.margin,
-      }).from(configuration)
+      await writeEdit(context.tenantId, context.userId, input);
+      return partial(context.tenantId, input.id);
+    }),
+
+  /** The configurator's Edit (document-lines-edit spec §6.6): the edit so far laid over the stored configuration,
+   *  propagated and calculated in memory, answered as `calculate` answers — nothing written. */
+  preview: blockProcedure
+    .input(EditZ.extend({ pick: z.number().int().min(0).nullable().optional() }))
+    .handler(async ({ input, context }) => {
+      const { id, lines, ...buffer } = input;
+      await writableConfig(context.tenantId, id, staff(context.userId));
+      const [row] = await db.select({ modelId: configuration.modelId }).from(configuration)
         .where(and(eq(configuration.id, id), eq(configuration.tenantId, context.tenantId))).limit(1);
-      const def = (await loadModel(context.tenantId, row!.modelId)).definition;
-      let patch: InputPatch = rest;
-      if (lines) {
-        const off = notConfigurable(def, lines);
-        if (off.length) throw new ORPCError("BAD_REQUEST", { message: t("CONFIGURE_NOT_CONFIGURABLE", off.join(", "), def.pricing.quoteItemCode) });
-        patch = { ...linesPatch(def, row!, engineRows(lines)), ...rest };
+      const problems = patchProblems((await loadModel(context.tenantId, row!.modelId)).definition, buffer, "internal");
+      if (problems.length) throw new ORPCError("BAD_REQUEST", { message: t("PATCH_NOT_ACCEPTED", problems.join("; ")) });
+      return partial(context.tenantId, id, { ...buffer, ...(lines ? { lines: engineRows(lines) } : {}) });
+    }),
+
+  /** The configurator's Save: the edit's inputs and its pick stored together, if nothing wrote the configuration
+   *  since `version` (its `project.updatedAt` when the edit began; else CONFLICT). The pick lands on the
+   *  calculation the new inputs make. */
+  save: blockProcedure
+    .input(EditZ.extend({ version: z.string().min(1), pick: z.number().int().min(0).nullable().optional() }))
+    .handler(async ({ input, context }) => {
+      const { version, pick, ...edit } = input;
+      await writeEdit(context.tenantId, context.userId, edit, version);
+      if (pick !== undefined) {
+        await calculateProject(context.tenantId, input.id);
+        await writePick(context.tenantId, input.id, context.userId, pick);
       }
-      const engine = touchesEngine(patch) || margin !== undefined;
-      // A broken rule, with nothing else missing, keeps the last calculation. The prices stay; the
-      // rule is the message. Every other engine edit drops the candidates in this same write.
-      let keep = false;
-      if (engine) {
-        const problems = patchProblems(def, patch, "internal");
-        if (problems.length) throw new ORPCError("BAD_REQUEST", { message: t("PATCH_NOT_ACCEPTED", problems.join("; ")) });
-        keep = await keepsCandidates(context.tenantId, row!, patch, { name });
-      }
-      if (engine || name !== undefined || sources !== undefined) {
-        // Inputs and candidates move in ONE statement: a reader sees the old inputs with their
-        // candidates or the new inputs with none, never a mismatched pair. A name feeds no figure,
-        // so it keeps the candidates and the picks. A broken rule is the exception: the last
-        // calculation stays.
-        await writeConfig(context.tenantId, id, w, {
-          ...patchColumns(patch, sources),
-          ...(name !== undefined ? { name } : {}),
-          ...(margin !== undefined ? { margin } : {}),
-          ...(engine && !keep ? { candidates: [], selection: null, calculatedAt: null } : {}),
-        });
-      }
-      return partial(context.tenantId, id);
+      return partial(context.tenantId, input.id);
     }),
 
   // The pick is an index into the stored candidates; what it prices is read off them (draft-lines.ts priceLines).
@@ -270,23 +332,7 @@ export const configsRouter = {
       candidateIdx: z.number().int().min(0).nullable().describe("Index into the view's candidates.rows, or null"),
     }))
     .handler(async ({ input, context }) => {
-      const w = await writableConfig(context.tenantId, input.configId, staff(context.userId));
-      await db.transaction(async (tx) => {
-        if (w.quotationId !== null) await lockWritable(tx, context.tenantId, w.quotationId, w);
-        const [project] = await tx
-          .select({ candidates: configuration.candidates })
-          .from(configuration)
-          .where(and(eq(configuration.id, input.configId), eq(configuration.tenantId, context.tenantId),
-            w.quotationId === null ? isNull(configuration.quotationId) : eq(configuration.quotationId, w.quotationId)))
-          .for("update");
-        if (!project) throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
-        if (input.candidateIdx !== null && !project.candidates[input.candidateIdx])
-          throw new ORPCError("BAD_REQUEST", { message: t("SELECTION_MISMATCH") });
-        // Not the configuration's updated_at: that is the calculation's version, which a pick does not change.
-        await tx.update(configuration).set({ selection: input.candidateIdx === null ? null : { candidateIdx: input.candidateIdx } })
-          .where(and(eq(configuration.id, input.configId), eq(configuration.tenantId, context.tenantId)));
-        if (w.quotationId !== null) await tx.update(quotation).set({ updatedAt: dbNow }).where(eq(quotation.id, w.quotationId));
-      });
+      await writePick(context.tenantId, input.configId, context.userId, input.candidateIdx);
       return partial(context.tenantId, input.configId);
     }),
 };

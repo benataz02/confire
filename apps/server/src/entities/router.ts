@@ -159,6 +159,8 @@ export const entitiesRouter = {
       data: z.record(z.string(), z.unknown()),
     }))
     .handler(async ({ input, context }) => {
+      // A quotation's page saves through quotations.update, its one writer (its configured lines).
+      if (input.entity === "Quotations") throw new ORPCError("BAD_REQUEST", { message: t("QUOTE_UPDATE_ELSEWHERE") });
       const ctx = await writeCtx(context);
       const { row, etag } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "update", ...input }));
       return { row, etag };

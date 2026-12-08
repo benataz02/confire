@@ -3,7 +3,7 @@ import {
   boolean, doublePrecision, index, jsonb, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { Entries, ModelDef, Outputs, QuerySource, TableRows, Val } from "@confire/config-engine";
-import { quotation } from "./quotation.ts";
+import { quotation, request } from "./quotation.ts";
 
 // Configurator persistence: a mutable model, and one configuration document that carries its own
 // latest calculation. Spec: docs/superpowers/specs/2026-07-03-configurator-design.md.
@@ -116,8 +116,8 @@ export type ConfigPick = { candidateIdx: number };
 
 // A configuration: one model's run over some quotation lines (spec 2026-12-07-configure-lines-design.md §5.4) —
 // model + entries + batches + a copy of its lines (`tables.lines`), plus the single calculation they produced.
-// Made before its quotation exists (staff: `quotation_id` null until posting links it); its customer, step
-// and SAP document are its quotation's. There is no run history and no id but this one — a recalculate overwrites
+// Made before its quotation exists (staff: neither id until posting links it; a customer's: its request's until
+// posting moves it to the quotation); its customer, step and SAP document are its quotation's. There is no run history and no id but this one — a recalculate overwrites
 // `candidates` in place.
 //
 // `candidates` are the entries in this same row, enumerated: there is no second copy of `entries`
@@ -131,6 +131,7 @@ export const configuration = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
     quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
+    requestId: uuid("request_id").references(() => request.id, { onDelete: "cascade" }),
     modelId: uuid("model_id").notNull(),
     // the block's label
     name: text("name").notNull(),
@@ -163,7 +164,7 @@ export const configuration = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("configuration_quotation_idx").on(t.quotationId)],
+  (t) => [index("configuration_quotation_idx").on(t.quotationId), index("configuration_request_idx").on(t.requestId)],
 );
 
 export type Configuration = typeof configuration.$inferSelect;

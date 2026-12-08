@@ -4,7 +4,9 @@ import { hasWorkspace, portalSeats } from "../members.ts";
 import { brandOf, onboardingRouter } from "./onboarding.ts";
 import { homeRouter } from "./home.ts";
 import { companyRouter } from "./company.ts";
-import { blocksRouter, modelsRouter, orderedBeforeProcedure, quotationsRouter } from "./quotations.ts";
+import { quotationsRouter } from "./quotations.ts";
+import { orderedBeforeProcedure, requestsRouter } from "./requests.ts";
+import { blocksRouter, modelsRouter } from "./blocks.ts";
 import { viewsRouter } from "./views.ts";
 import { docsRouter } from "./docs.ts";
 import { notificationsRouter } from "./notifications.ts";
@@ -57,6 +59,7 @@ export const portalRouter = {
   company: companyRouter,
   models: modelsRouter,
   quotations: quotationsRouter,
+  requests: requestsRouter,
   blocks: blocksRouter,
   orderedBefore: orderedBeforeProcedure,
   views: viewsRouter,

@@ -8,7 +8,9 @@ import { useUiSource } from "../source.tsx";
 import { validateCflCells } from "../list-report/cellChecks.ts";
 import { isFieldEditable, resolveSections, sectionFields, sectionTables, udfSection, type EntityConstraints } from "../views/metadata.ts";
 import { evalDyn, getFieldValidationError, isEmptyValue, matchErrorFields } from "../views/validation.ts";
-import { checkFields, hasIssues, initialRecord, recordReducer, sameRecord, type CreateAction, type RecordIssues } from "./recordState.ts";
+import {
+  checkFields, hasIssues, initialRecord, recordDiff, recordReducer, sameRecord, type CreateAction, type RecordIssues,
+} from "./recordState.ts";
 import { sameState } from "../views/views.ts";
 import type { FormField, Row, Section } from "../types.ts";
 
@@ -21,6 +23,8 @@ import type { FormField, Row, Section } from "../types.ts";
 export type { CreateAction, RecordIssues, RecordMessage } from "./recordState.ts";
 
 export type SaveContext = { createAction: CreateAction; formData: Row; baseline: Row };
+/** Where the leave guard is, and where it is going. */
+type PageLocation = { pathname: string; search: Record<string, unknown> };
 
 export type RecordOptions = {
   /** the record, or a create seed. Must be a stable object: a new one resets the form. */
@@ -31,14 +35,17 @@ export type RecordOptions = {
   isNew?: boolean;
   /** editing from the first render, no Edit; a save rebases and editing goes on */
   alwaysEdit?: boolean;
+  /** an edit to pick up again (the quotation's, back from the configurator): this form over `data`, its baseline */
+  resume?: Row;
   /** no Edit at all (a read-only entity) */
   readonly?: boolean;
   /** fields the page shows but never writes (the quote page's server-built lines) */
   lockedFields?: string[];
   /** the record's own rules; replaces the declared ones (`required` then only draws the asterisk) */
   validate?: (formData: Row) => RecordIssues;
-  /** the leave guard's "still here": default the same pathname */
-  sameRecord?: (current: string, next: string) => boolean;
+  /** the leave guard's "still here": default the same pathname (a create form's own search param says it is still
+   *  the same form, which its pathname cannot) */
+  sameRecord?: (current: PageLocation, next: PageLocation) => boolean;
   /** resolves when the server took it — with the record as stored, when that differs from what was
    *  sent; rejects with the server's error, which the page maps onto fields */
   onSave: (diff: Row, ctx: SaveContext) => Promise<Row | void>;
@@ -68,7 +75,8 @@ export function useObjectRecord(o: RecordOptions) {
     return udf ? [...r, udf] : r;
   }, [o.sections, fields]);
 
-  const [s, dispatch] = useReducer(recordReducer, undefined, () => initialRecord(o.data, always));
+  const [s, dispatch] = useReducer(recordReducer, undefined,
+    () => (o.resume ? { ...initialRecord(o.data, true), formData: o.resume } : initialRecord(o.data, always)));
   const isEditMode = s.baseline !== null;
   const dirty = useMemo(() => isEditMode && !sameRecord(s.formData, s.baseline!), [isEditMode, s.formData, s.baseline]);
   const touched = useRef(new Set<string>());
@@ -101,12 +109,11 @@ export function useObjectRecord(o: RecordOptions) {
     (f: FormField) => !o.readonly && !locked.has(f.key) && isFieldEditable(f, isEditMode, isNew),
     [o.readonly, locked, isEditMode, isNew],
   );
-  // B1 lines are written only with a new document: editing an existing one's lines needs B1's
-  // ReplaceCollectionsOnPatch semantics, which nothing here does yet. A record with no metadata
-  // owns its lines.
+  // A collection the metadata calls Editable, new record or not: an existing B1 document's lines go as
+  // a whole (the server's replace PATCH). A record with no metadata owns its lines.
   const isTableEditable = useCallback(
-    (key: string) => isEditMode && !o.readonly && !locked.has(key) && (!fields || (isNew && !!fields[key]?.Editable)),
-    [isEditMode, o.readonly, locked, fields, isNew],
+    (key: string) => isEditMode && !o.readonly && !locked.has(key) && (!fields || !!fields[key]?.Editable),
+    [isEditMode, o.readonly, locked, fields],
   );
 
   const visible = useMemo(
@@ -171,7 +178,7 @@ export function useObjectRecord(o: RecordOptions) {
       const { o: opts, isNew: fresh, dirty: d } = latest.current;
       // Same record page (a search param, the section tab): not leaving. Not so for create mode:
       // it lives on the list's own path (`/X#create`), so going to `/X` IS leaving.
-      const here = opts.sameRecord ? opts.sameRecord(current.pathname, next.pathname) : !fresh && current.pathname === next.pathname;
+      const here = opts.sameRecord ? opts.sameRecord(current, next) : !fresh && current.pathname === next.pathname;
       if (here || !d || saving.current) return false;
       return !(await confirm({ title: t("UI_DISCARD_TITLE"), message: t("UI_DISCARD_LEAVE"), actionText: t("UI_DISCARD"), destructive: true }));
     },
@@ -179,29 +186,7 @@ export function useObjectRecord(o: RecordOptions) {
   });
 
   // --- save -------------------------------------------------------------------------------------
-  /** What goes to the server: the writable fields that differ from the baseline. A cleared B1 text
-   *  field is sent as "" (B1 keeps a value it is sent null for); a new document's lines lose their
-   *  empty cells (and a line added but never filled goes entirely), and a create skips what was
-   *  never filled. A record without metadata sends every changed key. */
-  const diffOf = (formData: Row, baseline: Row): Row => {
-    const writable = (key: string) => {
-      if (locked.has(key)) return false;
-      if (!fields) return true;
-      const m = fields[key];
-      return !!(isNew ? m?.Editable || m?.Required : m?.Editable);
-    };
-    const out: Row = {};
-    for (const [k, v] of Object.entries(formData)) {
-      if (!writable(k) || sameState(v, baseline[k])) continue;
-      if (isNew && isEmptyValue(v)) continue;
-      if (fields && Array.isArray(v))
-        out[k] = (v as Row[])
-          .map((line) => Object.fromEntries(Object.entries(line).filter(([, x]) => !isEmptyValue(x))))
-          .filter((line) => Object.keys(line).length);
-      else out[k] = v === null && fields?.[k]?.Type === "string" ? "" : v;
-    }
-    return out;
-  };
+  const diffOf = (formData: Row, baseline: Row) => recordDiff(formData, baseline, { fields, locked, isNew });
 
   /** Save `next` when given (a caller that changed the record in this same tick), else the buffer. */
   const save = async (next?: Row, createAction: CreateAction = "view") => {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
 import { canRead, canWrite, db, portalCompany, quotation, type SapAccess } from "@confire/db";
 import { B1Error, coerceKey, type B1EntitySchema, type B1Field, type B1Transport, type Key } from "@confire/b1";
+import { movedOn } from "@confire/db/draft-lines";
 import { entitySchema } from "./entity-meta.ts";
 import { missingRequired, pickEditable, profileOf, type EntityProfile } from "./entity-profiles.ts";
 import {
@@ -171,6 +172,64 @@ function ruled(rule: FieldRule, profile: EntityProfile, schema: B1EntitySchema, 
   return payload;
 }
 
+// --- a document's lines ---------------------------------------------------------------------------
+
+type Line = Record<string, unknown>;
+
+/** What SAP derives on a document line: never sent. */
+export const DERIVED_LINE: ReadonlySet<string> = new Set([
+  "LineNum", "LineTotal", "VisualOrder", "LineStatus", "RemainingOpenQuantity", "Price", "GrossTotal", "OpenAmount", "DocEntry",
+]);
+
+const empty = (v: unknown) => v === undefined || v === null || v === "";
+/** One value as the grid and SAP write it: empty is empty, a day is its date (the grid's `YYYY-MM-DD`, SAP's
+ *  `YYYY-MM-DDT00:00:00Z`). */
+const sameValue = (a: unknown, b: unknown) => {
+  if (empty(a) && empty(b)) return true;
+  if (typeof a === "string" && typeof b === "string" && /^\d{4}-\d{2}-\d{2}/.test(a) && /^\d{4}-\d{2}-\d{2}/.test(b))
+    return a.slice(0, 10) === b.slice(0, 10);
+  return a === b;
+};
+const lineNo = (l: Line) => String(typeof l.VisualOrder === "number" ? l.VisualOrder + 1 : l.LineNum);
+
+/**
+ * The lines a page holds as B1's replace PATCH (document-lines-edit spec §6.2), against the document as read now
+ * (`before`): a line with a LineNum becomes `{ LineNum, ...what differs }`, one without is new, and every line not
+ * sent is deleted by SAP. A sent line may be whole or only its changes: a field it leaves out is untouched. A cleared
+ * text is sent as "" (SAP keeps what it is sent null for), a cleared number as 0, a cleared UnitPrice not at all:
+ * with another item SAP prices the line, as it does a new one. Refused, naming the line: a LineNum the document no
+ * longer has (SAP would add it as new), a moved-on line left out or changed (SAP lets both happen, §4), a line added
+ * to a closed document.
+ */
+function replaceLines(before: Line, key: string, sent: Line[]): Line[] {
+  const have = new Map(((before[key] as Line[] | undefined) ?? []).map((l) => [l.LineNum, l]));
+  const closed = before.DocumentStatus === "bost_Close";
+  const out = sent.map((l): Line => {
+    if (empty(l.LineNum)) {
+      if (closed) throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_LINE_CLOSED_DOC") });
+      return Object.fromEntries(Object.entries(l).filter(([k, v]) => !DERIVED_LINE.has(k) && !k.startsWith("#") && !empty(v)));
+    }
+    const b = have.get(l.LineNum);
+    if (!b) throw new ORPCError("CONFLICT", { message: t("ENTITY_LINE_GONE", lineNo(l)) });
+    const changed: Line = {};
+    for (const [k, v] of Object.entries(l)) {
+      // A nested collection (a line's batches, its tax rows) is never the page's to write.
+      if (DERIVED_LINE.has(k) || k.startsWith("#") || (v !== null && typeof v === "object") || sameValue(v, b[k])) continue;
+      if (!empty(v)) changed[k] = v;
+      else if (typeof b[k] === "string") changed[k] = "";
+      // ponytail: a price cleared on the same item is not sent, so SAP keeps the old one; SAP re-prices only
+      // a line whose item changes. Send the price list's price here if users expect a cleared price re-priced.
+      else if (typeof b[k] === "number" && k !== "UnitPrice") changed[k] = 0;
+    }
+    if (Object.keys(changed).length && movedOn(b)) throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_LINE_MOVED_ON", lineNo(b)) });
+    return { LineNum: l.LineNum, ...changed };
+  });
+  const kept = new Set(sent.map((l) => l.LineNum));
+  for (const b of have.values())
+    if (!kept.has(b.LineNum) && movedOn(b)) throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_LINE_MOVED_ON", lineNo(b)) });
+  return out;
+}
+
 // --- prepare / post -------------------------------------------------------------------------------
 
 export type WriteRequest =
@@ -181,7 +240,11 @@ export type WriteRequest =
 /** A checked write, ready to post. `before` is the row now (an update read for its changes). */
 export type Prepared =
   | { op: "create"; entity: string; keys: string[]; payload: Record<string, unknown> }
-  | { op: "update"; entity: string; keys: string[]; key: Key; etag: string; payload: Record<string, unknown>; before?: Record<string, unknown> }
+  | {
+    op: "update"; entity: string; keys: string[]; key: Key; etag: string; payload: Record<string, unknown>; before?: Record<string, unknown>;
+    /** its collections are whole (replaceLines): posted with B1S-ReplaceCollectionsOnPatch */
+    replace?: boolean;
+  }
   | { op: "copy"; entity: string; keys: string[]; input: CopyInput; payload: Record<string, unknown>; parts: Part[]; make: NewItem[] };
 
 const schemaOf = (ctx: WriteCtx, entity: string) => viaB1(() => entitySchema(ctx.tenantId, ctx.b1, entity)).catch(bad);
@@ -224,9 +287,11 @@ export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteReque
   if (!Object.keys(payload).length) throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_NOTHING_TO_UPDATE") });
   let key: Key;
   try { key = coerceKey(schema, w.key); } catch (e) { return bad(e); }
+  // A page's lines are whole: read the document for what they change and delete (replaceLines). The tools merge.
+  const lineSets = rule === "profile" ? profile.editableCollections.filter((k) => k in payload) : [];
   let before: Record<string, unknown> | undefined;
   let etag = w.etag;
-  if (o.readBefore) {
+  if (o.readBefore || lineSets.length) {
     const now = await viaB1(() => ctx.b1.readEntity(w.entity, key));
     before = now.data as Record<string, unknown>;
     if (etag && now.etag && etag !== now.etag) throw new ORPCError("CONFLICT", { message: t("ENTITY_CHANGED_SINCE_READ", w.entity) });
@@ -235,7 +300,14 @@ export async function prepareWrite(ctx: WriteCtx, rule: FieldRule, w: WriteReque
   // No If-Match is a silent overwrite of a concurrent edit, and there is no force path: a wildcard
   // (a hand-made request's `*`) is no ETag either.
   if (!etag || etag === "*") throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_NO_ETAG", w.entity) });
-  return { op: "update", entity: w.entity, keys: schema.keys, key, etag, payload, ...(before ? { before } : {}) };
+  for (const k of lineSets) {
+    if (!Array.isArray(payload[k]) || payload[k].some((l) => !l || typeof l !== "object" || Array.isArray(l)))
+      throw new ORPCError("BAD_REQUEST", { message: t("ENTITY_LINES_SHAPE", k) });
+    payload[k] = replaceLines(before!, k, payload[k] as Line[]);
+  }
+  return {
+    op: "update", entity: w.entity, keys: schema.keys, key, etag, payload, ...(before ? { before } : {}), ...(lineSets.length ? { replace: true } : {}),
+  };
 }
 
 export type Posted = { entity: string; key: Key | null; row: Record<string, unknown>; etag: string | null };
@@ -259,7 +331,7 @@ export async function postWrite(ctx: WriteCtx, p: Prepared, o: { reread?: boolea
     if (p.op === "copy") background(() => stepAfterCopy(ctx, p.input, p.entity));
     return { entity: p.entity, key: keyOfRow(p.keys, row), row, etag: res.etag ?? null };
   }
-  await viaB1(() => ctx.b1.updateEntity(p.entity, p.key, p.payload, { etag: p.etag, ...(o.replaceCollections ? { replaceCollections: true } : {}) }));
+  await viaB1(() => ctx.b1.updateEntity(p.entity, p.key, p.payload, { etag: p.etag, ...(o.replaceCollections || p.replace ? { replaceCollections: true } : {}) }));
   if (o.reread === false && p.entity !== "BusinessPartners") return { entity: p.entity, key: p.key, row: {}, etag: null };
   // B1's PATCH answers 204; re-read so the caller gets the new ETag rather than a stale one.
   const fresh = await viaB1(() => ctx.b1.readEntity(p.entity, p.key));

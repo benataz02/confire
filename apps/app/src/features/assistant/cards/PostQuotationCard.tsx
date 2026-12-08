@@ -15,13 +15,13 @@ import type { CardCtx } from "./registry.tsx";
 
 type Proposal = {
   op: "post_quotation"; commandId: string; header: Record<string, unknown>; lines: { ItemCode: string; Quantity: number }[];
-  quotationId?: string; dealId?: string; title: string; message: string;
+  requestId?: string; dealId?: string; title: string; message: string;
 };
 type Written = { docEntry: number; docNum: number | null };
 export type PostQuotationOut = { proposal: Proposal } | { written: Written } | { posted: false; note: string };
 
 const MUTED = { color: "var(--sapContent_LabelColor)" } as const;
-/** Refusals a retry cannot fix: the draft changed, or the post is not this user's. */
+/** Refusals a retry cannot fix: the request changed, or the post is not this user's. */
 const FINAL = new Set(["CONFLICT", "BAD_REQUEST", "FORBIDDEN", "NOT_FOUND"]);
 
 export function PostQuotationCard({ out, ctx }: { out: PostQuotationOut; ctx: CardCtx }) {

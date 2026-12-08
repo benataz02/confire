@@ -40,7 +40,6 @@ export const en = {
   NOTIFICATION_UNKNOWN: "No notification {0} here",
 
   // A quotation's status and who may write it (lifecycle.ts)
-  STEP_DRAFT: "Draft",
   STEP_ACCEPTED: "Accepted",
   STEP_DECLINED: "Declined",
   STEP_QUOTED: "Quoted",
@@ -56,13 +55,12 @@ export const en = {
 
   // Configurations (configurator/: router.ts, config-project.ts, config-patch.ts)
   MODEL_NOT_FOUND: "Model not found",
-  PORTAL_MODEL_IS_CLIENTS: "A customer's quotation keeps the model the customer picked",
   PORTAL_CUSTOMER_IS_CLIENTS: "A customer's quotation is for the company that drafted it",
-  PORTAL_DELETE_DECLINE: "A customer's quotation can't be deleted — decline it instead",
-  // Quotations: drafts and blocks (quotations/drafts.ts)
-  DRAFT_STALE: "This quotation changed since it was read — reload it",
-  DRAFT_POSTED: "This quotation is in SAP: change it on its SAP document",
-  DRAFT_BLOCKS: "The lines must name each configured product of this quotation once (remove one with Remove)",
+  // Requests (requests/requests.ts, lifecycle.ts)
+  REQUEST_STALE: "This request changed since it was read — reload it",
+  REQUEST_POSTED: "This request is no longer waiting to be quoted — reload it",
+  REQUEST_LOCKED: "This request was sent and can't be changed",
+  REQUEST_MOVED_ON: "This request has changed — reload to see what changed",
   QUOTATION_OTHER_COMPANY: "This quotation is in another SAP company ({0})",
   SOURCES_NOT_WRITTEN: "sources: {0} is not written by this call",
   PATCH_NOT_ACCEPTED: "Not accepted: {0}",
@@ -126,6 +124,9 @@ export const en = {
   ACCESS_OWNER_FIXED: "The owner always has full access",
   ENTITY_FIELDS_UNKNOWN: "Not a field of {0}: {1}. See {2} for its fields",
   ENTITY_FIELD_CLOSEST: "{0} (did you mean {1}?)",
+  ENTITY_LINE_MOVED_ON: "Line {0} has moved on to another document: it cannot be changed or deleted",
+  ENTITY_LINE_GONE: "Line {0} is no longer on the document: reload it and make the change again",
+  ENTITY_LINE_CLOSED_DOC: "A closed document takes no new line",
   ENTITY_LINES_SHAPE: "{0} must be a list of lines, each an object of fields",
   ENTITY_CHANGED_SINCE_READ: "This {0} record changed since it was read — read it again",
   ENTITY_NO_ETAG: "{0} sent no ETag for this record, so it cannot be changed safely",
@@ -317,6 +318,8 @@ export const en = {
   GRANT_OPEN: "{0} already has an open invitation",
   QUOTE_ITEM_NOT_CONFIGURED: "Line {0}: {1} is a configurable item — configure the line (Configure) before saving",
   QUOTE_CONFIG_FOREIGN: "Line {0}: its configuration belongs to another quotation",
+  QUOTE_UPDATE_ELSEWHERE: "A quotation is saved from its own page (quotations.update)",
+  CONFIG_CHANGED_SINCE_EDIT: "This configuration was changed since you started editing it: cancel, and edit it again",
   QUOTE_CONFIG_STALE: "Line {0}: its configuration has not caught up with the lines yet — wait for its price and save again",
   CONFIGURED_NO_PART_CODE: "Give each configured line a part code before ordering it (line {0})",
   CONFIGURED_ITEM_CHANGED: "A configured line keeps its model's item: {0}",

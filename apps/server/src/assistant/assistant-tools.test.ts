@@ -13,7 +13,7 @@ import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { readsClientContent } from "./auto.ts";
 import { PIPELINE_INPUT } from "../../test/fixtures/pipeline-report.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // The chat's tools (spec §4.3, §4.5): the existing procedures, run through their own builders with
@@ -27,8 +27,8 @@ test("registry: a configuration's page configures; unknown routes are general", 
   expect(pageFor("/$slug/models/$id").kind).toBe("model");
   expect(pageFor("/$slug/whatever").kind).toBe("general");
   expect(pageFor("/$slug/whatever")).toBe(GENERAL);
-  for (const n of ["quotations_rows", "quotations_get", "configs_create", "post_quotation", "timeline_list"]) expect(CHAT_TOOLS).toContain(n);
-  for (const n of ["configs_rows", "quotations_create", "quotations_patch", "requests_rows", "propose_quotation"]) expect(CHAT_TOOLS).not.toContain(n);
+  for (const n of ["quotations_rows", "quotations_get", "configs_create", "post_quotation", "timeline_list", "requests_rows", "requests_get"]) expect(CHAT_TOOLS).toContain(n);
+  for (const n of ["configs_rows", "quotations_create", "quotations_patch", "requests_patch", "propose_quotation"]) expect(CHAT_TOOLS).not.toContain(n);
   expect([...CHAT_TOOLS]).toEqual([...CHAT_TOOLS].sort()); // a fixed order: the prompt prefix stays the same
 });
 
@@ -224,13 +224,13 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
         name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document" as never, keys: ["DocEntry"],
         fields: CARD_FIELDS.Quotations.map((name) => ({ name, kind: name.startsWith("Doc") && name !== "DocCurrency" && name !== "DocDate" ? "number" : "string", edmType: "Edm.String" })) as never,
       });
-    for (let i = 0; i < 25; i++) await makeQuotation(w.tenantId, { fromPortal: true, cardCode: "C1" });
-    // 25 portal drafts, then SAP's one quotation
-    const out = await w.tool("quotations_rows")({ query: NO_QUERY, top: 500 });
+    for (let i = 0; i < 25; i++) await makeRequest(w.tenantId, { cardCode: "C1" });
+    const out = await w.tool("requests_rows")({ query: NO_QUERY, top: 500 });
     expect(out.rows).toHaveLength(LIST_CAP);
-    // SAP's count of its quotations (the mock's one), plus the 25 drafts
+    expect(out.total).toBe(25);
+    // SAP's count of its quotations (the mock's one)
+    expect((await w.tool("quotations_rows")({ query: NO_QUERY })).total).toBe(1);
     expect((agent.calls.filter((c) => c.route === "/entity-set").at(-1)!.body as { qs: string }).qs).toContain("$count=true");
-    expect(out.total).toBe(26);
     const docs = await w.tool("entities_rows")({ entity: "Quotations", query: { ...NO_QUERY, select: ["DocNum"] } });
     expect(docs.rows).toHaveLength(1);
     const sent = agent.calls.filter((c) => c.route === "/entity-set").at(-1)!.body as { query: { select: string[] } };
@@ -306,20 +306,21 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
       expect([none.posted, none.proposal, none.note]).toEqual([false, undefined, expect.stringContaining("no customer")]);
     });
 
-    test("auto mode posts at once, and never a portal customer's draft", async () => {
+    test("auto mode posts at once, and never a portal customer's request", async () => {
       const w = await posting(true);
       const out = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines: [ITEM] });
       expect(out.written).toMatchObject({ docEntry: expect.any(Number) });
-      const theirs = await makeQuotation(w.tenantId, { fromPortal: true, cardCode: "C1", lines: [ITEM] });
+      const theirs = await makeRequest(w.tenantId, { cardCode: "C1", lines: [ITEM] });
       const before = w.created();
-      const p = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines: [ITEM], quotationId: theirs.id });
-      expect(p.proposal).toMatchObject({ quotationId: theirs.id });
+      const p = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines: [ITEM], requestId: theirs.id });
+      expect(p.proposal).toMatchObject({ requestId: theirs.id });
       expect(w.created()).toBe(before);
     });
   });
 });
 
 test("a report over Confire's configurations reads client content; one over SAP alone does not", async () => {
+  expect(await readsClientContent("t", "requests_rows", {})).toBe(true);
   expect(await readsClientContent("t", "quotations_rows", {})).toBe(true);
   const confire = { ...PIPELINE_INPUT, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } } };
   expect(await readsClientContent("t", "report_set", { definition: confire })).toBe(true);

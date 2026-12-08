@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { fakeText, type FakeResponseStep } from "@tanstack/ai/testing";
-import { db, aiUsage, assistantSettings, configModel, configuration, quotation, quotationFile } from "@confire/db";
+import { db, aiUsage, assistantSettings, configModel, configuration, quotationFile, request } from "@confire/db";
 import type { FormState, ModelDef, TableDef, Val } from "@confire/config-engine";
 import {
   extractInto, extractionSchema, fromWire, modelBlock, planApply, type Extraction, type FileSource,
@@ -11,7 +11,7 @@ import type { FileRef } from "./files.ts";
 import { nameTerms } from "./intake.ts";
 import { useTestAdapter } from "./model.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeConfiguration, makeRequest, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 
 // The extraction's pure half (assistant spec §4.4): what the model is told, the schema its answer
 // must fit, and how a read becomes a patch plus questions. Values fill empty fields only; anything
@@ -257,11 +257,11 @@ async function world(on = true) {
   const headers = tenantHeaders(slug, admin.cookie);
   if (on) await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: BOX }).returning({ id: configModel.id });
-  // A portal customer's sent draft: its configuration is staff's to fill, its files a configuration's chat reads.
-  const { id: quotationId } = await makeQuotation(tenantId, { fromPortal: true, cardCode: "C1" });
-  const { configId: id } = await makeConfiguration(tenantId, m!.id, { quotationId, name: "Box", batches: BOX.batchDefaults });
+  // A portal customer's sent request: its configuration is staff's to fill, its files a configuration's chat reads.
+  const { id: requestId } = await makeRequest(tenantId, { cardCode: "C1" });
+  const { configId: id } = await makeConfiguration(tenantId, m!.id, { requestId, name: "Box", batches: BOX.batchDefaults });
   const file = async (name = "RFQ.pdf", data = PDF): Promise<FileRef> => {
-    const [f] = await db.insert(quotationFile).values({ tenantId, quotationId, name, mime: "application/pdf", size: data.length, data }).returning({ id: quotationFile.id });
+    const [f] = await db.insert(quotationFile).values({ tenantId, requestId, name, mime: "application/pdf", size: data.length, data }).returning({ id: quotationFile.id });
     return { kind: "project", id: f!.id, name, mime: "application/pdf" };
   };
   const fake = fakeText();
@@ -270,7 +270,7 @@ async function world(on = true) {
   const calc = (input: { set?: Record<string, Val> }) => call(router.configs.calculate, { id, ...input }, { context: { headers } });
   const load = async () => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
   const usage = () => db.select().from(aiUsage).where(eq(aiUsage.tenantId, tenantId));
-  return { tenantId, id, quotationId, file, fake, ctx, calc, load, usage };
+  return { tenantId, id, requestId, file, fake, ctx, calc, load, usage };
 }
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
 
@@ -317,7 +317,7 @@ describe.skipIf(!process.env.DATABASE_URL)("extractInto", () => {
 
   test("locked: refused before the model is called", async () => {
     const w = await world();
-    await db.update(quotation).set({ step: "quoted" }).where(eq(quotation.id, w.quotationId));
+    await db.update(request).set({ status: "declined" }).where(eq(request.id, w.requestId));
     w.fake.setResponses([answer({ set: [s("size", "S")] })]);
     expect(await codeOf(extractInto(w.ctx, w.id, { refs: [await w.file()], text: "" }))).toBe("CONFLICT");
     expect(w.fake.state.callCount).toBe(0);

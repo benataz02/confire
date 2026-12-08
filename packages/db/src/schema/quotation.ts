@@ -6,12 +6,13 @@ import { z } from "zod";
 import type { Val } from "@confire/config-engine";
 import { bytea } from "./bytea.ts";
 import { configuration, type ProjectInputs } from "./configurator.ts";
+import type { RequestStatus } from "../lifecycle.ts";
 
-// The quotation: Confire's one record for sales work (spec 2026-12-06-quotations-design.md §5.1). Confire's
-// side of a SAP quotation, or a portal customer's draft not yet posted. Its configurations price its configured
-// lines (spec 2026-12-07-configure-lines-design.md).
+// The quotation: Confire's side of a SAP quotation (spec 2026-12-06-quotations-design.md §5.1), and the request: a
+// portal customer's quotation before staff post it (spec 2026-12-08-requests-design.md). Their configurations
+// price their configured lines (spec 2026-12-07-configure-lines-design.md).
 
-// --- the draft: the quotation while unposted -------------------------------------------------------------
+// --- SAP's header and lines ------------------------------------------------------------------------------
 
 /** The header with SAP's field names: `ENTITY_PROFILES.Quotations.editable`. */
 export const QuotationHeaderZ = z.object({
@@ -24,20 +25,11 @@ export const QuotationHeaderZ = z.object({
   DocCurrency: z.string().max(3).optional(),
   NumAtCard: z.string().max(100).optional(),
 }).strict();
-/** A staff draft's header edit: `null` clears the customer, a date or the sales employee (a draft may have no
- *  customer yet; posting asks for one). A posted quotation's update takes QuotationHeaderZ's, never a clear. */
-export const DraftHeaderPatchZ = QuotationHeaderZ.partial().extend({
-  CardCode: QuotationHeaderZ.shape.CardCode.unwrap().nullable().optional(),
-  DocDate: QuotationHeaderZ.shape.DocDate.unwrap().nullable().optional(),
-  DocDueDate: QuotationHeaderZ.shape.DocDueDate.unwrap().nullable().optional(),
-  SalesPersonCode: QuotationHeaderZ.shape.SalesPersonCode.unwrap().nullable().optional(),
-}).strict();
-export type DraftHeaderPatch = z.infer<typeof DraftHeaderPatchZ>;
-/** What a customer may edit on its own draft: its CardCode is its company's, locked. */
+/** What a customer may edit on its own request: its CardCode is its company's, locked. */
 export const PortalHeaderZ = QuotationHeaderZ.pick({ NumAtCard: true, Comments: true });
-/** A portal draft's line, with SAP's DocumentLine field names (spec 2026-12-07-configure-lines-design.md §5.2):
- *  what a customer may write, exactly — never a price. `U_CF_Config` tags a line with its configuration. */
-export const DraftLineZ = z.object({
+/** A request's line, with SAP's DocumentLine field names (spec 2026-12-07-configure-lines-design.md §5.2): what a
+ *  customer may write, exactly — never a price. `U_CF_Config` tags a line with its configuration. */
+export const RequestLineZ = z.object({
   ItemCode: z.string().trim().min(1).max(50),
   Quantity: z.number().positive(),
   ItemDescription: z.string().max(100).optional(),
@@ -46,39 +38,60 @@ export const DraftLineZ = z.object({
   Lengh1: z.number().nonnegative().optional(),
   U_CF_Config: z.uuid().optional(),
 }).strict();
-export const QuotationDraftZ = z.object({ header: QuotationHeaderZ, lines: z.array(DraftLineZ).max(500) });
-export type QuotationDraft = z.infer<typeof QuotationDraftZ>;
 export type QuotationHeader = z.infer<typeof QuotationHeaderZ>;
-export type DraftLine = z.infer<typeof DraftLineZ>;
+export type RequestLine = z.infer<typeof RequestLineZ>;
 /** A quotation line as the create form, SAP or the post hold it: SAP's DocumentLine fields. What else it
  *  carries SAP judges at posting (entity-write.ts); the engine keeps only its scalar fields (engineRows). */
+// Nullable: a SAP line read back says null for what it lacks, and a line whose item changed clears its price.
 export const DocLineZ = z.object({
   ItemCode: z.string().trim().min(1).max(50),
   Quantity: z.number().nonnegative(),
-  UnitPrice: z.number().optional(),
-  U_CF_CalcPrice: z.number().optional(),
-  U_CF_Config: z.uuid().optional(),
-  LineType: z.string().optional(),
+  UnitPrice: z.number().nullish(),
+  U_CF_CalcPrice: z.number().nullish(),
+  U_CF_Config: z.uuid().nullish(),
+  LineType: z.string().nullish(),
 }).loose();
 export type DocLine = z.infer<typeof DocLineZ>;
 
-// --- the record ------------------------------------------------------------------------------------------
+// --- the request: a portal customer's quotation before SAP -------------------------------------------------
+
+// `status` is written only by lifecycle.ts; header, lines and the row's deletion only by requests/requests.ts.
+// Posting turns it into a quotation (quotations/post.ts): its events, files and configurations move there and the
+// row goes.
+export const request = pgTable(
+  "request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: text("tenant_id").notNull(),
+    // The fence: the creating company's, locked; header.CardCode always equals it.
+    cardCode: text("card_code").notNull(),
+    // List fields off the header, in the same UPDATE: staff's list and notification routing.
+    cardName: text("card_name"),
+    salesPersonCode: integer("sales_person_code"),
+    header: jsonb("header").$type<QuotationHeader>().notNull(),
+    lines: jsonb("lines").$type<RequestLine[]>().notNull().default([]),
+    status: text("status").$type<RequestStatus>().notNull().default("private"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("request_tenant_status_idx").on(t.tenantId, t.status), index("request_tenant_card_idx").on(t.tenantId, t.cardCode)],
+);
+export type RequestRow = typeof request.$inferSelect;
+
+// --- the quotation ---------------------------------------------------------------------------------------
 
 // Step columns are written only by lifecycle.ts; the rest only by the server's quotations/ module. A row exists
-// for every draft, and for a quotation made in the SAP client from Confire's first write that needs one.
+// for every quotation Confire posted, and for one made in the SAP client from Confire's first write that needs one.
 export const quotation = pgTable(
   "quotation",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
-    // Drafted in the portal: its CardCode is the creating company's, locked.
+    // Posted from a customer's request: the customer answers it (accepted, declined).
     fromPortal: boolean("from_portal").notNull().default(false),
-    // The master while unposted, null once posted (SAP is then).
-    draft: jsonb("draft").$type<QuotationDraft>(),
-    // The customer's draft not yet submitted. Staff never see one. A column so lists filter it in SQL.
-    clientPrivate: boolean("client_private").notNull().default(false),
-    // Staff-side list fields: from `draft` in the same UPDATE before posting, from Confire's every SAP read or
-    // write of the document after. Board, home figures and notification routing; never the portal fence.
+    // Staff-side list fields, from Confire's every SAP read or write of the document. Board, home figures and
+    // notification routing; never the portal fence.
     // ponytail: an edit made in the SAP client shows on the board after Confire next reads that quotation;
     //           read the fields from sap_cache if that lag hurts.
     cardCode: text("card_code"),
@@ -114,8 +127,8 @@ export type Quotation = typeof quotation.$inferSelect;
 
 // --- its timeline ----------------------------------------------------------------------------------------
 
-/** A step change is one kind, `moved`, whatever moved it. `submitted` / `withdrawn` flip a portal draft's
- *  `client_private` (they are not moves). */
+/** A step change is one kind, `moved`, whatever moved it; a request's decline is one too (to `declined`).
+ *  `submitted` / `withdrawn` flip a request between `private` and `submitted`. */
 export const QUOTATION_EVENT_KINDS = ["created", "moved", "submitted", "withdrawn", "revised", "comment", "file", "document_sent"] as const;
 export type QuotationEventKind = (typeof QUOTATION_EVENT_KINDS)[number];
 /** Indicative figures per batch quantity: what the client saw at submit. `from`: several candidates, so the
@@ -131,7 +144,7 @@ export type RevisionDiff = {
 /** Every block's inputs, by configuration id, frozen when the quotation reaches staff (`submitted`, a
  *  client's move) or is quoted, with the figures the client saw. What `revised` diffs against. */
 /** `header`: on a `submitted` event, the reference and comments the customer sent — its own words, which it keeps
- *  reading while staff work on the draft (portal/orpc/quotations.ts portalView). */
+ *  reading while staff work on the request (portal/orpc/requests.ts). */
 export type FrozenInputs = {
   inputs?: Record<string, ProjectInputs>; prices?: Record<string, PortalPrice[]>; header?: Pick<QuotationHeader, "NumAtCard" | "Comments">;
 };
@@ -163,13 +176,15 @@ export type QuotationEventPayload =
   | DocumentSentPayload;
 
 // Append-only. lifecycle.ts writes every `moved` event in the same transaction as the guarded step UPDATE.
-// `visibility` is the portal fence: the portal reads `external` only, in SQL.
+// `visibility` is the portal fence: the portal reads `external` only, in SQL. A request's or a quotation's, never
+// both: posting moves a request's events to its quotation.
 export const quotationEvent = pgTable(
   "quotation_event",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
-    quotationId: uuid("quotation_id").notNull().references(() => quotation.id, { onDelete: "cascade" }),
+    quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
+    requestId: uuid("request_id").references(() => request.id, { onDelete: "cascade" }),
     // The block an event is about (`revised`); null for the quotation's own.
     configurationId: uuid("configuration_id").references(() => configuration.id, { onDelete: "set null" }),
     // clock_timestamp(), not now(): now() is the transaction's start, and a move writes `revised` and its own
@@ -188,6 +203,7 @@ export const quotationEvent = pgTable(
   },
   (t) => [
     index("quotation_event_quotation_idx").on(t.quotationId, t.at),
+    index("quotation_event_request_idx").on(t.requestId, t.at),
     // a block's delete sets its events' configuration_id null: without this it scans the table
     index("quotation_event_configuration_idx").on(t.configurationId),
   ],
@@ -196,7 +212,7 @@ export type QuotationEvent = typeof quotationEvent.$inferSelect;
 
 // --- its files -------------------------------------------------------------------------------------------
 
-// Attachments in Postgres: a quotation's files, and the tenant's branding logo (`quotationId` null — the one
+// Attachments in Postgres: a quotation's or a request's files, and the tenant's branding logo (both null — the one
 // row GET /files/:id serves without a session). Append-only like the timeline: nothing deletes a file. A
 // quotation's are written only by lifecycle.ts.
 // ponytail: bytea in the main database; move `data` to S3-compatible storage (Bun's S3Client) when database
@@ -207,6 +223,7 @@ export const quotationFile = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
     quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
+    requestId: uuid("request_id").references(() => request.id, { onDelete: "cascade" }),
     eventId: uuid("event_id").references(() => quotationEvent.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     mime: text("mime").notNull(),
@@ -217,5 +234,5 @@ export const quotationFile = pgTable(
     visibility: text("visibility").$type<"external" | "internal">().notNull().default("external"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("quotation_file_quotation_idx").on(t.quotationId)],
+  (t) => [index("quotation_file_quotation_idx").on(t.quotationId), index("quotation_file_request_idx").on(t.requestId)],
 );

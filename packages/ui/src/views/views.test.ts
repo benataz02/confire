@@ -66,6 +66,9 @@ test("URL codec round trip: ranges a~b, lists a,b, the search term, defaults lef
   // keys match case-insensitively, and nothing in the URL is "no URL"
   expect(decodeFilters({ cardcode: "C9" }, POOL)?.filterValues).toEqual({ CardCode: ["C9"] });
   expect(decodeFilters({ unrelated: "x" }, POOL)).toBeNull();
+  // an option value the field no longer has is dropped
+  expect(decodeFilters({ Status: "draft,O" }, POOL)?.filterValues).toEqual({ Status: ["O"] });
+  expect(decodeFilters({ Status: "draft" }, POOL)).toBeNull();
 });
 
 test("a leading-zero key stays a string in the URL", () => {

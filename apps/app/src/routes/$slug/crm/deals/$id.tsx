@@ -177,9 +177,9 @@ function DealQuotations({ d, unlink }: {
           <header>
             <div>
               <Link onClick={() => void navigate(quotationLink(c))}>
-                {quotationName(t, { DocNum: c.docNum, DocDate: c.docDate })}
+                {quotationName(t, { DocNum: c.docNum })}
               </Link>
-              <Text className="confire-crm-muted">{[c.cardName, c.numAtCard].filter(Boolean).join(" · ")}</Text>
+              <Text className="confire-crm-muted">{c.cardName}</Text>
             </div>
             <div className="confire-crm-tags"><StepCell step={c.stepView} /></div>
             <Button design="Transparent" icon="disconnected" tooltip={t("CRM_UNLINK")} accessibleName={t("CRM_UNLINK")} disabled={unlink.isPending}
@@ -236,11 +236,11 @@ function LinkQuotationDialog({ dealId, onClose }: { dealId: string; onClose: () 
       <Form layout="S1 M1 L1 XL1">
         <FormItem labelContent={<Label required>{t("CRM_QUOTATION")}</Label>}>
           <ComboBox filter="None" loading={options.isFetching}
-            value={(() => { const o = options.data?.find((x) => x.id === picked); return o ? quotationName(t, { DocNum: o.docNum, DocDate: o.docDate }) : search; })()}
+            value={(() => { const o = options.data?.find((x) => x.id === picked); return o ? quotationName(t, { DocNum: o.docNum }) : search; })()}
             onInput={(e) => { setSearch(e.target.value); setPicked(""); }}
             onSelectionChange={(e) => setPicked((e.detail.item as HTMLElement | null)?.dataset.id ?? "")}>
             {(options.data ?? []).map((o) => (
-              <ComboBoxItem key={o.id} data-id={o.id} text={quotationName(t, { DocNum: o.docNum, DocDate: o.docDate })} additionalText={o.cardName ?? undefined} />
+              <ComboBoxItem key={o.id} data-id={o.id} text={quotationName(t, { DocNum: o.docNum })} additionalText={o.cardName ?? undefined} />
             ))}
           </ComboBox>
         </FormItem>

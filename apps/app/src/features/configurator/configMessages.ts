@@ -11,7 +11,7 @@ const labelOf = (model: ModelDef | undefined, key: string) =>
 
 type Lock = { text: string; detail: string };
 const lockText = (t: TextFn, k: string): Lock => ({ text: t(`CONFIG_LOCK_${k}`), detail: t(`CONFIG_LOCK_${k}_DETAIL`) });
-/** Why a block is read-only, in its quotation's step's words (quotations spec §5.4: only a draft is edited):
+/** Why a block is read-only, in its quotation's step's words (a posted quotation's is never edited):
  *  declined, quoted and out to the customer, accepted, else past the quote (SAP's documents hold it). */
 function lockOf(t: TextFn, s: StepInfo): Lock {
   if (s.outcome === "lost") return lockText(t, "LOST");

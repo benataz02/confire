@@ -34,7 +34,7 @@ describe("portal license", () => {
     expect(await refusal(call(portalRouter.company.get, undefined, s.on))).toBe("FORBIDDEN:portal");
     expect(await refusal(call(portalRouter.home.overview, undefined, s.on))).toBe("FORBIDDEN:portal");
     expect(await refusal(call(portalRouter.docs.metadata, { entity: "Orders" }, s.on))).toBe("FORBIDDEN:portal");
-    expect(await refusal(call(portalRouter.quotations.create, undefined, s.on))).toBe("FORBIDDEN:portal");
+    expect(await refusal(call(portalRouter.requests.create, undefined, s.on))).toBe("FORBIDDEN:portal");
     expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: false, configurator: false });
     expect(await refusal(call(portalRouter.onboarding.invitee, { id: ID }, s.on))).toBe("FORBIDDEN:portal");
   });
@@ -43,11 +43,11 @@ describe("portal license", () => {
     const s = await setup({ configuratorSince: null });
     expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: true, configurator: false });
     expect(await call(portalRouter.me, undefined, (await setup()).on)).toMatchObject({ available: true, configurator: true });
-    expect(await refusal(call(portalRouter.quotations.configure, { id: ID, modelId: ID, expectUpdatedAt: new Date() }, s.on))).toBe("FORBIDDEN:configurator");
+    expect(await refusal(call(portalRouter.requests.configure, { id: ID, modelId: ID, expectUpdatedAt: new Date() }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.blocks.get, { id: ID }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.models.list, undefined, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.quotations.steps, undefined, s.on))).toBe("OK");
-    expect(await refusal(call(portalRouter.quotations.create, undefined, s.on))).toBe("OK");
+    expect(await refusal(call(portalRouter.requests.create, undefined, s.on))).toBe("OK");
     expect(await refusal(call(portalRouter.docs.metadata, { entity: "Orders" }, s.on))).not.toContain("FORBIDDEN:");
   });
 
@@ -59,7 +59,7 @@ describe("portal license", () => {
     expect((await files.request(`/files/${s.slug}/${ID}`, { headers: { cookie: s.buyer.cookie } })).status).toBe(403);
 
     const c = await setup({ configuratorSince: null });
-    const { id } = await call(portalRouter.quotations.create, undefined, c.on);
+    const { id } = await call(portalRouter.requests.create, undefined, c.on);
     expect((await call(portalRouter.home.overview, undefined, c.on)).inquiries.map((i) => i.id)).toEqual([id]);
     expect(await refusal(call(portalRouter.home.pin, { id, pinned: true }, c.on))).toBe("OK");
   });
@@ -79,16 +79,16 @@ describe("portal license", () => {
     // An item the company ordered before: what a customer quotes without a configuration.
     (agent.store.Orders ??= []).push({ DocEntry: agent.store.Orders.length + 1, CardCode: s.company.cardCode, DocDate: new Date().toISOString().slice(0, 10),
       Cancelled: "tNO", DocumentLines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 5 }] });
-    const { id } = await call(portalRouter.quotations.create, undefined, s.on);
-    const v = await call(portalRouter.quotations.get, { id }, s.on);
-    const { updatedAt } = await call(portalRouter.quotations.patch, {
-      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt!),
+    const { id } = await call(portalRouter.requests.create, undefined, s.on);
+    const v = await call(portalRouter.requests.get, { id }, s.on);
+    const { updatedAt } = await call(portalRouter.requests.patch, {
+      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt),
     }, s.on);
-    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: updatedAt }, s.on);
+    await call(portalRouter.requests.submit, { id, expectUpdatedAt: updatedAt }, s.on);
     await setTestLicense(s.tenantId, { portalSince: null });
     await notificationsSettled();
     const before = new Set<unknown>(devOutbox);
-    await call(router.quotations.timeline.comment, { id, note: "Any questions?" }, { context: { headers: tenantHeaders(s.slug, admin.cookie) } });
+    await call(router.requests.timeline.comment, { id, note: "Any questions?", internal: false }, { context: { headers: tenantHeaders(s.slug, admin.cookie) } });
     await notificationsSettled();
     expect(devOutbox.filter((m) => !before.has(m) && m.to === s.buyer.email)).toHaveLength(0);
   });

@@ -9,7 +9,6 @@ import {
 } from "@confire/db/crm";
 import { assertStaff, createDeal } from "./deals.ts";
 import { t } from "../platform/i18n/index.ts";
-import { staffVisible } from "../lifecycle/lifecycle.ts";
 import { listedIn, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
 import { tenantCompany } from "../sap/b1.ts";
 
@@ -340,19 +339,16 @@ export async function companyDetail(tenantId: string, id: string, now = new Date
   };
 }
 
-/** A quotation as the deal page lists it: its step and the staff-side list fields (§5.1), a draft's customer
- *  reference off its header. */
+/** A quotation as the deal page lists it: its step and the staff-side list fields (§5.1). */
 const quotationCols = {
   id: quotation.id, step: quotation.step, fromPortal: quotation.fromPortal, docEntry: quotation.b1DocEntry, docNum: quotation.docNum,
-  cardCode: quotation.cardCode, cardName: quotation.cardName, numAtCard: sql<string | null>`${quotation.draft}->'header'->>'NumAtCard'`,
-  // A draft's date, its name until posted ("Draft · 6 Dec 2026").
-  docDate: sql<string | null>`${quotation.draft}->'header'->>'DocDate'`,
+  cardCode: quotation.cardCode, cardName: quotation.cardName,
   docTotal: sql<number | null>`${quotation.docTotal}::float8`, currency: quotation.currency, updatedAt: quotation.updatedAt,
 };
 const withStep = <T extends { step: string }>(rows: T[]) => rows.map((r) => ({ ...r, stepView: stepViewOf(r) }));
 
-/** The deal page: the deal, its pipeline, its company and people, its activities, and the quotations made for it
- *  — read under the staff rules (never a client's unsent draft), their step as the app keeps it. `quotations`:
+/** The deal page: the deal, its pipeline, its company and people, its activities, and the quotations made for it,
+ *  their step as the app keeps it. `quotations`:
  *  whether the caller may read SAP's Quotations (their list fields mirror SAP's); without, none are listed. */
 export async function dealDetail(tenantId: string, id: string, quotations: boolean, now = new Date()) {
   const [d] = await db.select().from(deal).where(and(eq(deal.id, id), eq(deal.tenantId, tenantId))).limit(1);
@@ -371,7 +367,7 @@ export async function dealDetail(tenantId: string, id: string, quotations: boole
     quotations
       ? tenantCompany(tenantId).then((sapCompany) => db.select(quotationCols).from(dealQuotation)
         .innerJoin(quotation, eq(quotation.id, dealQuotation.quotationId))
-        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), staffVisible, listedIn(sapCompany)))
+        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), listedIn(sapCompany)))
         .orderBy(desc(quotation.updatedAt)))
       : Promise.resolve([]),
     d.assigneeId ? db.select({ name: user.name }).from(user).where(eq(user.id, d.assigneeId)).limit(1) : Promise.resolve([]),
@@ -387,16 +383,14 @@ export async function dealDetail(tenantId: string, id: string, quotations: boole
   };
 }
 
-/** Quotations a deal could link: this tenant's, staff-visible, on no deal yet, by customer, number or reference —
- *  for the picker. */
+/** Quotations a deal could link: this tenant's, on no deal yet, by customer or number — for the picker. */
 export async function linkableQuotations(tenantId: string, search: string) {
   const q = search.trim();
   const like = `%${q}%`;
   return withStep(await db.select(quotationCols).from(quotation)
     .leftJoin(dealQuotation, eq(dealQuotation.quotationId, quotation.id))
-    .where(and(eq(quotation.tenantId, tenantId), staffVisible, listedIn(await tenantCompany(tenantId)), isNull(dealQuotation.dealId),
-      q ? or(sql`${quotation.cardName} ilike ${like}`, sql`${quotation.cardCode} ilike ${like}`, sql`${quotation.docNum}::text = ${q}`,
-        sql`${quotation.draft}->'header'->>'NumAtCard' ilike ${like}`) : undefined))
+    .where(and(eq(quotation.tenantId, tenantId), listedIn(await tenantCompany(tenantId)), isNull(dealQuotation.dealId),
+      q ? or(sql`${quotation.cardName} ilike ${like}`, sql`${quotation.cardCode} ilike ${like}`, sql`${quotation.docNum}::text = ${q}`) : undefined))
     .orderBy(desc(quotation.updatedAt)).limit(50));
 }
 

@@ -1,6 +1,7 @@
-import { validateForm } from "../views/validation.ts";
+import { isEmptyValue, validateForm } from "../views/validation.ts";
 import { sameState } from "../views/views.ts";
 import type { FormField, Row } from "../types.ts";
+import type { EntityConstraints } from "../views/metadata.ts";
 
 // A record's lifecycle as plain data: what the buffer, the baseline and the errors become on each
 // step. useObjectRecord runs it with React; the tests run it bare.
@@ -102,4 +103,38 @@ export function checkFields(
   validate: ((formData: Row) => RecordIssues) | undefined, fields: FormField[], formData: Row, opts: Parameters<typeof validateForm>[2],
 ): RecordIssues {
   return validate ? validate(formData) : { fields: validateForm(fields, formData, opts) };
+}
+
+/** What goes to the server: the writable fields that differ from the baseline. A cleared B1 text
+ *  field is sent as "" (B1 keeps a value it is sent null for); a create skips what was never filled.
+ *  Changed lines go whole: a new line without its empty cells (one never filled goes entirely), an
+ *  existing B1 line (its `LineNum`) as `{ LineNum, ...its changed cells }`, a cleared one as null
+ *  (the server knows its type); a line left out is deleted (document-lines-edit spec §6.1). A record
+ *  without metadata sends every changed key. */
+export function recordDiff(formData: Row, baseline: Row, o: { fields?: EntityConstraints["fields"]; locked: ReadonlySet<string>; isNew: boolean }): Row {
+  const { fields, locked, isNew } = o;
+  const writable = (key: string) => {
+    if (locked.has(key)) return false;
+    if (!fields) return true;
+    const m = fields[key];
+    return !!(isNew ? m?.Editable || m?.Required : m?.Editable);
+  };
+  const out: Row = {};
+  for (const [k, v] of Object.entries(formData)) {
+    if (!writable(k) || sameState(v, baseline[k])) continue;
+    if (isNew && isEmptyValue(v)) continue;
+    if (fields && Array.isArray(v)) {
+      const was = new Map(((Array.isArray(baseline[k]) ? baseline[k] : []) as Row[])
+        .flatMap((l) => (l.LineNum === undefined || l.LineNum === null ? [] : [[l.LineNum, l] as const])));
+      out[k] = (v as Row[])
+        .map((line) => {
+          const b = isNew ? undefined : was.get(line.LineNum as string | number);
+          if (!b) return Object.fromEntries(Object.entries(line).filter(([c, x]) => !c.startsWith("#") && !isEmptyValue(x)));
+          return { LineNum: line.LineNum, ...Object.fromEntries(Object.entries(line).filter(([c, x]) => !c.startsWith("#") && !sameState(x, b[c]))) };
+        })
+        .filter((line) => Object.keys(line).length);
+    }
+    else out[k] = v === null && fields?.[k]?.Type === "string" ? "" : v;
+  }
+  return out;
 }

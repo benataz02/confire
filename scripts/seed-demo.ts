@@ -23,7 +23,7 @@ import { auth } from "../apps/server/src/platform/auth.ts";
 import { encryptSecret } from "../apps/server/src/platform/crypto.ts";
 import { fill, put } from "../apps/server/src/sap/sap-cache.ts";
 import { addPortalMember } from "../apps/server/src/portal/members.ts";
-import { addComment, addFile, enterFixed, listFieldsOf } from "../apps/server/src/lifecycle/lifecycle.ts";
+import { addComment, addFile, adoptPosted, enterFixed, inputsOf, listFieldsOf } from "../apps/server/src/lifecycle/lifecycle.ts";
 import { appendMessages, newThread } from "../apps/server/src/assistant/threads.ts";
 import { notificationsSettled } from "../apps/server/src/notifications/notify.ts";
 import { router } from "../apps/server/src/orpc/router.ts";
@@ -146,8 +146,8 @@ async function main(): Promise<void> {
   await db.transaction((tx) => addPortalMember(tx, { tenantId, cardCode: CUSTOMER.cardCode, userId: portal.userId, role: "owner" }));
   const client = { userId: portal.userId, side: "external" as const, cardCode: CUSTOMER.cardCode };
 
-  // The customer's quotations, drafted and sent in the portal, then posted — `enterFixed` as post.ts calls it,
-  // minus the SAP post this workspace has no agent for — and one taken on to an order.
+  // The customer's requests, drafted and sent in the portal, then posted — `adoptPosted` as post.ts calls it, minus
+  // the SAP post this workspace has no agent for — and one taken on to an order.
   const POSTED = [
     { name: "Line 3 conveyors", set: { length: 12, belt: 800, motor: 5.5 }, docEntry: 10482, ordered: false },
     { name: "Spare drives 2027", set: { length: 8, belt: 500, motor: 4 }, docEntry: 10455, ordered: true },
@@ -159,24 +159,22 @@ async function main(): Promise<void> {
       .where(and(eq(quotation.tenantId, tenantId), eq(quotation.b1DocEntry, r.docEntry))).limit(1))[0]?.id;
     const made = !id;
     if (!id) {
-      id = (await call(portalRouter.quotations.create, undefined, asClient)).id;
-      const at = async () => new Date((await call(portalRouter.quotations.get, { id: id! }, asClient)).updatedAt!);
-      const { configId: cid } = await call(portalRouter.quotations.configure, { id, expectUpdatedAt: await at(), modelId }, asClient);
+      const requestId = (await call(portalRouter.requests.create, undefined, asClient)).id;
+      const at = async () => new Date((await call(portalRouter.requests.get, { id: requestId }, asClient)).updatedAt);
+      const { configId: cid } = await call(portalRouter.requests.configure, { id: requestId, expectUpdatedAt: await at(), modelId }, asClient);
       await call(portalRouter.blocks.calculate, { id: cid, set: r.set }, asClient);
-      await call(portalRouter.quotations.submit, { id, expectUpdatedAt: await at() }, asClient);
-      const [block] = await db.select({ candidates: configuration.candidates }).from(configuration).where(eq(configuration.id, cid));
+      await call(portalRouter.requests.submit, { id: requestId, expectUpdatedAt: await at() }, asClient);
+      const [block] = await db.select().from(configuration).where(eq(configuration.id, cid));
       const value = block!.candidates[0]?.perBatch[0]?.outputs.batchTotal ?? 0;
-      await enterFixed(tenantId, id, "quoted",
-        { docEntry: r.docEntry, docNum: r.docEntry, value, company: COMPANY_DB },
-        staff.userId,
-        { draft: null, b1DocEntry: r.docEntry, b1Company: COMPANY_DB, quotedAt: new Date(),
-          ...listFieldsOf({ CardCode: CUSTOMER.cardCode, CardName: CUSTOMER.cardName, DocNum: r.docEntry, DocTotal: value, DocCurrency: "EUR" }) });
+      id = await adoptPosted(tenantId, COMPANY_DB, r.docEntry,
+        listFieldsOf({ CardCode: CUSTOMER.cardCode, CardName: CUSTOMER.cardName, DocNum: r.docEntry, DocTotal: value, DocCurrency: "EUR" }),
+        staff.userId, { quoted: { docNum: r.docEntry, value, inputs: { [cid]: inputsOf(block!) } }, requestId });
       if (r.ordered) {
         await enterFixed(tenantId, id, "ordered", { entity: "Orders", docEntry: 5120, docNum: 5120, docDate: "2026-11-05", company: COMPANY_DB }, staff.userId);
       } else {
         // The customer's own, proven theirs as the portal proves it: SAP's CardCode (here the seed's word for it).
-        await addComment(tenantId, id, client, "Could the frames be galvanised instead of stainless?", false, CUSTOMER.cardCode);
-        await addFile(tenantId, id, client, { name: "Hall 2 layout.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4\n%illustrative\n") }, false, CUSTOMER.cardCode);
+        await addComment(tenantId, { quotationId: id }, client, "Could the frames be galvanised instead of stainless?", false, CUSTOMER.cardCode);
+        await addFile(tenantId, { quotationId: id }, client, { name: "Hall 2 layout.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4\n%illustrative\n") }, false, CUSTOMER.cardCode);
       }
     }
     ids[r.name] = id;

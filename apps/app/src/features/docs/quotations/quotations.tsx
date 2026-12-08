@@ -11,27 +11,23 @@ import { documentFeature, MINE_FILTER } from "../documents.tsx";
 import { localizeFeature, type AdminText } from "../localize.ts";
 
 // The Quotations feature, declared (configure-lines spec §5.2, §5.3) as documents.tsx declares SAP's: the Sales
-// Quotations document feature with Confire's columns on its list (the step, from the portal) — one list for portal
-// drafts and SAP's alike, whose views stay `b1:Quotations`'s — and the create form's sections (QuotationCreate.tsx):
-// SAP's general and lines, whose grid gets Configure, and the timeline, a portal customer's draft's only. A posted
-// quotation is SAP's: documents.tsx's own page (Print, Copy to, Duplicate, Close).
+// Quotations document feature with Confire's columns on its list (the step, from the portal), whose views stay
+// `b1:Quotations`'s — and the create form's sections (QuotationCreate.tsx): SAP's general and lines, whose grid gets
+// Configure, and the timeline, a customer's request's only. A posted quotation is SAP's: documents.tsx's own page
+// (Print, Copy to, Duplicate, Close).
 
 /** Every step a page may show, Beas' too (the server answers which apply). */
 const LC = lifecycleOf({ beas: true });
 
-function useInvalidate() {
-  const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: orpc.quotations.key() });
-}
-
-/** The conversation with a portal customer; a refused comment or file a message box. */
+/** The conversation with the customer on its request; a refused comment or file a message box. */
 function Timeline({ ctx }: { ctx: FormContext }) {
   const ui = useUiI18n();
-  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  const invalidate = () => qc.invalidateQueries({ queryKey: orpc.requests.key() });
   const currency = useCurrency();
-  const id = String(ctx.formData.id);
-  const events = useQuery(orpc.quotations.timeline.list.queryOptions({ input: { id } }));
-  const comment = useMutation(orpc.quotations.timeline.comment.mutationOptions({ onSuccess: () => void invalidate() }));
+  const id = String(ctx.formData.requestId);
+  const events = useQuery(orpc.requests.timeline.list.queryOptions({ input: { id } }));
+  const comment = useMutation(orpc.requests.timeline.comment.mutationOptions({ onSuccess: () => void invalidate() }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
       <QuotationTimeline side="internal" currency={currency} lifecycle={LC} events={events.data?.events} loading={events.isPending} />
@@ -39,7 +35,7 @@ function Timeline({ ctx }: { ctx: FormContext }) {
         <TimelineComposer side="internal"
           onError={(m) => void (m && errorBox({ title: ui.getText("UI_COMMENT_REFUSED"), message: m }))}
           onComment={(note, internal) => comment.mutateAsync({ id, note, internal })}
-          onUpload={(file, internal) => uploadFile(id, file, internal).then(() => invalidate())} />
+          onUpload={(file, internal) => uploadFile({ requestId: id }, file, internal).then(() => invalidate())} />
       </div>
     </div>
   );
@@ -57,8 +53,8 @@ export function quotationsFeature(t: AdminText, ui: (key: string) => string): En
   const at = base.list.columns.findIndex((c) => c.key === "DocumentStatus");
   const sections: Section[] = [
     ...base.detail.sections,
-    // A portal customer's draft only (quotations.get's `onPortal`): a conversation needs someone there.
-    { id: "timeline", label: t("QUOTATION_SECTION_TIMELINE"), visible: (r) => r.OnPortal === true && !!r.id },
+    // A customer's request only: a conversation needs someone there.
+    { id: "timeline", label: t("QUOTATION_SECTION_TIMELINE"), visible: (r) => typeof r.requestId === "string" },
   ];
   const f: EntityFeature = {
     ...base,

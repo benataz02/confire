@@ -5,7 +5,7 @@ import {
 } from "@confire/config-engine";
 import type { ConfigCandidate } from "@confire/db";
 import { pickOf } from "@confire/db/draft-lines";
-import { batchesOf, blocksCalculation, linesOf, liveProject, type LiveProject } from "./config-project.ts";
+import { batchesOf, blocksCalculation, linesOf, liveProject, type EditBuffer, type LiveProject } from "./config-project.ts";
 import { pricedOf } from "./config-quote.ts";
 import { priceListOf, type PriceState } from "./price-list.ts";
 import type { RowCache } from "./lookups.ts";
@@ -123,7 +123,7 @@ function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" |
 
   return {
     project: {
-      id: row.id, quotationId: row.quotationId, name: row.name, modelId: row.modelId,
+      id: row.id, quotationId: row.quotationId, requestId: row.requestId, name: row.name, modelId: row.modelId,
       entries: row.entries, batches: row.batches, tables: row.tables, sources: row.sources, selection: row.selection,
       calculatedAt: row.calculatedAt, updatedAt: row.updatedAt,
     },
@@ -169,8 +169,9 @@ function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" |
   };
 }
 
-/** A staff read: the live project (refreshed when stale and writable), composed. */
-export async function configView(tenantId: string, where: SQL, cache?: RowCache) {
-  const live = await liveProject(tenantId, where, "internal", cache);
+/** A staff read: the live project (refreshed when stale and writable), composed. `preview`: an edit laid over it,
+ *  calculated in memory, nothing written. */
+export async function configView(tenantId: string, where: SQL, cache?: RowCache, preview?: EditBuffer) {
+  const live = await liveProject(tenantId, where, "internal", cache, preview);
   return { live, view: composeView(live) };
 }

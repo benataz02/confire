@@ -186,11 +186,16 @@ export type Group = { id: string; label?: string; fields: FormField[] };
 export type SectionTable = {
   key: string;
   columns: ListColumn[];
-  fixedRows?: boolean;
+  fixedRows?: boolean | ((record: Row) => boolean);
   /** what Add line starts with; default an empty line */
   newRow?: (rows: Row[]) => Row;
+  /** an existing record's line that stays read-only and is never deleted, judged on the record as last saved
+   *  (`baseline`): an edit on screen never locks a line */
+  rowLocked?: (row: Row, baseline: Row) => boolean;
   /** runs on every edit of the lines, as a field's `onChange` does: what it returns is merged in */
   onChange?: (rows: Row[], formData: Row, previous: Row) => Row | void;
+  /** drawn under the grid, in its card: a SAP document's totals */
+  footer?: (ctx: FormContext) => ReactNode;
 };
 
 /** One block of a section: a form (fields, groups) or a grid. UI5: only where a section has two

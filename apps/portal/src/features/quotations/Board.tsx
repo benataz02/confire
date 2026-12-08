@@ -13,16 +13,15 @@ import { useI18n } from "../../i18n.ts";
 import { quotationTitle } from "./quotation.ts";
 
 // The quotations as a board, behind `?view=board` as on the staff list: the company's quotations Confire has a side
-// of (its drafts, and the posted ones SAP proves are its own — quotations.board), a column per step of the one
-// lifecycle, declined last. Read-only: a customer's moves (submit, withdraw, accept, ask for changes) have their
-// gates and notes on the quotation page; a card opens it.
+// of (those SAP proves are its own — quotations.board), a column per step of the one lifecycle, declined last.
+// Read-only: a customer's answers have their gates and notes on the quotation page; a card opens it.
 // ponytail: the board ignores the list's filters and search (quotations.board takes none); give the procedure
 // the list's query if a company's board grows past a glance.
 
 export function Board({ title, toggle, onProblem }: {
   title: string;
   toggle: ReactElement;
-  /** a failed read, or SAP not answering (only drafts shown): the list reports it */
+  /** a failed read, or SAP not answering: the list reports it */
   onProblem: (problem: Error | null) => void;
 }) {
   const i18n = useI18n();
@@ -31,7 +30,7 @@ export function Board({ title, toggle, onProblem }: {
   const navigate = useNavigate({ from: "/$slug" });
   const me = useQuery(meQuery).data;
   const board = useQuery(orpc.quotations.board.queryOptions());
-  const problem = board.error ?? (board.data?.sapUnavailable ? new Error(t("PORTAL_QUOTATIONS_SAP_DOWN", me?.tenant.name ?? "")) : null);
+  const problem = board.error ?? (board.data?.sapUnavailable ? new Error(t("PORTAL_HOME_SAP_DOWN", me?.tenant.name ?? "", "SAP")) : null);
   const problemText = problem?.message ?? null;
   useEffect(() => onProblem(problem), [problemText]); // eslint-disable-line react-hooks/exhaustive-deps
   const lifecycle = lifecycleOf({ beas: board.data?.beas ?? false });
@@ -68,10 +67,9 @@ export function Board({ title, toggle, onProblem }: {
                     <Card key={c.QuotationId} accessibleName={name}>
                       <div className="confire-board-card confire-board-card-body" style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                         <button type="button" className="confire-board-card-open"
-                          onClick={() => void navigate({ to: "/$slug/quotations/$id", params: { id: c.QuotationId } })}>
+                          onClick={() => void navigate({ to: "/$slug/Quotations/$docEntry", params: { docEntry: String(c.DocEntry) } })}>
                           {name}
                         </button>
-                        {c.NumAtCard ? <span className="confire-board-small">{c.NumAtCard}</span> : null}
                         <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
                           <span className="confire-board-small">{c.DocTotal === null ? "" : money(c.DocTotal, c.DocCurrency || me?.currency || undefined)}</span>
                           <span className="confire-board-small">{formatDate(c.updatedAt, "dayMonth")}</span>

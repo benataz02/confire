@@ -4,7 +4,7 @@
 // The server's lifecycle.ts is the only writer; lifecycle-sql.ts mirrors these rules in SQL by mapping every
 // step through them.
 
-export type StepKey = "draft" | "quoted" | "accepted" | "ordered" | "in_production" | "delivered" | "invoiced"
+export type StepKey = "quoted" | "accepted" | "ordered" | "in_production" | "delivered" | "invoiced"
   | "reclamation" | "declined";
 export type FixedStepKey = "quoted" | "ordered" | "in_production" | "delivered" | "invoiced" | "reclamation";
 export type Turn = "staff" | "client";
@@ -33,10 +33,8 @@ const fixed = (key: FixedStepKey, turn: Turn = "staff"): Step =>
   ({ key, turn, outcome: FIXED.get(key)!.outcome, fixed: FIXED.get(key)!.needs });
 
 export const LIFECYCLE: readonly Step[] = [
-  // every quotation not posted to SAP, and only those: nothing comes back to it. The customer's while
-  // client_private (canEdit), staff's otherwise
-  custom("draft"),
-  // posted: a portal customer's quotation waits for its answer
+  // posted, where every quotation starts: a portal customer's waits for its answer (a request before it is
+  // posted is not a quotation: canSubmit and the rest below)
   fixed("quoted", "client"),
   custom("accepted"),
   fixed("ordered"), fixed("in_production"), fixed("delivered"), fixed("invoiced"), fixed("reclamation"),
@@ -60,46 +58,53 @@ export function stepInfo(lc: Lifecycle, key: string): StepInfo | null {
 /** What a quotation needs to be judged: where it is and how it got there. */
 export type QuotationState = {
   step: string;
-  /** the customer's own unsent draft, which staff never see */
-  clientPrivate: boolean;
-  /** a portal customer made it */
+  /** posted from a portal customer's request */
   fromPortal: boolean;
-  /** it is in SAP */
-  posted: boolean;
   /** the move that entered the current step; null for the creation */
   entered: { by: "staff" | "client" | "sap"; from: string } | null;
-  /** the customer's last Submit; null if never. `since`: something happened after it (an event, an edit) —
-   *  a Withdraw is only for a submit nothing has followed */
-  submitted: { since: boolean } | null;
 };
 
 /** A SAP quotation Confire has no side of yet, as the rules judge it: at `quoted`, where its side starts. */
-export const SAP_MADE: QuotationState = { step: "quoted", clientPrivate: false, fromPortal: false, posted: true, entered: null, submitted: null };
+export const SAP_MADE: QuotationState = { step: "quoted", fromPortal: false, entered: null };
 
-/** Every move `actor` may make — the only steps a person moves a quotation to; SAP's documents move the rest, and
- *  nothing goes back to draft. Answers apply to a portal customer's quotation alone: once quoted, it is accepted
- *  or declined — by the customer in the portal, or by staff recording the answer — and staff decline a draft the
- *  customer sent that they will not quote. Accepting is final. */
-export const movesFor = (lc: Lifecycle, s: QuotationState, actor: Turn): StepKey[] => {
+/** Every move `actor` may make — the only steps a person moves a quotation to; SAP's documents move the rest.
+ *  Answers apply to a portal customer's quotation alone: once quoted, it is accepted or declined — by the customer
+ *  in the portal, or by staff recording the answer. Accepting is final. */
+export const movesFor = (lc: Lifecycle, s: QuotationState, _actor: Turn): StepKey[] => {
   const active = (k: string) => lc.steps.some((x) => x.key === k);
-  if (!s.fromPortal || !active(s.step)) return [];
-  const to: StepKey[] = s.step === "quoted" ? ["accepted", "declined"]
-    : s.step === "draft" && actor === "staff" && !s.clientPrivate ? ["declined"]
-    : [];
-  return to.filter(active);
+  if (!s.fromPortal || s.step !== "quoted" || !active(s.step)) return [];
+  return (["accepted", "declined"] as const).filter(active);
 };
 
 /** A person's move as a yes/no. Fixed steps are never a target here: lifecycle.ts enterFixed is their way in. */
 export const allowedMove = (lc: Lifecycle, s: QuotationState, actor: Turn, to: string): boolean =>
   movesFor(lc, s, actor).some((m) => m === to);
 
-/** The customer sends its private draft to the supplier. */
-export const canSubmit = (s: QuotationState, actor: Turn): boolean =>
-  actor === "client" && s.step === "draft" && s.clientPrivate;
+// --- the request: a portal customer's quotation before SAP (spec 2026-12-08-requests-design.md) -----------
 
-/** The customer takes its sent draft back while nothing has happened since its submit. */
-export const canWithdraw = (s: QuotationState, actor: Turn): boolean =>
-  actor === "client" && s.step === "draft" && !s.clientPrivate && s.fromPortal && !s.posted && s.submitted?.since === false;
+/** `private`: the customer's, unsent, which staff never see; `submitted`: staff's to post or decline; `declined`. */
+export const REQUEST_STATUSES = ["private", "submitted", "declined"] as const;
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+/** A request as its rules judge it. `submitted.since`: something happened after the last Submit (an event, an
+ *  edit) — a Withdraw is only for a submit nothing has followed. */
+export type RequestState = { status: RequestStatus; submitted: { since: boolean } | null };
+
+/** Whose a request's configurations are to write: the customer's while private, staff's once sent (they configure
+ *  its lines as they post it). Its header and lines only ever the customer's (requests.ts). */
+export const canEditRequest = (status: RequestStatus, actor: Turn): boolean =>
+  actor === "client" ? status === "private" : status === "submitted";
+/** The customer sends its private request to the supplier. */
+export const canSubmit = (status: RequestStatus, actor: Turn): boolean => actor === "client" && status === "private";
+/** The customer takes its sent request back while nothing has happened since its submit. */
+export const canWithdraw = (s: RequestState, actor: Turn): boolean =>
+  actor === "client" && s.status === "submitted" && s.submitted?.since === false;
+/** Staff will not quote what the customer sent. */
+export const canDecline = (status: RequestStatus, actor: Turn): boolean => actor === "staff" && status === "submitted";
+/** A request's status as every list, card and page draws it: a step tag (`UI_STEP_<STATUS>`), its own colours. */
+export const requestStepView = (status: string): { key: string; state: StepState; color: StepColor } => ({
+  key: status, color: status === "declined" ? 17 : status === "submitted" ? 9 : 10,
+  state: status === "declined" ? "Negative" : status === "submitted" ? "Information" : "None",
+});
 
 /**
  * Rule 1: where a document takes a quotation standing on `step` — `key` is the fixed step the documents
@@ -124,19 +129,12 @@ export function fixedTarget(lc: Lifecycle, step: string, key: FixedStepKey | { d
   return target.key;
 }
 
-/** Rule 4: editing a quotation — only its draft (the one custom step before `quoted`): the customer's while
- *  private, staff's otherwise. Posting happens only from where staff may edit. */
-export function canEdit(lc: Lifecycle, s: Pick<QuotationState, "step" | "clientPrivate">, actor: Turn): boolean {
-  const cur = stepInfo(lc, s.step);
-  return !!cur && !cur.fixed && cur.index < lc.steps.findIndex((x) => x.fixed) && actor === (s.clientPrivate ? "client" : "staff");
-}
-
 export type StepState = "None" | "Negative" | "Critical" | "Positive" | "Information";
 
 /** A step's colour state, in every list and page of both apps. The order of the checks is the rule. */
 export function stepState(lc: Lifecycle, step: string): StepState {
   const s = stepInfo(lc, step);
-  if (!s || s.index === 0) return "None";
+  if (!s) return "None";
   if (s.outcome === "lost") return "Negative";
   if (s.key === "reclamation") return "Critical";
   if (s.outcome === "won" || s.fixed) return "Positive";
@@ -146,7 +144,7 @@ export function stepState(lc: Lifecycle, step: string): StepState {
 /** UI5's 20 indication colours (1–10 Set1, 11–20 Set2), one per step, none shared. */
 export type StepColor = number;
 const COLOR: Record<StepKey, StepColor> = {
-  draft: 10, quoted: 5, accepted: 8, ordered: 6, in_production: 7, delivered: 4, invoiced: 14, reclamation: 2, declined: 17,
+  quoted: 5, accepted: 8, ordered: 6, in_production: 7, delivered: 4, invoiced: 14, reclamation: 2, declined: 17,
 };
 
 /** A step's own colour (the tag's), apart from its state. An unknown key (an old step) is grey-blue. */

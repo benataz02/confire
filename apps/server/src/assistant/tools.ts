@@ -13,6 +13,7 @@ import { configsRouter } from "../configurator/router.ts";
 import { entitiesRouter } from "../entities/router.ts";
 import { b1Router, type ManyProposal, type Proposal } from "../entities/b1-router.ts";
 import { quotationsRouter } from "../quotations/router.ts";
+import { requestsRouter } from "../requests/router.ts";
 import { PostZ as PostInputZ } from "../quotations/post.ts";
 import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
 import { TENANT_HEADER } from "../platform/tenant.ts";
@@ -260,13 +261,16 @@ const slimGet = (out: unknown) => {
 };
 
 /** The quotation's procedures as tools, the same in the chat and over MCP: the list (capped, its total
- *  counted), one quotation, and its history. A quotation is made by posting it (post_quotation). */
-function quotationTools(ctx: CtxOf): Record<"quotations_rows" | "quotations_get" | "timeline_list", AnyServerTool> {
+ *  counted), one quotation, and its history; the customers' requests, listed and read. A quotation is made by
+ *  posting it (post_quotation), a request's too. */
+function quotationTools(ctx: CtxOf): Record<"quotations_rows" | "quotations_get" | "timeline_list" | "requests_rows" | "requests_get", AnyServerTool> {
   const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
   return {
     quotations_rows: t("quotations.rows", quotationsRouter.rows, { cap: true, prepare: (i) => ({ ...i, count: true }) }),
     quotations_get: t("quotations.get", quotationsRouter.get),
     timeline_list: t("quotations.timeline.list", quotationsRouter.timeline.list, { name: "timeline_list" }),
+    requests_rows: t("requests.rows", requestsRouter.rows, { cap: true }),
+    requests_get: t("requests.get", requestsRouter.get),
   };
 }
 
@@ -289,9 +293,9 @@ function createTool(ctx: ToolCtx): AnyServerTool {
 }
 
 /** post_quotation's input: the quotation to post, as SAP's create form holds it. Its command id is the server's. */
-const PostZ = PostInputZ.pick({ header: true, lines: true, quotationId: true, dealId: true });
+const PostZ = PostInputZ.pick({ header: true, lines: true, requestId: true, dealId: true });
 type PostArgs = z.infer<typeof PostZ>;
-const POST_GIST = "Post a quotation to SAP as a Sales Quotation: its header (SAP's field names, CardCode required) and its lines (SAP DocumentLine fields). A configured line is on its model's quote item and tagged `U_CF_Config` with its configuration (configs_create), its lines exactly the configuration's (configs_get's `lines`): Confire prices it and adds its alternative lines; a plain line is an SAP item with its quantity. `quotationId` posts a portal customer's draft (its lines as quotations_get reads them). A posted quotation is changed from its page, not here. It never mails the customer.";
+const POST_GIST = "Post a quotation to SAP as a Sales Quotation: its header (SAP's field names, CardCode required) and its lines (SAP DocumentLine fields). A configured line is on its model's quote item and tagged `U_CF_Config` with its configuration (configs_create), its lines exactly the configuration's (configs_get's `lines`): Confire prices it and adds its alternative lines; a plain line is an SAP item with its quantity. `requestId` posts a portal customer's request (its header and lines as requests_get reads them). A posted quotation is changed from its page, not here. It never mails the customer.";
 
 /** Why a quotation cannot be posted from here, or null when it can: before any proposal or confirmation,
  *  so the user never confirms a post SAP would refuse. */
@@ -303,14 +307,14 @@ function notPostable(a: PostArgs): { posted: false; note: string } | null {
 
 /** The lines as the post would price them, through the caller's own fence (quotations.priceLines). */
 const pricedFor = async (context: ReturnType<typeof contextOf>, a: PostArgs): Promise<DocLine[]> =>
-  (await call(quotationsRouter.priceLines, { lines: a.lines, ...(a.quotationId ? { quotationId: a.quotationId } : {}) }, { context })).lines;
+  (await call(quotationsRouter.priceLines, { lines: a.lines, ...(a.requestId ? { requestId: a.requestId } : {}) }, { context })).lines;
 
 /** A post the user confirms: what the panel's card shows and posts with `quotations.post` and this `commandId` —
  *  a retry of the same proposal never makes a second SAP document. */
-type QuotationProposal = { op: "post_quotation"; commandId: string; header: QuotationHeader; lines: DocLine[]; quotationId?: string; dealId?: string; title: string; message: string };
+type QuotationProposal = { op: "post_quotation"; commandId: string; header: QuotationHeader; lines: DocLine[]; requestId?: string; dealId?: string; title: string; message: string };
 
 /** post_quotation in the chat (b1-tools spec §5.3's rule, for a quotation): a proposal the user posts with a
- *  click, unless auto mode is on — and never auto for a portal customer's draft, whose content is the client's. */
+ *  click, unless auto mode is on — and never auto for a portal customer's request, whose content is the client's. */
 function chatPost(ctx: ToolCtx): AnyServerTool {
   return toolDefinition({ name: "post_quotation", description: POST_GIST, inputSchema: PostZ }).server(async (args) => run(async () => {
     const a = args as PostArgs;
@@ -318,7 +322,7 @@ function chatPost(ctx: ToolCtx): AnyServerTool {
     if (no) return no;
     const context = contextOf(ctx);
     const commandId = crypto.randomUUID();
-    const auto = !a.quotationId && await autoWrite(
+    const auto = !a.requestId && await autoWrite(
       { tenantId: ctx.tenantId, userId: ctx.userId, assistantThreadId: ctx.thread.id, assistantClientContent: ctx.taint.client },
       { target: "Quotations" },
     );
@@ -367,6 +371,7 @@ export function procedureOf(name: string): AnyProcedure | undefined {
     configs_similar: configsRouter.similar, configs_select: configsRouter.select, configs_models: configsRouter.models,
     configs_create: configsRouter.create,
     quotations_rows: quotationsRouter.rows, quotations_get: quotationsRouter.get,
+    requests_rows: requestsRouter.rows, requests_get: requestsRouter.get,
     post_quotation: quotationsRouter.post, timeline_list: quotationsRouter.timeline.list,
     home_overview: homeRouter.overview, entities_rows: entitiesRouter.rows, report_set: reportsRouter.set,
     beas_schema: b1Router.beasSchema, beas_read: b1Router.beasRead,
@@ -467,6 +472,8 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
     q.quotations_rows,
     q.quotations_get,
     q.timeline_list,
+    q.requests_rows,
+    q.requests_get,
     t("configs.models", configsRouter.models),
     t("configs.create", configsRouter.create),
     t("configs.get", configsRouter.get, { slim: slimGet }),
@@ -491,7 +498,7 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
 
 /** The names mcpTools registers: the MCP surface, which the tests hold to exactly. */
 export const MCP_TOOL_NAMES = [
-  "quotations_rows", "quotations_get", "timeline_list",
+  "quotations_rows", "quotations_get", "timeline_list", "requests_rows", "requests_get",
   "configs_models", "configs_create", "configs_get", "configs_calculate", "configs_queryPage", "configs_similar", "configs_select",
   "home_overview", "entities_rows",
   "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
@@ -523,7 +530,7 @@ const ADDS: Hints = { readOnlyHint: false, destructiveHint: false, idempotentHin
 const EDITS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 const POSTS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 const HINTS: Record<McpToolName, Hints> = {
-  quotations_rows: READS, quotations_get: READS, timeline_list: READS,
+  quotations_rows: READS, quotations_get: READS, timeline_list: READS, requests_rows: READS, requests_get: READS,
   configs_models: READS, configs_get: READS, configs_queryPage: READS, configs_similar: READS,
   home_overview: READS, entities_rows: READS,
   b1_find: READS, b1_schema: READS, beas_schema: READS, b1_read: READS, beas_read: READS,
@@ -564,7 +571,7 @@ export function manyMessage(p: ManyProposal): string {
 /** The header fields a confirmation names, besides the customer. */
 const SHOWN_HEADER = ["NumAtCard", "DocDate", "DocDueDate", "DocCurrency", "SalesPersonCode", "Comments"] as const;
 
-/** A draft as it will post, built from its view, never from the AI's words: the customer, the header, every
+/** A quotation as it will post, built from its view, never from the AI's words: the customer, the header, every
  *  line — each configured product's lines under its name. An empty price is SAP's, set on post. */
 function quotationMessage(h: QuotationHeader, lines: DocLine[]): string {
   const price = (p: unknown) => (typeof p === "number" ? shown(p) : "SAP's price");
@@ -611,7 +618,7 @@ export async function confirmed(toolCall: unknown, message: string, notes: Confi
 /** What a confirmation showed, by caller and arguments, for a few minutes. Spec 2026 elicitation runs the
  *  tool again with the answer, and a run again would find other records and values than the user read: the
  *  accept posts exactly what was shown — a bulk write's proposal, whose ETags catch a record changed since; a
- *  quotation's commandId, which a draft changed since no longer matches.
+ *  quotation's commandId, which a request changed since no longer matches.
  *  ponytail: in memory — one staff process holds the MCP sessions (mcp.ts); share it if that changes. */
 const shownBefore = new Map<string, { at: number; value: unknown }>();
 const SHOWN_MS = 10 * 60_000;

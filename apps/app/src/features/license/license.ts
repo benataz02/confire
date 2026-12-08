@@ -9,7 +9,7 @@ export const licensed = (l: ShellLicense | undefined, need: ShellNeed): boolean 
 /** The pages an add-on brings, by path (the shell's nav, the home's tiles): without it their read is refused.
  *  Quotations are base (quotations spec §5.9); only their configured blocks need the Configurator. */
 const PAGE_NEEDS: Record<string, ShellNeed> = {
-  "/models": "configurator", "/masterdata": "configurator", "/portal/invitations": "portal",
+  "/models": "configurator", "/masterdata": "configurator", "/portal/invitations": "portal", "/Requests": "portal",
 };
 export const pageAllowed = (to: string | undefined, l: ShellLicense | undefined): boolean =>
   !to || !PAGE_NEEDS[to] || licensed(l, PAGE_NEEDS[to]);

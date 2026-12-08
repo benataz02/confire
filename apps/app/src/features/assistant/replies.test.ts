@@ -32,7 +32,7 @@ test("a quoted configuration never offers 'Prepare the quotation'", () => {
 
 test("never more than 4; general pages have their own; no view yet, nothing page-specific", () => {
   expect(nextReplies({ kind: "configure", view: view({ missing: [{}], rows: [{}, {}], pick: 0 }) }, t).length).toBeLessThanOrEqual(4);
-  expect(nextReplies({ kind: "general" }, t)).toEqual(["ASSISTANT_REPLY_WAITING", "ASSISTANT_REPLY_DRAFTS"]);
+  expect(nextReplies({ kind: "general" }, t)).toEqual(["ASSISTANT_REPLY_WAITING", "ASSISTANT_REPLY_REQUESTS"]);
   expect(nextReplies({ kind: "configure" }, t)).toEqual(["ASSISTANT_REPLY_SIMILAR"]);
   expect(nextReplies({ kind: "model" }, t)).toEqual([]);
 });

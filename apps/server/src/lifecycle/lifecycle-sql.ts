@@ -1,4 +1,4 @@
-import { eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import {
   LIFECYCLE, lifecycleOf, quotation, stepColor, stepInfo, stepState,
   type Lifecycle, type StepColor, type StepKey, type StepState,
@@ -9,10 +9,9 @@ import {
 // never disagree with what the page shows from the same rule. Each step is judged on the lifecycle with Beas on:
 // no rule's answer for a step depends on whether the Beas steps are active, so one CASE serves every workspace.
 
-/** The quotations Confire lists — the board, the home figures, a deal's, a report's: drafts, and sides posted in
- *  `company`, the agent's (a DocEntry means nothing in another). With no company named, drafts only. */
-export const listedIn = (company: string | null): SQL =>
-  company ? or(isNotNull(quotation.draft), eq(quotation.b1Company, company))! : isNotNull(quotation.draft);
+/** The quotations Confire lists — the board, the home figures, a deal's, a report's: sides posted in `company`, the
+ *  agent's (a DocEntry means nothing in another). With no company named, none. */
+export const listedIn = (company: string | null): SQL => (company ? eq(quotation.b1Company, company) : sql`false`);
 
 type Rule<T> = (lc: Lifecycle, step: StepKey) => T | null;
 
@@ -34,8 +33,6 @@ export function stepFields() {
     outcome: { col: perStepSql((lc, step) => stepInfo(lc, step)?.outcome ?? null), kind: "enum" as const },
     turn: { col: perStepSql((lc, step) => stepInfo(lc, step)?.turn ?? null), kind: "enum" as const },
     inStep: { col: sql<number>`floor(extract(epoch from (now() - ${quotation.stepAt})) / 86400)::int`, kind: "number" as const },
-    /** a draft */
-    first: { col: perStepSql((lc, step) => (lc.steps[0]?.key === step ? "yes" : "no")), kind: "enum" as const },
     /** a custom step that is staff's open move: the home's "waiting on us" */
     ours: {
       col: perStepSql((lc, step) => {

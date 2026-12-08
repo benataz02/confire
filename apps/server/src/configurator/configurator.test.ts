@@ -385,11 +385,11 @@ describe("configurations on their lines", () => {
     await expect(call(configsRouter.select, { configId, candidateIdx: 99 }, ctx)).rejects.toThrow();
   });
 
-  test("a customer never reaches a configuration with no quotation", async () => {
+  test("a customer never reaches a configuration of no request", async () => {
     const { tid, modelId } = await setup();
     const { configId } = await makeConfiguration(tid, modelId);
     await expect(writableConfig(tid, configId, { userId: "x", side: "external", cardCode: "C1" })).rejects.toThrow();
-    expect(await writableConfig(tid, configId, { userId: "x", side: "internal" })).toEqual({ quotationId: null });
+    expect(await writableConfig(tid, configId, { userId: "x", side: "internal" })).toEqual({ requestId: null });
   });
 
   test("an unposted configuration older than 7 days goes when another is created", async () => {

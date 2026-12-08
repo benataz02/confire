@@ -1,41 +1,36 @@
 import { describe, expect, test } from "bun:test";
 import {
-  allowedMove, canEdit, canSubmit, canWithdraw, fixedTarget, LIFECYCLE, lifecycleOf, movesFor, stepColor,
+  allowedMove, canDecline, canEditRequest, canSubmit, canWithdraw, fixedTarget, LIFECYCLE, lifecycleOf, movesFor, stepColor,
   stepInfo, stepState, type QuotationState,
 } from "./lifecycle.ts";
 
 const LC = lifecycleOf({ beas: true });
-const at = (step: string, o: Partial<QuotationState> = {}): QuotationState =>
-  ({ step, clientPrivate: false, fromPortal: false, posted: false, entered: null, submitted: null, ...o });
+const at = (step: string, o: Partial<QuotationState> = {}): QuotationState => ({ step, fromPortal: false, entered: null, ...o });
 
-test("one lifecycle, draft first, declined last", () => {
+test("one lifecycle, quoted first, declined last", () => {
   expect(LIFECYCLE.map((s) => s.key)).toEqual(
-    ["draft", "quoted", "accepted", "ordered", "in_production", "delivered", "invoiced", "reclamation", "declined"]);
+    ["quoted", "accepted", "ordered", "in_production", "delivered", "invoiced", "reclamation", "declined"]);
 });
-test("draft is the customer's while private, staff's otherwise", () => {
-  const lc = lifecycleOf({ beas: true });
-  expect(canEdit(lc, { step: "draft", clientPrivate: true }, "client")).toBe(true);
-  expect(canEdit(lc, { step: "draft", clientPrivate: true }, "staff")).toBe(false);
-  expect(canEdit(lc, { step: "draft", clientPrivate: false }, "staff")).toBe(true);
-  expect(canEdit(lc, { step: "draft", clientPrivate: false }, "client")).toBe(false);
-  expect(canEdit(lc, { step: "quoted", clientPrivate: false }, "staff")).toBe(false);
-});
-test("after quoted nothing is editable", () => {
-  for (const step of ["accepted", "ordered", "declined", "s_yk5vus"]) expect(canEdit(LC, { step, clientPrivate: false }, "staff")).toBe(false);
+test("a request is the customer's while private, staff's once sent; staff decline a sent one", () => {
+  expect(canEditRequest("private", "client")).toBe(true);
+  expect(canEditRequest("private", "staff")).toBe(false);
+  expect(canEditRequest("submitted", "client")).toBe(false);
+  expect(canEditRequest("submitted", "staff")).toBe(true);
+  expect(canEditRequest("declined", "staff")).toBe(false);
+  expect(canDecline("submitted", "staff")).toBe(true);
+  expect(canDecline("private", "staff")).toBe(false);
+  expect(canDecline("submitted", "client")).toBe(false);
 });
 test("submit and withdraw", () => {
-  const s = { step: "draft", clientPrivate: true, fromPortal: true, posted: false, entered: null, submitted: null };
-  expect(canSubmit(s, "client")).toBe(true);
-  expect(canSubmit(s, "staff")).toBe(false);
-  const sent = { ...s, clientPrivate: false, submitted: { since: false } };
-  expect(canSubmit(sent, "client")).toBe(false);
+  expect(canSubmit("private", "client")).toBe(true);
+  expect(canSubmit("private", "staff")).toBe(false);
+  expect(canSubmit("submitted", "client")).toBe(false);
+  const sent = { status: "submitted" as const, submitted: { since: false } };
   expect(canWithdraw(sent, "client")).toBe(true);
   expect(canWithdraw(sent, "staff")).toBe(false);
   expect(canWithdraw({ ...sent, submitted: { since: true } }, "client")).toBe(false);
-  expect(canWithdraw({ ...sent, posted: true }, "client")).toBe(false);
-  expect(canWithdraw({ ...sent, fromPortal: false }, "client")).toBe(false);
   expect(canWithdraw({ ...sent, submitted: null }, "client")).toBe(false);
-  expect(canWithdraw({ ...sent, step: "quoted" }, "client")).toBe(false);
+  expect(canWithdraw({ ...sent, status: "declined" }, "client")).toBe(false);
 });
 test("Beas steps only with Beas, kept when standing on one", () => {
   expect(lifecycleOf({ beas: false }).steps.some((s) => s.key === "in_production")).toBe(false);
@@ -45,21 +40,16 @@ test("Beas steps only with Beas, kept when standing on one", () => {
 describe("moves", () => {
   const portal = (step: string, o: Partial<QuotationState> = {}) => at(step, { fromPortal: true, ...o });
   test("a portal customer's quoted quotation is answered, by the customer or by staff", () => {
-    expect(movesFor(LC, portal("quoted", { posted: true }), "client")).toEqual(["accepted", "declined"]);
-    expect(movesFor(LC, portal("quoted", { posted: true }), "staff")).toEqual(["accepted", "declined"]);
-  });
-  test("staff decline a draft the customer sent; never its private one, and the customer never its own", () => {
-    expect(movesFor(LC, portal("draft"), "staff")).toEqual(["declined"]);
-    expect(movesFor(LC, portal("draft", { clientPrivate: true }), "staff")).toEqual([]);
-    expect(movesFor(LC, portal("draft"), "client")).toEqual([]);
+    expect(movesFor(LC, portal("quoted"), "client")).toEqual(["accepted", "declined"]);
+    expect(movesFor(LC, portal("quoted"), "staff")).toEqual(["accepted", "declined"]);
   });
   test("a staff-made or SAP-made quotation has no answers: its documents move it", () => {
-    for (const step of ["draft", "quoted", "accepted", "declined"]) {
+    for (const step of ["quoted", "accepted", "declined"]) {
       expect(movesFor(LC, at(step), "staff")).toEqual([]);
       expect(movesFor(LC, at(step), "client")).toEqual([]);
     }
   });
-  test("nothing goes back to draft, accepting and declining are final, fixed steps are the documents'", () => {
+  test("accepting and declining are final, fixed steps are the documents'", () => {
     for (const step of ["accepted", "declined", "ordered", "in_production", "delivered", "invoiced", "reclamation", "s_yk5vus"]) {
       expect(movesFor(LC, portal(step), "staff")).toEqual([]);
       expect(movesFor(LC, portal(step), "client")).toEqual([]);
@@ -92,7 +82,6 @@ describe("lifecycleOf", () => {
 
 describe("stepState", () => {
   const s = (step: string) => stepState(LC, step);
-  test("first step → None", () => expect(s("draft")).toBe("None"));
   test("declined → Negative", () => expect(s("declined")).toBe("Negative"));
   test("reclamation → Critical", () => expect(s("reclamation")).toBe("Critical"));
   test("won or fixed → Positive, quoted included (fixed before turn)", () => {
@@ -104,7 +93,7 @@ describe("stepState", () => {
 });
 
 test("stepColor: today's colours, one per step", () => {
-  expect(LIFECYCLE.map((s) => stepColor(s.key))).toEqual([10, 5, 8, 6, 7, 4, 14, 2, 17]);
+  expect(LIFECYCLE.map((s) => stepColor(s.key))).toEqual([5, 8, 6, 7, 4, 14, 2, 17]);
   expect(stepColor("s_yk5vus")).toBe(10);
 });
 
@@ -117,7 +106,6 @@ describe("fixedTarget (rule 1)", () => {
   });
   test("the documents win, forward only, reclamation as an overlay", () => {
     expect(fixedTarget(LC, "declined", "ordered")).toBe("ordered");
-    expect(fixedTarget(LC, "draft", "quoted")).toBe("quoted");
     expect(fixedTarget(LC, "quoted", "invoiced")).toBe("invoiced");
     expect(fixedTarget(LC, "invoiced", "delivered")).toBeNull();
     expect(fixedTarget(LC, "invoiced", "reclamation")).toBe("reclamation");

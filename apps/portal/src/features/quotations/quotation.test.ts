@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mayDraft, patchInput, quotationTitle, rightsOf } from "./quotation.ts";
+import { mayDraft, patchInput, quotationTitle, requestTitle, rightsOf } from "./quotation.ts";
 
-const draft = { posted: false, canEdit: true, canSubmit: true, canWithdraw: false, moves: [] };
-const quoted = { posted: true, canEdit: false, canSubmit: false, canWithdraw: false, moves: ["accepted", "declined"] };
+const draft = { canEdit: true, canSubmit: true, canWithdraw: false };
+const quoted = { moves: ["accepted", "declined"] };
 
 test("a viewer reads: no Add, no Save, no Submit, no answer; a buyer and an owner do all of it", () => {
   expect(rightsOf("viewer", draft)).toEqual({ edit: false, submit: false, withdraw: false, remove: false, answer: false, upload: false });
@@ -16,7 +16,7 @@ test("a viewer reads: no Add, no Save, no Submit, no answer; a buyer and an owne
   expect(mayDraft("buyer")).toBe(true);
 });
 
-test("a sent draft is no longer the customer's; only a quotation with answers left is answered", () => {
+test("a sent request is no longer the customer's; only a quotation with answers left is answered", () => {
   const sent = { ...draft, canEdit: false, canSubmit: false, canWithdraw: true };
   expect(rightsOf("buyer", sent)).toMatchObject({ edit: false, remove: false, withdraw: true, answer: false });
   // accepted, or a staff-made quotation: the server lists no answer
@@ -40,8 +40,8 @@ test("Save sends what changed, guarded by the read the edits began on", () => {
   });
 });
 
-test("a draft is called by its date, a posted quotation by its number", () => {
+test("a request is called by its date, a quotation by its number", () => {
   const t = (k: string, ...a: string[]) => `${k}(${a.join(",")})`;
   expect(quotationTitle(t, { DocNum: 1234 })).toBe("PORTAL_QUOTATION_NUM(1234)");
-  expect(quotationTitle(t, { DocNum: null, DocDate: "2026-12-06" })).toMatch(/^PORTAL_QUOTATION_DRAFT\(.+\)$/);
+  expect(requestTitle(t, { DocDate: "2026-12-06" })).toMatch(/^PORTAL_REQUEST_TITLE\(.+\)$/);
 });

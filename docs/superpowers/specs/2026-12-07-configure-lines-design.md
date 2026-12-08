@@ -1,5 +1,7 @@
 # Configure quotation lines: the line is the configured product
 
+> A portal customer's unposted quotation (the draft) is a request since `2026-12-08-requests-design.md`.
+
 Date: 2026-12-07 · Status: approved by the founder 2026-12-07 (rewritten the same day: staff quote in SAP's create
 form, configurations saved apart, prices taken from them) · Amends `2026-12-06-quotations-design.md` (§5.1–§5.3,
 §5.5, §5.9–§5.11) on the unmerged `quotations` branch. Big-bang rewrite, no backward compatibility.
@@ -37,7 +39,8 @@ fields (`WarehouseCode`, `Width1`, `Lengh1`…).
 **Non-goals**
 - Staff drafts stored in Confire. A quotation staff abandon before Save is gone (its configurations are
   cleaned up).
-- Configuring after posting. To re-quote, Duplicate opens the create form filled from the quotation.
+- Configuring after posting. To re-quote, Duplicate opens the create form filled from the quotation. *(Superseded by
+  `2026-12-08-document-lines-edit-design.md`: a posted quotation's Edit configures its lines.)*
 - Several designs (candidates) quoted as alternatives in one configuration.
 - Model-declared line fields, a per-line formula, a split basis.
 - Keeping models, configurations or drafts in their old shape working.
@@ -192,7 +195,10 @@ The create form, the posted quotation's page and the portal draft use the same d
 
 ### 5.7 The configurator page
 
-- Route `/configurations/$cid` (`?form=<key>` brings the user back to the create form it came from).
+- Route `/configurations/$cid` (`?form=<key>` brings the user back to the create form it came from). *(2026-12-08:
+  Configure on the create form, a request's included, draws the configurator over the form instead, `&config=<cid>`
+  on the form's URL; the form stays mounted beneath it, so coming back (Save, Cancel, the trail, Back) moves only its
+  configured lines' prices. The route stays for every other way in.)*
 - No item grid: the model's parameters, today's form. Batches: the extras, labelled quantities (one line) or
   multipliers. Candidates: pick one. The cost rail's per-line money comes from the configuration's lines.
   Similar configurations fill parameters only.

@@ -43,6 +43,7 @@ export function stepSummary(name: string, input: unknown, output: unknown, t: (k
   const i = (input ?? {}) as Record<string, any>;
   switch (name) {
     case "quotations_rows":
+    case "requests_rows":
     case "entities_rows":
       return t("ASSISTANT_STEP_FOUND", String(o.total ?? o.rows?.length ?? 0));
     case "configs_get":

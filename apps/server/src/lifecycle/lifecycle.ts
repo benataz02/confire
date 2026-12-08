@@ -1,52 +1,56 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  db, configuration, quotation, quotationEvent, quotationFile, sapConnection,
-  allowedMove, canEdit, canSubmit, canWithdraw, fixedTarget, lifecycleOf,
+  db, configuration, quotation, quotationEvent, quotationFile, request, sapConnection,
+  allowedMove, canDecline, canEditRequest, canSubmit, canWithdraw, fixedTarget, lifecycleOf,
   type Configuration, type DocumentSentPayload, type FixedStepKey, type FrozenInputs, type Lifecycle, type MoveRef,
-  type PortalPrice, type ProjectInputs, type Quotation, type QuotationDraft, type QuotationEventKind,
-  type QuotationEventPayload, type QuotationState, type QuotedPayload, type RevisionDiff, type SapStepPayload,
+  type PortalPrice, type ProjectInputs, type Quotation, type QuotationEventKind, type QuotationHeader,
+  type QuotationEventPayload, type QuotationState, type QuotedPayload, type RequestRow, type RequestState,
+  type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import type { Val } from "@confire/config-engine";
 import { sameJson } from "../platform/canon.ts";
 import { notifyInBackground } from "../notifications/notify.ts";
 import { stepText, t } from "../platform/i18n/index.ts";
 
-// A quotation's lifecycle (spec 2026-12-06-quotations-design.md §5.4): the ONLY writer of quotation.step and
-// client_private, of quotation_event, and of a quotation's files. Both processes import it — the portal's
-// customer moves and staff's — so the two sides cannot enforce different rules (the portal/members.ts pattern).
-// The rules themselves are pure, in @confire/db/lifecycle; this module locks, checks and writes.
+// A quotation's lifecycle (spec 2026-12-06-quotations-design.md §5.4) and a request's (spec
+// 2026-12-08-requests-design.md): the ONLY writer of quotation.step, of request.status, of quotation_event, and of
+// the files of either. Both processes import it — the portal's customer moves and staff's — so the two sides cannot
+// enforce different rules (the portal/members.ts pattern). The rules themselves are pure, in @confire/db/lifecycle;
+// this module locks, checks and writes.
 //
-// Every move locks the row, checks where it stands, and writes the new step and its events in one
-// transaction. The side that loses a race reads the step the winner left and gets a message naming it,
-// instead of a lost write. Once a write commits, notify.ts tells whoever is eligible, off the request path.
+// Every move locks the row, checks where it stands, and writes the new step or status and its events in one
+// transaction. The side that loses a race reads what the winner left and gets a message, instead of a lost write.
+// Once a write commits, notify.ts tells whoever is eligible, off the request path.
 //
-// Every other writer of a quotation or its blocks (quotations/, the configurator, the portal):
-// - checks `assertWritable` first and repeats its answer in the UPDATE's WHERE with `stillWritable` — the step
-//   AND `client_private`, since `submit` / `withdraw` flip who may edit without moving the step;
-// - bumps `quotation.updated_at` (`clock_timestamp()`, the events' clock) in the same transaction: `submit`'s
-//   stale-page check and `withdraw`'s "nothing since" read it. One exception: a recalculation on read
-//   (config-project.ts `recalculate`) on staff's turn is not an edit and stamps nothing; on the customer's it does.
+// Every other writer of a request or its configurations (requests/, the configurator, the portal):
+// - checks `assertRequestWritable` first and writes under `lockRequest` (the request still private);
+// - bumps `request.updated_at` (`clock_timestamp()`, the events' clock) in the same transaction: `submit`'s
+//   stale-page check and `withdraw`'s "nothing since" read it.
 
 export type Side = "internal" | "external";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type DbOrTx = typeof db | Tx;
 
 /** Who acts. `cardCode` is the portal seat's company — the external fence, always read against a
- *  quotation already loaded by (id, tenantId), since a CardCode alone names a company at every tenant. */
+ *  quotation or request already loaded by (id, tenantId), since a CardCode alone names a company at every tenant. */
 export type Actor = { userId: string; side: Side; cardCode?: string };
 const turnOf = (a: Actor): "client" | "staff" => (a.side === "external" ? "client" : "staff");
 
-/** Staff never see a customer's unsent draft: the SQL half, for lists and reads. */
-export const staffVisible = eq(quotation.clientPrivate, false);
+/** What an event or a file is on: a quotation, or a request until posting moves it to its quotation. */
+export type On = { quotationId: string } | { requestId: string };
+const onCols = (on: On) =>
+  ({ quotationId: "quotationId" in on ? on.quotationId : null, requestId: "requestId" in on ? on.requestId : null });
+/** The events of `on`. */
+export const eventsOf = (on: On) =>
+  ("quotationId" in on ? eq(quotationEvent.quotationId, on.quotationId) : eq(quotationEvent.requestId, on.requestId));
+
+/** Staff never see a customer's unsent request: the SQL half, for lists and reads. */
+export const staffVisible = sql`${request.status} <> 'private'`;
 /** A `moved` event into `quoted`: one per posting or update of the quotation (its payload names it). */
 export const quotedEvent = sql`(${quotationEvent.kind} = 'moved' and ${quotationEvent.payload}->>'to' = 'quoted')`;
-/** An UPDATE's race guard: it writes only while the quotation is still where assertWritable found it — its
- *  step and whose draft it is (canEdit reads both). Pass assertWritable's answer. */
-export const stillWritable = (w: { step: string; clientPrivate: boolean }) =>
-  and(eq(quotation.step, w.step), eq(quotation.clientPrivate, w.clientPrivate))!;
 /** The database's clock, the one events' `at` defaults to: a row stamp and an event compare without skew. Every
- *  writer of a quotation or its blocks stamps `updated_at` with it. */
+ *  writer of a request or its configurations stamps `updated_at` with it. */
 export const dbNow = sql<Date>`clock_timestamp()`;
 
 /** Whether the workspace's agent has Beas (agentStatus stores it on every status read): its steps are
@@ -62,35 +66,37 @@ export async function lifecycleFor(q: DbOrTx, tenantId: string, row: { step: str
   return lifecycleOf({ beas: await beasOf(q, tenantId), at: row.step });
 }
 
-export type QuotationRow = Pick<Quotation, "id" | "step" | "clientPrivate" | "fromPortal" | "b1DocEntry">;
+export type QuotationRow = Pick<Quotation, "id" | "step" | "fromPortal">;
 
-/** A quotation as the pure rules judge it: the move that entered its step, and its last submit — `since`:
- *  a later event, or a write of the row after it (`submit` stamps the row before its event). */
+/** A quotation as the pure rules judge it: the move that entered its step. */
 export async function stateOf(q: DbOrTx, row: QuotationRow): Promise<QuotationState> {
-  // In SQL: a timestamptz read back into JS loses its microseconds.
-  const latest = (kind: QuotationEventKind) => q.select({
-    payload: quotationEvent.payload,
-    since: sql<boolean>`exists (select 1 from ${quotationEvent} l where l.quotation_id = ${quotationEvent.quotationId}
-      and l.at > ${quotationEvent.at}) or ${quotation.updatedAt} > ${quotationEvent.at}`,
-  }).from(quotationEvent).innerJoin(quotation, eq(quotation.id, quotationEvent.quotationId))
-    .where(and(eq(quotationEvent.quotationId, row.id), eq(quotationEvent.kind, kind)))
+  const [moved] = await q.select({ payload: quotationEvent.payload }).from(quotationEvent)
+    .where(and(eq(quotationEvent.quotationId, row.id), eq(quotationEvent.kind, "moved")))
     .orderBy(desc(quotationEvent.at)).limit(1);
-  const [[moved], [sent]] = await Promise.all([latest("moved"), latest("submitted")]);
   const m = moved?.payload as Partial<MoveRef> | null | undefined;
-  return {
-    step: row.step, clientPrivate: row.clientPrivate, fromPortal: row.fromPortal, posted: row.b1DocEntry !== null,
-    entered: m?.by && m.from ? { by: m.by, from: m.from } : null,
-    submitted: sent ? { since: sent.since } : null,
-  };
+  return { step: row.step, fromPortal: row.fromPortal, entered: m?.by && m.from ? { by: m.by, from: m.from } : null };
+}
+
+/** A request as the pure rules judge it: its status and its last submit — `since`: a later event, or a write of
+ *  the row after it (`submit` stamps the row before its event). */
+export async function requestStateOf(q: DbOrTx, row: Pick<RequestRow, "id" | "status">): Promise<RequestState> {
+  // In SQL: a timestamptz read back into JS loses its microseconds.
+  const [sent] = await q.select({
+    since: sql<boolean>`exists (select 1 from ${quotationEvent} l where l.request_id = ${quotationEvent.requestId}
+      and l.at > ${quotationEvent.at}) or ${request.updatedAt} > ${quotationEvent.at}`,
+  }).from(quotationEvent).innerJoin(request, eq(request.id, quotationEvent.requestId))
+    .where(and(eq(quotationEvent.requestId, row.id), eq(quotationEvent.kind, "submitted")))
+    .orderBy(desc(quotationEvent.at)).limit(1);
+  return { status: row.status, submitted: sent ? { since: sent.since } : null };
 }
 
 export const inputsOf = (p: Pick<Configuration, "entries" | "batches" | "tables">): ProjectInputs =>
   ({ entries: p.entries, batches: p.batches, tables: p.tables });
 
 /** Every block's inputs, by configuration id. */
-async function blockInputs(q: DbOrTx, quotationId: string): Promise<Record<string, ProjectInputs>> {
+async function blockInputs(q: DbOrTx, on: On): Promise<Record<string, ProjectInputs>> {
   const rows = await q.select({ id: configuration.id, entries: configuration.entries, batches: configuration.batches, tables: configuration.tables })
-    .from(configuration).where(eq(configuration.quotationId, quotationId));
+    .from(configuration).where("quotationId" in on ? eq(configuration.quotationId, on.quotationId) : eq(configuration.requestId, on.requestId));
   return Object.fromEntries(rows.map((r) => [r.id, inputsOf(r)]));
 }
 
@@ -119,7 +125,7 @@ export type ListFields = {
   cardCode: string | null; cardName: string | null; salesPersonCode: number | null;
   docNum: number | null; docTotal: string | null; currency: string | null;
 };
-/** The list fields off a draft header or a SAP quotation row (SAP's field names). SAP's -1 is "no sales
+/** The list fields off a request's header or a SAP quotation row (SAP's field names). SAP's -1 is "no sales
  *  employee". */
 export function listFieldsOf(h: Record<string, unknown>): ListFields {
   const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
@@ -134,116 +140,196 @@ export function listFieldsOf(h: Record<string, unknown>): ListFields {
 
 /** Append one event. Private to this module. */
 async function append(q: DbOrTx, e: {
-  tenantId: string; quotationId: string; kind: QuotationEventKind; actor: { userId: string | null; side: Side };
+  tenantId: string; on: On; kind: QuotationEventKind; actor: { userId: string | null; side: Side };
   configurationId?: string; visibility?: "external" | "internal"; note?: string | null; payload?: QuotationEventPayload | null;
 }) {
   const [row] = await q.insert(quotationEvent).values({
-    tenantId: e.tenantId, quotationId: e.quotationId, configurationId: e.configurationId ?? null, kind: e.kind,
+    tenantId: e.tenantId, ...onCols(e.on), configurationId: e.configurationId ?? null, kind: e.kind,
     actorUserId: e.actor.userId, actorSide: e.actor.side,
     visibility: e.visibility ?? "external", note: e.note ?? null, payload: e.payload ?? null,
   }).returning({ id: quotationEvent.id });
   return row!.id;
 }
 
-type FenceRow = Pick<Quotation, "fromPortal" | "clientPrivate" | "draft" | "b1DocEntry">;
-
-/** What is written on an unposted staff draft stays staff's after posting (§5.7: a staff draft is never visible in
- *  the portal, its history neither): decided here, at write time, from the quotation as it stands — never guessed on
- *  read. Its first customer-visible event is the `quoted` move that posts it. */
-const staffDraft = (row: Pick<Quotation, "fromPortal" | "b1DocEntry">) => !row.fromPortal && row.b1DocEntry === null;
-const visibilityOf = (row: Pick<Quotation, "fromPortal" | "b1DocEntry">, actor: Actor, internalOnly = false): "internal" | "external" =>
-  actor.side === "internal" && (internalOnly || staffDraft(row)) ? "internal" : "external";
-const fenceCols = { fromPortal: quotation.fromPortal, clientPrivate: quotation.clientPrivate, draft: quotation.draft, b1DocEntry: quotation.b1DocEntry };
+/** Staff choose internal; a customer's is always external. */
+const visibilityOf = (actor: Actor, internalOnly = false): "internal" | "external" =>
+  actor.side === "internal" && internalOnly ? "internal" : "external";
 
 /**
- * A row the actor may see, or NOT_FOUND (a foreign id is indistinguishable from a missing one). Staff: any but
- * a customer's unsent draft. A customer (§5.7): an unposted portal draft by its `draft.header.CardCode`,
- * locked to the creating company; a posted quotation only when `proven` — the CardCode the caller read live
- * off the SAP quotation — is the seat's. The list fields are never the fence.
+ * A quotation the actor may see, or NOT_FOUND (a foreign id is indistinguishable from a missing one). Staff: any. A
+ * customer (§5.7): only when `proven` — the CardCode the caller read live off the SAP quotation — is the seat's.
+ * The list fields are never the fence.
  */
-export function fenced<T extends FenceRow>(row: T | undefined, actor: Actor, proven?: string): T {
-  if (!row) throw new ORPCError("NOT_FOUND");
-  const hidden = actor.side === "internal" ? row.clientPrivate
-    : !actor.cardCode || (row.b1DocEntry !== null ? proven !== actor.cardCode
-      : !row.fromPortal || row.draft?.header.CardCode !== actor.cardCode);
-  if (hidden) throw new ORPCError("NOT_FOUND");
+export function fenced<T>(row: T | undefined, actor: Actor, proven?: string): T {
+  if (!row || (actor.side === "external" && (!actor.cardCode || proven !== actor.cardCode))) throw new ORPCError("NOT_FOUND");
   return row;
 }
 
-async function fencedRow(q: DbOrTx, tenantId: string, quotationId: string, actor: Actor, proven?: string) {
-  const [row] = await q.select(fenceCols).from(quotation)
-    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
-  return fenced(row, actor, proven);
+/** A request the actor may see, or NOT_FOUND: staff any but a customer's private one; a customer its company's,
+ *  by the CardCode its creation locked. */
+export function fencedRequest<T extends Pick<RequestRow, "cardCode" | "status">>(row: T | undefined, actor: Actor): T {
+  if (!row || (actor.side === "internal" ? row.status === "private" : !actor.cardCode || row.cardCode !== actor.cardCode))
+    throw new ORPCError("NOT_FOUND");
+  return row;
+}
+
+const requestRow = async (q: DbOrTx, tenantId: string, id: string) =>
+  (await q.select().from(request).where(and(eq(request.id, id), eq(request.tenantId, tenantId))).limit(1))[0];
+
+/** `on` fenced for the actor: a request by its CardCode, a quotation by `proven`. */
+async function fencedOn(q: DbOrTx, tenantId: string, on: On, actor: Actor, proven?: string) {
+  if ("requestId" in on) return void fencedRequest(await requestRow(q, tenantId, on.requestId), actor);
+  const [row] = await q.select({ id: quotation.id }).from(quotation)
+    .where(and(eq(quotation.id, on.quotationId), eq(quotation.tenantId, tenantId))).limit(1);
+  fenced(row, actor, proven);
 }
 
 const lockRow = async (tx: Tx, tenantId: string, quotationId: string) => (await tx.select().from(quotation)
   .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).for("update"))[0];
+const lockReq = async (tx: Tx, tenantId: string, id: string) => (await tx.select().from(request)
+  .where(and(eq(request.id, id), eq(request.tenantId, tenantId))).for("update"))[0];
+
+// --- the request -----------------------------------------------------------------------------------------
 
 /**
- * A new draft and its `created` event, in one transaction: the portal's New quotation (the customer's
- * private draft), staff's, the assistant's and MCP's. `cardCode` / `salesPersonCode` go into the header and
- * the list fields are read off it, so the two never disagree. A customer's draft is from the portal and its
- * CardCode is the seat's company, never an input (§5.7: it is the fence): another one is refused. A staff
- * draft is never the portal's. `q`: the caller's transaction.
+ * A customer's new private request and its `created` event, in one transaction. Its CardCode is the seat's company,
+ * never an input (it is the fence); the list fields are read off the header, so the two never disagree.
  */
-export async function createQuotation(tenantId: string, actor: Actor, values: {
-  draft: QuotationDraft; cardCode?: string | null; salesPersonCode?: number | null;
-}, via?: "assistant" | "mcp", q?: Tx): Promise<{ id: string }> {
-  const header = { ...values.draft.header };
-  if (values.cardCode !== undefined) header.CardCode = values.cardCode ?? undefined;
-  if (values.salesPersonCode !== undefined) header.SalesPersonCode = values.salesPersonCode ?? undefined;
-  const fromPortal = actor.side === "external";
-  if (fromPortal) {
-    if (!actor.cardCode || (header.CardCode !== undefined && header.CardCode !== actor.cardCode)) throw new ORPCError("FORBIDDEN");
-    header.CardCode = actor.cardCode;
-  }
-  const run = async (tx: Tx) => {
-    const [ins] = await tx.insert(quotation).values({
-      tenantId, fromPortal, draft: { ...values.draft, header }, step: "draft",
-      clientPrivate: fromPortal, createdBy: actor.userId, ...listFieldsOf(header),
-    }).returning({ id: quotation.id });
-    await append(tx, {
-      tenantId, quotationId: ins!.id, kind: "created", actor, payload: via ? { via } : null,
-      visibility: visibilityOf({ fromPortal, b1DocEntry: null }, actor),
-    });
+export async function createRequest(tenantId: string, actor: Actor, header: QuotationHeader): Promise<{ id: string }> {
+  if (actor.side !== "external" || !actor.cardCode) throw new ORPCError("FORBIDDEN");
+  const h = { ...header, CardCode: actor.cardCode };
+  const list = listFieldsOf(h);
+  return db.transaction(async (tx) => {
+    const [ins] = await tx.insert(request).values({
+      tenantId, cardCode: actor.cardCode!, cardName: list.cardName, salesPersonCode: list.salesPersonCode,
+      header: h, lines: [], createdBy: actor.userId,
+    }).returning({ id: request.id });
+    await append(tx, { tenantId, on: { requestId: ins!.id }, kind: "created", actor });
     return { id: ins!.id };
-  };
-  return q ? run(q) : db.transaction(run);
+  });
 }
 
 /**
- * Confire's side of a quotation made in the SAP client, from the first Confire write that needs one (§5.1):
- * at `quoted` — the walk takes it on from there — with its `created` event, written only by the call that
- * inserted it. Two at once agree on one row (the unique index on tenant, company, DocEntry). `userId`:
- * whoever's write needed it; null for a background read. `quoted`: Confire posted it, so its new side also gets
- * the `quoted` move; `also`: written in the same transaction, on the new or found side.
+ * The customer sends its private request (§5.4): `submitted`, and a `submitted` event freezing every block's inputs
+ * — and `prices`, the figures it saw — in one transaction. `expectUpdatedAt` pins the submit to the request the
+ * caller validated (every write bumps it), so a change in between is refused.
+ */
+export async function submit(tenantId: string, requestId: string, actor: Actor, o: {
+  expectUpdatedAt: Date; prices?: Record<string, PortalPrice[]>; header?: FrozenInputs["header"];
+}): Promise<{ eventId: string }> {
+  const eventId = await db.transaction(async (tx) => {
+    const row = fencedRequest(await lockReq(tx, tenantId, requestId), actor);
+    if (!canSubmit(row.status, turnOf(actor))) throw new ORPCError("CONFLICT", { message: t("REQUEST_MOVED_ON") });
+    if (row.updatedAt.getTime() !== o.expectUpdatedAt.getTime())
+      throw new ORPCError("CONFLICT", { message: t("QUOTATION_CHANGED_WHILE_CHECKING") });
+    // Stamped before the event: the submit itself is not "since".
+    await tx.update(request).set({ status: "submitted", updatedAt: dbNow }).where(eq(request.id, row.id));
+    const on = { requestId: row.id };
+    return append(tx, {
+      tenantId, on, kind: "submitted", actor,
+      payload: { inputs: await blockInputs(tx, on), ...(o.prices ? { prices: o.prices } : {}), ...(o.header ? { header: o.header } : {}) },
+    });
+  });
+  notifyInBackground(tenantId, eventId);
+  return { eventId };
+}
+
+/** The customer takes its sent request back while nothing has happened since the submit (canWithdraw): private
+ *  again, gone from staff. */
+export async function withdraw(tenantId: string, requestId: string, actor: Actor): Promise<{ eventId: string }> {
+  const eventId = await db.transaction(async (tx) => {
+    const row = fencedRequest(await lockReq(tx, tenantId, requestId), actor);
+    if (!canWithdraw(await requestStateOf(tx, row), turnOf(actor))) throw new ORPCError("CONFLICT", { message: t("REQUEST_MOVED_ON") });
+    await tx.update(request).set({ status: "private", updatedAt: dbNow }).where(eq(request.id, row.id));
+    return append(tx, { tenantId, on: { requestId: row.id }, kind: "withdrawn", actor });
+  });
+  notifyInBackground(tenantId, eventId);
+  return { eventId };
+}
+
+/** Staff will not quote what the customer sent: `declined`, with its `moved` event (the customer hears of it). */
+export async function decline(tenantId: string, requestId: string, actor: Actor, note?: string | null): Promise<{ eventId: string }> {
+  const eventId = await db.transaction(async (tx) => {
+    const row = fencedRequest(await lockReq(tx, tenantId, requestId), actor);
+    if (!canDecline(row.status, turnOf(actor))) throw new ORPCError("CONFLICT", { message: t("REQUEST_MOVED_ON") });
+    await tx.update(request).set({ status: "declined", updatedAt: dbNow }).where(eq(request.id, row.id));
+    return append(tx, {
+      tenantId, on: { requestId: row.id }, kind: "moved", actor, note: note?.trim() || null,
+      payload: { to: "declined", from: row.status, by: "staff" } as QuotationEventPayload,
+    });
+  });
+  notifyInBackground(tenantId, eventId);
+  return { eventId };
+}
+
+/** Rule 4, for every handler that writes a request or its configurations: the customer's while private, staff's
+ *  configurations once sent (canEditRequest). Answers the row as read; the writer then locks it with `lockRequest`. */
+export async function assertRequestWritable(tenantId: string, requestId: string, actor: Actor, q: DbOrTx = db): Promise<RequestRow> {
+  const row = fencedRequest(await requestRow(q, tenantId, requestId), actor);
+  if (!canEditRequest(row.status, turnOf(actor))) throw new ORPCError("CONFLICT", { message: t("REQUEST_LOCKED") });
+  return row;
+}
+
+/** The request row, locked inside the writer's transaction, while it is still where `assertRequestWritable` found
+ *  it (`status`); else CONFLICT: a submit, withdraw, decline or post landed in between. The writer then writes and
+ *  stamps `updated_at` (`dbNow`) before it commits. */
+export async function lockRequest(tx: Tx, tenantId: string, requestId: string, status: RequestRow["status"] = "private"): Promise<RequestRow> {
+  const [row] = await tx.select().from(request)
+    .where(and(eq(request.id, requestId), eq(request.tenantId, tenantId), eq(request.status, status))).for("update");
+  if (!row) throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
+  return row;
+}
+
+// --- the quotation ---------------------------------------------------------------------------------------
+
+/**
+ * Confire's side of a SAP quotation (§5.1): posted from Confire's create form (quotations/post.ts), or made in the
+ * SAP client, from the first Confire write that needs one — at `quoted` (the walk takes it on from there), with its
+ * `created` event, written only by the call that inserted it. Two at once agree on one row (the unique index on
+ * tenant, company, DocEntry). `userId`: whoever's write needed it; null for a background read. `quoted`: Confire
+ * posted it, so its new side also gets the `quoted` move; `requestId`: the customer's request it posts, still
+ * sent — its events, files and configurations become the quotation's and the request goes, in this transaction,
+ * before the quote revises its blocks against what the customer sent. `also`: written in the same transaction, on
+ * the new or found side.
  */
 export async function adoptPosted(
   tenantId: string, company: string, docEntry: number, list: ListFields, userId: string | null,
-  o: { quoted?: Omit<QuotedPayload, "company" | "docEntry">; also?: (tx: Tx, id: string) => Promise<void> } = {},
+  o: { quoted?: Omit<QuotedPayload, "company" | "docEntry">; requestId?: string; also?: (tx: Tx, id: string) => Promise<void> } = {},
 ): Promise<string> {
   let notify: string | null = null;
   const id = await db.transaction(async (tx) => {
+    const req = o.requestId ? await lockReq(tx, tenantId, o.requestId) : undefined;
+    if (o.requestId && req?.status !== "submitted") throw new ORPCError("CONFLICT", { message: t("REQUEST_POSTED") });
     // No conflict target: the index is on an expression (coalesce) with a WHERE, which drizzle cannot name.
     const [ins] = await tx.insert(quotation).values({
-      tenantId, step: "quoted", b1DocEntry: docEntry, b1Company: company, createdBy: userId, quotedAt: o.quoted ? new Date() : null, ...list,
+      tenantId, step: "quoted", fromPortal: !!req, b1DocEntry: docEntry, b1Company: company, createdBy: req ? req.createdBy : userId,
+      quotedAt: o.quoted ? new Date() : null, ...list,
     }).onConflictDoNothing().returning({ id: quotation.id });
     let id = ins?.id;
-    if (ins) {
-      const actor = { userId, side: "internal" as const };
-      // Confire's own post: made by staff, its history staff's until the `quoted` move (a SAP-made one's as it was).
-      await append(tx, { tenantId, quotationId: ins.id, kind: "created", actor, ...(o.quoted ? { visibility: "internal" as const } : {}) });
-      // Posted from Confire's create form (quotations/post.ts): its `quoted` move, as posting a draft writes it.
-      if (o.quoted) notify = await append(tx, {
-        tenantId, quotationId: ins.id, kind: "moved", actor,
-        payload: { to: "quoted", from: "draft", by: "staff", ...o.quoted, docEntry, company } as QuotationEventPayload,
-      });
-    } else {
+    if (!ins) {
       const [had] = await tx.select({ id: quotation.id }).from(quotation).where(and(
         eq(quotation.tenantId, tenantId), eq(quotation.b1Company, company), eq(quotation.b1DocEntry, docEntry),
       )).limit(1);
       if (!had) throw new Error(`adoptPosted: no quotation side for ${company}/${docEntry} after a conflict`);
       id = had.id;
+    }
+    if (req) {
+      const moved = { quotationId: id!, requestId: null };
+      await tx.update(quotationEvent).set(moved).where(eq(quotationEvent.requestId, req.id));
+      await tx.update(quotationFile).set(moved).where(eq(quotationFile.requestId, req.id));
+      await tx.update(configuration).set(moved).where(eq(configuration.requestId, req.id));
+      await tx.delete(request).where(eq(request.id, req.id));
+    }
+    if (ins) {
+      const actor = { userId, side: "internal" as const };
+      const on = { quotationId: ins.id };
+      if (req && o.quoted) await revise(tx, tenantId, ins.id, o.quoted.inputs, actor);
+      // Confire's own post: made by staff, its history staff's until the `quoted` move (a SAP-made one's as it was).
+      if (!req) await append(tx, { tenantId, on, kind: "created", actor, ...(o.quoted ? { visibility: "internal" as const } : {}) });
+      if (o.quoted) notify = await append(tx, {
+        tenantId, on, kind: "moved", actor,
+        payload: { to: "quoted", from: req ? "request" : "draft", by: "staff", ...o.quoted, docEntry, company } as QuotationEventPayload,
+      });
     }
     await o.also?.(tx, id!);
     return id!;
@@ -278,16 +364,15 @@ async function revise(tx: Tx, tenantId: string, quotationId: string, cur: Record
   const base = await lastFrozen(tx, quotationId);
   for (const [configurationId, inputs] of Object.entries(cur)) {
     const diff = base[configurationId] ? revisionDiff(base[configurationId], inputs) : null;
-    if (diff) await append(tx, { tenantId, quotationId, configurationId, kind: "revised", actor, payload: diff });
+    if (diff) await append(tx, { tenantId, on: { quotationId }, configurationId, kind: "revised", actor, payload: diff });
   }
 }
 
 /**
  * A portal customer's answer (movesFor): accepted or declined, given in the portal or recorded by staff, with its
- * event, in one transaction — then, after commit, the event's notifications. A private draft is left only by
- * `submit`, so a moved quotation is staff's to see. No move hands a quotation to the customer (`quoted` is fixed),
- * so none freezes or revises anything. `payload` adds to the `moved` event, built from the locked row. `proven`:
- * see `fenced`.
+ * event, in one transaction — then, after commit, the event's notifications. No move hands a quotation to the
+ * customer (`quoted` is fixed), so none freezes or revises anything. `payload` adds to the `moved` event, built from
+ * the locked row. `proven`: see `fenced`.
  */
 export async function move(tenantId: string, quotationId: string, to: string, actor: Actor, o: {
   note?: string | null; payload?: (row: Quotation) => Record<string, unknown>; proven?: string;
@@ -300,54 +385,15 @@ export async function move(tenantId: string, quotationId: string, to: string, ac
       const answered = actor.side === "external" && state.entered?.by === "client" && state.entered.from === "quoted";
       throw new ORPCError("CONFLICT", { message: answered ? t("QUOTE_ALREADY_ANSWERED") : t("QUOTATION_MOVED_ON", stepText(row.step)) });
     }
-    await tx.update(quotation).set({ step: to, stepAt: dbNow, clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
+    await tx.update(quotation).set({ step: to, stepAt: dbNow, updatedAt: dbNow }).where(eq(quotation.id, row.id));
     const eventId = await append(tx, {
-      tenantId, quotationId: row.id, kind: "moved", actor, note: o.note?.trim() || null, visibility: visibilityOf(row, actor),
+      tenantId, on: { quotationId: row.id }, kind: "moved", actor, note: o.note?.trim() || null,
       payload: { to, from: row.step, by: turnOf(actor), ...o.payload?.(row) } as QuotationEventPayload,
     });
     return { from: row.step, eventId };
   });
   notifyInBackground(tenantId, r.eventId);
   return { from: r.from, to, eventId: r.eventId };
-}
-
-/**
- * The customer sends its private draft (§5.4): `client_private` cleared and a `submitted` event freezing every
- * block's inputs — and `prices`, the figures it saw — in one transaction. `expectUpdatedAt` pins the submit
- * to the quotation the caller validated (every write bumps it), so a change in between is refused.
- */
-export async function submit(tenantId: string, quotationId: string, actor: Actor, o: {
-  expectUpdatedAt: Date; prices?: Record<string, PortalPrice[]>; header?: FrozenInputs["header"];
-}): Promise<{ eventId: string }> {
-  const eventId = await db.transaction(async (tx) => {
-    const row = fenced(await lockRow(tx, tenantId, quotationId), actor);
-    if (!canSubmit(await stateOf(tx, row), turnOf(actor)))
-      throw new ORPCError("CONFLICT", { message: t("QUOTATION_MOVED_ON", stepText(row.step)) });
-    if (row.updatedAt.getTime() !== o.expectUpdatedAt.getTime())
-      throw new ORPCError("CONFLICT", { message: t("QUOTATION_CHANGED_WHILE_CHECKING") });
-    // Stamped before the event: the submit itself is not "since".
-    await tx.update(quotation).set({ clientPrivate: false, updatedAt: dbNow }).where(eq(quotation.id, row.id));
-    return append(tx, {
-      tenantId, quotationId: row.id, kind: "submitted", actor,
-      payload: { inputs: await blockInputs(tx, row.id), ...(o.prices ? { prices: o.prices } : {}), ...(o.header ? { header: o.header } : {}) },
-    });
-  });
-  notifyInBackground(tenantId, eventId);
-  return { eventId };
-}
-
-/** The customer takes its sent draft back while nothing has happened since the submit (canWithdraw): private
- *  again, gone from staff. */
-export async function withdraw(tenantId: string, quotationId: string, actor: Actor): Promise<{ eventId: string }> {
-  const eventId = await db.transaction(async (tx) => {
-    const row = fenced(await lockRow(tx, tenantId, quotationId), actor);
-    if (!canWithdraw(await stateOf(tx, row), turnOf(actor)))
-      throw new ORPCError("CONFLICT", { message: t("QUOTATION_MOVED_ON", stepText(row.step)) });
-    await tx.update(quotation).set({ clientPrivate: true, updatedAt: dbNow }).where(eq(quotation.id, row.id));
-    return append(tx, { tenantId, quotationId: row.id, kind: "withdrawn", actor });
-  });
-  notifyInBackground(tenantId, eventId);
-  return { eventId };
 }
 
 /** Entering `quoted`: `inputs` default to the blocks' under the lock; the poster passes the inputs its lines
@@ -361,8 +407,8 @@ type QuotedDoc = Omit<QuotedPayload, "inputs"> & Partial<Pick<QuotedPayload, "in
  * forward — a jump is one move — and `reclamation` in and out as an overlay: `{ dropTo }` leaves it for the
  * furthest other step once no reclamation is open. A step the workspace cannot reach writes nothing (the
  * timeline still shows the document). Entering `quoted` freezes every block's inputs and revises each block
- * against the last frozen ones. `set`: what the quotations module writes beside the step (the SAP link, the
- * draft cleared, the list fields off SAP's response). `also`: the quotations module's own writes that go with
+ * against the last frozen ones. `set`: what the quotations module writes beside the step (the SAP link, the list
+ * fields off SAP's response). `also`: the quotations module's own writes that go with
  * the move (its blocks' frozen figures), in the same transaction, given the row as locked before it — run only
  * when it moves. `userId`: whoever made the document through Confire; null when a SAP read found it. Answers
  * whether it moved.
@@ -370,7 +416,7 @@ type QuotedDoc = Omit<QuotedPayload, "inputs"> & Partial<Pick<QuotedPayload, "in
 export async function enterFixed(
   tenantId: string, quotationId: string, key: FixedStepKey | { dropTo: FixedStepKey },
   doc: SapStepPayload | QuotedDoc, userId: string | null,
-  set: Partial<Pick<Quotation, "b1DocEntry" | "b1Company" | "quotedAt" | "draft"> & ListFields> = {},
+  set: Partial<Pick<Quotation, "b1DocEntry" | "b1Company" | "quotedAt"> & ListFields> = {},
   also?: (tx: Tx, before: Quotation) => Promise<void>,
 ): Promise<boolean> {
   const eventId = await db.transaction(async (tx) => {
@@ -380,10 +426,10 @@ export async function enterFixed(
     if (!to) return null;
     const actor = { userId, side: "internal" as const };
     const quoted = to === "quoted"
-      ? { ...doc, inputs: (doc as QuotedDoc).inputs ?? await blockInputs(tx, row.id) } as QuotedPayload : null;
+      ? { ...doc, inputs: (doc as QuotedDoc).inputs ?? await blockInputs(tx, { quotationId: row.id }) } as QuotedPayload : null;
     if (quoted) await revise(tx, tenantId, row.id, quoted.inputs, actor);
     await tx.update(quotation).set({
-      step: to, stepAt: dbNow, clientPrivate: false, updatedAt: dbNow,
+      step: to, stepAt: dbNow, updatedAt: dbNow,
       // Posting starts the SAP walk: the next SAP read takes it on from the quotation now linked.
       // Dropping back keeps the later date, so the 12-month walk window still covers a closed reclamation.
       sapStepAt: quoted ? null
@@ -393,7 +439,7 @@ export async function enterFixed(
     }).where(eq(quotation.id, row.id));
     await also?.(tx, row);
     return append(tx, {
-      tenantId, quotationId: row.id, kind: "moved", actor,
+      tenantId, on: { quotationId: row.id }, kind: "moved", actor,
       payload: { to, from: row.step, by: quoted ? "staff" : "sap", ...(quoted ?? doc) } as QuotationEventPayload,
     });
   });
@@ -401,51 +447,25 @@ export async function enterFixed(
   return eventId !== null;
 }
 
-/**
- * Rule 4, for every handler that writes a quotation or its blocks — staff's and the portal's: it is a draft, not
- * in SAP (a posted quotation is SAP's, edited on its document page), and the actor's turn (the customer's while
- * private, staff's otherwise). Answers what it checked — the step and `clientPrivate` — which the UPDATE repeats
- * in its WHERE (`stillWritable`).
- */
-export async function assertWritable(tenantId: string, quotationId: string, actor: Actor, q: DbOrTx = db):
-  Promise<{ step: string; clientPrivate: boolean; fromPortal: boolean }> {
-  const [row] = await q.select({ ...fenceCols, step: quotation.step }).from(quotation)
-    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
-  const c = fenced(row, actor);
-  if (c.b1DocEntry === null && canEdit(await lifecycleFor(q, tenantId, c), c, turnOf(actor)))
-    return { step: c.step, clientPrivate: c.clientPrivate, fromPortal: c.fromPortal };
-  throw new ORPCError("CONFLICT", { message: t("QUOTATION_LOCKED", stepText(c.step)) });
-}
-
-/** The quotation row, locked inside the writer's transaction, while it is still where `assertWritable` found it
- *  (`w`); else CONFLICT: a move, submit or withdraw landed in between. The writer then writes and stamps
- *  `updated_at` (`dbNow`) before it commits. */
-export async function lockWritable(tx: Tx, tenantId: string, quotationId: string, w: { step: string; clientPrivate: boolean }): Promise<Quotation> {
-  const [row] = await tx.select().from(quotation)
-    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId), stillWritable(w))).for("update");
-  if (!row) throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
-  return row;
-}
-
-/** A comment, both ways (§8). A customer's is always external; staff choose, except on an unposted staff draft
- *  (`visibilityOf`). `proven`: see `fenced`. */
-export async function addComment(tenantId: string, quotationId: string, actor: Actor, note: string, internalOnly: boolean, proven?: string) {
-  const row = await fencedRow(db, tenantId, quotationId, actor, proven);
-  const id = await append(db, { tenantId, quotationId, kind: "comment", actor, note, visibility: visibilityOf(row, actor, internalOnly) });
+/** A comment, both ways (§8), on a request or a quotation. A customer's is always external; staff choose.
+ *  `proven`: see `fenced`. */
+export async function addComment(tenantId: string, on: On, actor: Actor, note: string, internalOnly: boolean, proven?: string) {
+  await fencedOn(db, tenantId, on, actor, proven);
+  const id = await append(db, { tenantId, on, kind: "comment", actor, note, visibility: visibilityOf(actor, internalOnly) });
   notifyInBackground(tenantId, id);
   return id;
 }
 
-/** A file on the timeline (D14), in any step a comment may be posted in — staff may keep it internal,
- *  as a note, and on an unposted staff draft it is (`visibilityOf`). The file and its event are one transaction;
- *  nothing deletes either. */
+/** A file on the timeline (D14), in any step a comment may be posted in — staff may keep it internal, as a note.
+ *  The file and its event are one transaction; nothing deletes either. */
 export async function addFile(
-  tenantId: string, quotationId: string, actor: Actor,
+  tenantId: string, on: On, actor: Actor,
   file: { name: string; mime: string; data: Buffer }, internalOnly: boolean, proven?: string,
 ): Promise<{ id: string; eventId: string }> {
-  return withFile(tenantId, quotationId, actor, file, async (tx, fileId) => {
-    const visibility = visibilityOf(await fencedRow(tx, tenantId, quotationId, actor, proven), actor, internalOnly);
-    const eventId = await append(tx, { tenantId, quotationId, kind: "file", actor, visibility, payload: { fileId, name: file.name, size: file.data.length } });
+  return withFile(tenantId, on, actor, file, async (tx, fileId) => {
+    await fencedOn(tx, tenantId, on, actor, proven);
+    const visibility = visibilityOf(actor, internalOnly);
+    const eventId = await append(tx, { tenantId, on, kind: "file", actor, visibility, payload: { fileId, name: file.name, size: file.data.length } });
     return { eventId, visibility };
   });
 }
@@ -453,14 +473,14 @@ export async function addFile(
 /** A file and the event that carries it (`event`, given the file's id; it says the visibility both share), in one
  *  transaction — then the event's notification. */
 async function withFile(
-  tenantId: string, quotationId: string, actor: Actor, file: { name: string; mime: string; data: Buffer },
+  tenantId: string, on: On, actor: Actor, file: { name: string; mime: string; data: Buffer },
   event: (tx: Tx, fileId: string) => Promise<{ eventId: string; visibility: "internal" | "external" }>,
 ): Promise<{ id: string; eventId: string }> {
   const id = crypto.randomUUID();
   const eventId = await db.transaction(async (tx) => {
     const { eventId, visibility } = await event(tx, id);
     await tx.insert(quotationFile).values({
-      id, tenantId, quotationId, eventId, name: file.name, mime: file.mime, size: file.data.length, data: file.data,
+      id, tenantId, ...onCols(on), eventId, name: file.name, mime: file.mime, size: file.data.length, data: file.data,
       uploadedBy: actor.userId, visibility,
     });
     return eventId;
@@ -477,18 +497,20 @@ export async function addDocumentSent(
   file: { name: string; data: Buffer }, sent: Omit<DocumentSentPayload, "fileId">,
 ): Promise<string> {
   if (actor.side !== "internal") throw new ORPCError("FORBIDDEN");
-  const r = await withFile(tenantId, quotationId, actor, { ...file, mime: "application/pdf" }, async (tx, fileId) =>
-    ({ eventId: await append(tx, { tenantId, quotationId, kind: "document_sent", actor, payload: { ...sent, fileId } }), visibility: "external" }));
+  const on = { quotationId };
+  const r = await withFile(tenantId, on, actor, { ...file, mime: "application/pdf" }, async (tx, fileId) =>
+    ({ eventId: await append(tx, { tenantId, on, kind: "document_sent", actor, payload: { ...sent, fileId } }), visibility: "external" }));
   return r.eventId;
 }
 
-/** A quotation's file as the actor may download it, or NOT_FOUND: the quotation fenced as for any read, and
- *  the portal sees `external` files only — the same fence as the timeline. The branding logo (no quotation)
- *  is not served here. `proven`: see `fenced`. */
+/** A file as the actor may download it, or NOT_FOUND: its request or quotation fenced as for any read, and the
+ *  portal sees `external` files only — the same fence as the timeline. The branding logo (neither) is not served
+ *  here. `proven`: see `fenced`. */
 export async function quotationFileFor(tenantId: string, fileId: string, actor: Actor, proven?: string) {
   const [f] = await db.select().from(quotationFile)
     .where(and(eq(quotationFile.id, fileId), eq(quotationFile.tenantId, tenantId))).limit(1);
-  if (!f?.quotationId || (actor.side === "external" && f.visibility !== "external")) throw new ORPCError("NOT_FOUND");
-  await fencedRow(db, tenantId, f.quotationId, actor, proven);
+  const on: On | null = f?.requestId ? { requestId: f.requestId } : f?.quotationId ? { quotationId: f.quotationId } : null;
+  if (!f || !on || (actor.side === "external" && f.visibility !== "external")) throw new ORPCError("NOT_FOUND");
+  await fencedOn(db, tenantId, on, actor, proven);
   return f;
 }

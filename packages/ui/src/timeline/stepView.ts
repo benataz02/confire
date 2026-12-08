@@ -42,6 +42,6 @@ export const FIXED_DOC: Record<FixedStepKey, { entity: string; icon: string }> =
 
 /** A step's icon: its document's for a fixed step, its own for the others. A key the lifecycle no longer
  *  holds (an old step's, in a `moved` event's history) reads as a staff step. */
-const ICON: Record<string, string> = { draft: "edit", accepted: "approvals", declined: "decline" };
+const ICON: Record<string, string> = { private: "edit", submitted: "paper-plane", accepted: "approvals", declined: "decline" };
 export const stepIcon = (s: { key: string }): string =>
   FIXED_DOC[s.key as FixedStepKey]?.icon ?? ICON[s.key] ?? "inspection";

@@ -1,67 +1,31 @@
-import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
-import {
-  db, configModel, configuration, quotation, quotationEvent, canEdit, canSubmit, canWithdraw, lifecycleOf,
-  DraftLineZ, ListQueryZ, PortalHeaderZ, SAP_MADE,
-  type DocLine, type FrozenInputs, type PortalPrice, type QuotationHeader,
-} from "@confire/db";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { db, quotation, lifecycleOf, ListQueryZ, type DocLine, type QuotationHeader } from "@confire/db";
 import { escapeLiteral, readPages } from "@confire/b1";
-import { formState, referencedTables } from "@confire/config-engine";
-import { portalBuyerProcedure, portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
+import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
+import { portalBuyerProcedure, portalMemberProcedure } from "./base.ts";
 import { docSchema, ownDoc, withNames } from "./docs.ts";
 import { ALWAYS, DOC_DEFAULTS, isDenied, projectRow } from "../doc-fields.ts";
 import { loadPortalSettings } from "../settings.ts";
-import { orderedBefore } from "../ordered-before.ts";
-import {
-  declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows,
-} from "../projection.ts";
-import { quotationView, refOf, refZ, type QuotationRef } from "../../quotations/view.ts";
-import { bad, configureDraft, createDraft, deleteDraft, patchDraft } from "../../quotations/drafts.ts";
-import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
+import { quotationView } from "../../quotations/view.ts";
 import { quotationDocuments, quotationProgress, timelineEvents } from "../../quotations/timeline.ts";
-import {
-  addComment, beasOf, fenced, lifecycleFor, move, sidesOf, stateOf, submit, withdraw,
-} from "../../lifecycle/lifecycle.ts";
+import { addComment, beasOf, move, sidesOf } from "../../lifecycle/lifecycle.ts";
 import { stepViewOf } from "../../lifecycle/lifecycle-sql.ts";
 import { sideFor } from "../../lifecycle/walk.ts";
 import { actorOf, proof, type Seat } from "../proof.ts";
-import {
-  batchesOf, keepsCandidates, linesOf, liveProject, loadModel, QueryPageZ, queryTablePage, writableConfig, writeConfig,
-} from "../../configurator/config-project.ts";
-import { PatchZ, patchColumns, patchProblems, touchesEngine } from "../../configurator/config-patch.ts";
 import { readRows } from "../../entities/entity-read.ts";
 import { printDocument } from "../../documents/print.ts";
-import { compileListSql, compileQuery, type SqlFields } from "../../platform/list-sql.ts";
+import { compileQuery, type SqlFields } from "../../platform/list-sql.ts";
 import { DEFAULT_PAGE, tenantConnector, viaB1 } from "../../sap/b1.ts";
-import { t } from "../../platform/i18n/index.ts";
 
-// The customer's quotations (quotations spec §5.7; configure-lines spec §5.8): its company's drafts, and every SAP
-// quotation of its CardCode
-// whoever made it, on one fence — a draft by the CardCode its creation locked (`draft.header.CardCode`), a posted
-// one by a live SAP read of its CardCode (`proof`), never by Confire's list fields. The session's company is the
-// only CardCode here (portal/orpc/base.ts), never an input. Reads are any seat's, writes a buyer's or owner's;
-// configured lines need the Configurator besides the Portal. The rules are the staff side's own modules —
-// quotations/ (drafts, the view, the timeline), lifecycle/ (moves, submit, withdraw) — this file fences and shapes.
+// The customer's quotations (quotations spec §5.7): every SAP quotation of its CardCode, whoever made it, by its
+// DocEntry, fenced by a live SAP read of its CardCode (`proof`), never by Confire's list fields, with Confire's step.
+// The session's company is the only CardCode here (portal/orpc/base.ts), never an input. Reads are any seat's,
+// answers a buyer's or owner's. What the customer asks for before a quotation exists is a request (requests.ts).
 
-const configuratorReads = portalMemberProcedure.use(requirePortalConfigurator);
-const configuratorWrites = portalBuyerProcedure.use(requirePortalConfigurator);
-
-// --- the fence (`proof`: ../proof.ts) -----------------------------------------------------------------------
-
-/** The side a customer's write needs: a SAP-made quotation gets one now (sideFor) — only after `proof`. */
-async function writableSide(c: Seat, ref: QuotationRef) {
-  const p = await proof(c, ref);
-  return { id: p.side?.id ?? await sideFor(c.tenantId, (ref as { docEntry: number }).docEntry, c.user.id), proven: p.proven };
-}
-
-/** The company's own drafts: made in the portal, not posted, the company's by the CardCode its creation locked. */
-const ownDrafts = (cardCode: string) => and(
-  eq(quotation.fromPortal, true), isNotNull(quotation.draft), sql`${quotation.draft}->'header'->>'CardCode' = ${cardCode}`,
-)!;
+const DocEntryZ = z.object({ docEntry: z.number().int().positive() });
 
 // --- the view --------------------------------------------------------------------------------------------
-
 
 /** The line fields a customer ever reads: what its own grid writes (PORTAL_LINE_FIELDS) and the line's place, kind
  *  and money — a SAP line carries far more (costs, profit, warehouses' stock), which never leaves. */
@@ -76,315 +40,120 @@ function portalLine(l: DocLine, shows: (field: string) => boolean): DocLine {
   return { ...kept, ItemCode: shows("ItemCode") ? l.ItemCode : "", Quantity: l.Quantity } as DocLine;
 }
 
-/**
- * The quotation's view (quotations/view.ts), cut for the customer: prices by the portal's rule (a draft's lines none
- * but an indicative model's; a posted quotation SAP's), and the customer's rights. Once the quotation is not the customer's to edit (sent, or posted), its header and lines go
- * through the supplier's document fields: staff may have written Comments, and B1's remarks often hold internal
- * notes. While it edits its own draft the customer reads everything it wrote.
- */
-async function portalView(c: Seat, ref: QuotationRef) {
-  const v = await quotationView(c.tenantId, actorOf(c), ref, { prices: "indicative" });
-  const state = v.id
-    ? await stateOf(db, { id: v.id, step: v.step!, clientPrivate: v.clientPrivate, fromPortal: v.fromPortal, b1DocEntry: v.docEntry })
-    : SAP_MADE;
-  const lc = await lifecycleFor(db, c.tenantId, state);
-  const editable = canEdit(lc, state, "client");
-  let header: QuotationHeader & { DocTotal?: number; DocumentStatus?: string } = v.header;
-  let shows = (_: string) => true;
-  if (!editable) {
-    const fields = (await loadPortalSettings(c.tenantId)).docFields?.Quotations ?? DOC_DEFAULTS;
-    const keep = new Set([...ALWAYS, ...fields.header, "CardCode", "CardName"].filter((k) => !isDenied(k)));
-    header = Object.fromEntries(Object.entries(v.header).filter(([k]) => keep.has(k)));
-    shows = (f) => fields.lines.includes(f);
-    // Until it is posted, its own draft keeps the reference and comments the customer sent: its words, as sent
-    // (staff's later edits to them stay home unless the fields show).
-    if (v.id && !v.posted && v.fromPortal) {
-      const sent = (await lastSubmitted(v.id))?.header ?? {};
-      header = { ...Object.fromEntries(Object.entries(sent).filter(([k]) => !keep.has(k))), ...header };
-    }
-  }
-  return {
-    ...v, header, lines: v.lines.map((l) => portalLine(l, shows)),
-    canEdit: editable, canSubmit: canSubmit(state, "client"), canWithdraw: canWithdraw(state, "client"),
-  };
+/** The quotation's view (quotations/view.ts), cut for the customer: its header and lines through the supplier's
+ *  document fields — staff may have written Comments, and B1's remarks often hold internal notes. */
+async function portalView(c: Seat, docEntry: number) {
+  const v = await quotationView(c.tenantId, actorOf(c), { docEntry });
+  const fields = (await loadPortalSettings(c.tenantId)).docFields?.Quotations ?? DOC_DEFAULTS;
+  const keep = new Set([...ALWAYS, ...fields.header, "CardCode", "CardName"].filter((k) => !isDenied(k)));
+  const header = Object.fromEntries(Object.entries(v.header).filter(([k]) => keep.has(k))) as QuotationHeader & { DocTotal?: number; DocumentStatus?: string };
+  return { ...v, header, lines: v.lines.map((l) => portalLine(l, (f) => fields.lines.includes(f))) };
 }
 
 // --- the list --------------------------------------------------------------------------------------------
 
-const header = (k: string) => sql<string | null>`${quotation.draft}->'header'->>${k}`;
 const yesNo = (c: SQL) => sql<string>`case when ${c} then 'yes' else 'no' end`;
-/** Confire's sides with SAP's field names, so one query shape lists drafts and posted sides. `mine` is per caller
- *  (made by me); `FromPortal` and `Private` (the customer's unsent draft) are the home tiles' (home.ts figuresOf).
- *  A posted side's dates and reference are SAP's, read with its proof, never mirrored. */
+/** Confire's fields of a side. `mine` is per caller (its request, posted); `FromPortal` is the home tiles'
+ *  (home.ts figuresOf). A side's dates and reference are SAP's, read with its proof, never mirrored. */
 const sideFields = (userId: string): SqlFields => ({
   Step: { col: quotation.step, kind: "enum" },
   FromPortal: { col: yesNo(sql`${quotation.fromPortal}`), kind: "enum" },
-  Private: { col: yesNo(sql`${quotation.clientPrivate}`), kind: "enum" },
   mine: { col: yesNo(sql`${quotation.createdBy} = ${userId}`), kind: "enum" },
-  DocDate: { col: sql`(${header("DocDate")})::date`, kind: "date" },
-  DocDueDate: { col: sql`(${header("DocDueDate")})::date`, kind: "date" },
-  NumAtCard: { col: header("NumAtCard"), kind: "string" },
-  DocumentStatus: { col: sql<string | null>`case when ${quotation.draft} is not null then 'bost_Open' end`, kind: "enum" },
   updatedAt: { col: quotation.updatedAt, kind: "date" },
 });
 /** Fields only Confire has: a filter on one lists the company's quotations Confire has a side of. */
-const CONFIRE_ONLY = new Set(["Step", "FromPortal", "Private", "mine"]);
-/** ponytail: the board's and the home's cap, and page 1's drafts; page them once a company keeps more open. */
-const SIDE_CAP = 500;
-/** ponytail: a posted side is proven among its company's newest 500 SAP quotations (one read); an older one leaves
- *  the board and the home, never the list — read more pages if a company keeps quoting past that. */
+const CONFIRE_ONLY = new Set(["Step", "FromPortal", "mine"]);
+/** ponytail: a side is proven among its company's newest 500 SAP quotations (one read); an older one leaves the board
+ *  and the home, never the list — read more pages if a company keeps quoting past that. */
 const PROOF_CAP = 500;
 
 const sideCols = {
-  QuotationId: quotation.id, Step: quotation.step, clientPrivate: quotation.clientPrivate, fromPortal: quotation.fromPortal,
-  DocEntry: quotation.b1DocEntry, DocDate: header("DocDate"), DocDueDate: header("DocDueDate"), NumAtCard: header("NumAtCard"),
+  QuotationId: quotation.id, Step: quotation.step, fromPortal: quotation.fromPortal, DocEntry: quotation.b1DocEntry,
   stepAt: quotation.stepAt, sapStepAt: quotation.sapStepAt, updatedAt: quotation.updatedAt,
 };
 
-const sideQuery = (tenantId: string, scope: SQL, where: SQL | undefined, orderBy: SQL[]) =>
-  db.select(sideCols).from(quotation).where(and(eq(quotation.tenantId, tenantId), scope, where))
-    .orderBy(...orderBy, desc(quotation.updatedAt), quotation.id).limit(SIDE_CAP);
+const sideQuery = (tenantId: string, company: string, docEntries: number[], where: SQL | undefined, orderBy: SQL[]) =>
+  db.select(sideCols).from(quotation).where(and(eq(quotation.tenantId, tenantId),
+    eq(quotation.b1Company, company), inArray(quotation.b1DocEntry, docEntries), where))
+    .orderBy(...orderBy, desc(quotation.updatedAt), quotation.id);
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-type SideRow = Awaited<ReturnType<typeof sideQuery>>[number] & {
-  DocNum: number | null; DocTotal: number | null; DocCurrency: string | null; DocumentStatus: string | null;
+const str = (v: unknown) => (typeof v === "string" ? v : null);
+/** A side with SAP's header fields from the proving read. */
+export type SideRow = Awaited<ReturnType<typeof sideQuery>>[number] & {
+  DocNum: number | null; DocDate: string | null; DocTotal: number | null; DocCurrency: string | null;
+  DocumentStatus: string | null;
 };
-export const listRow = (r: SideRow) => ({ ...r, Key: r.DocEntry === null ? r.QuotationId : String(r.DocEntry), stepView: stepViewOf({ step: r.Step }) });
+export const listRow = (r: SideRow) => ({ ...r, Key: String(r.DocEntry), stepView: stepViewOf({ step: r.Step }) });
 
-async function draftRows(c: Seat, where?: SQL, orderBy: SQL[] = []): Promise<SideRow[]> {
-  return (await sideQuery(c.tenantId, ownDrafts(c.cardCode), where, orderBy))
-    .map((r) => ({ ...r, DocNum: null, DocTotal: null, DocCurrency: null, DocumentStatus: "bost_Open" }));
-}
-
-/** The company's quotations Confire has a side of: its drafts, then the posted ones SAP says are its CardCode's,
- *  with SAP's header fields from that same read. A down agent costs the posted ones (`sapUnavailable`), never the
- *  drafts. */
-export async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = [], select: string[] = ALWAYS): Promise<{ rows: SideRow[]; sapUnavailable?: true }> {
-  const drafts = await draftRows(c, where, orderBy);
+/** The company's quotations Confire has a side of: those SAP says are its CardCode's, with SAP's header fields from
+ *  that same read. A down agent costs them all (`sapUnavailable`). */
+export async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = [], select: string[] = ALWAYS):
+  Promise<{ rows: SideRow[]; sapUnavailable?: true }> {
   try {
     const conn = await tenantConnector(c.tenantId);
     const sap = await viaB1(() => readPages(conn.b1, "Quotations", {
       filter: `CardCode eq '${escapeLiteral(c.cardCode)}'`, select, orderby: "DocEntry desc", maxPageSize: PROOF_CAP,
     }, { maxPages: 1 }));
     const byEntry = new Map(sap.rows.map((r) => [Number(r.DocEntry), r]));
-    if (!conn.companyDb || !byEntry.size) return { rows: drafts };
-    const posted = await sideQuery(c.tenantId,
-      and(eq(quotation.b1Company, conn.companyDb), inArray(quotation.b1DocEntry, [...byEntry.keys()]))!, where, orderBy);
+    if (!conn.companyDb || !byEntry.size) return { rows: [] };
+    const sides = await sideQuery(c.tenantId, conn.companyDb, [...byEntry.keys()], where, orderBy);
     return {
-      rows: [...drafts, ...posted.map((r) => {
+      rows: sides.map((r): SideRow => {
         const d = byEntry.get(r.DocEntry!)!;
         return {
-          ...r, DocNum: num(d.DocNum), DocDate: typeof d.DocDate === "string" ? d.DocDate.slice(0, 10) : null, DocTotal: num(d.DocTotal),
-          DocCurrency: typeof d.DocCurrency === "string" ? d.DocCurrency : null,
-          DocumentStatus: typeof d.DocumentStatus === "string" ? d.DocumentStatus : null,
+          ...r, DocNum: num(d.DocNum), DocDate: str(d.DocDate)?.slice(0, 10) ?? null,
+          DocTotal: num(d.DocTotal), DocCurrency: str(d.DocCurrency), DocumentStatus: str(d.DocumentStatus),
         };
-      })],
+      }),
     };
   } catch (e) {
-    console.warn(`[portal quotations] ${c.tenantId}: posted quotations not proven:`, e instanceof Error ? e.message : e);
-    return { rows: drafts, sapUnavailable: true };
+    console.warn(`[portal quotations] ${c.tenantId}: quotations not proven:`, e instanceof Error ? e.message : e);
+    return { rows: [], sapUnavailable: true };
   }
 }
 
-/** The company's posted quotations Confire has a side of, as SAP proves them: the home's walk. The proof reads
- *  DocEntry alone — the overview's own read carries the header fields. */
+/** The company's quotations Confire has a side of, as SAP proves them: the home's walk. The proof reads DocEntry
+ *  alone — the overview's own read carries the header fields. */
 export async function provenPosted(c: Seat): Promise<string[]> {
-  const { rows } = await companySides(c, isNotNull(quotation.b1DocEntry), [], ["DocEntry"]);
+  const { rows } = await companySides(c, undefined, [], ["DocEntry"]);
   return rows.map((r) => r.QuotationId);
 }
 
-
-// --- submit ----------------------------------------------------------------------------------------------
-
-/** What the customer last sent (its latest `submitted` event's payload), or null. */
-async function lastSubmitted(quotationId: string): Promise<FrozenInputs | null> {
-  const [e] = await db.select({ payload: quotationEvent.payload }).from(quotationEvent)
-    .where(and(eq(quotationEvent.quotationId, quotationId), eq(quotationEvent.kind, "submitted")))
-    .orderBy(desc(quotationEvent.at)).limit(1);
-  return (e?.payload as FrozenInputs | null | undefined) ?? null;
-}
-
-/** The latest figures the customer sent for a block, or null. */
-const frozenPrices = async (quotationId: string, configId: string): Promise<PortalPrice[] | null> =>
-  (await lastSubmitted(quotationId))?.prices?.[configId] ?? null;
-
-/**
- * The customer sends its private draft (configure-lines spec §5.8), checked here, at the trust boundary, on the draft
- * it read (`expectUpdatedAt`; lifecycle.ts' submit re-checks it under the lock): at least one line; every item one
- * its own company ordered before (one live read), or a published model's quote item on a configured line; every
- * configuration calculated. A refusal names what to fix. The submit freezes each indicative configuration's figures
- * — what the customer saw.
- */
-async function submitDraft(c: Seat, id: string, expectUpdatedAt: Date) {
-  const actor = actorOf(c);
-  const [row] = await db.select().from(quotation).where(and(eq(quotation.id, id), eq(quotation.tenantId, c.tenantId))).limit(1);
-  fenced(row, actor);
-  if (!row!.draft || row!.updatedAt.getTime() !== expectUpdatedAt.getTime())
-    throw new ORPCError("CONFLICT", { message: t("DRAFT_STALE") });
-  const lines = row!.draft.lines;
-  if (!lines.length) throw bad("QUOTE_EMPTY");
-  const configs = await db.select({
-    id: configuration.id, name: configuration.name, candidates: configuration.candidates, batches: configuration.batches,
-    tables: configuration.tables, calculatedAt: configuration.calculatedAt, portalPricing: configModel.portalPricing,
-    portal: configModel.portal, quoteItem: sql<string>`${configModel.definition}->'pricing'->>'quoteItemCode'`,
-  }).from(configuration).innerJoin(configModel, eq(configModel.id, configuration.modelId))
-    .where(and(eq(configuration.quotationId, id), eq(configuration.tenantId, c.tenantId)));
-  // patchDraft keeps every tag on its configuration's quote item; a model unpublished since still quotes.
-  const byId = new Map(configs.map((x) => [x.id, x]));
-  const plain = [...new Set(lines.flatMap((l) => (l.U_CF_Config && byId.has(l.U_CF_Config) ? [] : [l.ItemCode])))];
-  if (plain.length) {
-    const known = new Set((await orderedBefore(c.tenantId, c.cardCode)).map((i) => i.ItemCode));
-    const unknown = plain.filter((code) => !known.has(code));
-    if (unknown.length) throw bad("QUOTE_ITEM_NOT_ORDERED", unknown.join(", "));
-  }
-  const open = configs.filter((b) => b.calculatedAt === null || !b.candidates.length);
-  if (open.length) throw bad("QUOTE_CONFIG_NOT_CALCULATED", open.map((b) => b.name.trim() || "—").join(", "));
-  const prices = Object.fromEntries(configs.filter((b) => b.portalPricing === "indicative")
-    .map((b) => [b.id, toPortalPrices(b.candidates, batchesOf(b))]));
-  const { NumAtCard, Comments } = row!.draft.header;
-  await submit(c.tenantId, id, actor, { expectUpdatedAt, prices, header: { NumAtCard, Comments } });
-  return portalView(c, { id });
-}
-
-// --- configurations --------------------------------------------------------------------------------------
-
-/**
- * A configuration as the portal configurator draws it (spec §7.1): the projection of its model, form and
- * lookups (projection.ts, the fence), never a candidate. Its quotation is fenced first. The read brings a stale
- * calculation up to date while the customer may write it (liveProject). `prices`: an indicative model's figures —
- * live while the customer edits, then those it sent; none once posted (the quotation shows SAP's).
- */
-async function blockPayload(c: Seat, configId: string) {
-  const [b] = await db.select({ quotationId: configuration.quotationId }).from(configuration)
-    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, c.tenantId))).limit(1);
-  // A configuration with no quotation yet is staff's: never a customer's.
-  if (!b?.quotationId) throw new ORPCError("NOT_FOUND");
-  const { proven } = await proof(c, { id: b.quotationId });
-  const live = await liveProject(c.tenantId, and(eq(configuration.id, configId), eq(configuration.tenantId, c.tenantId))!, "external");
-  const { row, model, lookups, prop, writable } = live;
-  const def = model.definition;
-  const indicative = model.portalPricing === "indicative";
-  const form = toPortalForm(formState(def, lookups, prop, row.tables), indicative);
-  // A failed calculation's message is the engine's (a formula's error) unless no candidate fits the inputs.
-  const calc = live.calculation;
-  return {
-    block: {
-      id: row.id, quotationId: b.quotationId, name: row.name, modelId: row.modelId, entries: row.entries, batches: row.batches,
-      tables: toPortalRows(def, row.tables), calculatedAt: row.calculatedAt, updatedAt: row.updatedAt,
-    },
-    /** the quantities priced: the lines' own, then the extras; one line: quantities, several: multipliers */
-    batches: batchesOf(row),
-    lineCount: linesOf(row.tables).length,
-    model: { id: model.id, name: model.name, portalPricing: model.portalPricing, definition: toPortalModelDef(def) },
-    canEdit: writable,
-    form,
-    lookups: toPortalLookups(def, form, lookups),
-    missing: live.missing,
-    prices: !indicative || proven !== undefined ? null
-      : writable ? toPortalPrices(row.candidates, batchesOf(row)) : await frozenPrices(b.quotationId, row.id),
-    calcError: calc.state !== "failed" ? null : calc.noSolution ? calc.message ?? null : t("QUOTE_CONFIG_UNPRICED"),
-  };
-}
-
-const BlockZ = z.object({ id: z.uuid() });
-
-export const blocksRouter = {
-  get: configuratorReads.input(BlockZ).handler(({ input, context }) => blockPayload(context, input.id)),
-
-  /** The configuration's label. */
-  update: configuratorWrites.input(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(200) }))
-    .handler(async ({ input, context }) => {
-      const w = await writableConfig(context.tenantId, input.id, actorOf(context));
-      await writeConfig(context.tenantId, input.id, w, { name: input.name });
-      return blockPayload(context, input.id);
-    }),
-
-  /** One edit is one call (§7.1): write what changed, emptying the candidates in the same statement, and answer
-   *  the payload — which calculates once the inputs are complete. A broken rule keeps the last calculation. */
-  calculate: configuratorWrites.input(z.object({ id: z.uuid(), ...PatchZ })).handler(async ({ input, context }) => {
-    const { id, ...patch } = input;
-    const w = await writableConfig(context.tenantId, id, actorOf(context));
-    if (touchesEngine(patch)) {
-      const [stored] = await db.select({
-        modelId: configuration.modelId, name: configuration.name, batches: configuration.batches,
-        entries: configuration.entries, tables: configuration.tables, margin: configuration.margin,
-      }).from(configuration).where(and(eq(configuration.id, id), eq(configuration.tenantId, context.tenantId))).limit(1);
-      const def = (await loadModel(context.tenantId, stored!.modelId)).definition;
-      const problems = patchProblems(def, patch, "external");
-      if (problems.length) throw new ORPCError("BAD_REQUEST", { message: t("PATCH_NOT_EDITABLE", problems.join("; ")) });
-      const keep = await keepsCandidates(context.tenantId, stored!, patch);
-      await writeConfig(context.tenantId, id, w, {
-        ...patchColumns(patch), ...(keep ? {} : { candidates: [], selection: null, calculatedAt: null }),
-      });
-    }
-    return blockPayload(context, id);
-  }),
-
-  /** Value help (§7.1): a table the model names, of a model the customer may use — published, or the model of a
-   *  block on one of its company's drafts (unpublishing never breaks a draft). Hidden columns out. */
-  queryPage: configuratorReads.input(QueryPageZ).handler(async ({ input, context }) => {
-    const model = await loadModel(context.tenantId, input.modelId);
-    const own = model.portal || (await db.select({ id: configuration.id }).from(configuration)
-      .innerJoin(quotation, eq(quotation.id, configuration.quotationId))
-      .where(and(eq(configuration.modelId, model.id), eq(quotation.tenantId, context.tenantId), ownDrafts(context.cardCode))).limit(1)).length > 0;
-    if (!own || !referencedTables(model.definition).has(input.table)) throw new ORPCError("NOT_FOUND");
-    // Only a filter the model declares: a free one on a column the portal hides would answer, row count by row
-    // count, what that column holds.
-    if (input.where && !declaresWhere(model.definition, input.table, input.where)) throw new ORPCError("NOT_FOUND");
-    return toPortalPage(model.definition, input.table, await queryTablePage(context.tenantId, input));
-  }),
-};
-
 // --- the router ------------------------------------------------------------------------------------------
 
-/** What `rows` answers: one page, `Key` on every row (a posted one's DocEntry, a draft's QuotationId). */
+/** What `rows` answers: one page, `Key` (the DocEntry) on every row. */
 type RowsPage = { rows: Record<string, unknown>[]; keys: string[]; total?: number; nextCursor?: string; sapUnavailable?: true };
 const KEYS = ["Key"];
 
 export const quotationsRouter = {
-  /** The company's drafts (page 1), then its SAP quotations newest first, read live under the CardCode fence as
-   *  Documents reads them, Confire's step joined by DocEntry. A filter on Step, FromPortal, Private or mine lists the
-   *  company's quotations Confire has a side of. */
+  /** The company's SAP quotations newest first, read live under the CardCode fence as Documents reads them,
+   *  Confire's step joined by DocEntry. A filter on Step, FromPortal or mine lists the company's quotations Confire
+   *  has a side of. */
   rows: portalMemberProcedure
     .input(z.object({ query: ListQueryZ, cursor: z.string().optional(), count: z.boolean().optional() }))
     .handler(async ({ input, context }): Promise<RowsPage> => {
-      const fields = sideFields(context.user.id);
       if (input.query.filter.some((c) => CONFIRE_ONLY.has(c.field))) {
-        const { where, orderBy } = compileQuery(fields, input.query);
+        const { where, orderBy } = compileQuery(sideFields(context.user.id), input.query);
         const { rows, sapUnavailable } = await companySides(context, where, orderBy);
         return { rows: rows.map(listRow), keys: KEYS, total: rows.length, ...(sapUnavailable ? { sapUnavailable } : {}) };
       }
-      // Drafts answer the fields they have; a query naming another one (SAP's alone) lists no draft.
-      let drafts: ReturnType<typeof listRow>[] = [];
-      if (!input.cursor) {
-        let q: ReturnType<typeof compileListSql> | undefined;
-        try { q = compileListSql(fields, input.query); } catch { q = undefined; }
-        if (q) drafts = (await draftRows(context, q.where, q.orderBy)).map(listRow);
-      }
-      try {
-        const { b1, companyDb } = await tenantConnector(context.tenantId);
-        const schema = await docSchema(context.tenantId, b1, "Quotations");
-        // The page's sales employee column is the name (docFeature), so read the code it is named by.
-        const query = input.query.select.includes("SalesPersonName")
-          ? { ...input.query, select: [...input.query.select, "SalesPersonCode"] } : input.query;
-        const page = await readRows(b1, schema, "Quotations", { ...input, query, pageSize: DEFAULT_PAGE },
-          { tenantId: context.tenantId, key: `portal:${context.cardCode}` }, `CardCode eq '${escapeLiteral(context.cardCode)}'`);
-        const sap = await withNames(b1, page.rows.map((r) => projectRow(schema, r as Record<string, unknown>)));
-        const sides = await sidesOf(context.tenantId, companyDb, sap.map((r) => Number(r.DocEntry)));
-        return {
-          rows: [...drafts, ...sap.map((r) => {
-            const s = sides.get(Number(r.DocEntry));
-            return { ...r, Key: String(r.DocEntry), QuotationId: s?.id ?? null, Step: s?.step ?? null, stepView: s ? stepViewOf(s) : null };
-          })],
-          keys: KEYS, nextCursor: page.nextCursor, total: page.total === undefined ? undefined : page.total + drafts.length,
-        };
-      } catch (e) {
-        // A down agent costs SAP's rows, never the drafts (§2); past page 1 there is nothing else to show. A query
-        // the list cannot run is the caller's to fix, not an outage.
-        if (input.cursor || (e instanceof ORPCError && e.code === "BAD_REQUEST")) throw e;
-        console.warn(`[portal quotations] ${context.tenantId}: SAP quotations not read:`, e instanceof Error ? e.message : e);
-        return { rows: drafts, keys: KEYS, sapUnavailable: true };
-      }
+      const { b1, companyDb } = await tenantConnector(context.tenantId);
+      const schema = await docSchema(context.tenantId, b1, "Quotations");
+      // The page's sales employee column is the name (docFeature), so read the code it is named by.
+      const query = input.query.select.includes("SalesPersonName")
+        ? { ...input.query, select: [...input.query.select, "SalesPersonCode"] } : input.query;
+      const page = await readRows(b1, schema, "Quotations", { ...input, query, pageSize: DEFAULT_PAGE },
+        { tenantId: context.tenantId, key: `portal:${context.cardCode}` }, `CardCode eq '${escapeLiteral(context.cardCode)}'`);
+      const sap = await withNames(b1, page.rows.map((r) => projectRow(schema, r as Record<string, unknown>)));
+      const sides = await sidesOf(context.tenantId, companyDb, sap.map((r) => Number(r.DocEntry)));
+      return {
+        rows: sap.map((r) => {
+          const s = sides.get(Number(r.DocEntry));
+          return { ...r, Key: String(r.DocEntry), QuotationId: s?.id ?? null, Step: s?.step ?? null, stepView: s ? stepViewOf(s) : null };
+        }),
+        keys: KEYS, nextCursor: page.nextCursor, total: page.total,
+      };
     }),
 
   /** The board: the company's quotations Confire has a side of, by step, with `beas` (the Beas steps are columns). */
@@ -397,46 +166,9 @@ export const quotationsRouter = {
   steps: portalMemberProcedure.handler(async ({ context }) =>
     lifecycleOf({ beas: await beasOf(db, context.tenantId) }).steps.map(({ key }) => ({ key }))),
 
-  get: portalMemberProcedure.input(refZ({})).handler(({ input, context }) => portalView(context, refOf(input))),
+  get: portalMemberProcedure.input(DocEntryZ).handler(({ input, context }) => portalView(context, input.docEntry)),
 
-  /** A new private draft of the company: its header is the server's (createDraft), never the customer's. */
-  create: portalBuyerProcedure.handler(({ context }) => createDraft(context.tenantId, actorOf(context))),
-
-  /** The customer's reference and comments, and the lines (SAP DocumentLines with the portal's fields; a configured
-   *  line tagged with one of the draft's configurations). */
-  patch: portalBuyerProcedure
-    .input(z.object({
-      id: z.uuid(), header: PortalHeaderZ.strict().optional(), lines: z.array(DraftLineZ).max(500).optional(),
-      expectUpdatedAt: z.coerce.date(),
-    }))
-    .handler(({ input, context }) => patchDraft(context.tenantId, input.id, actorOf(context), input)),
-
-  /** Configure (configure-lines spec §5.8): the lines at `lines` (positions) configured together, or with none a
-   *  new line of published model `modelId`'s item. */
-  configure: configuratorWrites
-    .input(z.object({
-      id: z.uuid(), expectUpdatedAt: z.coerce.date(),
-      lines: z.array(z.number().int().min(0)).max(500).optional(), modelId: z.uuid().optional(),
-    }))
-    .handler(({ input, context }) => configureDraft(context.tenantId, input.id, actorOf(context), input)),
-
-  /** The private draft only: once sent, it is the supplier's record too. */
-  remove: portalBuyerProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
-    await deleteDraft(context.tenantId, input.id, actorOf(context));
-    return { id: input.id };
-  }),
-
-  submit: portalBuyerProcedure
-    .input(z.object({ id: z.uuid(), expectUpdatedAt: z.coerce.date() }))
-    .handler(({ input, context }) => submitDraft(context, input.id, input.expectUpdatedAt)),
-
-  /** The customer's undo of a submit, while nothing has happened since. */
-  withdraw: portalBuyerProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
-    await withdraw(context.tenantId, input.id, actorOf(context));
-    return portalView(context, { id: input.id });
-  }),
-
-  /** Accept or decline a posted quotation the company made in the portal (movesFor): final either way. Nothing is
+  /** Accept or decline a quotation posted from the company's request (movesFor): final either way. Nothing is
    *  written to SAP: staff copy an accepted one to an order. */
   answer: portalBuyerProcedure
     .input(z.object({ id: z.uuid(), accept: z.boolean(), note: z.string().trim().max(2000).optional() }))
@@ -447,13 +179,13 @@ export const quotationsRouter = {
     }),
 
   /** How far SAP has taken it (the walk): the page refetches `get` when it moved. */
-  progress: portalMemberProcedure.input(refZ({})).handler(async ({ input, context }) => {
-    const { side, proven } = await proof(context, refOf(input));
+  progress: portalMemberProcedure.input(DocEntryZ).handler(async ({ input, context }) => {
+    const { side, proven } = await proof(context, input);
     return side ? quotationProgress(context.tenantId, side.id, actorOf(context), proven) : { changed: false };
   }),
 
   /** The SAP quotation's print layout, after the CardCode check. */
-  print: portalMemberProcedure.input(z.object({ docEntry: z.number().int().positive() })).handler(async ({ input, context }) => {
+  print: portalMemberProcedure.input(DocEntryZ).handler(async ({ input, context }) => {
     const { b1 } = await tenantConnector(context.tenantId);
     const row = await ownDoc(b1, context, "Quotations", input.docEntry, ["CardCode", "DocType"]);
     return printDocument(context.tenantId, "Quotations", input.docEntry, row);
@@ -462,41 +194,26 @@ export const quotationsRouter = {
   /** The timeline, customer side: external events only (timelineEvents' SQL is the fence) and the SAP documents of
    *  its CardCode. Every seat may comment, viewers included; a customer's comment is always external. */
   timeline: {
-    list: portalMemberProcedure.input(refZ({})).handler(async ({ input, context }) => {
-      const { side, proven } = await proof(context, refOf(input));
-      return side ? timelineEvents(context.tenantId, side.id, actorOf(context), proven) : { events: [], labels: {} };
+    list: portalMemberProcedure.input(DocEntryZ).handler(async ({ input, context }) => {
+      const { side, proven } = await proof(context, input);
+      return side ? timelineEvents(context.tenantId, { quotationId: side.id }, actorOf(context), proven) : { events: [], labels: {} };
     }),
 
     /** Live SAP, apart from `list`, so a down agent costs these rows only. */
-    documents: portalMemberProcedure.input(refZ({})).handler(async ({ input, context }) => {
-      const { side } = await proof(context, refOf(input));
+    documents: portalMemberProcedure.input(DocEntryZ).handler(async ({ input, context }) => {
+      const { side } = await proof(context, input);
       // ponytail: a SAP-made quotation without a side lists no documents until something gives it one; walk its
       // DocEntry directly if customers miss them.
       return side ? quotationDocuments(context.tenantId, side.id, actorOf(context)) : { quotations: [] };
     }),
 
+    /** A SAP-made quotation gets its side now (sideFor) — only after `proof`. */
     comment: portalMemberProcedure
-      .input(refZ({ note: z.string().trim().min(1).max(4000) }))
+      .input(DocEntryZ.extend({ note: z.string().trim().min(1).max(4000) }))
       .handler(async ({ input, context }) => {
-        const { id, proven } = await writableSide(context, refOf(input));
-        return { id: await addComment(context.tenantId, id, actorOf(context), input.note, false, proven) };
+        const p = await proof(context, input);
+        const id = p.side?.id ?? await sideFor(context.tenantId, input.docEntry, context.user.id);
+        return { id: await addComment(context.tenantId, { quotationId: id }, actorOf(context), input.note, false, p.proven) };
       }),
   },
 };
-
-/** The catalog (D21): every published model, for every company on the tenant. */
-export const modelsRouter = {
-  list: configuratorReads.handler(({ context }) =>
-    db.select({
-      id: configModel.id, name: configModel.name, portalPricing: configModel.portalPricing,
-      description: sql<string | null>`${configModel.definition}->>'description'`,
-      // the item a configured line of it is on
-      quoteItemCode: sql<string>`${configModel.definition}->'pricing'->>'quoteItemCode'`,
-    })
-      .from(configModel)
-      .where(and(eq(configModel.tenantId, context.tenantId), eq(configModel.portal, true)))
-      .orderBy(configModel.name)),
-};
-
-/** What the company may quote as an existing item (ordered-before.ts): its own orders' items, read live. */
-export const orderedBeforeProcedure = portalMemberProcedure.handler(({ context }) => orderedBefore(context.tenantId, context.cardCode));

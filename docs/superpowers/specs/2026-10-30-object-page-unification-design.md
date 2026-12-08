@@ -173,7 +173,9 @@ What the shared declaration types gain, each general:
   `batches` → `BatchField`). One entry serves every field and grid cell of that kind, instead of a
   `fieldTemplate` per field. `FormField` and `EditGrid` both look it up.
 - A table's lines editable in edit mode when the record has no metadata. The B1 rule ("lines only on
-  a new document", for `ReplaceCollectionsOnPatch`) stays tied to metadata.
+  a new document", for `ReplaceCollectionsOnPatch`) stays tied to metadata. *(Superseded by
+  `2026-12-08-document-lines-edit-design.md`: an existing document's lines are editable too, saved as one replace
+  PATCH.)*
 
 ### 4. Messages on every Object Page
 

@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
-  db, configModel, configuration, DEFAULT_PRESETS, OWNER_ACCESS, quotation, quotationEvent, dealQuotation, type DocLine,
+  db, configModel, configuration, DEFAULT_PRESETS, OWNER_ACCESS, quotation, quotationEvent, dealQuotation, request, type DocLine,
 } from "@confire/db";
-import { postQuotation, type PostInput } from "./post.ts";
+import { postQuotation, updateQuotation, type PostInput } from "./post.ts";
 import { storePreset } from "../access/sap-access.ts";
 import { CONFIG_UDF, DEDUP_UDF } from "../configurator/config-quote.ts";
 import { calculateProject } from "../configurator/config-project.ts";
@@ -14,7 +14,7 @@ import { router } from "../orpc/router.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import type { ModelDef } from "@confire/config-engine";
 import {
-  call, insertSeat, makeConfiguration, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL,
+  call, insertSeat, makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
@@ -43,9 +43,10 @@ async function setup(def: ModelDef = TEST_MODEL) {
   const owner = await makeUser("owner", t.tenantId);
   const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "Cable", definition: def }).returning();
   /** A calculated configuration with no quotation over one CFG line of `quantity`, extras `batches`. */
-  const configured = async (quantity: number, batches: number[] = [], o: { quotationId?: string; entries?: Record<string, string> } = {}) => {
+  const configured = async (quantity: number, batches: number[] = [], o: { quotationId?: string; requestId?: string; entries?: Record<string, string> } = {}) => {
     const { configId } = await makeConfiguration(t.tenantId, model!.id, {
-      batches, entries: o.entries ?? { material: "steel" }, lines: [{ ItemCode: "CFG", Quantity: quantity }], quotationId: o.quotationId,
+      batches, entries: o.entries ?? { material: "steel" }, lines: [{ ItemCode: "CFG", Quantity: quantity }],
+      quotationId: o.quotationId, requestId: o.requestId,
     });
     await calculateProject(t.tenantId, configId);
     return configId;
@@ -79,7 +80,7 @@ describe("posting the create form", () => {
     expect((creates(commandId)[0]!.body.data as Line).CardName).toBeUndefined();
 
     const side = await s.row(posted.id);
-    expect(side).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry, draft: null, fromPortal: false });
+    expect(side).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry, fromPortal: false });
     const linked = await s.config(c);
     expect(linked.quotationId).toBe(posted.id);
     expect(linked.selection).toEqual({ candidateIdx: 0 });
@@ -156,19 +157,22 @@ describe("posting the create form", () => {
     expect(a.docEntry).toBe(b.docEntry);
   });
 
-  test("a portal draft posts onto its own row", async () => {
+  test("a customer's request posts as the quotation that takes it over", async () => {
     const s = await setup();
-    const q = await makeQuotation(s.tenantId, { fromPortal: true, cardCode: "C1", lines: [{ ItemCode: "CFG", Quantity: 5 }] });
-    const c = await s.configured(5, [], { quotationId: q.id });
+    const r = await makeRequest(s.tenantId, { cardCode: "C1", lines: [{ ItemCode: "CFG", Quantity: 5 }] });
+    const c = await s.configured(5, [], { requestId: r.id });
     const lines = [{ ItemCode: "CFG", Quantity: 5, U_CF_Config: c }];
-    expect(await failure(s.post(lines, { quotationId: q.id, header: { CardCode: "C2" } }))).toMatch(/^BAD_REQUEST/);
-    // a configuration of no quotation is not the draft's
+    expect(await failure(s.post(lines, { requestId: r.id, header: { CardCode: "C2" } }))).toMatch(/^BAD_REQUEST/);
+    // staff's own configuration is not the request's, nor the request's theirs
     const loose = await s.configured(5);
-    expect(await failure(s.post([{ ItemCode: "CFG", Quantity: 5, U_CF_Config: loose }], { quotationId: q.id }))).toMatch(/^BAD_REQUEST: Line 1/);
-    const posted = await s.post(lines, { quotationId: q.id });
-    expect(posted.id).toBe(q.id);
-    expect(await s.row(q.id)).toMatchObject({ step: "quoted", draft: null, b1DocEntry: posted.docEntry, fromPortal: true });
-    expect((await s.config(c)).quotationId).toBe(q.id);
+    expect(await failure(s.post([{ ItemCode: "CFG", Quantity: 5, U_CF_Config: loose }], { requestId: r.id }))).toMatch(/^BAD_REQUEST: Line 1/);
+    expect(await failure(s.post(lines))).toMatch(/^BAD_REQUEST: Line 1/);
+    const posted = await s.post(lines, { requestId: r.id });
+    expect(await s.row(posted.id)).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry, fromPortal: true });
+    expect(await db.select().from(request).where(eq(request.id, r.id))).toEqual([]);
+    expect(await s.config(c)).toMatchObject({ quotationId: posted.id, requestId: null });
+    // Posted once: a second post of it finds no request.
+    expect(await failure(s.post(lines, { requestId: r.id }))).toMatch(/^NOT_FOUND/);
   });
 
   test("dealId links the new side to the deal", async () => {
@@ -193,6 +197,44 @@ describe("posting the create form", () => {
     for (const u of [stranger, customer, reader])
       expect(await failure(postQuotation(s.tenantId, u.userId, { commandId: "k", header: { CardCode: "C1" }, lines: [PLAIN] }))).toMatch(/^FORBIDDEN/);
     expect(agent.calls.slice(before).some((c) => c.route === "/create")).toBe(false);
+  });
+});
+
+describe("a posted quotation's edit (quotations.update)", () => {
+  test("sends what changed as one replace PATCH, links a configuration made in the edit, freezes figures again, keeps a typed price", async () => {
+    const s = await setup();
+    const c = await s.configured(5);
+    const posted = await s.post([{ ItemCode: "CFG", Quantity: 5, U_CF_Config: c }, PLAIN, { ...PLAIN, ItemCode: "BI-200" }]);
+    const doc = () => agent.store.Quotations!.find((r) => r.DocEntry === posted.docEntry)!;
+    const [cfg, plain] = doc().DocumentLines as Line[];
+    const added = await s.configured(3);
+    const update = (lines: Line[], header: Record<string, unknown> = {}) => updateQuotation(s.tenantId, s.owner.userId, {
+      docEntry: posted.docEntry, etag: doc()["@odata.etag"] as string, header, lines: lines as DocLine[],
+    });
+    // A typed price on the configured line (not an engine field: its configuration is not judged), BI-200 deleted,
+    // a configured line added.
+    await update([{ ...cfg, UnitPrice: 50 }, plain!, { ItemCode: "CFG", Quantity: 3, U_CF_Config: added, UnitPrice: priceAt(3), U_CF_CalcPrice: priceAt(3) }],
+      { Comments: "edited" });
+    const sent = agent.calls.filter((x) => x.route === "/update").at(-1)!.body as { data: { Comments: string; DocumentLines: Line[] }; replaceCollections: boolean };
+    expect(sent.replaceCollections).toBe(true);
+    expect(sent.data.Comments).toBe("edited");
+    expect(sent.data.DocumentLines.map((l) => (l.LineNum === undefined ? l.ItemCode : Object.keys(l).sort().join())))
+      .toEqual(["LineNum,UnitPrice", "LineNum", "CFG"]);
+    expect((doc().DocumentLines as Line[]).map((l) => l.ItemCode)).toEqual(["CFG", "BI-120", "CFG"]);
+    expect((await s.config(added)).quotationId).toBe(posted.id);
+    expect(Number((await s.config(c)).quotedValue)).toBeCloseTo(250, 2);
+
+    // A configuration's engine field changed: it is judged as a post judges it — its copy is not the lines.
+    const [cfg2, plain2, added2] = doc().DocumentLines as Line[];
+    expect(await failure(update([{ ...cfg2, Quantity: 6 }, plain2!, added2!]))).toContain("caught up");
+    // Another quotation's configuration is refused.
+    const other = await s.configured(2);
+    await s.post([{ ItemCode: "CFG", Quantity: 2, U_CF_Config: other }]);
+    expect(await failure(update([cfg2!, plain2!, added2!, { ItemCode: "CFG", Quantity: 2, U_CF_Config: other }]))).toStartWith("BAD_REQUEST");
+    // The pages' generic update takes no quotation.
+    const headers = tenantHeaders(s.slug, s.owner.cookie);
+    expect(await failure(call(router.entities.update, { entity: "Quotations", key: posted.docEntry, etag: 'W/"1"', data: { Comments: "x" } },
+      { context: { headers } }))).toStartWith("BAD_REQUEST");
   });
 });
 

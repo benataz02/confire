@@ -5,12 +5,12 @@ import type { NotificationItem } from "./api.ts";
 
 type T = (key: string) => string;
 
-/** What a row is about, by its quotation: "Quotation 1234", or "Draft quotation" before it has a number. Null
+/** What a row is about, by its quotation: "Quotation 1234", or "Request" before it has one. Null
  *  for a row about no quotation (a license, a failed document mail). */
 export function quotationOf(n: Pick<NotificationItem, "params">, t: T): string | null {
   if (!("quotationNum" in n.params)) return null;
   const num = n.params.quotationNum;
-  return num == null ? t("UI_NOTIF_DRAFT_QUOTATION") : `${t("UI_DOC_QUOTATION")} ${num}`;
+  return num == null ? t("UI_NOTIF_REQUEST") : `${t("UI_DOC_QUOTATION")} ${num}`;
 }
 
 /** The row's footnotes: its quotation, the customer for staff, and when. A customer's own company is no news

@@ -9,8 +9,9 @@ import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { keyOf, useDetailView } from "@confire/ui/views/useDetailView.ts";
 import { orpc } from "../../orpc.ts";
+import { QuotationRecord } from "../../features/docs/quotations/QuotationRecord.tsx";
 
-// One record of a declared B1 entity — a posted quotation's too. Editing is offered when the server says the
+// One record of a declared B1 entity; a posted quotation's is the quotation form (QuotationRecord). Editing is offered when the server says the
 // entity is writable, on the fields its write allowlist names, and every save carries the ETag read with
 // the row — a concurrent change comes back as a conflict instead of a silent overwrite.
 
@@ -33,8 +34,15 @@ export const Route = createFileRoute("/$slug/$entity_/$key")({
     // The server refuses the read anyway; this shows the not-found page instead of an error.
     if (!canRead(context.me.sap, params.entity)) throw notFound();
   },
-  component: EntityRecord,
+  component: RecordPage,
 });
+
+function RecordPage() {
+  const { entity, key } = Route.useParams();
+  // `?form`: a quotation's edit kept while the configurator was open (QuotationRecord).
+  const { form } = Route.useSearch() as { form?: unknown };
+  return entity === "Quotations" ? <QuotationRecord routeKey={key} form={form} /> : <EntityRecord />;
+}
 
 function EntityRecord() {
   const i18n = useI18n();

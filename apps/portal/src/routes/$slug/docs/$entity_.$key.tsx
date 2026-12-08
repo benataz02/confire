@@ -57,7 +57,7 @@ function QuotationLink({ entity, docEntry }: { entity: DocEntity; docEntry: numb
   if (!quotation.data) return null;
   const key = String(quotation.data.docEntry);
   return (
-    <Button icon="sales-quote" design="Transparent" onClick={() => void navigate({ to: "/$slug/quotations/sap/$docEntry", params: { docEntry: key } })}>
+    <Button icon="sales-quote" design="Transparent" onClick={() => void navigate({ to: "/$slug/Quotations/$docEntry", params: { docEntry: key } })}>
       {i18n.getText("PORTAL_QUOTATION_LINK")}
     </Button>
   );

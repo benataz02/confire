@@ -1,17 +1,17 @@
 import { and, asc, eq } from "drizzle-orm";
-import { db, configModel, configuration, quotation, quotationEvent, user, type Quotation, type QuotationEventPayload } from "@confire/db";
+import { db, configModel, configuration, quotation, quotationEvent, request, user, type Quotation, type QuotationEventPayload } from "@confire/db";
 import { modelLabels } from "@confire/config-engine";
 import type { Connector } from "@confire/b1";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
 import { quotationChain, type ChainDoc } from "../lifecycle/doc-chain.ts";
-import { beasOf, fenced, quotedEvent, type Actor } from "../lifecycle/lifecycle.ts";
+import { beasOf, eventsOf, fenced, fencedRequest, quotedEvent, type Actor, type On } from "../lifecycle/lifecycle.ts";
 import { advanceSapSteps } from "../lifecycle/walk.ts";
 
-// A quotation's timeline (quotations spec §5.6, §5.7), for both sides: the events, and the SAP documents it
-// became. The two are separate reads on purpose — events are Postgres and always load; documents are live SAP
-// reads, and an agent that is down must cost the document rows, not the timeline.
-// The fence is lifecycle.ts' `fenced`: staff any but a customer's unsent draft; a customer its own portal draft,
-// or a posted quotation only with `proven`, the CardCode the caller read live off SAP.
+// A quotation's or a request's timeline (quotations spec §5.6, §5.7), for both sides: the events, and the SAP
+// documents a quotation became. The two are separate reads on purpose — events are Postgres and always load;
+// documents are live SAP reads, and an agent that is down must cost the document rows, not the timeline.
+// The fence is lifecycle.ts': a request's `fencedRequest` (staff any but a customer's private one, a customer its
+// company's); a quotation's `fenced` (a customer only with `proven`, the CardCode the caller read live off SAP).
 
 async function rowOf(tenantId: string, quotationId: string): Promise<Quotation | undefined> {
   const [row] = await db.select().from(quotation).where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
@@ -34,8 +34,11 @@ function externalPayload(p: QuotationEventPayload | null): QuotationEventPayload
 /** The events, oldest first, with the actor's name, plus the labels to read a block's revision with, by
  *  configuration id — keys are stored, labels are the block's model as it is now (§7.4). The portal reads
  *  `external` only: the SQL filter is the fence, nothing is hidden by the page. */
-export async function timelineEvents(tenantId: string, quotationId: string, actor: Actor, proven?: string) {
-  fenced(await rowOf(tenantId, quotationId), actor, proven);
+export async function timelineEvents(tenantId: string, on: On, actor: Actor, proven?: string) {
+  if ("requestId" in on) {
+    const [r] = await db.select().from(request).where(and(eq(request.id, on.requestId), eq(request.tenantId, tenantId))).limit(1);
+    fencedRequest(r, actor);
+  } else fenced(await rowOf(tenantId, on.quotationId), actor, proven);
   const [rows, blocks] = await Promise.all([
     db.select({
       id: quotationEvent.id, at: quotationEvent.at, kind: quotationEvent.kind, configurationId: quotationEvent.configurationId,
@@ -45,13 +48,14 @@ export async function timelineEvents(tenantId: string, quotationId: string, acto
       .from(quotationEvent)
       .leftJoin(user, eq(user.id, quotationEvent.actorUserId))
       .where(and(
-        eq(quotationEvent.quotationId, quotationId), eq(quotationEvent.tenantId, tenantId),
+        eventsOf(on), eq(quotationEvent.tenantId, tenantId),
         ...(actor.side === "external" ? [eq(quotationEvent.visibility, "external")] : []),
       ))
       .orderBy(asc(quotationEvent.at)),
     db.select({ id: configuration.id, definition: configModel.definition }).from(configuration)
       .innerJoin(configModel, eq(configModel.id, configuration.modelId))
-      .where(and(eq(configuration.quotationId, quotationId), eq(configuration.tenantId, tenantId))),
+      .where(and("requestId" in on ? eq(configuration.requestId, on.requestId) : eq(configuration.quotationId, on.quotationId),
+        eq(configuration.tenantId, tenantId))),
   ]);
   return {
     events: rows.map((r) => ({
@@ -85,6 +89,7 @@ export async function quotationDocuments(tenantId: string, quotationId: string, 
     fenced(row, actor);
     return { quotations: [] };
   }
+
   const quoted = await db.select({ payload: quotationEvent.payload }).from(quotationEvent)
     .where(and(eq(quotationEvent.quotationId, quotationId), quotedEvent))
     .orderBy(asc(quotationEvent.at));

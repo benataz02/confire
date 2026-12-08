@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkFields, initialRecord, recordReducer, sameRecord, type RecordState } from "./recordState.ts";
+import { checkFields, initialRecord, recordDiff, recordReducer, sameRecord, type RecordState } from "./recordState.ts";
 import type { FormField } from "../types.ts";
 
 const edit = (s: RecordState, key: string, v: unknown) => recordReducer(s, { type: "edit", fn: (r) => ({ ...r, [key]: v }) });
@@ -50,4 +50,24 @@ test("sameRecord agrees with the canonical compare: key order, undefined and emp
   expect(sameRecord({ a: { x: 1 } }, { a: { x: 2 } })).toBe(false);
   expect(sameRecord({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
   expect(sameRecord({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+});
+
+test("an existing document's lines: each kept line as its LineNum and changed cells, a cleared one null, new ones without empties", () => {
+  const fields = { DocumentLines: { Editable: true }, Comments: { Editable: true, Type: "string" } } as never;
+  const baseline = { Comments: "a", DocumentLines: [
+    { LineNum: 0, ItemCode: "A", Quantity: 1, FreeText: "x" }, { LineNum: 1, ItemCode: "B", Quantity: 2 }, { LineNum: 2, ItemCode: "C", Quantity: 3 },
+  ] };
+  // Line 1 deleted, line 0's quantity changed and its text cleared, line 2 untouched, one new line.
+  const formData = { Comments: null, DocumentLines: [
+    { LineNum: 0, ItemCode: "A", Quantity: 5, FreeText: null }, { LineNum: 2, ItemCode: "C", Quantity: 3 }, { ItemCode: "D", Quantity: 1, FreeText: "", "#i": 3 },
+  ] };
+  expect(recordDiff(formData, baseline, { fields, locked: new Set(), isNew: false })).toEqual({
+    Comments: "",
+    DocumentLines: [{ LineNum: 0, Quantity: 5, FreeText: null }, { LineNum: 2 }, { ItemCode: "D", Quantity: 1 }],
+  });
+  // A new document's lines carry no LineNum to keep: empties out, as ever.
+  expect(recordDiff({ DocumentLines: [{ ItemCode: "D", Quantity: 1, FreeText: "" }, {}] }, {}, { fields, locked: new Set(), isNew: true }))
+    .toEqual({ DocumentLines: [{ ItemCode: "D", Quantity: 1 }] });
+  // Unchanged lines are not sent at all.
+  expect(recordDiff(baseline, baseline, { fields, locked: new Set(), isNew: false })).toEqual({});
 });

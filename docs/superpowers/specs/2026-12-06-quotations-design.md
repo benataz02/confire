@@ -1,5 +1,7 @@
 # Quotations: one record for sales work, configured lines inside it
 
+> A portal customer's unposted quotation (the draft) is a request since `2026-12-08-requests-design.md`.
+
 Date: 2026-12-06 · Status: for the founder's approval · Replaces the unwritten 2026-12-04 "portal
 requests" design (a `request` record above configurations), which the founder dropped.
 

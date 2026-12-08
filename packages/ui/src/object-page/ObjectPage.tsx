@@ -154,6 +154,7 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
     cellErrors: r.cellErrors,
     isEditable: r.isEditable,
     isTableEditable: r.isTableEditable,
+    baseline: r.baseline,
     onExistenceError: r.onExistenceError,
     onCheckStarted: r.onCheckStarted,
     onRowSelect: r.onRowSelect,

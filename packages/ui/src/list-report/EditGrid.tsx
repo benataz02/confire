@@ -62,7 +62,7 @@ const lineType: CellTemplate = (row, c) => {
 };
 
 export function EditGrid({
-  title, table, columns, rows, onChange, readOnly, fixedRows, newRow, errors, controls, toolbarActions, onColumnsChange, noExport,
+  title, table, columns, rows, onChange, readOnly, fixedRows, newRow, rowLocked, errors, controls, toolbarActions, onColumnsChange, noExport,
 }: {
   title?: string;
   /** the collection's key, handed to a control kind with the line's position */
@@ -75,6 +75,8 @@ export function EditGrid({
   fixedRows?: boolean;
   /** what Add line starts with; default an empty line */
   newRow?: (rows: Row[]) => Row;
+  /** a line drawn read-only and never deleted (a SAP line that moved on to another document) */
+  rowLocked?: (row: Row) => boolean;
   /** the page's control kinds, for the columns that name one */
   controls?: Record<string, Control>;
   errors?: Record<string, string>;
@@ -110,8 +112,8 @@ export function EditGrid({
 
   // A value-help pick sets the key and then patches the line from the row in the same tick, before
   // the parent re-renders — so each edit builds on the last one, not on the rows this render got.
-  const latest = useRef({ rows, errors, onChange, controls });
-  latest.current = { rows, errors, onChange, controls };
+  const latest = useRef({ rows, errors, onChange, controls, rowLocked });
+  latest.current = { rows, errors, onChange, controls, rowLocked };
   const setCell = (i: number, patch: Row) => {
     const next = [...latest.current.rows];
     next[i] = { ...next[i], ...patch };
@@ -127,6 +129,7 @@ export function EditGrid({
       ...(readOnly ? {} : Object.fromEntries(visible.filter(cellEditable).map((c): [string, CellTemplate] => [c.key, (row) => {
         const i = row[IDX] as number;
         const r = latest.current.rows[i] ?? {};
+        if (latest.current.rowLocked?.(r)) return undefined;
         return (
           <div style={{ width: "100%" }} onKeyDown={ownKeys}>
             <FormField inline field={asField(c)} value={r[c.key]} formData={r} editable
@@ -158,7 +161,8 @@ export function EditGrid({
               {fixedRows ? null : (
                 <Button icon="add" design="Transparent" onClick={() => onChange([...rows, newRow?.(rows) ?? {}])}>{i18n.getText("UI_ADD_LINE")}</Button>
               )}
-              <Button icon="delete" design="Transparent" disabled={!sel.rows.length}
+              <Button icon="delete" design="Transparent"
+                disabled={!sel.rows.length || (!!rowLocked && sel.rows.some((r) => rowLocked(rows[r[IDX] as number] ?? {})))}
                 onClick={() => {
                   const gone = new Set(sel.rows.map((r) => r[IDX] as number));
                   // row ids are positions, so a kept selection would land on the lines that moved up

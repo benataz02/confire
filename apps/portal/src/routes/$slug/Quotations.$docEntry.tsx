@@ -1,8 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { QuotationPage } from "../../../features/quotations/QuotationPage.tsx";
+import { QuotationPage } from "../../features/quotations/QuotationPage.tsx";
 
 // A SAP quotation of the company by its DocEntry, whoever made it: its own read proves it is the company's.
-export const Route = createFileRoute("/$slug/quotations/sap/$docEntry")({
+export const Route = createFileRoute("/$slug/Quotations/$docEntry")({
   beforeLoad: ({ params }) => {
     if (!/^[1-9]\d*$/.test(params.docEntry)) throw notFound();
   },

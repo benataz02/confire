@@ -273,7 +273,10 @@ export function decodeFilters(
       const [from = "", to = ""] = raw.split("~");
       filterValues[f.key] = { from, to };
     } else if (isMultiField(f)) {
-      filterValues[f.key] = raw.split(",").filter(Boolean).map((x) => (f.type === "number" ? Number(x) : x));
+      // A value its options no longer hold (an old link) is dropped, never sent: SAP refuses an unknown enum name.
+      const known = f.options && new Set(f.options.map((o) => String(o.value)));
+      const vs = raw.split(",").filter((x) => x && (!known || known.has(x))).map((x) => (f.type === "number" ? Number(x) : x));
+      if (vs.length) filterValues[f.key] = vs;
     } else if (f.type === "boolean") {
       filterValues[f.key] = raw === "true";
     } else if (f.type === "number" && Number.isFinite(Number(raw))) {

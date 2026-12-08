@@ -21,7 +21,7 @@ import { useNotifyClient } from "../../shell/NotifyClient.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
 import { CopyTo } from "../../features/docs/documents.tsx";
-import { QuotationCreate } from "../../features/docs/quotations/QuotationCreate.tsx";
+import { QuotationCreate, type CreateSearch } from "../../features/docs/quotations/QuotationCreate.tsx";
 import { QuotationsList } from "../../features/docs/quotations/QuotationsList.tsx";
 import { InviteNewClientDialog } from "../../features/docs/BpPortal.tsx";
 import { t, title } from "../../head.ts";
@@ -55,17 +55,20 @@ export const Route = createFileRoute("/$slug/$entity")({
 
 function EntityPage() {
   const { entity } = Route.useParams();
+  // Every render, not just in the create branch: a hook behind `#create` broke the hook order on /Quotations ⇄ #create.
+  const search: CreateSearch = Route.useSearch();
   const i18n = useI18n();
-  // The resolved location's hash, like the params: the pending one runs ahead of them, and Copy to's
-  // jump from /Orders to /DeliveryNotes#copy drew Orders' draft for one render.
-  const hash = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).hash });
+  // The hash of the location these params are from. The pending one runs ahead of them (Copy to's jump from /Orders to
+  // /DeliveryNotes#copy drew Orders' draft for one render); the resolved one lags behind them coming from another
+  // route (the configurator's way back to /Quotations#create drew the list, whose URL sync then dropped the form).
+  const hash = useRouterState({ select: (s) => [s.location, s.resolvedLocation].find((l) => l?.pathname.endsWith(`/${entity}`))?.hash ?? "" });
   // beforeLoad already checked the English registry. This copy is what the page draws.
   const feature = useMemo(
     () => localizedB1Feature(entity, (key, ...args) => i18n.getText(key, ...args))!,
     [entity, i18n],
   );
-  // Quotations: one list for portal drafts and SAP's, and a create form with Configure on its lines (§5.2).
-  if (entity === "Quotations") return hash === "create" ? <QuotationCreate feature={feature} search={Route.useSearch()} /> : <QuotationsList />;
+  // Quotations: SAP's list with Confire's step, and a create form with Configure on its lines (§5.2).
+  if (entity === "Quotations") return hash === "create" ? <QuotationCreate feature={feature} search={search} /> : <QuotationsList />;
   if (hash === "create") return <EntityCreate key={entity} feature={feature} />;
   if (hash === "copy") return <EntityCopy key={entity} feature={feature} />;
   return <EntityList key={entity} feature={feature} />;

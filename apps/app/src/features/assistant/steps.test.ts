@@ -37,7 +37,7 @@ test("a step says what it found", () => {
   expect(stepSummary("configs_calculate", { set: { a: 1, b: 2 }, batches: [10] }, {}, t)).toBe("ASSISTANT_STEP_WROTE 3");
   expect(stepSummary("extract_values", {}, { applied: [{}], questions: [{}, {}] }, t)).toBe("ASSISTANT_READ_COUNTS 1 2");
   expect(stepSummary("configs_models", {}, [{}, {}, {}], t)).toBe("ASSISTANT_STEP_MODELS 3");
-  expect(stepSummary("home_overview", {}, { myDrafts: 1 }, t)).toBe("");
+  expect(stepSummary("home_overview", {}, { myRequests: 1 }, t)).toBe("");
   expect(stepSummary("b1_find", {}, { entities: [{}, {}], total: 12 }, t)).toBe("ASSISTANT_STEP_FOUND 12");
   expect(stepSummary("b1_read", {}, { rows: [{}], total: 40 }, t)).toBe("ASSISTANT_STEP_FOUND 40");
   expect(stepSummary("b1_read", { key: 5 }, { row: {}, etag: "x" }, t)).toBe("ASSISTANT_STEP_FOUND 1");

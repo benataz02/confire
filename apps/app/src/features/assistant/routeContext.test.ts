@@ -15,6 +15,11 @@ test("a configuration's page carries its configuration", () => {
   expect(routeContext([m("/$slug"), m("/$slug/configurations/$cid", { cid: "c1" })]).configId).toBe("c1");
 });
 
+test("a quotation form's configurator, drawn over the form, is its configuration's page", () => {
+  expect(routeContext([m("/$slug/$entity", { slug: "acme", entity: "Quotations" }), { ...m("/$slug/Requests/$id", { slug: "acme", id: "r1" }), config: "c2" }]))
+    .toEqual({ routeId: "/$slug/configurations/$cid", params: { slug: "acme", cid: "c2" }, configId: "c2" });
+});
+
 test("a quotation's page, lists and the model builder carry none", () => {
   expect(routeContext([m("/$slug/$entity/$key", { entity: "Quotations", key: "41" })]).configId).toBeNull();
   expect(routeContext([m("/$slug/reports/$id", { id: "r1" })]).configId).toBeNull();

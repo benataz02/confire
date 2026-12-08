@@ -23,6 +23,7 @@ import { FORM_LAYOUT } from "../object-page/formLayout.ts";
 
 export type GridState = Pick<ViewState, "columns" | "sortBy" | "groupBy" | "columnWidths">;
 export type Selection = { rows: Row[]; clear: () => void };
+/** undefined: the column's default cell */
 export type CellTemplate = (row: Row, column: ListColumn) => ReactNode;
 
 const NO_SELECTION: { ids: Record<string, boolean>; rows: Row[] } = { ids: {}, rows: [] };
@@ -140,12 +141,14 @@ export const CELL_TEXT = "confire-cell-text";
 const GRID_FORM = { accessibleMode: "Edit", layout: FORM_LAYOUT, headerLevel: "H5" } as const;
 
 /** A grid in a Form of its own: one full-width group, as ConfiguratorForm places a table. With
- *  `headerText` the Form titles the table; without, `name` only labels it (a section already does). */
-export function GridForm({ name, headerText, children }: { name?: string; headerText?: string; children: ReactNode }) {
+ *  `headerText` the Form titles the table; without, `name` only labels it (a section already does). `footer`: a
+ *  full-width item under the grid (a FormItem lays its children side by side). */
+export function GridForm({ name, headerText, children, footer }: { name?: string; headerText?: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <Form {...GRID_FORM} headerText={headerText} accessibleName={name}>
       <FormGroup colSpan={GRID_FORM.layout}>
         <FormItem className={TABLE_ITEM}>{children}</FormItem>
+        {footer ? <FormItem className={TABLE_ITEM}>{footer}</FormItem> : null}
       </FormGroup>
     </Form>
   );
@@ -265,7 +268,9 @@ export function Grid({
           if (cell.isGrouped) return show(cell.value);
           const r = ((cell.row as { original?: Row }).original ?? {}) as Row;
           const v = r[c.key];
-          if (templated) return <>{templatesRef.current?.[c.key]?.(r, c)}</>;
+          // A template answering undefined leaves the cell to the default (EditGrid's locked line).
+          const own = templated ? templatesRef.current?.[c.key]?.(r, c) : undefined;
+          if (own !== undefined) return <>{own}</>;
           if (isLinkCell(c)) {
             const target = linkValue(v, c.linkConfig!, r);
             const route = c.linkConfig!.route;

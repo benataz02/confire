@@ -3,8 +3,9 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Breadcrumbs, BreadcrumbsItem } from "@ui5/webcomponents-react";
 
 /** One step up: `to` is tenant-relative (`/quotations`). `search` is that page's query, when the
- *  trail has to reopen a tab rather than the page's first section. */
-export type Crumb = { text: string; to: string; search?: Record<string, unknown>; hash?: string };
+ *  trail has to reopen a tab rather than the page's first section. `onPress` takes a plain click instead of the
+ *  router (a page drawn over the one it goes back to); `to` stays the href. */
+export type Crumb = { text: string; to: string; search?: Record<string, unknown>; hash?: string; onPress?: () => void };
 
 /**
  * A page's trail, for `ObjectPageTitle`'s or `DynamicPageTitle`'s `breadcrumbs` slot: the pages above as links, then
@@ -34,6 +35,7 @@ export function PageBreadcrumbs({ slot, style, items, current }: {
         const crumb = items[Number(index)];
         if (!crumb) return;
         e.preventDefault();
+        if (crumb.onPress) return crumb.onPress();
         void navigate({
           to: `/$slug${crumb.to}` as string,
           ...(crumb.search ? { search: crumb.search } : {}),

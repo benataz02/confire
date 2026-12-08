@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { db, assistantFile, assistantSettings, assistantThread, configuration, quotation, quotationEvent, quotationFile } from "@confire/db";
 import { getUserState } from "../views/ui-views.ts";
 
@@ -17,18 +17,18 @@ export const workspaceAutoWrite = async (tenantId: string): Promise<boolean> => 
 export const userAutoWrite = async (tenantId: string, userId: string): Promise<boolean> =>
   (await getUserState(tenantId, userId, AUTO_WRITE_KEY)) === true;
 
-/** The tools whose answer can carry text a client wrote: the quotations list (a portal draft's own
- *  reference), and — named by the input field holding it — any quotation a client wrote into (a portal
- *  draft, or one the customer answered or commented on in the portal), a configuration of one, or a post of a portal
- *  customer's draft. Read by the chat's guard (route.ts). */
-const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["quotations_rows"]);
+/** The tools whose answer can carry text a client wrote: the customers' requests and the quotations list (a posted
+ *  request's reference and comments are in SAP's header), and — named by the input field holding it — any quotation
+ *  a client wrote into (posted from its request, or one the customer answered or commented on in the portal), a
+ *  configuration of a request or of such a quotation, or a post of a request. Read by the chat's guard (route.ts). */
+const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["quotations_rows", "requests_rows", "requests_get"]);
 const CLIENT_QUOTATION_TOOLS: ReadonlySet<string> = new Set(["quotations_get", "timeline_list"]);
 const CLIENT_BLOCK_TOOLS: Readonly<Record<string, string>> = {
   configs_get: "id", configs_calculate: "id", configs_select: "configId", configs_similar: "id",
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
-/** A quotation a client wrote into: drafted in the portal, or any event of the customer's on it (a comment,
+/** A quotation a client wrote into: posted from its request, or any event of the customer's on it (a comment,
  *  a file, an answer). */
 const clientWrote = sql`(${quotation.fromPortal} or exists (select 1 from ${quotationEvent}
   where ${quotationEvent.quotationId} = ${quotation.id} and ${quotationEvent.actorSide} = 'external'))`;
@@ -42,12 +42,13 @@ async function isClientQuotation(tenantId: string, ref: { id?: unknown; docEntry
   return !!q;
 }
 
-/** A configuration of a quotation a client wrote into, in this workspace. */
+/** A configuration of a request, or of a quotation a client wrote into, in this workspace. */
 async function isClientBlock(tenantId: string, configId: unknown): Promise<boolean> {
   if (typeof configId !== "string" || !UUID.test(configId)) return false;
   const [p] = await db.select({ id: configuration.id }).from(configuration)
-    .innerJoin(quotation, eq(quotation.id, configuration.quotationId))
-    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId), clientWrote)).limit(1);
+    .leftJoin(quotation, eq(quotation.id, configuration.quotationId))
+    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId),
+      or(isNotNull(configuration.requestId), and(isNotNull(quotation.id), clientWrote)))).limit(1);
   return !!p;
 }
 
@@ -63,7 +64,7 @@ export async function readsClientContent(tenantId: string, toolName: string, arg
   }
   const a = (args ?? {}) as Record<string, unknown>;
   if (CLIENT_QUOTATION_TOOLS.has(toolName)) return isClientQuotation(tenantId, a);
-  if (toolName === "post_quotation") return isClientQuotation(tenantId, { id: a.quotationId });
+  if (toolName === "post_quotation") return typeof a.requestId === "string";
   const field = CLIENT_BLOCK_TOOLS[toolName];
   return field ? isClientBlock(tenantId, a[field]) : false;
 }

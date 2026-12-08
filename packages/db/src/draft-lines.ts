@@ -15,6 +15,12 @@ export const ENGINE_EXCLUDED: ReadonlySet<string> = new Set([
   "Price", "GrossTotal", "OpenAmount", "U_CF_Config", "LineType",
 ]);
 
+/** A SAP document line that has moved on to another document (spec 2026-12-08-document-lines-edit-design.md §4):
+ *  closed, or partly copied. SAP lets it be changed or deleted; Confire never does. */
+export const movedOn = (l: Record<string, unknown>): boolean =>
+  l.LineStatus === "bost_Close" ||
+  (typeof l.RemainingOpenQuantity === "number" && typeof l.Quantity === "number" && l.RemainingOpenQuantity < l.Quantity);
+
 const ALTERNATIVE = "dlt_Alternative";
 const isAlternative = (l: DocLine) => l.LineType === ALTERNATIVE;
 
@@ -71,7 +77,7 @@ export function priceLines<L extends DocLine>(lines: L[], c: PricedConfig): L[] 
     return b ? pairMoney(b, b.batchQty, rows).lines : undefined;
   };
   const now = at(regularBatch);
-  const typed = (l: L) => l.UnitPrice !== undefined && l.UnitPrice !== l.U_CF_CalcPrice;
+  const typed = (l: L) => l.UnitPrice !== undefined && l.UnitPrice !== null && l.UnitPrice !== l.U_CF_CalcPrice;
   const priced = new Map<L, L>(regular.map((l, i) => {
     const { U_CF_CalcPrice: _calc, UnitPrice: _price, ...rest } = l;
     const price = now?.[i]?.unitPrice;

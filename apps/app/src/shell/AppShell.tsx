@@ -29,7 +29,7 @@ import { useAssistantShell } from "../features/assistant/shell.ts";
 import { assistantToggle } from "../features/assistant/toggle.ts";
 import { licensed, pageAllowed, type ShellNeed } from "../features/license/license.ts";
 import { addonName, type Addon } from "../features/license/AddonPage.tsx";
-import { quotationName } from "../features/docs/quotations/name.ts";
+import { quotationName, requestName } from "../features/docs/quotations/name.ts";
 
 /** A search hit's description: the parts that are set. */
 const join = (...v: (string | null | undefined)[]) => v.filter(Boolean).join(" · ") || undefined;
@@ -147,8 +147,11 @@ function Shell() {
       ],
     }] : []),
     { text: t("NAV_SALES"), items: [
-      // Quotations, drafts and SAP's alike (quotations spec §5.8): base, behind Read on Quotations.
-      ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [{ text: t("NAV_QUOTATIONS"), icon: "sales-quote", to: "/Quotations" }] : []),
+      // SAP's quotations (quotations spec §5.8), base, and the customers' requests (the Portal's), behind Read on Quotations.
+      ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [
+        { text: t("NAV_QUOTATIONS"), icon: "sales-quote", to: "/Quotations" },
+        { text: t("NAV_REQUESTS"), icon: "inbox", to: "/Requests" },
+      ] : []),
       ...locked("configurator"), ...locked("crm"),
       ...b1((e) => B1_DOCUMENTS.has(e)), ...b1(beas),
     ] },
@@ -178,11 +181,15 @@ function Shell() {
   const searchPages = [home, ...groups.flatMap((g) => g.items.map((i) => ({ ...i, description: g.text }))), ...(admin ? [settings] : [])];
   // What the search reads besides the pages: the workspace's own lists, models and master data for admins.
   const searchSources = (page: SearchPage): SearchSource[] => [
-    // Page 1 of the list: the drafts that match, then SAP's (a down agent leaves the drafts).
+    // Page 1 of SAP's list, and the customers' requests.
     ...(!sapOptional && !!sap && canRead(sap, "Quotations") ? [{ key: "quotations", header: t("NAV_QUOTATIONS"),
       options: orpc.quotations.rows.queryOptions({ input: { query: page.query }, select: (d) => d.rows.slice(0, page.top).map((r) => ({
         text: quotationName(t, r), description: join(r.CardName as string | null, r.NumAtCard as string | null), icon: "sales-quote",
-        to: r.DocEntry == null ? `/quotations/drafts/${String(r.QuotationId)}` : `/Quotations/${String(r.DocEntry)}`,
+        to: `/Quotations/${String(r.DocEntry)}`,
+      })) }) }] : []),
+    ...(!sapOptional && !!sap && canRead(sap, "Quotations") && has("portal") ? [{ key: "requests", header: t("NAV_REQUESTS"),
+      options: orpc.requests.rows.queryOptions({ input: { query: page.query, top: page.top }, select: (d) => d.rows.map((r) => ({
+        text: requestName(t, r), description: join(r.CardName, r.NumAtCard), icon: "inbox", to: `/Requests/${r.Key}`,
       })) }) }] : []),
     ...(has("crm") ? [
       { key: "crm:companies", header: t("CRM_COMPANIES"), options: orpc.crm.companies.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>

@@ -11,7 +11,7 @@ import { QuotationTimeline, type TimelineEvent } from "@confire/ui/timeline/Quot
 import { useI18n } from "../../../i18n.ts";
 import { orpc, useCurrency } from "../../../orpc.ts";
 import type { ConfigView } from "../../configurator/useConfigProcess.ts";
-import { documentItems, documentStatus, openAllOf, quotationItems, type CardLink, type ListCardData } from "./data.ts";
+import { documentItems, documentStatus, openAllOf, quotationItems, requestItems, type CardLink, type ListCardData } from "./data.ts";
 import { ListCard, ObjectCard, type CardItem } from "./kit.tsx";
 import { ProposalCard, type Proposal } from "./ProposalCard.tsx";
 import { ExtractionCard, type ExtractResult } from "./ExtractionCard.tsx";
@@ -59,7 +59,7 @@ const DOC_TITLE: Record<string, string> = { Quotations: "NAV_QUOTATIONS", Orders
 
 /** The tools that have a card of their own (the switch below), opened from their step. */
 export const CARDS: ReadonlySet<string> = new Set([
-  "quotations_rows", "entities_rows", "configs_get", "configs_select", "configs_calculate",
+  "quotations_rows", "requests_rows", "entities_rows", "configs_get", "configs_select", "configs_calculate",
   "configs_queryPage", "configs_similar", "configs_models", "configs_create", "home_overview", "read_request",
   "extract_values", "post_quotation", "timeline_list", "ask_user", "b1_write", "b1_copy", "masterdata_propose",
 ]);
@@ -133,6 +133,8 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
   switch (part.name) {
     case "quotations_rows":
       return list(t("ASSISTANT_CARD_QUOTATIONS"), quotationItems(out, t), openAllOf("/Quotations", input.query ?? { filter: [] }));
+    case "requests_rows":
+      return list(t("NAV_REQUESTS"), requestItems(out, t), openAllOf("/Requests", input.query ?? { filter: [] }));
     case "entities_rows": {
       const entity = String(input.entity ?? "");
       const d = documentItems(entity, out, canOpen, t);
@@ -286,7 +288,7 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
   );
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))", gap: "0.5rem" }} aria-label={t("ASSISTANT_CARD_MONTH")}>
-      {tile(t("HOME_MY_DRAFTS"), o.myDrafts ?? 0, { to: "/Quotations", search: { DocumentStatus: "draft", mine: "yes" } })}
+      {tile(t("HOME_MY_REQUESTS"), o.myRequests ?? 0, { to: "/Requests", search: { Status: "submitted", mine: "yes" } }, (o.myRequests ?? 0) > 0 ? "Critical" : "None")}
       {tile(t("HOME_AWAITING"), o.awaitingCustomer ?? 0, { to: "/Quotations", search: { Step: "quoted", mine: "yes" } })}
       {tile(t("HOME_ACCEPTED"), o.accepted ?? 0, { to: "/Quotations", search: { Step: "accepted", mine: "yes" } }, (o.accepted ?? 0) > 0 ? "Critical" : "None")}
       {tile(t("HOME_MY_QUOTED"), formatNumber(o.myQuotedValue ?? 0, "compact"), null, "None", currency)}

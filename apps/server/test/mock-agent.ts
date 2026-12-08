@@ -270,12 +270,12 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
           // The whole point of If-Match: a stale tag means someone else got there first.
           if (body.etag && body.etag !== found["@odata.etag"])
             return fail(412, -2039, "Precondition failed");
-          // ponytail: unverified (spec §16) — the code and text a live B1 gives a PATCH on a closed
-          // quotation. Record the real one here once it has been seen.
-          if (found.DocumentStatus === "bost_Close") return fail(400, -5002, "Document is already closed");
-          // Lines merge by LineNum, as B1 does; B1S-ReplaceCollectionsOnPatch also deletes the lines it
-          // was not sent (unverified (spec §16): that a `{ LineNum }`-only line is kept as it is).
+          // Lines merge by LineNum, as B1 does; B1S-ReplaceCollectionsOnPatch also deletes the lines it was not
+          // sent, and keeps a `{ LineNum }`-only line as it is. A closed document takes a header change but no new
+          // line (probe on hera, 2026-12-08, document-lines-edit spec §4).
           const { DocumentLines: sent, ...rest } = (body.data ?? {}) as Record<string, unknown>;
+          if (found.DocumentStatus === "bost_Close" && Array.isArray(sent) && sent.some((l) => (l as Record<string, unknown>).LineNum === undefined))
+            return fail(400, -1029, "[OQUT.VatSum] , 'No puede actualizarse campo (ODBC -1029)'");
           Object.assign(found, rest, { "@odata.etag": `W/"${nextEtag++}"` });
           if (Array.isArray(sent)) {
             const stored = Array.isArray(found.DocumentLines) ? found.DocumentLines as Record<string, unknown>[] : [];

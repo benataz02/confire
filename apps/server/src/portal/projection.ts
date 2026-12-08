@@ -138,7 +138,7 @@ export function declaresWhere(model: ModelDef, table: string, where: { col: stri
 
 // --- what a client may write (spec §7.1) ------------------------------------------------------
 // The rules themselves are config-patch.ts' external side: the declared non-formula cells, no
-// read-only parameter. A configuration's lines are its draft's (quotations/drafts.ts).
+// read-only parameter. A configuration's lines are its request's (requests/requests.ts).
 
 /** A stored table as the client receives it: writable cells only. What staff typed over stays on
  *  the server, and survives every client edit that leaves the table alone. */

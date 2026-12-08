@@ -21,7 +21,7 @@ import { useAccounts } from "@confire/ui/shell/accounts.ts";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
 import { DOC_PAGES } from "../features/documents/documents.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/shell/ShellSearch.tsx";
-import { quotationTitle } from "../features/quotations/quotation.ts";
+import { quotationTitle, requestTitle } from "../features/quotations/quotation.ts";
 
 // The supplier's portal chrome (spec §9): the same NavigationLayout + ShellBar + SideNavigation
 // pattern as the internal AppShell, wearing the supplier's name and logo (D20): a Back button as the
@@ -59,7 +59,8 @@ export function PortalShell() {
   const canGoBack = useCanGoBack();
   const queryClient = useQueryClient();
   // Inside the supplier's portal, as the nav items name it.
-  const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname) });
+  // Lower case, as the router matches: `/requests/…` is under Requests.
+  const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname).toLowerCase() });
   // Primed by $slug's beforeLoad, which only renders the shell for a user with a seat.
   const me = useQuery(meQuery).data as Me & { company: NonNullable<Me["company"]> };
   // Switching only means something with more than one place (seats, or a workspace of one's own).
@@ -100,19 +101,25 @@ export function PortalShell() {
   // What the side nav opens, for the search's Pages group.
   const searchPages: SearchHit[] = [
     { text: i18n.getText("NAV_HOME"), icon: "home", to: "/" },
-    { text: i18n.getText("PORTAL_QUOTATIONS"), icon: "sales-quote", to: "/quotations" },
+    { text: i18n.getText("PORTAL_REQUESTS"), icon: "inbox", to: "/Requests" },
+    { text: i18n.getText("PORTAL_QUOTATIONS"), icon: "sales-quote", to: "/Quotations" },
     ...Object.entries(DOC_PAGES).map(([entity, p]) =>
       ({ text: i18n.getText(p.labelKey), description: i18n.getText("PORTAL_DOCUMENTS"), icon: p.icon, to: `/docs/${entity}` })),
     ...(me.company.role === "owner" ? [{ text: i18n.getText("PORTAL_COMPANY"), icon: "building", to: "/company" }] : []),
   ];
-  // Besides the pages, the search reads the company's quotations (page 1: its drafts, then SAP's newest, by the
+  // Besides the pages, the search reads the company's requests and quotations (page 1 of SAP's newest, by the
   // reference typed); its other SAP documents are found on their lists.
+  const t = i18n.getText.bind(i18n);
   const searchSources = (page: SearchPage): SearchSource[] => [
-    { key: "quotations", header: i18n.getText("PORTAL_QUOTATIONS"), options: orpc.quotations.rows.queryOptions({
+    { key: "requests", header: t("PORTAL_REQUESTS"), options: orpc.requests.rows.queryOptions({
+      input: { query: page.query, top: page.top }, retry: false,
+      select: (d) => d.rows.map((r) => ({ text: requestTitle(t, r), description: r.NumAtCard ?? undefined, icon: "inbox", to: `/Requests/${r.Key}` })),
+    }) },
+    { key: "quotations", header: t("PORTAL_QUOTATIONS"), options: orpc.quotations.rows.queryOptions({
       input: { query: page.query }, retry: false,
       select: (d) => d.rows.slice(0, page.top).map((r) => ({
-        text: quotationTitle(i18n.getText.bind(i18n), r), description: typeof r.NumAtCard === "string" ? r.NumAtCard : undefined, icon: "sales-quote",
-        to: r.QuotationId ? `/quotations/${r.QuotationId}` : `/quotations/sap/${r.DocEntry}`,
+        text: quotationTitle(t, r), description: typeof r.NumAtCard === "string" ? r.NumAtCard : undefined, icon: "sales-quote",
+        to: `/Quotations/${r.DocEntry}`,
       })),
     }) },
   ];
@@ -219,12 +226,14 @@ export function PortalShell() {
           ) : undefined}
         >
           <SideNavigationItem text={i18n.getText("NAV_HOME")} icon="home" data-to="/" selected={pathname === "/"} />
-          <SideNavigationItem text={i18n.getText("PORTAL_QUOTATIONS")} icon="sales-quote" data-to="/quotations"
+          <SideNavigationItem text={i18n.getText("PORTAL_REQUESTS")} icon="inbox" data-to="/Requests"
+            selected={pathname === "/requests" || pathname.startsWith("/requests/")} />
+          <SideNavigationItem text={i18n.getText("PORTAL_QUOTATIONS")} icon="sales-quote" data-to="/Quotations"
             selected={pathname === "/quotations" || pathname.startsWith("/quotations/")} />
           <SideNavigationGroup text={i18n.getText("PORTAL_DOCUMENTS")} expanded>
             {Object.entries(DOC_PAGES).map(([entity, p]) => (
               <SideNavigationItem key={entity} text={i18n.getText(p.labelKey)} icon={p.icon} data-to={`/docs/${entity}`}
-                selected={pathname === `/docs/${entity}` || pathname.startsWith(`/docs/${entity}/`)} />
+                selected={pathname === `/docs/${entity.toLowerCase()}` || pathname.startsWith(`/docs/${entity.toLowerCase()}/`)} />
             ))}
           </SideNavigationGroup>
         </SideNavigation>

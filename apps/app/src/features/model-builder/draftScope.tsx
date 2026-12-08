@@ -145,7 +145,7 @@ function Loaded({ id, row, masterdata }: {
     isNew: !id,
     alwaysEdit: true,
     // The builder and its parameter and table pages are one model: moving between them is not leaving.
-    sameRecord: sameModelPath,
+    sameRecord: (c, n) => sameModelPath(c.pathname, n.pathname),
     onLeave: () => navigate({ to: "/$slug/models" }),
     // Save is one call: the definition's difference from what was loaded (or last saved), and the
     // portal columns when they changed. The server moves updatedAt only for a definition change.
