@@ -10,7 +10,7 @@ import { newThread, releaseLease, renewLease, takeLease, threadFor } from "./thr
 import { limitOf } from "./usage.ts";
 import { router } from "../orpc/router.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
 // POST /api/assistant (spec §4.8): the chat, streamed. Authenticated like userProcedure, refused when
 // off or over budget, history from the server only, every tool through its own builder.
@@ -96,14 +96,14 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
   test("a tool call runs the real procedure with the request's headers", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    const { configId: id } = await call(router.quotations.create, { block: { modelId: m!.id, name: "ACME cable" } }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
-    const pt = await threadFor(w.tenantId, w.u.userId, id!);
+    const { configId: id } = await makeConfiguration(w.tenantId, m!.id, { name: "ACME cable" });
+    const pt = await threadFor(w.tenantId, w.u.userId, id);
     let system = "";
     w.fake.setResponses([
       ({ request }) => { system = JSON.stringify(request.systemPrompts); return { toolCalls: [{ name: "configs_get", input: { id } }] }; },
       { text: "It is a cable." },
     ]);
-    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/drafts/$id_/configurations/$cid", params: { id: "q", cid: id! } }, text: "What is this?" });
+    const res = await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$cid", params: { cid: id } }, text: "What is this?" });
     await res.text();
     expect(system).toContain("# Model: Cable"); // the configure page sends the model block
     const t = await w.stored(pt.id);
@@ -111,82 +111,17 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     expect(JSON.stringify(t.messages[2])).toContain("ACME cable");
   });
 
-  test("a block's chat: on its quotation's page it has no form, on the block's page it has; a general chat on a quotation's page names it", async () => {
+  test("a configuration's chat: away from its page it has no form, on its page it has", async () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-    const { id: q, configId } = await call(router.quotations.create, { block: { modelId: m!.id, name: "ACME cable" } }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
-    const pt = await threadFor(w.tenantId, w.u.userId, configId!);
+    const { configId } = await makeConfiguration(w.tenantId, m!.id, { name: "ACME cable" });
+    const pt = await threadFor(w.tenantId, w.u.userId, configId);
     const lastNote = async (id = pt.id) => JSON.stringify(note((await w.stored(id)).messages.findLast((x) => x.role === "user")!));
-    w.fake.setResponses([{ text: "a" }, { text: "b" }, { text: "c" }]);
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/drafts/$id", params: { id: q } } })).text();
+    w.fake.setResponses([{ text: "a" }, { text: "b" }]);
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/", params: {} } })).text();
     expect(await lastNote()).toContain("no form on screen");
-    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/quotations/drafts/$id_/configurations/$cid", params: { id: q, cid: configId! } } })).text();
+    await (await w.post({ threadId: pt.id, route: { routeId: "/$slug/configurations/$cid", params: { cid: configId } } })).text();
     expect(await lastNote()).toContain("has its page open beside this chat");
-    await (await w.post({ route: { routeId: "/$slug/quotations/drafts/$id", params: { id: q } } })).text();
-    expect(await lastNote(w.thread.id)).toContain(`quotation (id ${q})`);
-  });
-
-  test("ask_user ends the run on its result; the answer is the next turn", async () => {
-    const w = await world();
-    const ask = { question: "Which customer?", options: [{ label: "ACME S.L. (C0001)" }, { label: "ACME GmbH (C0002)" }] };
-    w.fake.setResponses([{ toolCalls: [{ name: "ask_user", input: ask }] }, { text: "never reached" }]);
-    await (await w.post({ text: "New request from ACME" })).text();
-    expect(w.fake.state.callCount).toBe(1);
-    const t = await w.stored();
-    expect(t.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool"]);
-    expect(t.messages[1]!.toolCalls?.[0]?.function.name).toBe("ask_user");
-    w.fake.setResponses([{ text: "ACME S.L. it is." }]);
-    await (await w.post({ text: "ACME S.L. (C0001)" })).text();
-    expect((await w.stored()).messages.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user", "assistant"]);
-  });
-
-  test("thinking goes back while the prompt prefix is the same; not after it changed or was refused", async () => {
-    const w = await world();
-    const thought = (ms: { thinking?: unknown[] }[]) => ms.filter((m) => m.thinking?.length).length;
-    let within = -1;
-    let later = -1;
-    w.fake.setResponses([
-      { thinking: "First the models.", toolCalls: [{ name: "configs_models", input: {} }] },
-      ({ request }) => { within = thought(request.messages); return { text: "None yet." }; },
-    ]);
-    await (await w.post({ text: "Which models are there?" })).text();
-    expect(within).toBe(1);
-    expect(thought((await w.stored()).messages)).toBe(1);
-    // Same tools and system prompts on another page: the earlier turn's thinking goes back.
-    w.fake.setResponses([({ request }) => { later = thought(request.messages); return { text: "Still none." }; }]);
-    await (await w.post({ text: "And now?", route: { routeId: "/$slug/models/$id", params: { id: "x" } } })).text();
-    expect(later).toBe(1);
-    // A replayed block refused (a 400 about its signature): the turn is marked, and nothing older goes back.
-    w.fake.setResponses([{ error: "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation" }]);
-    await (await w.post({ text: "Again?" })).text();
-    const t = await w.stored();
-    expect(t.messages.at(-1)).toMatchObject({ role: "user", metadata: { resetThinking: true } });
-    w.fake.setResponses([({ request }) => { later = thought(request.messages); return { text: "ok" }; }]);
-    await (await w.post({ text: "Once more" })).text();
-    expect(later).toBe(0);
-  });
-
-  test("the chat's prefix is the same on every page: one tool set, SYSTEM; the page note is in the turn", async () => {
-    const w = await world();
-    const seen: { tools: string[]; system: string; last: string; options: unknown }[] = [];
-    const look = ({ request }: { request: { tools?: { name: string }[]; systemPrompts?: unknown; messages: unknown[]; modelOptions?: unknown } }) => {
-      seen.push({ tools: (request.tools ?? []).map((x) => x.name), system: JSON.stringify(request.systemPrompts), last: JSON.stringify(request.messages.at(-1)), options: request.modelOptions });
-      return { text: "ok" };
-    };
-    w.fake.setResponses([look]);
-    await (await w.post({ text: "a" })).text();
-    w.fake.setResponses([look]);
-    await (await w.post({ text: "b", route: { routeId: "/$slug/models/$id", params: { id: "x" } } })).text();
-    // the skills middleware adds load_skill after the fixed set (skills.ts); a skill's own tools wait for it
-    expect(seen[0]!.tools).toEqual(FIRST);
-    expect(seen[1]!.tools).toEqual(seen[0]!.tools);
-    expect(seen[1]!.system).toBe(seen[0]!.system);
-    expect(seen[1]!.last).toContain("model builder");
-    expect(seen[0]!.system).not.toContain("model builder");
-    // the history is cached (top-level marker) and old tool results are cleared past 80k tokens
-    expect(seen[0]!.options).toMatchObject(CHAT_OPTIONS);
-    expect(CHAT_OPTIONS.context_management.edits[0].exclude_tools).toContain("load_skill"); // a skill is never cleared
-    expect(JSON.stringify(seen[0]!.last)).not.toContain("pageContext"); // Confire's metadata never reaches the wire
   });
 
   test("a configuration's chat works on it from any page; one the chat creates, in the same run", async () => {
@@ -195,11 +130,11 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     let created = "";
     let tools: string[] = [];
     w.fake.setResponses([
-      ({ request }) => { tools = (request.tools ?? []).map((x) => x.name); return { toolCalls: [{ name: "quotations_create", input: { block: { modelId: m!.id, name: "ACME cable" } } }] }; },
+      ({ request }) => { tools = (request.tools ?? []).map((x) => x.name); return { toolCalls: [{ name: "configs_create", input: { modelId: m!.id } }] }; },
       ({ request }) => { created = JSON.stringify(request.messages.at(-1)); return { text: "Created." }; },
     ]);
     await (await w.post({ text: "New cable for ACME" })).text();
-    expect(tools).toEqual(expect.arrayContaining(["quotations_create", "configs_get", "configs_calculate"]));
+    expect(tools).toEqual(expect.arrayContaining(["configs_create", "configs_get", "configs_calculate"]));
     expect(created).toContain("# Model: Cable"); // the create answers the model, so the run goes on with it
     const t = await w.stored();
     expect(t.configurationId).not.toBeNull();
@@ -348,7 +283,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     const w = await world();
     const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     w.fake.setResponses([
-      { toolCalls: [{ name: "quotations_create", input: { block: { modelId: m!.id, name: "ACME cable" } } }] },
+      { toolCalls: [{ name: "configs_create", input: { modelId: m!.id } }] },
       { toolCalls: [{ name: "load_skill", input: { name: "report" } }] },
       { toolCalls: [{ name: "report_set", input: { definition: CONFIRE_REPORT } }] },
       { text: "ok" },

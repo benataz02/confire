@@ -48,7 +48,7 @@ const HEADER = ["NumAtCard", "Comments"] as const;
 
 /** A line as the customer's draft stores it: the portal's fields alone (DraftLineZ, strict on the server), no
  *  empty one, never a price a read put on it. */
-export const draftLine = (l: Row): DraftLine =>
+const draftLine = (l: Row): DraftLine =>
   Object.fromEntries(Object.entries(l).filter(([k, v]) => PORTAL_LINE_FIELDS.has(k) && v !== null && v !== undefined && v !== "")) as DraftLine;
 
 /** A line Save would be refused for: no item, or no quantity over 0. */

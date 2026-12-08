@@ -29,10 +29,10 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 /** A new quotation's dates: today, valid 30 days. ponytail: UTC days; the tenant's time zone if a quotation made
  *  past midnight in Spain dated yesterday ever matters. */
-export const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoDay(new Date(Date.now() + 30 * 86_400_000)) });
+const freshDates = () => ({ DocDate: isoDay(new Date()), DocDueDate: isoDay(new Date(Date.now() + 30 * 86_400_000)) });
 
 export const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
-export const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
+const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
 
 /** How long creating a draft waits for its one optional SAP read: a hung agent must not hold up New quotation. */
 const PARTNER_TIMEOUT_MS = 4_000;

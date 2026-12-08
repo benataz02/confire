@@ -10,7 +10,7 @@ import { quotationName } from "../../docs/quotations/name.ts";
 // draws them, it never asks the model for them.
 
 /** A route under `/$slug`, with the list's URL filters. */
-export type CardLink = { to: string; search?: Record<string, string> };
+export type CardLink = { to: string; search?: Record<string, string>; hash?: string };
 type CardRow = {
   id: string; title: string; description?: string; info?: string; infoState?: ValueState; icon?: string; link?: CardLink;
 };
@@ -31,7 +31,8 @@ export function quotationItems(out: Page<QuotationRow>, t: T): ListCardData {
       description: join(r.CardName as string | null, r.NumAtCard as string | null),
       ...(r.stepView ? { info: stepLabel(r.stepView, t), infoState: r.stepView.state }
         : typeof r.DocTotal === "number" ? { info: money(r.DocTotal, r.DocCurrency ? String(r.DocCurrency) : undefined) } : {}),
-      link: { to: r.DocEntry == null ? `/quotations/drafts/${String(r.QuotationId)}` : `/Quotations/${String(r.DocEntry)}` },
+      // a portal customer's draft opens in SAP's create form, filled from it (configure-lines spec §5.2)
+      link: r.DocEntry == null ? { to: "/Quotations", hash: "create", search: { quotation: String(r.QuotationId) } } : { to: `/Quotations/${String(r.DocEntry)}` },
     })),
     total: out.total ?? out.rows.length,
     openAll: null,

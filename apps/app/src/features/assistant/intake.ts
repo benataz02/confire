@@ -1,5 +1,5 @@
 import type { UIMessage } from "@tanstack/ai-react";
-import { FILE_MAX_MB, uploadAssistantFile, uploadFile } from "@confire/ui/files.ts";
+import { FILE_MAX_MB, uploadAssistantFile } from "@confire/ui/files.ts";
 import { client } from "../../orpc.ts";
 
 // A drop (assistant spec §4.1): on a configuration's chat its files go onto that configuration and are
@@ -28,15 +28,11 @@ export function refuseFile(f: File): DropError {
   return null;
 }
 
-export async function extractDrop(a: { configId: string; quotationId?: string; threadId: string; files: File[]; text: string }): Promise<UIMessage[]> {
-  const configId = a.configId;
-  // Files are the block's quotation's: the page's read names it, else one read does.
-  const quotationId = a.quotationId ?? (await client.configs.get({ id: configId })).project.quotationId;
-  // Internal-only: these are the staff's reading, never the customer's unless shared.
-  const refs = await Promise.all(a.files.map(async (f) => ({
-    kind: "project" as const, id: (await uploadFile(quotationId, f, true)).id, name: f.name, mime: f.type,
-  })));
-  return (await client.assistant.extract({ threadId: a.threadId, configId, text: a.text, refs })).messages as UIMessage[];
+/** A drop on a configuration's chat stays the chat's (a configuration may have no quotation yet): staff's
+ *  reading, never a customer's. */
+export async function extractDrop(a: { configId: string; threadId: string; files: File[]; text: string }): Promise<UIMessage[]> {
+  const refs = await uploadDrop(a.threadId, a.files);
+  return (await client.assistant.extract({ threadId: a.threadId, configId: a.configId, text: a.text, refs })).messages as UIMessage[];
 }
 
 export async function uploadDrop(threadId: string, files: File[]): Promise<FileRef[]> {

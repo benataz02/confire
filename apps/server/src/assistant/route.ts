@@ -15,7 +15,7 @@ import { configView } from "../configurator/config-view.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { accessOf, assertSap } from "../access/sap-access.ts";
 import { effectiveLicense } from "@confire/db/license";
-import { staffVisible } from "../lifecycle/lifecycle.ts";
+import { configVisible } from "../configurator/config-project.ts";
 import { errorStatus } from "../platform/serve.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
 import { chatHasClientContent, readsClientContent } from "./auto.ts";
@@ -253,7 +253,7 @@ export function assistantRoutes(): Hono {
       if (files.length !== refs.length * 2) throw new ORPCError("BAD_REQUEST", { message: t("ASSISTANT_FILE_GONE") });
       taint.client = await chatHasClientContent(tenantId, userId, thread.id);
       if (thread.configId) {
-        const where = and(eq(configuration.id, thread.configId), eq(configuration.tenantId, tenantId), staffVisible)!;
+        const where = configVisible(tenantId, thread.configId);
         const { live, view } = await configView(tenantId, where).catch(() => ({ live: null, view: null }));
         if (live && view) { block = modelBlock(live.model.definition, view.form, live.lookups.tables); }
       }

@@ -259,7 +259,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     if (configId) {
       setPending(t("ASSISTANT_READING", files.map((f) => f.name).join(", ")));
       try {
-        append(await extractDrop({ configId, quotationId, threadId: thread.id, files, text: msg }));
+        append(await extractDrop({ configId, threadId: thread.id, files, text: msg }));
         setFiles([]);
         setText("");
       } catch (e) {
@@ -416,15 +416,15 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
     qc.setQueryData(orpc.assistant.thread.queryKey({ input: { configId: id } }), { id: thread.id, configId: id, reportId: null, messages: [...latest.current] });
     qc.setQueryData(orpc.assistant.thread.queryKey({ input: {} }), (t: Thread | undefined) => (t?.id === thread.id ? { ...t, configId: id } : t));
   };
-  // The proposal card's Create opens the configured product's form, under its new quotation.
-  const onStarted = async ({ id, configId: cid }: { id: string; configId: string }) => {
+  // The proposal card's Create opens the configuration's page.
+  const onStarted = async ({ configId: cid }: { configId: string }) => {
     link(cid);
-    await navigate({ to: "/$slug/quotations/drafts/$id/configurations/$cid", params: { id, cid } });
+    await navigate({ to: "/$slug/configurations/$cid", params: { cid } });
   };
-  // A typed request has no proposal card: the chat starts the quotation with its configured product itself
-  // (quotations_create with a block) and goes on with it where the user is.
+  // A typed request has no proposal card: the chat starts the configuration itself (configs_create) and goes on
+  // with it where the user is.
   const typedStart = !threadProjectId ? chat.messages.flatMap((m) => m.parts.flatMap((p) => {
-    if (p.type !== "tool-call" || p.name !== "quotations_create") return [];
+    if (p.type !== "tool-call" || p.name !== "configs_create") return [];
     const out = (p.output ?? parse(results.get(p.id)?.content)) as { configId?: unknown } | undefined;
     return typeof out?.configId === "string" ? [out.configId] : [];
   })).at(-1) : undefined;

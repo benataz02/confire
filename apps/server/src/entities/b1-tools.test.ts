@@ -383,7 +383,7 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect(await readsClientContent(w.tenantId, "configs_select", { configId: req })).toBe(true);
     expect(await readsClientContent(w.tenantId, "quotations_get", { id: theirs.id })).toBe(true);
     expect(await readsClientContent(w.tenantId, "timeline_list", { id: theirs.id })).toBe(true);
-    expect(await readsClientContent(w.tenantId, "post_quotation", { id: theirs.id })).toBe(true);
+    expect(await readsClientContent(w.tenantId, "post_quotation", { quotationId: theirs.id, header: {}, lines: [] })).toBe(true);
     expect(await readsClientContent(w.tenantId, "configs_get", { id: own })).toBe(false);
     // A staff quotation the customer answered in the portal carries their words too, by id or by DocEntry.
     expect(await readsClientContent(w.tenantId, "quotations_get", { docEntry: 77 })).toBe(false);

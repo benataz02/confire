@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Button, Card, CardHeader, FlexBox, Input, Label, MessageStrip, Option, Select, Text,
+  Button, Card, CardHeader, FlexBox, Label, MessageStrip, Option, Select, Text,
 } from "@ui5/webcomponents-react";
 import { CflField } from "@confire/ui/cfl/CflField.tsx";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
@@ -9,17 +9,18 @@ import { useI18n } from "../../../i18n.ts";
 import { client, orpc } from "../../../orpc.ts";
 import { useOpenForm, type CardCtx } from "./registry.tsx";
 
-// The first call's answer (tool `read_request`): model, customer and name, proposed — confirmed or
-// changed here before anything exists. Create starts a draft quotation for the customer with the configured
-// product, opens the product, and reads its values from the drop. A proposal is AI content: it says so under
-// its header.
+// The first call's answer (tool `read_request`): model, customer and the request's lines, proposed — confirmed
+// or changed here before anything exists. Create starts the configuration over those lines (the customer stays
+// the chat's until the quotation is posted), opens it, and reads its values from the drop. A proposal is AI
+// content: it says so under its header.
 
 export type Proposal = {
   model: { id: string; name: string } | null;
   why: string;
   customers: { cardCode: string; cardName: string }[];
   customerError: string | null;
-  name: string;
+  /** on the proposed model's quote item: another model starts from one line of its own */
+  lines: { ItemCode: string; Quantity: number; ItemDescription?: string }[];
 };
 type Customer = { cardCode: string; cardName: string };
 
@@ -35,14 +36,13 @@ export function ProposalCard({ p, ctx }: { p: Proposal; ctx: CardCtx }) {
   const models = useQuery(orpc.configs.models.queryOptions());
   const [modelId, setModelId] = useState(p.model?.id ?? "");
   const [customer, setCustomer] = useState<Customer | null>(p.customers[0] ?? null);
-  const [name, setName] = useState(p.name);
   const [state, setState] = useState<"open" | "busy" | "dismissed">("open");
   const [error, setError] = useState<string | null>(null);
 
   const created = ctx.threadProjectId;
   if (created) {
     return (
-      <Card header={<CardHeader titleText={t("ASSISTANT_PROPOSAL_CREATED", name)} interactive
+      <Card header={<CardHeader titleText={t("ASSISTANT_PROPOSAL_CREATED", models.data?.find((m) => m.id === modelId)?.name ?? "")} interactive
         onClick={() => void openForm(created)} />}>
         {/* the read after Create failed: the configured product exists, so say so here, not on a form gone */}
         {error ? <MessageStrip design="Negative" hideCloseButton style={{ margin: "0 1rem 0.75rem", width: "auto" }}>{error}</MessageStrip> : null}
@@ -55,8 +55,8 @@ export function ProposalCard({ p, ctx }: { p: Proposal; ctx: CardCtx }) {
     setState("busy");
     setError(null);
     try {
-      // The customer is the quotation's (zod would drop any other field silently).
-      const started = await client.assistant.start({ threadId: ctx.threadId, modelId, name: name.trim(), ...(customer ? { cardCode: customer.cardCode } : {}) });
+      const lines = modelId === p.model?.id && p.lines.length ? p.lines : undefined;
+      const started = await client.assistant.start({ threadId: ctx.threadId, modelId, ...(lines ? { lines } : {}), ...(customer ? { customer } : {}) });
       await ctx.onStarted(started);
       ctx.setPending(t("ASSISTANT_READING", ctx.lastFiles.join(", ") || "…"));
       try {
@@ -94,11 +94,12 @@ export function ProposalCard({ p, ctx }: { p: Proposal; ctx: CardCtx }) {
           accessibleName={t("ASSISTANT_PROPOSAL_OTHER")} placeholder={t("ASSISTANT_PROPOSAL_OTHER")}
           onValueChange={(v) => { if (v === null || v === "") setCustomer(null); }}
           onRowSelect={(row) => setCustomer({ cardCode: String(row.CardCode ?? ""), cardName: String(row.CardName ?? "") })} />
-        <Label for="cf-proposal-name" required>{t("ASSISTANT_PROPOSAL_NAME")}</Label>
-        <Input id="cf-proposal-name" value={name} disabled={busy} onInput={(e) => setName(e.target.value)} />
+        {modelId === p.model?.id && p.lines.length ? (
+          <Text style={NOTICE}>{p.lines.map((l) => `${l.ItemDescription || l.ItemCode} × ${l.Quantity}`).join(" · ")}</Text>
+        ) : null}
         {error ? <MessageStrip design="Negative" hideCloseButton>{error}</MessageStrip> : null}
         <div style={ROW}>
-          <Button design="Emphasized" icon="ai" disabled={busy || !modelId || !name.trim()} onClick={() => void create()}>
+          <Button design="Emphasized" icon="ai" disabled={busy || !modelId} onClick={() => void create()}>
             {t("ASSISTANT_PROPOSAL_CREATE")}
           </Button>
           <Button design="Transparent" disabled={busy} onClick={() => setState("dismissed")}>{t("ASSISTANT_PROPOSAL_DISMISS")}</Button>

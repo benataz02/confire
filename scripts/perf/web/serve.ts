@@ -51,18 +51,18 @@ if (alive) {
   const [test] = await db.insert(configModel).values({ tenantId, name: "Cable", definition: harness.TEST_MODEL }).returning();
   const [fixture] = await db.insert(configModel).values({ tenantId, name: FIXTURE.name, definition: FIXTURE }).returning();
   await db.insert(portalCompany).values({ tenantId, cardCode: CUSTOMERS[0]!.cardCode, cardName: CUSTOMERS[0]!.cardName, cardType: "cCustomer" });
-  // One quotation per configured block: a draft holds its block's line, a posted one its SAP link (one DocEntry each:
-  // a SAP quotation has one Confire side).
+  // One quotation per configuration: a draft (a portal customer's: staff keep none) holds its configured line, a
+  // posted one its SAP link (one DocEntry each: a SAP quotation has one Confire side).
   const quotations: (typeof quotation.$inferInsert)[] = [];
   const blocks: (typeof configuration.$inferInsert)[] = [];
-  const add = (i: number, step: string, o: { fromPortal?: boolean; docEntry: number; customer: (typeof CUSTOMERS)[number]; block: Omit<typeof configuration.$inferInsert, "tenantId" | "quotationId"> }) => {
+  const add = (i: number, step: string, o: { itemCode: string; fromPortal?: boolean; docEntry: number; customer: (typeof CUSTOMERS)[number]; block: Omit<typeof configuration.$inferInsert, "tenantId" | "quotationId"> }) => {
     const id = crypto.randomUUID(), configId = crypto.randomUUID();
     const posted = step !== "draft" && step !== "declined";
     quotations.push({
-      id, tenantId, step, fromPortal: o.fromPortal ?? false, createdBy: u.userId, cardCode: o.customer.cardCode, cardName: o.customer.cardName,
+      id, tenantId, step, fromPortal: o.fromPortal ?? !posted, createdBy: u.userId, cardCode: o.customer.cardCode, cardName: o.customer.cardName,
       ...(posted
         ? { b1DocEntry: o.docEntry, b1Company: "SBODEMO", docNum: 10_000 + o.docEntry, quotedAt: new Date() }
-        : { draft: { header: { CardCode: o.customer.cardCode, CardName: o.customer.cardName }, lines: [{ kind: "block" as const, configId }] } }),
+        : { draft: { header: { CardCode: o.customer.cardCode, CardName: o.customer.cardName }, lines: [{ ItemCode: o.itemCode, Quantity: 1, U_CF_Config: configId }] } }),
     });
     blocks.push({ id: configId, tenantId, quotationId: id, ...o.block });
     return configId;
@@ -70,7 +70,7 @@ if (alive) {
   for (let i = 0; i < N_CONFIGS; i++) {
     const fx = i % 2 === 0;
     add(i, STEPS[i % STEPS.length]!, {
-      docEntry: i + 1, customer: CUSTOMERS[i % CUSTOMERS.length]!,
+      docEntry: i + 1, customer: CUSTOMERS[i % CUSTOMERS.length]!, itemCode: (fx ? FIXTURE : harness.TEST_MODEL).pricing.quoteItemCode,
       block: {
         modelId: fx ? fixture!.id : test!.id, name: `${fx ? "Cable assembly" : "Cable"} #${i + 1}`, createdBy: u.userId,
         entries: fx ? { material: i % 4 ? "steel" : "alu", section: 16, coated: i % 3 === 0, ...(i % 3 === 0 ? { color: "black" } : {}) } : { material: "steel" },
@@ -81,7 +81,7 @@ if (alive) {
   // 100 customers' quotations from the portal, beside staff's.
   for (let i = 0; i < 100; i++) {
     add(i, ["draft", "draft", "quoted", "accepted"][i % 4]!, {
-      fromPortal: true, docEntry: N_CONFIGS + i + 1, customer: CUSTOMERS[0]!,
+      fromPortal: true, docEntry: N_CONFIGS + i + 1, customer: CUSTOMERS[0]!, itemCode: FIXTURE.pricing.quoteItemCode,
       block: { modelId: fixture!.id, name: `Request #${i + 1}`, createdBy: u.userId, entries: { material: "steel", section: 10 }, batches: [100] },
     });
   }
@@ -92,7 +92,7 @@ if (alive) {
   // 40 bell rows, half unread, pointing at real quotations.
   await db.insert(notification).values(Array.from({ length: 40 }, (_, i) => ({
     tenantId, userId: u.userId, type: "quotation.comment", params: { quotationNum: 10_001 + i, actorName: "Erik Lund", note: "Can you check the coating?" },
-    path: `/quotations/drafts/${quotations[i]!.id}`, createdAt: new Date(Date.now() - i * 600_000), ...(i % 2 ? { readAt: new Date() } : {}),
+    path: `/Quotations?quotation=${quotations[i]!.id}#create`, createdAt: new Date(Date.now() - i * 600_000), ...(i % 2 ? { readAt: new Date() } : {}),
   })));
   seed = { tenantId, slug, userId: u.userId, email: u.email, cookie: u.cookie, models: { test: test!.id, fixture: fixture!.id }, quotationId: quotations[0]!.id!, configId: blocks[0]!.id!, configs: N_CONFIGS };
   console.log(`seeded tenant ${slug}: ${N_CONFIGS} quotations, 100 from the portal, 40 notifications`);

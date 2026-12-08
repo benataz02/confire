@@ -1,7 +1,7 @@
 /** JSON with object keys sorted. Plain JSON.stringify will not do: Postgres reorders jsonb object
  *  keys, so a value read back from a jsonb column would compare (and hash) differently from the
  *  one written. */
-export function canonicalJson(v: unknown): string {
+function canonicalJson(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
   if (v && typeof v === "object") {
     const entries = Object.entries(v as Record<string, unknown>)

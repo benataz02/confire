@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { fakeText } from "@tanstack/ai/testing";
 import { aiUsage, assistantSettings, configModel, db, ReportDefZ } from "@confire/db";
 import { router } from "../orpc/router.ts";
-import { startQuotation } from "../assistant/router.ts";
+import { startConfiguration } from "../assistant/router.ts";
 import { readRequest } from "../assistant/intake.ts";
 import { extractInto } from "../assistant/extract.ts";
 import { assistantRoutes } from "../assistant/route.ts";
@@ -38,12 +38,12 @@ async function lapsed(over: Parameters<typeof setTestLicense>[1] = { configurato
 const usage = (tenantId: string) => db.select().from(aiUsage).where(eq(aiUsage.tenantId, tenantId));
 const REFUSED = { code: "FORBIDDEN", data: { license: "configurator" } };
 
-test("startQuotation, readRequest and extractInto refuse without Configurator, before any model call", async () => {
+test("startConfiguration, readRequest and extractInto refuse without Configurator, before any model call", async () => {
   const w = await lapsed();
   useTestAdapter(fakeText());
   const ctx = { tenantId: w.tenantId, userId: w.admin.userId, threadId: null };
   const thread = await newThread(w.tenantId, w.admin.userId);
-  await expect(startQuotation({ ...ctx, headers: w.headers }, thread, { modelId: crypto.randomUUID(), name: "x" })).rejects.toMatchObject(REFUSED);
+  await expect(startConfiguration({ ...ctx, headers: w.headers }, thread, { modelId: crypto.randomUUID() })).rejects.toMatchObject(REFUSED);
   await expect(readRequest({ headers: w.headers, tenantId: w.tenantId }, { parts: [], text: "x", meter: meter(w.tenantId, w.admin.userId) as never })).rejects.toMatchObject(REFUSED);
   await expect(extractInto(ctx, w.id, { refs: [], text: "50 pcs" })).rejects.toMatchObject(REFUSED);
   expect(await usage(w.tenantId)).toHaveLength(0);

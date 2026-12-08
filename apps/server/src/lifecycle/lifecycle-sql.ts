@@ -21,7 +21,7 @@ const ALL = lifecycleOf({ beas: true });
 const lit = (v: string | number | null): SQL => (v === null ? sql`null` : typeof v === "number" ? sql`${v}::int` : sql`${v}::text`);
 
 /** `rule` over every step, as one SQL expression on `quotation`. */
-export function perStepSql<T extends string | number>(rule: Rule<T>): SQL<T | null> {
+function perStepSql<T extends string | number>(rule: Rule<T>): SQL<T | null> {
   const whens = LIFECYCLE.map((s) => sql`when ${s.key} then ${lit(rule(ALL, s.key))}`);
   return sql<T | null>`(case ${quotation.step} ${sql.join(whens, sql` `)} end)`;
 }

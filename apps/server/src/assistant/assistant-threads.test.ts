@@ -3,12 +3,12 @@ import type { ModelMessage } from "@tanstack/ai";
 import { and, eq } from "drizzle-orm";
 import { db, assistantFile, configModel, quotationEvent, quotationFile } from "@confire/db";
 import { utils, write } from "xlsx";
-import { assistantFileRoutes, copyToQuotation, filePart, fileParts, unlabeled, type FileRef } from "./files.ts";
+import { assistantFileRoutes, filePart, fileParts, unlabeled, type FileRef } from "./files.ts";
 import {
   appendMessages, dehydrate, hydrate, lastDrop, newThread, ownThread, stamped, threadFor, withThread,
 } from "./threads.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
 // Threads (assistant spec §4.7): one per (user, configuration) plus general ones, server-owned,
 // append-only, one run at a time; their dropped files stored apart and referenced, never inlined.
@@ -26,9 +26,10 @@ async function world() {
   const a = await makeUser("member", tenantId);
   const b = await makeUser("member", tenantId);
   const [m] = await db.insert(configModel).values({ tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-  const ctx = { context: { headers: tenantHeaders(slug, a.cookie) } };
-  const { id: quotationId, configId } = await call(router.quotations.create, { block: { modelId: m!.id, name: "Cable" } }, ctx);
-  return { tenantId, slug, a, b, quotationId, configId: configId! };
+  // A portal customer's sent draft and its configuration: a quotation whose files a configuration's chat reads.
+  const { id: quotationId } = await makeQuotation(tenantId, { fromPortal: true, cardCode: "C1" });
+  const { configId } = await makeConfiguration(tenantId, m!.id, { quotationId, name: "Cable" });
+  return { tenantId, slug, a, b, quotationId, configId };
 }
 
 // The adapter spreads a text part's metadata onto Claude's block, which refuses `fileLabel` (400).
@@ -205,25 +206,5 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant files", () => {
     expect(JSON.stringify(back)).toContain("ACME,100");
     // on the wire a text part carries no Confire metadata
     expect(unlabeled(back!.content as never)[1]).toEqual({ type: "text", content: (parts[1] as { content: string }).content });
-  });
-
-  test("a drop copied to the quotation writes file events", async () => {
-    const w = await world();
-    const t = await newThread(w.tenantId, w.a.userId);
-    const res = await upload(w.slug, t.id, w.a.cookie, "RFQ_ACME.pdf", PDF);
-    const { ref } = (await res.json()) as { ref: FileRef };
-    const [copied] = await copyToQuotation(w.tenantId, w.quotationId, { userId: w.a.userId, side: "internal" }, [ref]);
-    expect(copied).toMatchObject({ kind: "project", name: "RFQ_ACME.pdf" });
-    const [row] = await db.select().from(quotationFile).where(eq(quotationFile.id, copied!.id));
-    expect(row!.data.equals(PDF)).toBe(true);
-    // the block's chat reads it: its fence is the block's quotation
-    expect((await fileParts(w.tenantId, [copied!], { configId: w.configId })).length).toBe(2);
-    const events = await db.select().from(quotationEvent)
-      .where(and(eq(quotationEvent.quotationId, w.quotationId), eq(quotationEvent.kind, "file")));
-    expect(events).toHaveLength(1);
-    // Staff's reading material, even on a quotation the customer reads: never shared unless staff share it.
-    const posted = await makeQuotation(w.tenantId, { b1DocEntry: 77, cardCode: "C1" });
-    const [onPosted] = await copyToQuotation(w.tenantId, posted.id, { userId: w.a.userId, side: "internal" }, [ref]);
-    expect((await db.select().from(quotationFile).where(eq(quotationFile.id, onPosted!.id)))[0]!.visibility).toBe("internal");
   });
 });

@@ -23,7 +23,7 @@ import { addModelVersion } from "./model-versions.ts";
 /** SAP's Quotations DocumentLines fields, what a formula's `lines_<Field>` may name: the cached schema (stale is
  *  fine: SAP's line fields change with a UDF, rarely), else one read through the agent, else none.
  *  shortcut: a save with SAP down checks no line field; refuse instead if a typo ever gets through. */
-export async function lineFieldsOf(tenantId: string): Promise<LineFields | undefined> {
+async function lineFieldsOf(tenantId: string): Promise<LineFields | undefined> {
   let schema = (await entry<B1EntitySchema>(tenantId, "schema", "Quotations"))?.data ?? undefined;
   if (!schema) {
     try {

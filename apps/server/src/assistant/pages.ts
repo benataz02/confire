@@ -5,7 +5,7 @@
 // stays the same from turn to turn, so the prompt cache and the thinking of earlier turns hold. A
 // hint, never a permission: every tool still runs through its procedure's builder.
 
-type PageKind = "configure" | "general" | "model" | "quotation" | "report";
+type PageKind = "configure" | "general" | "model" | "report";
 export type Page = {
   kind: PageKind;
   section: (p: {
@@ -58,7 +58,7 @@ const idOf = (v: string | null | undefined): string | null => (v && UUID.test(v)
 const label = (v: string): string => JSON.stringify(v.replace(/[<>\r\n]/g, " ").slice(0, 80));
 
 const about = (p: { configId?: string }) =>
-  `This chat is about a configured product (id ${idOf(p.configId) ?? "?"}) of a quotation. Load the configure skill if it is not in this chat yet. Read it with configs_get before answering about it: the user may have changed it since you last looked. Its quotation is the answer's project.quotationId (quotations_get).`;
+  `This chat is about a configuration (id ${idOf(p.configId) ?? "?"}): the quotation lines it prices. Load the configure skill if it is not in this chat yet. Read it with configs_get before answering about it: the user may have changed it since you last looked. Once posted, its quotation is the answer's project.quotationId (quotations_get); until then it has none.`;
 const WRITE = "The user picks what to quote in the candidates card; use configs_select only when they tell you which.";
 
 const configure: Page = {
@@ -87,17 +87,6 @@ export const GENERAL: Page = {
 };
 
 /** A draft quotation's page: which one is open. A posted one is a SAP Quotations record, on the SAP record page. */
-const quotationPage: Page = {
-  kind: "quotation",
-  section: ({ params }) => {
-    const id = idOf(params?.id);
-    return [
-      id ? `The user has the quotation (id ${id}) open.` : "The user has a quotation open; ask which one if it matters.",
-      "Read it with quotations_get before answering about it: the user edits it on the page too.",
-    ].join(" ");
-  },
-};
-
 /** A configured product's chat away from its form: the chat alone, no form on screen. */
 const NO_FORM = "The user works in this chat alone, with no form on screen, so a table's rows come from you: ask for them and write them.";
 
@@ -111,9 +100,8 @@ export const REPORT: Page = {
 };
 
 const PAGES: Record<string, Page> = {
-  // A block's form. Its quotation's page has no form of it: a block's chat there is CONFIGURE_CHAT (route.ts).
-  "/$slug/quotations/drafts/$id_/configurations/$cid": configure,
-  "/$slug/quotations/drafts/$id": quotationPage,
+  // A configuration's page: its form. Anywhere else a configuration's chat is CONFIGURE_CHAT (route.ts).
+  "/$slug/configurations/$cid": configure,
   "/$slug/reports/$id": REPORT,
 };
 

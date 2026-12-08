@@ -22,11 +22,11 @@ test("the MCP tool set is the chat's, less the thread's, plus the confirmed writ
   const tools = mcpTools(() => ({ headers: new Headers() }));
   const names = tools.map((t) => t.name);
   expect(names).toEqual([...MCP_TOOL_NAMES]);
-  for (const n of ["b1_post", "b1_post_many", "b1_write_many", "ask_user", "read_request", "extract_values", "propose_quotation", "configs_rows", "configs_create", "requests_rows", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
+  for (const n of ["b1_post", "b1_post_many", "b1_write_many", "ask_user", "read_request", "extract_values", "propose_quotation", "configs_rows", "quotations_create", "quotations_patch", "requests_rows", "models_save", "models_remove", "masterdata_remove"]) expect(names).not.toContain(n);
   const hint = (k: string) => tools.filter((t) => (t.metadata as { annotations?: Record<string, boolean> } | undefined)?.annotations?.[k]).map((t) => t.name);
-  const writes = ["quotations_create", "quotations_patch", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
+  const writes = ["configs_create", "configs_calculate", "configs_select", "b1_write", "b1_copy", "post_quotation", "model_edit", "model_restore", "masterdata_propose"];
   expect(names.filter((n) => !hint("readOnlyHint").includes(n))).toEqual(writes);
-  expect(hint("destructiveHint")).toEqual(writes.filter((n) => n !== "quotations_create"));
+  expect(hint("destructiveHint")).toEqual(writes.filter((n) => n !== "configs_create"));
 });
 
 test("a proposal's confirmation is built from what will post: before → after per field", () => {
@@ -58,7 +58,7 @@ test("the MCP tool set follows the license: quotations are base, configured prod
 });
 
 const BASE_TOOLS = [
-  "quotations_rows", "quotations_get", "quotations_create", "quotations_patch", "timeline_list", "home_overview", "entities_rows",
+  "quotations_rows", "quotations_get", "timeline_list", "home_overview", "entities_rows",
   "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
 ];
 
@@ -422,7 +422,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
     test('model_edit on "new", accepted: the model is created', async () => {
       const w = await world();
       const { admin } = await stored(w);
-      const r = await tool("model_edit").execute({ modelId: "new", patch: { name: "Shelf", pricing: { margin: 25, quoteItemCode: "CFG", priceList: 1 } } }, run(admin, "accept"));
+      const r = await tool("model_edit").execute({ modelId: "new", patch: { name: "Shelf", pricing: { margin: 25, quoteItemCode: "SHELF", priceList: 1 } } }, run(admin, "accept"));
       expect(r).toMatchObject({ saved: true, version: 1 });
       expect(asks.at(-1)).toContain("Create the model “Shelf”?");
       const [row] = await db.select().from(configModel).where(eq(configModel.id, r.modelId));
@@ -491,35 +491,29 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       }
     });
 
-    test("quotations_create over MCP is marked on the timeline, its block made with it", async () => {
+    test("configs_create over MCP makes a configuration with no quotation yet", async () => {
       const w = await world();
       const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "M", definition: TEST_MODEL }).returning({ id: configModel.id });
-      const created = await tool("quotations_create").execute({ block: { modelId: m!.id, name: "Via MCP" } }, run(w, "none")) as { id: string; configId: string };
-      const [ev] = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, created.id));
-      expect(ev!.payload).toEqual({ via: "mcp" });
-      const [block] = await db.select().from(configuration).where(eq(configuration.id, created.configId));
-      expect(block).toMatchObject({ quotationId: created.id, name: "Via MCP" });
+      const created = await tool("configs_create").execute({ modelId: m!.id }, run(w, "none")) as { configId: string };
+      const [c] = await db.select().from(configuration).where(eq(configuration.id, created.configId));
+      expect(c).toMatchObject({ quotationId: null, modelId: m!.id });
     });
 
-    test("post_quotation: nothing posts on a decline; an accept posts the draft; on spec 2026 what the first run showed", async () => {
+    test("post_quotation: nothing posts on a decline; an accept posts what was shown, once", async () => {
       const w = await world();
       await seedCache(w.tenantId, "schema", "Quotations", { name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"], fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }] } as never);
-      const q = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [{ kind: "item", ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 200 }] });
+      const args = { header: { CardCode: "C1" }, lines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 200 }] };
       const post = tool("post_quotation");
       const posts = () => agent.calls.filter((c) => c.route === "/create" && c.body.entitySet === "Quotations").length;
       const before = posts();
-      expect(await post.execute({ id: q.id }, run(w, "decline"))).toEqual({ posted: false, note: "Not posted: the user declined." });
-      expect(asks.at(-1)).toContain("BI-120 × 200");
-      expect(await post.execute({ id: q.id }, run(w, "none"))).toMatchObject({ posted: false });
+      expect(await post.execute(args, run(w, "decline"))).toEqual({ posted: false, note: "Not posted: the user declined." });
+      expect(asks.at(-1)).toContain("BI-120 Bisagra × 200");
+      expect(await post.execute({ ...args, header: {} }, run(w, "none"))).toMatchObject({ posted: false });
       expect(posts()).toBe(before);
-      // Spec 2026: the first run ends at the question; the draft changes before the answer comes back.
-      await expect(post.execute({ id: q.id }, run(w, "pending"))).rejects.toBeInstanceOf(ToolInputRequiredError);
-      const [row] = await db.select().from(quotation).where(eq(quotation.id, q.id));
-      await db.update(quotation).set({ draft: { ...row!.draft!, lines: [{ kind: "item", ItemCode: "XZ-9", Quantity: 1 }] } }).where(eq(quotation.id, q.id));
-      await expect(post.execute({ id: q.id }, run(w, "accept"))).rejects.toThrow();
-      expect(posts()).toBe(before);
-      // Shown and accepted as it stands: posted.
-      expect(await post.execute({ id: q.id }, run(w, "accept"))).toMatchObject({ docEntry: expect.any(Number) });
+      // Spec 2026: the first run ends at the question; the answer's run posts what it showed.
+      await expect(post.execute(args, run(w, "pending"))).rejects.toBeInstanceOf(ToolInputRequiredError);
+      const first = await post.execute(args, run(w, "accept")) as { docEntry: number };
+      expect(first.docEntry).toBeGreaterThan(0);
       expect(posts()).toBe(before + 1);
     });
   });

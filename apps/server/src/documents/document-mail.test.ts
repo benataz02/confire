@@ -8,7 +8,7 @@ import { encryptSecret } from "../platform/crypto.ts";
 import { documentOutbox, recipientsOf } from "./document-mail.ts";
 import { devOutbox } from "../platform/mail/mailer.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { call, makePortalSeat, makePortalUser, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
+import { call, makePortalSeat, makePortalUser, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Document mail (spec docs/superpowers/specs/2026-11-06-document-mail-design.md): whom a posted
@@ -64,7 +64,7 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   const company = await makePortalSeat(t.tenantId, buyer.userId, "buyer");
   // The customer as SAP has it: no contact on the documents the mock posts, so its general address.
   (agent.store.BusinessPartners ??= []).push({ CardCode: company.cardCode, EmailAddress: email, LanguageCode: 23, ContactEmployees: [] });
-  // TEST_ITEMS' row is a SAP item, so copying its quotation has no part to make first.
+  // The configured line's part (U_CF_ItemCode) is a SAP item, so copying its quotation has no part to make first.
   (agent.store.Items ??= []).push({ ItemCode: "CABLE", ItemName: "Cable", "@odata.etag": 'W/"c"' });
   const [model] = await db.insert(configModel)
     .values({ tenantId: t.tenantId, name: TEST_MODEL.name, definition: TEST_MODEL, portal: true, portalPricing: "request" })
@@ -74,16 +74,22 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   const connect = () => db.insert(documentMail).values({
     tenantId: t.tenantId, account: "sales@supplier.example", refreshToken: encryptSecret("refresh"), connectedBy: admin.userId, connectedAt: new Date(),
   });
-  /** Staff post a quotation: its `commandId` read off the form, as the page does. */
-  const post = async (id: string, notify?: boolean) =>
-    call(router.quotations.post, { id, commandId: (await call(router.quotations.get, { id }, staff)).commandId!, notify }, staff);
-  /** A customer's quotation with a configured block, sent from the portal and posted by staff: its id and the post. */
+  /** Staff post a customer's draft from the create form it fills, a configured line's part code typed in (the
+   *  form sends its configuration the lines as they now are, as the page does). */
+  const post = async (id: string, notify?: boolean) => {
+    const [row] = await db.select({ draft: quotation.draft }).from(quotation).where(eq(quotation.id, id));
+    const lines = row!.draft!.lines.map((l) => (l.U_CF_Config ? { ...l, U_CF_ItemCode: "CABLE" } : l));
+    for (const cid of new Set(lines.flatMap((l) => (l.U_CF_Config ? [l.U_CF_Config] : []))))
+      await call(router.configs.calculate, { id: cid, lines: lines.filter((l) => l.U_CF_Config === cid) }, staff);
+    return call(router.quotations.post, { commandId: crypto.randomUUID(), header: row!.draft!.header, lines, quotationId: id, notify }, staff);
+  };
+  /** A customer's quotation with a configured line, sent from the portal and posted by staff: its id and the post. */
   const quoted = async (notify?: boolean) => {
     const { id } = await call(portalRouter.quotations.create, undefined, client);
-    const { configId } = await call(portalRouter.quotations.addBlock, { id, modelId: model!.id, name: "Kabel 1" }, client);
-    await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" }, tables: TEST_ITEMS }, client);
-    const v = await call(portalRouter.quotations.get, { id }, client);
-    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: new Date(v.updatedAt!) }, client);
+    const at = async () => new Date((await call(portalRouter.quotations.get, { id }, client)).updatedAt!);
+    const { configId } = await call(portalRouter.quotations.configure, { id, expectUpdatedAt: await at(), modelId: model!.id }, client);
+    await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" } }, client);
+    await call(portalRouter.quotations.submit, { id, expectUpdatedAt: await at() }, client);
     return { id, configId, posted: await post(id, notify) };
   };
   const copy = (sourceEntity: string, targetEntity: string, docEntry: number, notify?: boolean) =>
@@ -181,11 +187,13 @@ describe("document mail", () => {
     const s = await setup();
     await s.connect();
     const m = await mark();
-    const { id, configId } = await call(router.quotations.create, {
-      cardCode: s.company.cardCode, block: { modelId: s.model.id, name: "Kabel 2" },
+    const line = { ItemCode: "CFG", Quantity: 1, U_CF_ItemCode: "CABLE" };
+    const { configId } = await call(router.configs.create, { modelId: s.model.id, lines: [line] }, s.staff);
+    await call(router.configs.calculate, { id: configId, set: { material: "steel" } }, s.staff);
+    const posted = await call(router.quotations.post, {
+      commandId: crypto.randomUUID(), header: { CardCode: s.company.cardCode }, lines: [{ ...line, U_CF_Config: configId }], notify: true,
     }, s.staff);
-    await call(router.configs.calculate, { id: configId!, set: { material: "steel" }, tables: TEST_ITEMS }, s.staff);
-    const posted = await s.post(id, true);
+    const id = posted.id;
     expect(posted.mail).toEqual({ to: ["ap@kunde.example"] });
     await notificationsSettled();
     expect(since(documentOutbox, m.docs).map((x) => x.subject)).toEqual([`${s.slug} — Oferta ${posted.docNum}`]);
@@ -200,8 +208,8 @@ describe("document mail", () => {
     expect(ordered).toMatchObject({ actorSide: "internal", payload: { by: "sap", entity: "Orders", docEntry: order.docEntry, docNum: order.docNum } });
     expect(ordered!.actorName).not.toBeNull();
     expect(await s.step(id)).toBe("ordered");
-    // Past draft, its block is locked like a quoted one.
-    expect(await call(router.configs.calculate, { id: configId!, set: { material: "copper" } }, s.staff).catch((e) => e.code)).toBe("CONFLICT");
+    // Once quoted, its configuration is locked.
+    expect(await call(router.configs.calculate, { id: configId, set: { material: "copper" } }, s.staff).catch((e) => e.code)).toBe("CONFLICT");
   });
 
   test("a SAP-made quotation an order is copied from gets its side, and the order lands on its timeline", async () => {

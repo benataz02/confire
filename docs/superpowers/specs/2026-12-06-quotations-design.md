@@ -3,6 +3,10 @@
 Date: 2026-12-06 · Status: for the founder's approval · Replaces the unwritten 2026-12-04 "portal
 requests" design (a `request` record above configurations), which the founder dropped.
 
+**Partly superseded** by `2026-12-07-configure-lines-design.md` (staff quote in SAP's create form, configured
+lines on a model's quote item, no item grid, no staff drafts): §5.1–§5.3, §5.5 and §5.9–§5.11 below are history;
+read that spec for them.
+
 ## 1. Intent
 
 The quotation is the object salespeople already work in. On-prem they used SAP B1 with the Beas
@@ -100,6 +104,8 @@ quotation with Confire's side joined (picked)**.
 
 ### 5.1 Data (one migration, `db:generate`)
 
+> Superseded by `2026-12-07-configure-lines-design.md`.
+
 - **`quotation`** (new): Confire's side of a quotation. Step columns written only by
   `lifecycle.ts`; the rest only by the new `quotations/` module. A row exists for every draft, and
   for a quotation made in the SAP client from the first Confire write that needs one (a comment, a
@@ -140,6 +146,8 @@ quotation with Confire's side joined (picked)**.
 
 ### 5.2 The quotation form and its lines
 
+> Superseded by `2026-12-07-configure-lines-design.md`.
+
 One form for both apps: the declared Quotations object page (`features/docs/documents.tsx`, the
 shared `ObjectPage`), its `UiSource` reading the Confire draft before posting and SAP after. Any
 SAP quotation opens in it, however it was made.
@@ -177,6 +185,8 @@ Valid to  6 Jan 2027               Customer ref.   PO-8812
 - A draft can be deleted (with its blocks); a posted quotation is cancelled or closed in SAP.
 
 ### 5.3 Posting and editing after posting
+
+> Superseded by `2026-12-07-configure-lines-design.md`.
 
 - **Post to SAP** (staff, on a staff-visible draft): the server builds the payload: the draft
   header, plain lines as stored, each placeholder expanded through `buildQuoteLines` (tagged
@@ -221,6 +231,8 @@ Valid to  6 Jan 2027               Customer ref.   PO-8812
   `assertWritable` take a quotation id. `assign` goes (§5.5).
 
 ### 5.5 Sales employee (the assignee)
+
+> Superseded by `2026-12-07-configure-lines-design.md`.
 
 - The quotation's `SalesPersonCode` is the assignee. A portal draft starts with the customer's
   default sales employee from SAP (the BP's `SalesPersonCode`, read on creation; none = empty). A
@@ -293,6 +305,8 @@ lines' descendants (orders, deliveries, invoices, Beas work orders and reclamati
 
 ### 5.9 Licenses
 
+> Superseded by `2026-12-07-configure-lines-design.md`.
+
 | What | Needs |
 |---|---|
 | Staff quotations: list, draft, item and new-item lines, post, step, timeline | base |
@@ -307,6 +321,8 @@ to base; "Configurator and Portal" becomes configured products in the portal.
 
 ### 5.10 Everything else that read a configuration
 
+> Superseded by `2026-12-07-configure-lines-design.md`.
+
 - **Assistant and MCP** (tools are the procedures): `configs_create` → create a draft quotation
   with a block; `configs_calculate`, `configs_get`, `configs_select`, `configs_similar`,
   `configs_queryPage` stay on a block; `post_quotation` → `quotations.post` (a SAP write: a
@@ -319,6 +335,8 @@ to base; "Configurator and Portal" becomes configured products in the portal.
   timeline), **files** (`quotation_file`): read the quotation where they read the configuration.
 
 ### 5.11 Items table mandatory
+
+> Superseded by `2026-12-07-configure-lines-design.md`.
 
 Already built on branch `items-table-mandatory` (aa7cc4b): `check.ts` refuses a model without an
 items table, `buildQuoteLines` has no one-line fallback, `QUOTE_NO_ITEMS` refuses a block with no

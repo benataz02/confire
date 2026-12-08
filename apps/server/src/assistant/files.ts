@@ -5,7 +5,6 @@ import type { ContentPart } from "@tanstack/ai";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, assistantFile, assistantThread, configuration, quotationFile } from "@confire/db";
 import { cleanName, FILE_MAX, handle, imageType, readCapped, UUID, whoFor } from "../files/files.ts";
-import { addFile, type Actor } from "../lifecycle/lifecycle.ts";
 import { cachedSheetText, isSheet } from "./sheet.ts";
 import { t as text } from "../platform/i18n/index.ts";
 import { assertLicense } from "../platform/license-fence.ts";
@@ -134,20 +133,4 @@ export function assistantFileRoutes(): Hono {
     return c.json({ ref }, 201);
   }));
   return app;
-}
-
-/** A drop becomes the quotation's files: each assistant file through `addFile`, which writes its `file`
- *  event — internal: a drop is staff's reading material (a cost sheet, another customer's drawing), never the
- *  customer's unless staff share it. Answers the refs as the quotation now holds them (kind "project": stored threads name it so). */
-export async function copyToQuotation(tenantId: string, quotationId: string, actor: Actor, refs: FileRef[]): Promise<FileRef[]> {
-  const bytes = await fileBytes(tenantId, refs.filter((r) => r.kind === "assistant"));
-  const out: FileRef[] = [];
-  for (const ref of refs) {
-    const data = ref.kind === "assistant" ? bytes.get(ref.id) : undefined;
-    if (ref.kind === "project") { out.push(ref); continue; }
-    if (!data) continue;
-    const { id } = await addFile(tenantId, quotationId, actor, { name: ref.name, mime: ref.mime, data }, true);
-    out.push({ kind: "project", id, name: ref.name, mime: ref.mime });
-  }
-  return out;
 }

@@ -1,18 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, FlexBox, Panel } from "@ui5/webcomponents-react";
-import { formatNumber } from "@confire/ui/format/format.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { useI18n } from "../../../i18n.ts";
 import { client, orpc, useCurrency } from "../../../orpc.ts";
 import type { ConfigView } from "../../configurator/useConfigProcess.ts";
-import { lineKey, mergeSelection, type Sel } from "../../configurator/runView.ts";
+import { candidateLabel } from "../../configurator/runView.ts";
 import { ListCard, TableCard } from "./kit.tsx";
 
-// Once nothing is missing (assistant spec §4.1 step 5): one row per batch quantity, its lowest price,
-// selected while picked — a change is `configs.select` directly, no model, merged as the page's grid
-// merges, so a pick of another candidate made on the page stays — similar past quotes on request, and
-// the way on to the block's quotation (its lines, then Post to SAP). The figures are the view's.
+// Once nothing is missing (assistant spec §4.1 step 5): one row per design at the lines' own quantity, the picked
+// one selected — a change is `configs.select` directly, no model — similar past quotes on request, and the way
+// to the configuration's page. Its lines take the picked design's price. The figures are the view's.
 
 export function CandidatesCard({ configId, view }: { configId: string; view: ConfigView }) {
   const i18n = useI18n();
@@ -22,31 +20,30 @@ export function CandidatesCard({ configId, view }: { configId: string; view: Con
   const currency = useCurrency();
   const similar = useQuery(orpc.configs.similar.queryOptions({ input: { id: configId, entries: view.project.entries as Record<string, never> } }));
   const rows = view.candidates.rows;
-  // The lowest-priced candidate at each quantity: the server marks it.
-  const best = view.project.batches.map((q) => {
-    const idx = rows.findIndex((r) => r.perBatch.some((b) => b.batchQty === q && b.lowest));
-    const b = rows[idx]?.perBatch.find((x) => x.batchQty === q);
-    return { q, idx, key: lineKey({ candidateIdx: idx, batchQty: q }), unitPrice: b?.unitPrice ?? 0, total: b?.total ?? 0 };
-  }).filter((b) => b.idx >= 0);
-  const picks = new Set(view.selection.picks.map(lineKey));
+  const qty = view.batches[0];
+  const designs = rows.map((r, idx) => {
+    const b = r.perBatch.find((x) => x.batchQty === qty);
+    return { idx, key: String(idx), label: candidateLabel(t, view.candidates.keys, r.assignment), unitPrice: b?.unitPrice ?? 0, total: b?.total ?? 0 };
+  });
+  // A lone design needs no pick: it is the configuration's price.
+  const picked = view.selection.pick;
   const pick = async (keys: string[]) => {
-    const on: Sel[] = best.filter((b) => keys.includes(b.key)).map((b) => ({ candidateIdx: b.idx, batchQty: b.q }));
-    const answer = await client.configs.select({ configId, selection: mergeSelection(view.selection.picks, new Set(best.map((b) => b.key)), on) });
+    const next = keys.find((k) => k !== String(picked)) ?? keys[0];
+    const answer = await client.configs.select({ configId, candidateIdx: next === undefined ? null : Number(next) });
     qc.setQueryData(orpc.configs.get.queryKey({ input: { id: configId } }), (prev: ConfigView | undefined) => (prev ? { ...prev, ...answer } : prev));
   };
 
   return (
     <FlexBox direction="Column" gap="0.5rem">
-      <TableCard title={t("ASSISTANT_PER_QTY")}
-        columns={[{ key: "qty", label: t("ASSISTANT_QTY"), end: true }, { key: "unit", label: t("ASSISTANT_CARD_UNIT_PRICE"), end: true }, { key: "total", label: t("ASSISTANT_TOTAL"), end: true }]}
-        rows={best.map((b) => ({
-          id: b.key,
-          cells: { qty: formatNumber(b.q), unit: money(b.unitPrice, currency), total: money(b.total, currency) },
+      <TableCard title={t("ASSISTANT_PER_DESIGN")}
+        columns={[{ key: "design", label: t("ASSISTANT_DESIGN") }, { key: "unit", label: t("ASSISTANT_CARD_UNIT_PRICE"), end: true }, { key: "total", label: t("ASSISTANT_TOTAL"), end: true }]}
+        rows={designs.map((d) => ({
+          id: d.key,
+          cells: { design: d.label, unit: money(d.unitPrice, currency), total: money(d.total, currency) },
         }))}
-        selected={best.filter((b) => picks.has(b.key)).map((b) => b.key)} onSelect={(keys) => void pick(keys)}
+        selected={picked === null ? [] : [String(picked)]} onSelect={(keys) => void pick(keys)}
         footer={
-          <Button design="Emphasized" disabled={!view.selection.picks.length}
-            onClick={() => void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: view.project.quotationId } })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
+          <Button onClick={() => void navigate({ to: "/$slug/configurations/$cid", params: { cid: configId } })}>{t("ASSISTANT_CARD_OPEN")}</Button>
         } />
       {similar.data?.results.length ? (
         <Panel collapsed headerText={t("ASSISTANT_SIMILAR")} headerLevel="H6">

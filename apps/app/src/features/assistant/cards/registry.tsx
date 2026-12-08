@@ -39,7 +39,7 @@ export type CardCtx = {
   /** the thread's configured block, once one was started from it */
   threadProjectId: string | null;
   /** links the chat to the block and opens its form (`id`: its quotation) */
-  onStarted(started: { id: string; configId: string }): Promise<void>;
+  onStarted(started: { configId: string }): Promise<void>;
   append(messages: UIMessage[]): void;
   setPending(text: string | null): void;
   /** the files of the last drop, by name */
@@ -60,7 +60,7 @@ const DOC_TITLE: Record<string, string> = { Quotations: "NAV_QUOTATIONS", Orders
 /** The tools that have a card of their own (the switch below), opened from their step. */
 export const CARDS: ReadonlySet<string> = new Set([
   "quotations_rows", "entities_rows", "configs_get", "configs_select", "configs_calculate",
-  "configs_queryPage", "configs_similar", "configs_models", "quotations_create", "home_overview", "read_request",
+  "configs_queryPage", "configs_similar", "configs_models", "configs_create", "home_overview", "read_request",
   "extract_values", "post_quotation", "timeline_list", "ask_user", "b1_write", "b1_copy", "masterdata_propose",
 ]);
 
@@ -90,15 +90,10 @@ export function useScrollToField() {
   };
 }
 
-/** Opens a configured block's form, under its quotation (the view says which; read once when not cached). */
+/** Opens a configuration's page. */
 export function useOpenForm() {
   const navigate = useNavigate({ from: "/$slug" });
-  const qc = useQueryClient();
-  return async (configId: string) => {
-    const v = qc.getQueryData<ConfigView>(orpc.configs.get.queryKey({ input: { id: configId } }))
-      ?? await qc.fetchQuery(orpc.configs.get.queryOptions({ input: { id: configId } }));
-    return navigate({ to: "/$slug/quotations/drafts/$id/configurations/$cid", params: { id: v!.project.quotationId, cid: configId } });
-  };
+  return (configId: string) => navigate({ to: "/$slug/configurations/$cid", params: { cid: configId } });
 }
 
 /** The field's own control inside its anchor. */
@@ -116,7 +111,7 @@ function useText() {
 
 function useLinks() {
   const navigate = useNavigate({ from: "/$slug" });
-  return (l: CardLink) => void navigate({ to: `/$slug${l.to}` as "/$slug", search: (l.search ?? {}) as never });
+  return (l: CardLink) => void navigate({ to: `/$slug${l.to}` as "/$slug", search: (l.search ?? {}) as never, ...(l.hash ? { hash: l.hash } : {}) });
 }
 
 const muted = (text: string) => <Text style={MUTED}>{text}</Text>;
@@ -183,10 +178,10 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
       const models = (out ?? []) as { id: string; name: string; description: string | null }[];
       return list(t("ASSISTANT_CARD_MODELS"), { items: models.map((m) => ({ id: m.id, title: m.name, description: m.description ?? undefined })), total: models.length, openAll: null });
     }
-    case "quotations_create":
+    case "configs_create":
       return (
-        <Text style={MUTED}>{t("ASSISTANT_TOOL_quotations_create")}{" "}
-          <Link onClick={() => open({ to: `/quotations/drafts/${String(out.id)}` })}>{t("ASSISTANT_CARD_OPEN")}</Link>
+        <Text style={MUTED}>{t("ASSISTANT_TOOL_configs_create")}{" "}
+          <Link onClick={() => open({ to: `/configurations/${String(out.configId)}` })}>{t("ASSISTANT_CARD_OPEN")}</Link>
         </Text>
       );
     case "home_overview":
@@ -205,7 +200,7 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
     case "post_quotation":
       return <PostQuotationCard out={out as PostQuotationOut} ctx={ctx} />;
     case "timeline_list":
-      return <HistoryCard quotationId={String(input.id ?? "")} out={out} />;
+      return <HistoryCard out={out} />;
     default: {
       const key = `ASSISTANT_TOOL_${part.name}`;
       const s = t(key);
@@ -214,10 +209,9 @@ function ToolCard({ part, ctx }: { part: ToolPart; ctx: Ctx }) {
   }
 }
 
-/** One configured block: what is still missing, the lowest unit price per quantity, the picks. */
+/** One configuration: what is still missing, the lowest unit price per quantity, the picked design's total. */
 function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
   const t = useText();
-  const open = useLinks();
   const openForm = useOpenForm();
   const currency = useCurrency();
   const p = view.project;
@@ -225,7 +219,7 @@ function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
   for (const r of view.candidates.rows)
     for (const b of r.perBatch) if (!lowest.has(b.batchQty) || b.unitPrice < lowest.get(b.batchQty)!) lowest.set(b.batchQty, b.unitPrice);
   const here = ctx.configId === p.id;
-  const picked = view.selection.picks.length > 0;
+  const picked = view.selection.pick !== null;
   return (
     <ObjectCard title={p.name} subtitle={view.model?.name || undefined}
       onOpen={here ? undefined : () => void openForm(p.id)}
@@ -242,15 +236,7 @@ function ConfigCard({ view, ctx }: { view: ConfigView; ctx: Ctx }) {
         }] : []),
         ...(picked ? [{ label: t("ASSISTANT_CARD_PICKS"), value: <Text>{money(view.selection.total, currency)}</Text> }] : []),
       ]}
-      actions={
-        <>
-          {here ? null : <Button onClick={() => void openForm(p.id)}>{t("ASSISTANT_CARD_OPEN")}</Button>}
-          {/* The block's quotation: its lines, then Post to SAP. */}
-          {picked && view.canEdit
-            ? <Button design="Emphasized" onClick={() => open({ to: `/quotations/drafts/${p.quotationId}` })}>{t("ASSISTANT_CARD_REVIEW")}</Button>
-            : null}
-        </>
-      } />
+      actions={here ? undefined : <Button onClick={() => void openForm(p.id)}>{t("ASSISTANT_CARD_OPEN")}</Button>} />
   );
 }
 
@@ -309,18 +295,11 @@ function OverviewCard({ o }: { o: Record<string, number> }) {
 }
 
 /** A quotation's last few events, read-only. */
-function HistoryCard({ quotationId, out }: { quotationId: string; out: { events: TimelineEvent[] } }) {
-  const i18n = useI18n();
-  const open = useLinks();
+function HistoryCard({ out }: { out: { events: TimelineEvent[] } }) {
   const currency = useCurrency();
   return (
     <Card>
       <QuotationTimeline events={(out?.events ?? []).slice(-5)} side="internal" currency={currency} />
-      {quotationId ? (
-        <div style={{ padding: "0.5rem 1rem 0.75rem" }}>
-          <Link onClick={() => open({ to: `/quotations/drafts/${quotationId}` })}>{i18n.getText("ASSISTANT_CARD_OPEN_QUOTATION")}</Link>
-        </div>
-      ) : null}
     </Card>
   );
 }

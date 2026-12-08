@@ -59,7 +59,6 @@ export function stepSummary(name: string, input: unknown, output: unknown, t: (k
     case "configs_similar": return t("ASSISTANT_STEP_SIMILAR", count(o.results));
     case "configs_models": return t("ASSISTANT_STEP_MODELS", count(output));
     case "timeline_list": return t("ASSISTANT_STEP_EVENTS", count(o.events));
-    case "quotations_create": return typeof i.block?.name === "string" ? i.block.name : "";
     case "b1_find": return Array.isArray(o.entities) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.entities.length)) : "";
     case "beas_read":
     case "b1_read": return o.row ? t("ASSISTANT_STEP_FOUND", "1") : Array.isArray(o.rows) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.rows.length)) : "";

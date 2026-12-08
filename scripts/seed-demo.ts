@@ -12,11 +12,11 @@
  * The SAP connection points at an agent that answers nothing: every Postgres-side page renders from
  * the cache, and the capture script answers the live SAP reads it needs with fixtures.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { call } from "@orpc/server";
 import {
   assistantReport, assistantSettings, assistantThread, configModel, configuration, db, licenseGrant, organization, pool,
-  portalCompany, sapConnection, user as userTable,
+  portalCompany, quotation, sapConnection, user as userTable,
 } from "@confire/db";
 import type { ModelDef } from "@confire/config-engine";
 import { auth } from "../apps/server/src/platform/auth.ts";
@@ -79,13 +79,6 @@ const MODEL: ModelDef = {
   batchDefaults: [1, 4, 10],
 };
 
-/** The quotation's lines: the conveyor's parts, as the hero on confire.ai shows them. */
-const ITEMS = (m: number, belt: number, kw: number) => [
-  { itemcode: "CV-1200-F", itemname: `Frame ${m} m, stainless`, quantity: 1 },
-  { itemcode: "CV-DRV-55", itemname: `Standard drive ${kw} kW`, quantity: 1 },
-  { itemcode: "CV-BLT-800", itemname: `Belt ${belt} mm PV`, quantity: 1 },
-];
-
 const say = (what: string, name: string, made: boolean) => console.log(`${what.padEnd(8)} ${name} (${made ? "created" : "already existed"})`);
 
 /** A verified login, created once: whoever runs the seed owns the address (seed-dev does the same). */
@@ -131,30 +124,22 @@ async function main(): Promise<void> {
   const modelId = found?.id ?? (await call(router.models.create, { definition: MODEL, portal: true, portalPricing: "indicative" }, asStaff)).id;
   say("model", MODEL.name, !found);
 
-  // A quotation has no name of its own: the seed finds each of its quotations by its configured block's.
-  const byBlock = async (name: string) => (await db.select({ id: configuration.quotationId, configId: configuration.id })
-    .from(configuration).where(and(eq(configuration.tenantId, tenantId), eq(configuration.name, name))).limit(1))[0];
-
-  // The staff draft a customer's email filled: a spare drive and the configured conveyor, each value carrying
-  // what it was read from.
+  // The configuration a customer's email filled, before its quotation is posted (configure-lines spec §5.11): four
+  // conveyors on the model's quote item, each value carrying what it was read from. A staff configuration with no
+  // quotation is the seed's only one of this model, so it is found by that.
   const DRAFT = "Nordic Handling · 4 conveyors, line 3";
-  let draft = await byBlock(DRAFT);
-  const madeDraft = !draft;
-  if (!draft) {
-    const { id, configId } = await call(router.quotations.create, { cardCode: CUSTOMER.cardCode, block: { modelId, name: DRAFT } }, asStaff);
+  const [kept] = await db.select({ id: configuration.id }).from(configuration)
+    .where(and(eq(configuration.tenantId, tenantId), eq(configuration.modelId, modelId), isNull(configuration.quotationId))).limit(1);
+  let configId = kept?.id;
+  if (!configId) {
+    configId = (await call(router.configs.create, { modelId, lines: [{ ItemCode: MODEL.pricing.quoteItemCode, ItemDescription: "Belt conveyor, line 3", Quantity: 4 }] }, asStaff)).configId;
     const read = (quote: string) => ({ file: "Quote request - 4 conveyors.eml", page: null, quote });
     await call(router.configs.calculate, {
-      id: configId!, set: { length: 12, belt: 800, motor: 5.5 }, batches: [4], tables: { items: ITEMS(12, 800, 5.5) },
+      id: configId, name: DRAFT, set: { length: 12, belt: 800, motor: 5.5 },
       sources: { length: read("12 m long"), belt: read("an 800 mm belt"), motor: read("a 5.5 kW motor") },
     }, asStaff);
-    const v = await call(router.quotations.get, { id }, asStaff);
-    await call(router.quotations.patch, {
-      id, expectUpdatedAt: new Date(v.updatedAt!), header: { CardName: CUSTOMER.cardName, NumAtCard: "NH-2026-118" },
-      lines: [{ kind: "item", ItemCode: "CV-DRV-VS", ItemDescription: "Variable speed drive (spare)", Quantity: 1, UnitPrice: 2640 }, { kind: "block", configId: configId! }],
-    }, asStaff);
-    draft = { id, configId: configId! };
   }
-  say("draft", DRAFT, madeDraft);
+  say("config", DRAFT, !kept);
 
   // The customer's company and its owner, the one writer of seats doing the writing.
   await db.insert(portalCompany).values({ tenantId, ...CUSTOMER, cardType: "cCustomer", languageCode: 3 }).onConflictDoNothing();
@@ -169,16 +154,18 @@ async function main(): Promise<void> {
   ] as const;
   const ids: Record<string, string> = {};
   for (const r of POSTED) {
-    let id = (await byBlock(r.name))?.id;
+    // A posted quotation is found by its SAP document.
+    let id = (await db.select({ id: quotation.id }).from(quotation)
+      .where(and(eq(quotation.tenantId, tenantId), eq(quotation.b1DocEntry, r.docEntry))).limit(1))[0]?.id;
     const made = !id;
     if (!id) {
       id = (await call(portalRouter.quotations.create, undefined, asClient)).id;
-      const { configId } = await call(portalRouter.quotations.addBlock, { id, modelId, name: r.name }, asClient);
-      await call(portalRouter.blocks.calculate, { id: configId, set: r.set, tables: { items: ITEMS(r.set.length, r.set.belt, r.set.motor) } }, asClient);
-      const v = await call(portalRouter.quotations.get, { id }, asClient);
-      await call(portalRouter.quotations.submit, { id, expectUpdatedAt: new Date(v.updatedAt!) }, asClient);
-      const [block] = await db.select({ candidates: configuration.candidates }).from(configuration).where(eq(configuration.id, configId));
-      const value = (block!.candidates[0]?.perBatch ?? []).reduce((n, b) => n + b.outputs.batchTotal, 0);
+      const at = async () => new Date((await call(portalRouter.quotations.get, { id: id! }, asClient)).updatedAt!);
+      const { configId: cid } = await call(portalRouter.quotations.configure, { id, expectUpdatedAt: await at(), modelId }, asClient);
+      await call(portalRouter.blocks.calculate, { id: cid, set: r.set }, asClient);
+      await call(portalRouter.quotations.submit, { id, expectUpdatedAt: await at() }, asClient);
+      const [block] = await db.select({ candidates: configuration.candidates }).from(configuration).where(eq(configuration.id, cid));
+      const value = block!.candidates[0]?.perBatch[0]?.outputs.batchTotal ?? 0;
       await enterFixed(tenantId, id, "quoted",
         { docEntry: r.docEntry, docNum: r.docEntry, value, company: COMPANY_DB },
         staff.userId,
@@ -245,7 +232,7 @@ async function main(): Promise<void> {
   await notificationsSettled();
   const out = {
     slug: SLUG, staff: { email: STAFF.email, password: STAFF.password }, portal: { email: PORTAL.email, password: PORTAL.password },
-    modelId, quotationId: draft.id, configId: draft.configId, quotedId: ids["Line 3 conveyors"]!, orderedId: ids["Spare drives 2027"]!,
+    modelId, configId, quotedId: ids["Line 3 conveyors"]!, orderedId: ids["Spare drives 2027"]!,
     reportId: report!.id, threadId,
   };
   await Bun.write(OUT, JSON.stringify(out, null, 2) + "\n");

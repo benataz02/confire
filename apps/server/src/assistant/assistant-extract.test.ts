@@ -3,7 +3,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { fakeText, type FakeResponseStep } from "@tanstack/ai/testing";
 import { db, aiUsage, assistantSettings, configModel, configuration, quotation, quotationFile } from "@confire/db";
-import { itemsTable, type FormState, type ModelDef, type Val } from "@confire/config-engine";
+import type { FormState, ModelDef, TableDef, Val } from "@confire/config-engine";
 import {
   extractInto, extractionSchema, fromWire, modelBlock, planApply, type Extraction, type FileSource,
 } from "./extract.ts";
@@ -11,11 +11,21 @@ import type { FileRef } from "./files.ts";
 import { nameTerms } from "./intake.ts";
 import { useTestAdapter } from "./model.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 
 // The extraction's pure half (assistant spec §4.4): what the model is told, the schema its answer
 // must fit, and how a read becomes a patch plus questions. Values fill empty fields only; anything
 // else is asked, never written.
+
+/** A calculation table of parts: what a read may fill, row by row. */
+const ITEMS: TableDef = {
+  key: "items", title: "Items", role: "calc",
+  columns: [
+    { key: "itemcode", label: "Item code", type: "string", cell: { kind: "input" } },
+    { key: "itemname", label: "Item name", type: "string", cell: { kind: "input" } },
+    { key: "quantity", label: "Quantity", type: "number", cell: { kind: "input" } },
+  ],
+};
 
 const DEF: ModelDef = {
   name: "Bracket",
@@ -33,7 +43,7 @@ const DEF: ModelDef = {
   ],
   structure: { sections: [] },
   computed: [],
-  tables: [itemsTable()],
+  tables: [ITEMS],
   constraints: [{ kind: "expr", assert: 'size != "S" || grade != "steel"', message: "No S in steel" }],
   bom: [], routing: [],
   pricing: { margin: 0, quoteItemCode: "X" },
@@ -175,7 +185,7 @@ describe("schema", () => {
 test("modelBlock is stable and names help, rules and allowed values", () => {
   const b = modelBlock(DEF, FORM);
   expect(b).toBe(modelBlock(DEF, FORM));
-  for (const part of ["Welded steel brackets", "width", "Nominal size on the drawing", "No S in steel", "S (Small)", "10–500", 'SAP list "items_q"', "itemcode", "per piece, asked when not given, 1 if the user leaves it open"])
+  for (const part of ["Welded steel brackets", "width", "Nominal size on the drawing", "No S in steel", "S (Small)", "10–500", 'SAP list "items_q"', "itemcode"])
     expect(b).toContain(part);
   expect(b).not.toContain("fixed");
   // a rule eliminating an option changes the form, not the block: it stays cacheable
@@ -198,38 +208,9 @@ test("fromWire: real pages, table cells as records of the table's columns, obvio
   expect(e.tables[0]!.rows).toEqual([{ itemcode: "A", quantity: 2 }]);
 });
 
-// ALUMIGRAF's shape: the code is a pick over an SAP list, the name and size follow from the pick.
-const PICKED_ITEMS: ModelDef = {
-  ...DEF,
-  tables: [{
-    ...itemsTable(),
-    columns: [
-      { key: "itemcode", label: "Item", type: "string", cell: { kind: "options", ref: { source: "query", table: "items_q" } } },
-      { key: "itemname", label: "Name", type: "string", cell: { kind: "formula", expr: "itemcode_ItemName" } },
-      { key: "quantity", label: "Qty", type: "number", cell: { kind: "input" } },
-      { key: "length", label: "Length", type: "number", unit: "mm", cell: { kind: "formula", expr: "itemcode_Length" } },
-    ],
-  }, { role: "calc", key: "cut", title: "Cut", columns: [{ key: "len", label: "Len", type: "number", cell: { kind: "formula", expr: "1" } }] }],
-};
-
-test("a drawn part fills the items grid: a new code, its name and size over the formulas", () => {
-  const b = modelBlock(PICKED_ITEMS, FORM);
-  expect(b).toContain("- itemname — Name (text; computed from itemcode_ItemName unless written");
-  expect(b).toContain("- length — Length (number, mm; computed from");
-  expect(b).toContain("else the part number or reference the drawing gives, else the model's quoting item X");
-  expect(b).not.toContain("- len — Len"); // a calc table's formula stays computed
-  const src = { file: "RFQ.pdf", page: 1, quote: "00-461-39-00-11 NAME PLATE 146" };
-  const e = fromWire(PICKED_ITEMS, {
-    set: [], batches: null, notes: [],
-    tables: [{ table: "items", rows: [[
-      { column: "itemcode", value: 46139 }, { column: "itemname", value: "NAME PLATE" }, { column: "length", value: "146" },
-    ]], source: src }],
-    unsure: [{ key: "items", why: "no SAP item", candidates: [] }],
-  });
-  expect(e.tables[0]!.rows).toEqual([{ itemcode: "46139", itemname: "NAME PLATE", length: 146 }]);
-  const p = planApply(PICKED_ITEMS, view(), e, all);
-  expect(p.patch.tables).toEqual({ items: [{ itemcode: "46139", itemname: "NAME PLATE", length: 146 }] });
-  expect(p.questions).toEqual([]); // written for review in its grid, not asked as well
+test("a table's formula columns stay computed: a read never writes them", () => {
+  const withFormula: ModelDef = { ...DEF, tables: [{ ...ITEMS, columns: [...ITEMS.columns, { key: "len", label: "Len", type: "number", cell: { kind: "formula", expr: "1" } }] }] };
+  expect(modelBlock(withFormula, FORM)).not.toContain("- len — Len");
 });
 
 test("a short list is written out with every column, so a row is picked by what the drawing says", () => {
@@ -276,9 +257,9 @@ async function world(on = true) {
   const headers = tenantHeaders(slug, admin.cookie);
   if (on) await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: BOX }).returning({ id: configModel.id });
-  const created = await call(router.quotations.create, { block: { modelId: m!.id, name: "Box" } }, { context: { headers } });
-  const quotationId = created.id;
-  const id = created.configId!;
+  // A portal customer's sent draft: its configuration is staff's to fill, its files a configuration's chat reads.
+  const { id: quotationId } = await makeQuotation(tenantId, { fromPortal: true, cardCode: "C1" });
+  const { configId: id } = await makeConfiguration(tenantId, m!.id, { quotationId, name: "Box", batches: BOX.batchDefaults });
   const file = async (name = "RFQ.pdf", data = PDF): Promise<FileRef> => {
     const [f] = await db.insert(quotationFile).values({ tenantId, quotationId, name, mime: "application/pdf", size: data.length, data }).returning({ id: quotationFile.id });
     return { kind: "project", id: f!.id, name, mime: "application/pdf" };
@@ -330,7 +311,7 @@ describe.skipIf(!process.env.DATABASE_URL)("extractInto", () => {
     w.fake.setResponses([answer({ set: [s("size", "S")], batches: { qtys: [0.5, 200], source: SRC } })]);
     const r = await extractInto(w.ctx, w.id, { refs: [await w.file()], text: "" });
     expect((await w.load()).entries).toEqual({ size: "S" });
-    expect((await w.load()).batches).toEqual([10]);
+    expect((await w.load()).batches).toEqual(BOX.batchDefaults); // untouched
     expect(r.questions).toContainEqual(expect.objectContaining({ key: "batches", why: "not_an_option" }));
   });
 

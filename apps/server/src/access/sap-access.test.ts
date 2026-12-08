@@ -357,7 +357,7 @@ describe.skipIf(!process.env.DATABASE_URL)("writes follow the user's access", ()
 
   test("Quotations read: post, update (a posted quotation's SAP record) and Close are refused", async () => {
     const w = await world("member", { Quotations: "read" });
-    const quoteInput = { id: crypto.randomUUID(), commandId: "a".repeat(64) };
+    const quoteInput = { commandId: "a".repeat(64), header: { CardCode: "C1" }, lines: [{ ItemCode: "BI-120", Quantity: 1 }] };
     expect(await code(call(router.quotations.post, quoteInput, w.staff))).toBe("FORBIDDEN");
     expect(await code(call(router.entities.update, { entity: "Quotations", key: 7, data: { Comments: "x" }, etag: 'W/"1"' }, w.staff))).toBe("FORBIDDEN");
     const from = agent.calls.length;

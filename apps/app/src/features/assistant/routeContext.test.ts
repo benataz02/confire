@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { routeContext, threadInput } from "./routeContext.ts";
 
 // What the panel tells the server about where it is: the deepest route match, and a configuration
-// only on a configured block's page.
+// only on a configuration's page.
 
 const m = (routeId: string, params: Record<string, string> = {}) => ({ routeId, params });
 
@@ -11,12 +11,12 @@ test("the deepest match wins", () => {
     .toEqual({ routeId: "/$slug/quotations/", params: { slug: "acme" }, configId: null });
 });
 
-test("a configured block's page carries its configuration", () => {
-  expect(routeContext([m("/$slug"), m("/$slug/quotations/drafts/$id_/configurations/$cid", { id: "q1", cid: "c1" })]).configId).toBe("c1");
+test("a configuration's page carries its configuration", () => {
+  expect(routeContext([m("/$slug"), m("/$slug/configurations/$cid", { cid: "c1" })]).configId).toBe("c1");
 });
 
 test("a quotation's page, lists and the model builder carry none", () => {
-  expect(routeContext([m("/$slug/quotations/drafts/$id", { id: "q1" })]).configId).toBeNull();
+  expect(routeContext([m("/$slug/$entity/$key", { entity: "Quotations", key: "41" })]).configId).toBeNull();
   expect(routeContext([m("/$slug/reports/$id", { id: "r1" })]).configId).toBeNull();
   expect(routeContext([m("/$slug/models/$id", { id: "m1" })]).configId).toBeNull();
   expect(routeContext([])).toEqual({ routeId: "/", params: {}, configId: null });

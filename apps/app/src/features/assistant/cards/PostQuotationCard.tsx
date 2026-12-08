@@ -7,13 +7,16 @@ import { orpc } from "../../../orpc.ts";
 import { ObjectCard } from "./kit.tsx";
 import type { CardCtx } from "./registry.tsx";
 
-// Posting a draft quotation to SAP (tool `post_quotation`; quotations spec §5.10): a proposal shows what will be
-// posted, in the server's words (built from the quotation, never the model's), with Post and Discard. Post is the
-// user's click (`quotations.post` with the proposal's commandId: a draft changed since is refused, never posted
-// as it now is); either outcome goes to the chat as the user's next message. A written answer (auto mode, or
-// after Post) opens the SAP quotation.
+// Posting a quotation to SAP (tool `post_quotation`; configure-lines spec §5.11): a proposal shows what will be
+// posted, in the server's words (its lines priced as posting prices them, never the model's), with Post and
+// Discard. Post is the user's click (`quotations.post` with the proposal's header, lines and commandId: a retry
+// posts no second document); either outcome goes to the chat as the user's next message. A written answer (auto
+// mode, or after Post) opens the SAP quotation.
 
-type Proposal = { op: "post_quotation"; id: string; commandId: string; title: string; message: string };
+type Proposal = {
+  op: "post_quotation"; commandId: string; header: Record<string, unknown>; lines: { ItemCode: string; Quantity: number }[];
+  quotationId?: string; dealId?: string; title: string; message: string;
+};
 type Written = { docEntry: number; docNum: number | null };
 export type PostQuotationOut = { proposal: Proposal } | { written: Written } | { posted: false; note: string };
 
@@ -44,7 +47,8 @@ export function PostQuotationCard({ out, ctx }: { out: PostQuotationOut; ctx: Ca
   const p = out.proposal;
   const post = () => {
     setError(null);
-    posting.mutate({ id: p.id, commandId: p.commandId }, {
+    const { op: _op, title: _title, message: _message, ...input } = p;
+    posting.mutate(input, {
       onSuccess: (r) => {
         setPosted(r);
         void qc.invalidateQueries({ queryKey: orpc.quotations.key() });
@@ -56,7 +60,6 @@ export function PostQuotationCard({ out, ctx }: { out: PostQuotationOut; ctx: Ca
   const open = ctx.answer === undefined && !error?.final;
   return (
     <ObjectCard title={p.title} subtitle={t("ASSISTANT_B1_PROPOSAL")}
-      onOpen={() => void navigate({ to: "/$slug/quotations/drafts/$id", params: { id: p.id } })}
       actions={open ? (
         <>
           <Button design="Emphasized" disabled={ctx.busy || posting.isPending} onClick={post}>{t("ASSISTANT_B1_POST")}</Button>

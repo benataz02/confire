@@ -9,7 +9,7 @@ import { appendMessages, dehydrate } from "./threads.ts";
 import { useTestAdapter } from "./model.ts";
 import { limitOf } from "./usage.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
 // The assistant's procedures (spec §4.1): the fixed steps — start the quotation read_request proposed,
 // with its configured product, read its values — plus the switch and the month's usage for admins. A drop is a chat turn
@@ -51,8 +51,9 @@ async function dropTurn(w: Awaited<ReturnType<typeof world>>, threadId: string, 
   return parts;
 }
 
-const proposalFor = (fake: FakeTextAdapter<string>, modelId: string | null, name = "ACME – Cable 3 m") =>
-  fake.setResponses([{ text: JSON.stringify({ modelId, why: "A cable is asked for", customer: { name: "ACME", emailDomain: "acme.test" }, name }) }]);
+const LINE = { partCode: "CAB-3", description: "Cable 3 m", quantity: null, length: 3000, width: null };
+const proposalFor = (fake: FakeTextAdapter<string>, modelId: string | null) =>
+  fake.setResponses([{ text: JSON.stringify({ modelId, why: "A cable is asked for", customer: { name: "ACME", emailDomain: "acme.test" }, lines: [LINE] }) }]);
 
 describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
   test("read_request proposes the tenant's model, never a foreign id, and meters", async () => {
@@ -62,7 +63,9 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     const meter = { tenantId: w.tenantId, userId: w.member.userId, threadId, configId: null, kind: "intake" as const };
     proposalFor(w.fake, w.modelId);
     const p = await readRequest({ headers: w.staff.context.headers, tenantId: w.tenantId }, { parts, text: "Please quote 50 cables", meter });
-    expect(p).toMatchObject({ model: { id: w.modelId, name: "Cable" }, name: "ACME – Cable 3 m", customers: [] });
+    expect(p).toMatchObject({ model: { id: w.modelId, name: "Cable" }, customers: [] });
+    // the parts read as quotation lines on the model's quote item, with SAP's field names; no quantity read is 1
+    expect(p.lines).toEqual([{ ItemCode: "CFG", Quantity: 1, ItemDescription: "Cable 3 m", U_CF_ItemCode: "CAB-3", Lengh1: 3000 }]);
     expect(p.customerError).toBeTruthy(); // no SAP here: the card's value help still works
     const [t] = await db.select().from(assistantThread).where(eq(assistantThread.id, threadId));
     expect(JSON.stringify(t!.messages)).not.toContain(PDF.toString("base64"));
@@ -72,29 +75,29 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     expect((await readRequest({ headers: w.staff.context.headers, tenantId: w.tenantId }, { parts, text: "x", meter })).model).toBeNull();
   });
 
-  test("start creates a draft quotation with its block, via: assistant, links the thread to the block, copies the drop's files", async () => {
+  test("start makes the configuration over the proposed lines, links the thread, and remembers the customer", async () => {
     const w = await world();
     const { threadId, ref } = await drop(w);
     await dropTurn(w, threadId, [ref], "50 cables");
-    const { id, configId } = await call(router.assistant.start, { threadId, modelId: w.modelId, name: "ACME – Cable", cardCode: "C1" }, w.staff);
-    const events = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, id));
-    expect(events.find((e) => e.kind === "created")!.payload).toEqual({ via: "assistant" });
-    expect(events.filter((e) => e.kind === "file")).toHaveLength(1);
-    const files = await db.select().from(quotationFile).where(eq(quotationFile.quotationId, id));
-    expect(files.map((f) => f.name)).toEqual(["RFQ_ACME.pdf"]);
-    const [q] = await db.select().from(quotation).where(eq(quotation.id, id));
-    expect([q!.cardCode, q!.draft!.lines]).toEqual(["C1", [{ kind: "block", configId }]]);
-    expect((await db.select().from(configuration).where(eq(configuration.id, configId)))[0]).toMatchObject({ quotationId: id, name: "ACME – Cable" });
-    expect((await db.select().from(assistantThread).where(eq(assistantThread.id, threadId)))[0]!.configurationId).toBe(configId);
+    const lines = [{ ItemCode: "CFG", Quantity: 50, U_CF_ItemCode: "CAB-3" }];
+    const { configId, line } = await call(router.assistant.start, { threadId, modelId: w.modelId, lines, customer: { cardCode: "C1", cardName: "ACME" } }, w.staff);
+    expect(line).toMatchObject({ ItemCode: "CFG" });
+    const [c] = await db.select().from(configuration).where(eq(configuration.id, configId));
+    expect(c).toMatchObject({ quotationId: null, modelId: w.modelId, tables: { lines } });
+    const [t] = await db.select().from(assistantThread).where(eq(assistantThread.id, threadId));
+    expect(t!.configurationId).toBe(configId);
+    expect(JSON.stringify(t!.messages.at(-1))).toContain("ACME (C1)");
+    // no quotation exists before it is posted
+    expect(await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).toEqual([]);
     // a configuration's thread starts nothing else
-    expect(await codeOf(call(router.assistant.start, { threadId, modelId: w.modelId, name: "Again" }, w.staff))).toBe("BAD_REQUEST");
+    expect(await codeOf(call(router.assistant.start, { threadId, modelId: w.modelId }, w.staff))).toBe("BAD_REQUEST");
   });
 
   test("extract after start reads the last drop and appends extract_values", async () => {
     const w = await world();
     const { threadId, ref } = await drop(w);
     await dropTurn(w, threadId, [ref], "50 cables");
-    const { id: quotationId, configId: id } = await call(router.assistant.start, { threadId, modelId: w.modelId, name: "ACME – Cable" }, w.staff);
+    const { configId: id } = await call(router.assistant.start, { threadId, modelId: w.modelId }, w.staff);
     let sent = "";
     w.fake.setResponses([({ request }) => {
       sent = JSON.stringify(request.messages);
@@ -108,8 +111,9 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     const [t] = await db.select().from(assistantThread).where(eq(assistantThread.id, threadId));
     expect(t!.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool"]);
     expect(JSON.stringify(t!.messages.at(-2))).toContain("extract_values");
-    // a refusal appends nothing
-    await db.update(quotation).set({ step: "quoted" }).where(eq(quotation.id, quotationId));
+    // a refusal appends nothing: posted, it is the quotation's
+    const posted = await makeQuotation(w.tenantId, { b1DocEntry: 9 });
+    await db.update(configuration).set({ quotationId: posted.id }).where(eq(configuration.id, id));
     expect(await codeOf(call(router.assistant.extract, { threadId, configId: id }, w.staff))).toBe("CONFLICT");
     expect((await db.select().from(assistantThread).where(eq(assistantThread.id, threadId)))[0]!.messages).toHaveLength(3);
   });
@@ -135,7 +139,7 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
 
   test("configs.models carries each model's description", async () => {
     const w = await world();
-    expect(await call(router.configs.models, undefined, w.staff)).toEqual([{ id: w.modelId, name: "Cable", description: "Steel and aluminium cables" }]);
+    expect(await call(router.configs.models, undefined, w.staff)).toEqual([{ id: w.modelId, name: "Cable", description: "Steel and aluminium cables", quoteItemCode: "CFG" }]);
   });
 
   test("thread answers the stored history as UI messages", async () => {

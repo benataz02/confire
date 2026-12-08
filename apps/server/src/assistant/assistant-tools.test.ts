@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, assistantFile, assistantSettings, configModel, configuration, quotation, quotationEvent, quotationFile } from "@confire/db";
+import { db, assistantSettings, configModel, configuration } from "@confire/db";
 import { requireAdmin } from "../orpc/base.ts";
 import { CHAT_TOOLS, GENERAL, pageFor, SKILL_TOOLS, SYSTEM, systemFor } from "./pages.ts";
 import { SKILL_LIST, SKILLS, skillsFor } from "./skills.ts";
@@ -13,7 +13,7 @@ import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { readsClientContent } from "./auto.ts";
 import { PIPELINE_INPUT } from "../../test/fixtures/pipeline-report.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // The chat's tools (spec §4.3, §4.5): the existing procedures, run through their own builders with
@@ -22,16 +22,13 @@ import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-a
 const CHAT = { chat: "make it 200 wide" };
 const NO_QUERY = { select: [], filter: [], orderby: [] };
 
-test("registry: a block's page configures, a quotation's says which; unknown routes are general", () => {
-  expect(pageFor("/$slug/quotations/drafts/$id_/configurations/$cid").kind).toBe("configure");
-  const q1 = "5a1e9c3b-2d4f-4b6a-8c0e-7f9d1b3a5c2e";
-  expect(pageFor("/$slug/quotations/drafts/$id").section({ dirty: false, params: { id: q1 } })).toContain("quotations_get");
-  expect(pageFor("/$slug/quotations/drafts/$id").section({ dirty: false, params: { id: q1 } })).toContain(q1);
+test("registry: a configuration's page configures; unknown routes are general", () => {
+  expect(pageFor("/$slug/configurations/$cid").kind).toBe("configure");
   expect(pageFor("/$slug/models/$id").kind).toBe("model");
   expect(pageFor("/$slug/whatever").kind).toBe("general");
   expect(pageFor("/$slug/whatever")).toBe(GENERAL);
-  for (const n of ["quotations_rows", "quotations_get", "quotations_create", "quotations_patch", "post_quotation", "timeline_list"]) expect(CHAT_TOOLS).toContain(n);
-  for (const n of ["configs_rows", "configs_create", "requests_rows", "propose_quotation"]) expect(CHAT_TOOLS).not.toContain(n);
+  for (const n of ["quotations_rows", "quotations_get", "configs_create", "post_quotation", "timeline_list"]) expect(CHAT_TOOLS).toContain(n);
+  for (const n of ["configs_rows", "quotations_create", "quotations_patch", "requests_rows", "propose_quotation"]) expect(CHAT_TOOLS).not.toContain(n);
   expect([...CHAT_TOOLS]).toEqual([...CHAT_TOOLS].sort()); // a fixed order: the prompt prefix stays the same
 });
 
@@ -189,15 +186,14 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
     const u = await makeUser("member", tenantId);
     const [m] = await db.insert(configModel).values({ tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
     const headers = tenantHeaders(slug, u.cookie);
-    const { id: quotationId, configId } = await call(router.quotations.create, { block: { modelId: m!.id, name: "Cable" } }, { context: { headers } });
-    const id = configId!;
+    const { configId: id } = await makeConfiguration(tenantId, m!.id);
     const thread = await newThread(tenantId, u.userId);
     const ctx: ToolCtx = { headers, tenantId, userId: u.userId, thread, meter: { tenantId, userId: u.userId, threadId: thread.id, configId: null, kind: "chat" }, taint: { client: false } };
     const tool = (name: string, c = ctx) => {
       const t = chatTools(c).find((x) => x.name === name)!;
       return (input: unknown) => (t as unknown as { execute: (i: unknown) => Promise<any> }).execute(input);
     };
-    return { tenantId, slug, u, modelId: m!.id, id, quotationId, ctx, tool, thread };
+    return { tenantId, slug, u, modelId: m!.id, id, ctx, tool, thread };
   }
 
   test("a tool with a forged x-tenant is refused", async () => {
@@ -228,8 +224,8 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
         name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document" as never, keys: ["DocEntry"],
         fields: CARD_FIELDS.Quotations.map((name) => ({ name, kind: name.startsWith("Doc") && name !== "DocCurrency" && name !== "DocDate" ? "number" : "string", edmType: "Edm.String" })) as never,
       });
-    for (let i = 0; i < 24; i++) await call(router.quotations.create, {}, { context: { headers: w.ctx.headers } });
-    // 25 drafts (the world's own among them), then SAP's one quotation
+    for (let i = 0; i < 25; i++) await makeQuotation(w.tenantId, { fromPortal: true, cardCode: "C1" });
+    // 25 portal drafts, then SAP's one quotation
     const out = await w.tool("quotations_rows")({ query: NO_QUERY, top: 500 });
     expect(out.rows).toHaveLength(LIST_CAP);
     // SAP's count of its quotations (the mock's one), plus the 25 drafts
@@ -257,31 +253,25 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
     expect(v.model.definition).toBeUndefined();
   });
 
-  test("quotations_create with a block: the chat becomes the block's, the drop the quotation's files, created via the assistant", async () => {
+  test("configs_create: the chat becomes the configuration's, the run goes on with its model", async () => {
     const w = await world();
     const thread = await newThread(w.tenantId, w.u.userId);
-    const [drop] = await db.insert(assistantFile).values({ tenantId: w.tenantId, threadId: thread.id, name: "RFQ.pdf", mime: "application/pdf", size: 9, data: Buffer.from("%PDF-1.4\n") }).returning({ id: assistantFile.id });
-    thread.messages = [{ role: "user", content: [{ type: "text", content: "File: RFQ.pdf", metadata: { fileLabel: true } }, { type: "document", source: { type: "data", value: "", mimeType: "application/pdf" }, metadata: { title: "RFQ.pdf", file: { kind: "assistant", id: drop!.id, name: "RFQ.pdf", mime: "application/pdf" } } }] }];
     const ctx: ToolCtx = { ...w.ctx, thread, meter: { ...w.ctx.meter, threadId: thread.id } };
-    const out = await w.tool("quotations_create", ctx)({ cardCode: undefined, block: { modelId: w.modelId, name: "ACME cable" } });
-    expect([typeof out.id, typeof out.configId]).toEqual(["string", "string"]);
-    expect(out.model).toContain("# Model: Cable"); // the run goes on with the block at once
+    const out = await w.tool("configs_create", ctx)({ modelId: w.modelId });
+    expect(typeof out.configId).toBe("string");
+    expect(out.line).toMatchObject({ ItemCode: "CFG", Quantity: 1 });
+    expect(out.model).toContain("# Model: Cable"); // the run goes on with it at once
     expect((await ownThread(w.tenantId, w.u.userId, thread.id)).configId).toBe(out.configId);
     expect(ctx.meter.configId).toBe(out.configId);
-    const [created] = await db.select().from(quotationEvent).where(and(eq(quotationEvent.quotationId, out.id), eq(quotationEvent.kind, "created")));
-    expect(created!.payload).toEqual({ via: "assistant" });
-    expect((await db.select().from(quotationFile).where(eq(quotationFile.quotationId, out.id))).map((f) => f.name)).toEqual(["RFQ.pdf"]);
-    // A second block in the same chat is refused before anything is created; a draft without one is not.
-    const before = (await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length;
-    await expect(w.tool("quotations_create", ctx)({ block: { modelId: w.modelId, name: "Another" } })).rejects.toThrow("already belongs");
-    expect((await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).length).toBe(before);
-    const plain = await w.tool("quotations_create", ctx)({});
-    expect(plain.configId).toBeUndefined();
+    // A second one in the same chat is refused before anything is created.
+    const before = (await db.select().from(configuration).where(eq(configuration.tenantId, w.tenantId))).length;
+    await expect(w.tool("configs_create", ctx)({ modelId: w.modelId })).rejects.toThrow("already belongs");
+    expect((await db.select().from(configuration).where(eq(configuration.tenantId, w.tenantId))).length).toBe(before);
   });
 
   describe("post_quotation", () => {
     const QUOTES = { name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"], fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }] } as never;
-    const ITEM = { kind: "item", ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 } as const;
+    const ITEM = { ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 };
     async function posting(auto: boolean) {
       const w = await world();
       await connectTenant(w.tenantId, agent);
@@ -292,35 +282,38 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
       return { ...w, created };
     }
 
-    test("a proposal the user posts with a click: the customer, the lines, the commandId the click posts with", async () => {
+    test("a proposal the user posts with a click: the customer, the lines priced, the commandId the click posts with", async () => {
       const w = await posting(false);
-      const q = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM] });
+      await db.update(configuration).set({ entries: { material: "steel" }, batches: [100] }).where(eq(configuration.id, w.id));
+      await call(router.configs.get, { id: w.id }, { context: { headers: w.ctx.headers } }); // calculates
+      const lines = [ITEM, { ItemCode: "CFG", Quantity: 1, U_CF_Config: w.id }];
       const before = w.created();
-      const out = await w.tool("post_quotation")({ id: q.id });
+      const out = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines });
       // (no toMatchObject with expect.any here: bun writes the matchers into the object it matched)
-      expect([out.proposal.op, out.proposal.id, typeof out.proposal.commandId]).toEqual(["post_quotation", q.id, "string"]);
+      expect([out.proposal.op, typeof out.proposal.commandId]).toEqual(["post_quotation", "string"]);
       expect(out.proposal.title).toContain("C1");
-      expect(out.proposal.message).toContain("BI-120 × 200");
+      expect(out.proposal.message).toContain("BI-120 Bisagra inox × 200");
+      // the configured line priced as posting will (a number, not "SAP's price"), its alternatives shown
+      expect(out.proposal.message).toMatch(/CFG × 1 @ \d/);
+      expect(out.proposal.message).toContain("(alternative)");
       expect(w.created()).toBe(before);
       // The click is quotations.post with that commandId.
-      const posted = await call(router.quotations.post, { id: q.id, commandId: out.proposal.commandId }, { context: { headers: w.ctx.headers } });
+      const { op: _op, title: _t, message: _m, ...input } = out.proposal;
+      const posted = await call(router.quotations.post, input, { context: { headers: w.ctx.headers } });
       expect(posted.docEntry).toBeGreaterThan(0);
-      expect(await w.tool("post_quotation")({ id: q.id })).toMatchObject({ posted: false });
-      // A draft with no customer is answered before any proposal: SAP would refuse it.
-      const nobody = await makeQuotation(w.tenantId, { lines: [ITEM] });
-      const none = await w.tool("post_quotation")({ id: nobody.id });
+      // A quotation with no customer is answered before any proposal: SAP would refuse it.
+      const none = await w.tool("post_quotation")({ header: {}, lines: [ITEM] });
       expect([none.posted, none.proposal, none.note]).toEqual([false, undefined, expect.stringContaining("no customer")]);
     });
 
-    test("auto mode posts a staff draft at once, and never a quotation from the portal", async () => {
+    test("auto mode posts at once, and never a portal customer's draft", async () => {
       const w = await posting(true);
-      const own = await makeQuotation(w.tenantId, { cardCode: "C1", lines: [ITEM] });
-      const out = await w.tool("post_quotation")({ id: own.id });
+      const out = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines: [ITEM] });
       expect(out.written).toMatchObject({ docEntry: expect.any(Number) });
       const theirs = await makeQuotation(w.tenantId, { fromPortal: true, cardCode: "C1", lines: [ITEM] });
       const before = w.created();
-      const p = await w.tool("post_quotation")({ id: theirs.id });
-      expect(p.proposal).toMatchObject({ id: theirs.id });
+      const p = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines: [ITEM], quotationId: theirs.id });
+      expect(p.proposal).toMatchObject({ quotationId: theirs.id });
       expect(w.created()).toBe(before);
     });
   });

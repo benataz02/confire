@@ -108,10 +108,11 @@ describe("staff: by the quotation's sales employee", () => {
     expect(to(s.rep.email).map((x) => x.subject)).toEqual(["New quotation request from Kunde GmbH"]);
     // Internal mail is Confire's own, from notify@, linking to the quotation.
     expect(to(s.rep.email)[0]).toMatchObject({ from: `"Confire" <notify@${mailDomain}>` });
-    expect(to(s.rep.email)[0]!.text).toContain(`/quotations/drafts/${mine}`);
+    // a portal draft opens in SAP's create form, filled from it (configure-lines spec §5.2)
+    expect(to(s.rep.email)[0]!.text).toContain(`/Quotations?quotation=${mine}#create`);
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
     expect(await s.bell(s.rep)).toMatchObject([{
-      type: "quotation.moved", path: `/quotations/drafts/${mine}`, read: false,
+      type: "quotation.moved", path: `/Quotations?quotation=${mine}#create`, read: false,
       params: { companyName: "Kunde GmbH", actorName: s.buyer.email, quotationNum: null },
     }]);
     expect(await s.bell(s.owner)).toHaveLength(0);

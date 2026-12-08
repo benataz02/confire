@@ -191,8 +191,9 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   const actorName = e.actorName ?? "Someone";
   const fileName = e.kind === "file" ? ((e.payload as { name?: string } | null)?.name ?? null) : null;
   const companyName = q.companyName ?? q.cardName ?? "";
-  // Staff open a draft on its page and a posted quotation on its SAP record; the portal has one page for both.
-  const path = client ? `/quotations/${e.quotationId}` : q.docEntry === null ? `/quotations/drafts/${e.quotationId}` : `/Quotations/${q.docEntry}`;
+  // Staff open a portal draft in SAP's create form filled from it (configure-lines spec §5.2) and a posted quotation
+  // on its SAP record; the portal has one page for both.
+  const path = client ? `/quotations/${e.quotationId}` : q.docEntry === null ? `/Quotations?quotation=${e.quotationId}#create` : `/Quotations/${q.docEntry}`;
   // The bell's inputs: the step as its key and the document's entity (each app translates them).
   const params: NotificationParams = {
     actorName, companyName, quotationNum, note: excerpt(e.note), fileName,

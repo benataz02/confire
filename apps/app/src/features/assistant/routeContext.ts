@@ -1,12 +1,11 @@
 // Where the panel is (assistant spec §4.3): the deepest route match, sent with every message so the
-// server picks the page's tools and prompt. Only a configured block's page carries its configuration; a
-// quotation's page is the quotation's (pages.ts), and a report's `$id` a report, whose chat the panel finds
-// through it (`threadInput`).
+// server picks the page's tools and prompt. Only a configuration's page carries its configuration, and a
+// report's `$id` a report, whose chat the panel finds through it (`threadInput`).
 
 export type RouteContext = { routeId: string; params: Record<string, string>; configId: string | null };
 
-/** A configured block's page: `$cid` is its configuration. */
-const BLOCK = "/$slug/quotations/drafts/$id_/configurations/$cid";
+/** A configuration's page: `$cid` is its configuration. */
+const BLOCK = "/$slug/configurations/$cid";
 
 export function routeContext(matches: { routeId: string; params: Record<string, string> }[]): RouteContext {
   const deepest = matches.at(-1);

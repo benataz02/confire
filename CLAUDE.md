@@ -83,7 +83,7 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
   `portal/staff-router.ts`, `access/invitations-router.ts`); its mail templates and its tests
   (`*.test.ts`) sit beside it; `test/` keeps the harness, mock agent and fixtures. Sales work:
   `quotations/` (drafts, post, the view, timeline reads, the procedures), `lifecycle/` (step, events,
-  files, the SAP walk), `configurator/` (a block's configuration). `platform/` is what every feature
+  files, the SAP walk), `configurator/` (configurations: a quotation's configured lines). `platform/` is what every feature
   stands on (auth, serve, tenant, i18n, mail transport, crypto, list SQL). `orpc/base.ts` holds the
   builders; `orpc/router.ts`, `portal/orpc/router.ts` and `admin/orpc/router.ts` compose the three APIs.
 - **Frontends**: `src/routes/` (file routes; paths are URLs, never imported), `src/shell/` (the
@@ -92,8 +92,7 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
   `features/quotations/` (staff: `features/docs/quotations/`, beside the B1 documents in `features/docs/`):
   the Quotations list, board and page.
 - **`@confire/ui`**: `shell/`, `feedback/` (toast, confirm, PageMessages), `format/`, `views/`,
-  `home/`, `list-report/`, `object-page/`, `timeline/`, `cfl/`, `configurator/`, `quotation/` (the
-  lines table), `journey/` …; the root keeps host, i18n, source, client (the apps' QueryClient and RPC
+  `home/`, `list-report/`, `object-page/`, `timeline/`, `cfl/`, `configurator/`, `journey/` …; the root keeps host, i18n, source, client (the apps' QueryClient and RPC
   link), types.
 - **Boundaries** (`scripts/architecture.test.ts`, runtime imports, part of `bun test`): packages
   never import an app; nothing imports a route file; `platform/` imports no feature except auth.ts'
@@ -140,8 +139,9 @@ Write these only through their module; both processes import them.
 | external member rows, portal invitations, company domains | `portal/members.ts` |
 | staff invitations and accepted staff members | `staff-invitations.tsx` |
 | `quotation.step`, `client_private`, `quotation_event`, timeline `quotation_file`; a new `quotation` row (`createQuotation`, `adoptPosted`) | `lifecycle/lifecycle.ts` (`move`, `enterFixed`, `submit`, `withdraw`, `assertWritable`; pure rules in `@confire/db/lifecycle`, SQL mirror `lifecycle-sql.ts`) |
-| a draft (`quotation.draft`) and its deletion, block create/remove/duplicate | `quotations/drafts.ts` |
-| a quotation's list fields (`card_code`, `card_name`, `sales_person_code`, `doc_num`, `doc_total`, `currency`) | a draft's off its header: `drafts.ts` `patchDraft` (`lifecycle.ts` at insert); a posted one's off SAP: `post.ts` (through `enterFixed`), `lifecycle/walk.ts` `refreshListFields` (the walk, a form open) |
+| a portal customer's draft (`quotation.draft`), its Configure and its deletion; a quotation's duplicate | `quotations/drafts.ts` |
+| a configuration's `quotation_id` (linked at posting), its quoted figures | `quotations/post.ts` |
+| a quotation's list fields (`card_code`, `card_name`, `sales_person_code`, `doc_num`, `doc_total`, `currency`) | a portal draft's off its header: `drafts.ts` `patchDraft` (`lifecycle.ts` at insert); a posted one's off SAP: `post.ts` (through `enterFixed`), `lifecycle/walk.ts` `refreshListFields` (the walk, a form open) |
 | SAP quotation posts and updates | `quotations/post.ts` (through `entity-write.ts`) |
 | `notification`, `notification_optout` | `notifications.ts` (who is eligible: `notify.ts`) |
 | `sap_cache` | `sap-cache.ts` |
@@ -154,14 +154,17 @@ Write these only through their module; both processes import them.
 
 ## Domain map
 
-- **Quotations** (`2026-12-06-quotations-design.md`): the one record for sales work, staff and portal. A
-  draft lives in Confire (`quotation.draft`: SAP's field names, lines `item` | `new` | `block`); posting
-  creates the SAP quotation, which owns header and lines from then on. A configured block is a
-  `configuration` of the quotation, its lines rebuilt from it on every read (`buildQuoteLines`, tagged
-  `U_CF_Config`). The list is every SAP quotation plus the drafts; Confire's side of a SAP-made one is made on
-  the first write that needs it (`sideFor`, `walk.ts`). The assignee is SAP's `SalesPersonCode`
-  (notifications route by it). Quotations, step and timeline are base; blocks need the Configurator, the
-  portal's quotations the Portal.
+- **Quotations** (`2026-12-06-quotations-design.md`, `2026-12-07-configure-lines-design.md`): the one record
+  for sales work, staff and portal. Staff quote in SAP's create form (`QuotationCreate`, kept in session
+  storage): nothing exists in Confire until Save posts it (`quotations.post`, header + lines), which makes the
+  side at `quoted` and links the lines' configurations. Only a portal customer keeps a draft
+  (`quotation.draft`, SAP's field names). A configured line is a line on a model's quote item tagged
+  `U_CF_Config`; a configuration prices its lines together (`priceLines`, `@confire/db/draft-lines`; extra
+  quantities post as `dlt_Alternative`), one design picked. Configure starts one (`configs.create`) before any
+  quotation exists. The list is every SAP quotation plus the portal drafts; Confire's side of a SAP-made one is
+  made on the first write that needs it (`sideFor`, `walk.ts`). The assignee is SAP's `SalesPersonCode`
+  (notifications route by it). Quotations, step and timeline are base; configured lines need the
+  Configurator, the portal's quotations the Portal.
 - **Lifecycle** (`2026-12-06-quotations-design.md` §5.4): every quotation has a step on one lifecycle fixed
   in code (`draft` · `quoted` · `accepted` · the fixed steps · `declined`); nothing is configurable —
   editable pipelines are the CRM's, for deals. A customer's unsent draft is `client_private` (Submit /
@@ -175,7 +178,7 @@ Write these only through their module; both processes import them.
   in a page fetched in that call; outside requests go through `prospect.ts`' `net` (refused in tests).
   Nothing sends: `tel:` / `mailto:` only.
 - **Portal**: customers draft quotations from what their company ordered before
-  (`portal/ordered-before.ts`, one stored SQL query), new items and configured products; submit is
+  (`portal/ordered-before.ts`, one stored SQL query) and published models' configured lines; submit is
   validated at the trust boundary and staff post. The engine runs server-side. Documents lists orders,
   deliveries and invoices; quotations live under Quotations. Files are `quotation_file` rows behind
   `files.ts`. Onboarding: `portal/onboarding-form.ts`.
@@ -202,7 +205,9 @@ Write these only through their module; both processes import them.
 
 Pure, zod only. **The server is the one source of every figure**; the browser runs the engine only
 in the model builder's preview. `ModelDef` (one jsonb) → `propagate` → `enumerate` (cap 200) →
-`computeOutputs`. `check.ts` gates save, so a saved model can't fail to parse at runtime.
+`computeOutputs`. `check.ts` gates save, so a saved model can't fail to parse at runtime. A configuration's
+quotation lines are the engine's rows under `lines`: formulas read `lines_<Field>` (a sum over the lines; a
+sole line's value) and `lines_count`, checked against SAP's line fields; the joint cost splits by quantity.
 `ResolvedLookups` is the seam (`apps/server/src/configurator/lookups.ts`); BOM prices come from a cached B1 price
 list (`price-list.ts`); a missing price costs 0 and is flagged, never an error.
 
@@ -226,7 +231,9 @@ list (`price-list.ts`); a missing price costs 0 and is flagged, never an error.
   (plus `U_`); DeliveryNotes/Invoices pages make them by copy only.
   Copies carry `BaseType`/`BaseEntry`/`BaseLine`.
 - **Idempotent quote write-back**: `U_CF_Key` hash checked before create;
-  a missing UDF refuses to post. UDFs are installed by `ensureUdfs`, never by hand.
+  a missing UDF refuses to post. UDFs are installed by `ensureUdfs`, never by hand. Copying a quotation to an
+  order turns a configured line into its part (`U_CF_ItemCode`); one without is refused
+  (`CONFIGURED_NO_PART_CODE`).
 - `compileList`: a filter or search on a missing field is an error; select/orderby on one is dropped.
 
 ## UI (`packages/ui`, `@confire/ui`, imported by path)

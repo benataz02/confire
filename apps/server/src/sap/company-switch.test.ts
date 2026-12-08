@@ -4,7 +4,7 @@ import { db, configMasterdata, configModel, quotation, sapCache, sapConnection }
 import { fill, put } from "./sap-cache.ts";
 import { adoptCompany, tenantConnector, viaB1 } from "./b1.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeTenant, makeUser, seedCache, tenantHeaders, TEST_ITEMS, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // A company switch made on the SAP server (spec 2026-10-21 §6.2): the agent refuses a call built for
@@ -73,12 +73,12 @@ describe("following a company switch", () => {
     };
     await seedCache(t.tenantId, "schema", "Quotations", SCHEMA);
     const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code);
-    const commandId = async () => (await call(router.quotations.get, { id }, staff)).commandId!;
     const row = async () => (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!;
 
-    const { id, configId } = await call(router.quotations.create, { cardCode: "C1", block: { modelId: model!.id, name: "Kabel" } }, staff);
-    await call(router.configs.calculate, { id: configId!, set: { material: "steel" }, tables: TEST_ITEMS }, staff);
-    const first = await call(router.quotations.post, { id, commandId: await commandId() }, staff);
+    const { configId, line } = await call(router.configs.create, { modelId: model!.id }, staff);
+    await call(router.configs.calculate, { id: configId, set: { material: "steel" } }, staff);
+    const first = await call(router.quotations.post, { commandId: crypto.randomUUID(), header: { CardCode: "C1" }, lines: [{ ...line, U_CF_Config: configId }] }, staff);
+    const id = first.id;
     expect(await row()).toMatchObject({ b1DocEntry: first.docEntry, b1Company: "SBODEMO", step: "quoted" });
 
     // Elsewhere: its DocEntry names another document there, so the form and the SAP chain refuse it.

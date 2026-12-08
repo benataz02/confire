@@ -13,7 +13,7 @@ test("quotation rows: a draft by its id with its step, a SAP quotation by its Do
     { Key: "q1", QuotationId: "q1", DocEntry: null, CardName: "ACME", NumAtCard: "PO-1", stepView: step("draft", "None") },
     { Key: "41", QuotationId: null, DocEntry: 41, DocNum: 1041, CardName: "Fagor", DocTotal: 120, DocCurrency: "EUR", stepView: null },
   ] as never, total: 40 }, words);
-  expect(d.items[0]).toMatchObject({ description: "ACME · PO-1", info: "Draft", infoState: "None", link: { to: "/quotations/drafts/q1" } });
+  expect(d.items[0]).toMatchObject({ description: "ACME · PO-1", info: "Draft", infoState: "None", link: { to: "/Quotations", hash: "create", search: { quotation: "q1" } } });
   expect(d.items[1]).toMatchObject({ title: "Quotation 1041", description: "Fagor", link: { to: "/Quotations/41" } });
   expect(d.items[1]!.info).toContain("120");
   expect(d.total).toBe(40);
