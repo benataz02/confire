@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -10,8 +10,11 @@ import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/views/useListView.ts";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
-import { InviteNewClientDialog } from "../../../features/docs/BpPortal.tsx";
+import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
+import { InviteExistingDialog, InviteNewClientDialog } from "../../../features/docs/BpPortal.tsx";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
+
+const CflDialog = lazy(() => import("@confire/ui/cfl/CflDialog.tsx"));
 
 type TextFn = (key: string, ...args: Array<string | number>) => string;
 
@@ -62,6 +65,9 @@ function Invitations() {
   const qc = useQueryClient();
   const [query, setQuery] = useState<ListQuery | null>(null);
   const [inviting, setInviting] = useState(false);
+  // An existing client: pick the customer, then invite into its company.
+  const [picking, setPicking] = useState(false);
+  const [client, setClient] = useState<{ cardCode: string; cardName: string } | null>(null);
   const data = useListView(
     {
       ...orpc.portalInvitations.rows.infiniteOptions({
@@ -111,6 +117,7 @@ function Invitations() {
           <>
             {/* A new client, no CardCode yet (spec §5.1); an existing BP is invited from its Object Page. */}
             <ToolbarButton design="Transparent" icon="paper-plane" onClick={() => setInviting(true)} text={t("ADMIN_INVITE_NEW_CLIENT")} />
+            <ToolbarButton design="Transparent" icon="customer" onClick={() => setPicking(true)} text={t("ADMIN_INVITE_EXISTING_CLIENT")} />
             <ToolbarButton design="Transparent" icon="cancel"
               disabled={cancel.isPending || !sel.some((r) => r.state === "pending" || r.state === "expired")}
               onClick={() => void cancelSelected(sel, clear)} text={t("ADMIN_CANCEL_INVITE")} />
@@ -118,6 +125,17 @@ function Invitations() {
         )}
       />
       {inviting ? <InviteNewClientDialog onClose={() => setInviting(false)} /> : null}
+      {picking ? (
+        <Suspense fallback={null}>
+          <CflDialog config={cfl.customers({ title: t("ADMIN_INVITE_EXISTING_CLIENT") })} initialSearch="" multiSelect={false}
+            onClose={() => setPicking(false)}
+            onSelect={([row]) => {
+              setPicking(false);
+              if (row) setClient({ cardCode: String(row.CardCode), cardName: String(row.CardName ?? row.CardCode) });
+            }} />
+        </Suspense>
+      ) : null}
+      {client ? <InviteExistingDialog {...client} onClose={() => setClient(null)} /> : null}
     </>
   );
 }

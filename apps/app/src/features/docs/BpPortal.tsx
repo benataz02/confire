@@ -32,34 +32,44 @@ function useRefresh(cardCode: string) {
 export function InviteToPortal({ cardCode, cardName }: { cardCode: string; cardName: string }) {
   const i18n = useI18n();
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ToolbarButton icon="paper-plane" text={i18n.getText("ADMIN_INVITE_PORTAL")} onClick={() => setOpen(true)} />
+      {/* On the body: the button sits in the page header's Toolbar, which takes toolbar items only. */}
+      {open ? createPortal(
+        <InviteExistingDialog cardCode={cardCode} cardName={cardName} onClose={() => setOpen(false)} />, document.body) : null}
+    </>
+  );
+}
+
+/** Invite someone into an existing BP's company: from its Object Page, or Portal → Invitations after
+ *  picking the customer. */
+export function InviteExistingDialog({ cardCode, cardName, onClose }: { cardCode: string; cardName: string; onClose: () => void }) {
+  const i18n = useI18n();
   const company = useQuery(companyQuery(cardCode));
   const refresh = useRefresh(cardCode);
   const invite = useMutation(orpc.portalInvitations.inviteExisting.mutationOptions({
     onSuccess: (_r, v) => {
       refresh();
-      setOpen(false);
+      onClose();
       toast(i18n.getText("ADMIN_INVITE_SENT", v.email));
     },
   }));
+  // InviteDialog takes defaultRole once, at mount: wait for the members.
+  if (company.isPending) return null;
   // The first person in becomes its owner by default (spec §5.1): someone has to invite the rest.
   const first = !company.data?.members.length;
   return (
-    <>
-      <ToolbarButton icon="paper-plane" disabled={company.isPending} text={i18n.getText("ADMIN_INVITE_PORTAL")}
-        onClick={() => { invite.reset(); setOpen(true); }} />
-      {/* On the body: the button sits in the page header's Toolbar, which takes toolbar items only. */}
-      {open ? createPortal(
-        <InviteDialog
-          headerText={i18n.getText("ADMIN_INVITE_PORTAL")}
-          intro={<Text>{first
-            ? i18n.getText("ADMIN_INVITE_FIRST", cardName)
-            : i18n.getText("ADMIN_INVITE_JOIN", cardName)}</Text>}
-          defaultRole={first ? "owner" : "buyer"}
-          busy={invite.isPending}
-          error={invite.error?.message}
-          onSubmit={(v) => invite.mutate({ cardCode, ...v })}
-          onClose={() => setOpen(false)} />, document.body) : null}
-    </>
+    <InviteDialog
+      headerText={i18n.getText("ADMIN_INVITE_PORTAL")}
+      intro={<Text>{first
+        ? i18n.getText("ADMIN_INVITE_FIRST", cardName)
+        : i18n.getText("ADMIN_INVITE_JOIN", cardName)}</Text>}
+      defaultRole={first ? "owner" : "buyer"}
+      busy={invite.isPending}
+      error={invite.error?.message}
+      onSubmit={(v) => invite.mutate({ cardCode, ...v })}
+      onClose={onClose} />
   );
 }
 
