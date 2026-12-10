@@ -16,24 +16,25 @@ function emph(template: string, value: string): ReactNode {
 }
 
 export const Route = createFileRoute("/signup")({
-  // `email`: an invitation's address (the portal's invitationGuard) — fixed, since only that address
-  // can accept it.
-  validateSearch: (s: Record<string, unknown>): { redirect?: string; email?: string } => ({
+  // `email`: an invitation's address (invitationGate) — fixed, since only that address can accept it.
+  // `add`: another account stays signed in (login's ?add), so a session doesn't send this to /login.
+  validateSearch: (s: Record<string, unknown>): { redirect?: string; email?: string; add?: boolean } => ({
     redirect: typeof s.redirect === "string" ? s.redirect : undefined,
     email: typeof s.email === "string" ? s.email : undefined,
+    add: s.add !== undefined ? true : undefined,
   }),
   // Already signed in: the dispatcher (/login) takes it from here.
   beforeLoad: async ({ context, search, location, preload }) => {
     if (currentSlug()) return guardRedirect(authUrl(`/signup${location.searchStr}`), preload);
     const data = await context.queryClient.ensureQueryData(sessionQuery);
-    if (data?.session) throw redirect({ to: "/login", search });
+    if (data?.session && !search.add) throw redirect({ to: "/login", search });
   },
   component: Signup,
 });
 
 function Signup() {
   const i18n = useI18n();
-  const { redirect: redirectTo, email: invited } = Route.useSearch();
+  const { redirect: redirectTo, email: invited, add } = Route.useSearch();
   const [name, setName] = useState("");
   const [surname, setSurname] = useState("");
   const [email, setEmail] = useState(invited ?? "");
@@ -67,7 +68,7 @@ function Signup() {
           <AuthTile icon="email-read" />
           <p className="text">{emph(i18n.getText("SHELL_AUTH_VERIFY_SENT", "\u0000"), email)}</p>
           <p className="note">{i18n.getText("SHELL_AUTH_VERIFY_RETRY")}</p>
-          <Link className="btn btn--quiet" to="/login" search={{ redirect: redirectTo, email }}>{i18n.getText("SHELL_AUTH_BACK_SIGN_IN")}</Link>
+          <Link className="btn btn--quiet" to="/login" search={{ redirect: redirectTo, email, add }}>{i18n.getText("SHELL_AUTH_BACK_SIGN_IN")}</Link>
         </AuthCard>
       </AuthLayout>
     );
@@ -104,7 +105,7 @@ function Signup() {
         </button>
       </AuthCard>
       <p className="note">
-        {i18n.getText("SHELL_AUTH_HAVE_ACCOUNT")} <Link to="/login" search={{ redirect: redirectTo, email: invited }}>{i18n.getText("SHELL_AUTH_SIGN_IN")}</Link>
+        {i18n.getText("SHELL_AUTH_HAVE_ACCOUNT")} <Link to="/login" search={{ redirect: redirectTo, email: invited, add }}>{i18n.getText("SHELL_AUTH_SIGN_IN")}</Link>
       </p>
     </AuthLayout>
   );

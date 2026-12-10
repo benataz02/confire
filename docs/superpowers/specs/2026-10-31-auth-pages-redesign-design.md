@@ -113,7 +113,10 @@ Read today's route files before changing them. Every behaviour below survives:
   - Sign-in is deliberately unconditional, and the session is refetched with `staleTime: 0`.
   - `redirect` is carried to sign-up and to the social buttons.
   - Signed in, it's the **dispatcher**: a safe `redirect` comes first, then the active place, then
-    the one place. Otherwise it shows Where to?, and `?choose` forces Where to?. With no place, or a
+    the one place. Otherwise it shows Where to?, and `?choose` (switch place, switch account) skips
+    the active place, so it shows Where to? unless there is only one place. The user menu's Sign out
+    revokes that account only and opens the sign-in form (`?add`); the browser's other accounts stay
+    signed in. With no place, or a
     workspace that still needs its agent, it goes to `/onboarding`.
   - On a tenant path it moves to the sign-in host.
   - Where to? signs out, clears the query cache, and does a full page load into the chosen place.

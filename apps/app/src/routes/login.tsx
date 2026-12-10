@@ -30,10 +30,11 @@ const ROLE_KEY: Record<string, string> = {
 // Signed out it is the form. Signed in it sends the user on: to `redirect` (the page a 401 bounced
 // from — that app's own guard decides from there, which is how a portal stays invite-only), else to
 // the place the session last worked in (staff app or portal), else to their one place, else it renders
-// "Where to?" — which `?choose` asks for outright ("Switch supplier"). No place at all is workspace
+// "Where to?" — which `?choose` asks for when there are several ("Switch supplier", a switched account). No place at all is workspace
 // setup. ?error=<code> (social sign-in, a dead verification link) reads through authErrorMessage.
-// ?add (the user menu's "Add another account") shows the form even when signed in: the multi-session
-// plugin keeps the current account beside the new one.
+// ?add (the user menu's "Add another account", and its Sign out, which leaves the browser's other
+// accounts signed in) shows the form even when signed in: the multi-session plugin keeps the current
+// account beside the new one.
 export const Route = createFileRoute("/login")({
   validateSearch: (s: Record<string, unknown>): { redirect?: string; error?: string; choose?: boolean; email?: string; add?: boolean } => ({
     redirect: typeof s.redirect === "string" ? s.redirect : undefined,
@@ -58,10 +59,9 @@ export const Route = createFileRoute("/login")({
         cardName: p.cardName, role: p.role,
       })),
     ];
-    if (!search.choose) {
-      const next = places.length === 1 ? places[0] : places.find((p) => p.active);
-      if (next) return guardRedirect(next.url, preload);
-    }
+    // ?choose (switch place, switch account) skips only the last-used place: a lone one is still gone to.
+    const next = places.length === 1 ? places[0] : search.choose ? undefined : places.find((p) => p.active);
+    if (next) return guardRedirect(next.url, preload);
     return { places, email: data.user.email };
   },
   component: Login,
@@ -129,7 +129,7 @@ function SignIn() {
         </button>
       </AuthCard>
       <p className="note">
-        {i18n.getText("SHELL_AUTH_NEW")} <Link to="/signup" search={{ redirect: redirectTo, email: invited }}>{i18n.getText("SHELL_AUTH_CREATE_ACCOUNT_LINK")}</Link>
+        {i18n.getText("SHELL_AUTH_NEW")} <Link to="/signup" search={{ redirect: redirectTo, email: invited, add }}>{i18n.getText("SHELL_AUTH_CREATE_ACCOUNT_LINK")}</Link>
       </p>
     </AuthLayout>
   );

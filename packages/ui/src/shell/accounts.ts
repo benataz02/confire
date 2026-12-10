@@ -7,7 +7,7 @@ type DeviceSession = {
 };
 
 /** Better Auth's multiSessionClient calls (both apps' `authClient.multiSession`). */
-type MultiSession = {
+export type MultiSession = {
   listDeviceSessions: () => Promise<{ data: DeviceSession[] | null }>;
   setActive: (body: { sessionToken: string }) => Promise<{ error: unknown }>;
   revoke: (body: { sessionToken: string }) => Promise<{ error: unknown }>;
@@ -25,7 +25,6 @@ export function useAccounts(ms: MultiSession, userId: string | undefined, impers
     staleTime: Infinity,
   });
   const all = list.data ?? [];
-  const current = all.find((d) => d.user.id === userId);
   return {
     /** UserMenu `showOtherAccounts`/`showEditAccounts`: its "Accounts (n)" panel lists every account
      *  (the current one checked) and its header button adds one. */
@@ -41,16 +40,19 @@ export function useAccounts(ms: MultiSession, userId: string | undefined, impers
       const token = e.detail.selectedAccount.dataset.token;
       if (!token) return;
       void ms.setActive({ sessionToken: token }).then(({ error }) =>
-        // An expired one: the server dropped its cookie, so the list just loses it.
-        error ? void list.refetch() : void hardRedirect(authUrl("/login")));
+        // An expired one: the server dropped its cookie, so the list just loses it. ?choose: the other
+        // account's places to pick from (its one place is just gone to), not its last-used one.
+        error ? void list.refetch() : void hardRedirect(authUrl("/login?choose=1")));
     },
-    /** Signs out of this account only; the server makes the next one in this browser active, which
-     *  /login then dispatches. `signOutAll` (Better Auth's signOut) when this session has no
+    /** Signs out of this account only, onto the sign-in form. Revoking it makes the server set the next
+     *  account in this browser active, which plain /login would dispatch into: `?add` shows the form
+     *  over it instead. `signOutAll` (Better Auth's signOut, every account) when this session has no
      *  multi-session cookie (signed in before the plugin) or is an impersonation. */
     signOut: async (signOutAll: () => Promise<unknown>) => {
+      const current = all.find((d) => d.user.id === userId);
       if (current && !impersonating) await ms.revoke({ sessionToken: current.session.token });
       else await signOutAll();
-      void hardRedirect(authUrl("/login"));
+      void hardRedirect(authUrl("/login?add=1"));
     },
   };
 }

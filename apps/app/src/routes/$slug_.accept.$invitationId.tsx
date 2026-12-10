@@ -2,24 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BusyIndicator, MessageStrip } from "@ui5/webcomponents-react";
 import { AuthCard, AuthChip, AuthHead, initials } from "@confire/ui/auth/AuthLayout.tsx";
-import { authUrl, guardRedirect, hardRedirect, tenantUrl } from "@confire/ui/host.ts";
+import { authUrl, hardRedirect, tenantUrl } from "@confire/ui/host.ts";
+import { invitationGate } from "@confire/ui/auth/invitation.ts";
 import { authClient, sessionQuery } from "../auth-client.ts";
 import { AuthLayout } from "../features/auth/AuthLayout.tsx";
 import { useI18n } from "../i18n.ts";
 import { client, orpc } from "../orpc.ts";
 
 // A staff invitation's link (staff-invitations.tsx): `app.<domain>/<slug>/accept/<id>`, outside the
-// `$slug` shell, whose guard refuses anyone not yet staff. Signed out, it goes to sign-up when the
-// invited address has no account yet, else sign-in, the address filled in, and back here. The server
-// checks everything again on accept; this page only says what joining means, or why it can't.
+// `$slug` shell, whose guard refuses anyone not yet staff. Signed out or as someone else, it goes to
+// sign-up or sign-in as the invitee and back here (invitationGate). The server checks everything
+// again on accept; this page only says what joining means, or why it can't.
 export const Route = createFileRoute("/$slug_/accept/$invitationId")({
   beforeLoad: async ({ context, params, preload }) => {
     const session = await context.queryClient.ensureQueryData(sessionQuery);
-    if (session?.user) return { email: session.user.email };
     const invitee = await client.invitations.invitee({ id: params.invitationId }).catch(() => null);
-    const q = new URLSearchParams({ redirect: window.location.href });
-    if (invitee) q.set("email", invitee.email);
-    return guardRedirect(authUrl(`/${invitee?.hasAccount === false ? "signup" : "login"}?${q}`), preload);
+    await invitationGate(authClient.multiSession, session?.user.email, invitee, preload);
+    return { email: session!.user.email };
   },
   component: Accept,
 });
