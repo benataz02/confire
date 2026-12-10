@@ -58,12 +58,11 @@ async function setup() {
     // An item the company ordered before: what a customer quotes without a configuration.
     (agent.store.Orders ??= []).push({ DocEntry: agent.store.Orders.length + 1, CardCode: company.cardCode, DocDate: new Date().toISOString().slice(0, 10),
       Cancelled: "tNO", DocumentLines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 5 }] });
-    const { id } = await call(portalRouter.requests.create, undefined, on(buyer.cookie));
-    const v = await call(portalRouter.requests.get, { id }, on(buyer.cookie));
-    const { updatedAt } = await call(portalRouter.requests.patch, {
-      id, header: { NumAtCard: "PO-1" }, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt),
+    const { id } = await call(portalRouter.requests.create, {
+      header: { NumAtCard: "PO-1" }, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }],
     }, on(buyer.cookie));
-    await call(portalRouter.requests.submit, { id, expectUpdatedAt: updatedAt }, on(buyer.cookie));
+    const v = await call(portalRouter.requests.get, { id }, on(buyer.cookie));
+    await call(portalRouter.requests.submit, { id, expectUpdatedAt: new Date(v.updatedAt) }, on(buyer.cookie));
     return id;
   };
   /** A user's bell at this tenant, newest first, through their own app's router, once every

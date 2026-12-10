@@ -48,24 +48,37 @@ const HEADER = ["NumAtCard", "Comments"] as const;
 
 /** A line as the customer's request stores it: the portal's fields alone (RequestLineZ, strict on the server), no
  *  empty one, never a price a read put on it. */
-const requestLine = (l: Row): RequestLine =>
+export const requestLine = (l: Row): RequestLine =>
   Object.fromEntries(Object.entries(l).filter(([k, v]) => PORTAL_LINE_FIELDS.has(k) && v !== null && v !== undefined && v !== "")) as RequestLine;
 
 /** A line Save would be refused for: no item, or no quantity over 0. */
 export const lineInvalid = (l: Row) => !String(l.ItemCode ?? "").trim() || !(Number(l.Quantity) > 0);
 
+/** The form's lines as the request stores them: an indicative model's alternative lines are the read's, not its. */
+const requestLines = (lines: Row[]) => lines.filter((l) => l.LineType !== "dlt_Alternative").map(requestLine);
+
+/** A new request's first Save (`requests.create`): its reference, comments and lines. */
+export const createInput = (formData: Row) => ({
+  header: Object.fromEntries(HEADER.map((k) => [k, String(formData[k] ?? "")])),
+  lines: requestLines(formData.lines as Row[]),
+});
+
+/** What the form writes of a read of its request: the reference, the comments and the lines as stored. */
+const written = (r: Row) => JSON.stringify([...HEADER.map((k) => r[k] ?? ""), requestLines((r.lines as Row[] | undefined) ?? [])]);
+
 /**
  * Save on the customer's request (`requests.patch`): the reference and comments it changed, the lines when edited,
- * guarded by the read the edits began on (`baseline.updatedAt`, never a newer refetch's), so a change made since is
- * a CONFLICT and never overwritten.
+ * guarded by the read the edits began on (`baseline.updatedAt`), so a change made since is a CONFLICT and never
+ * overwritten. A newer read (`fresh`) that changed nothing the form writes — a configuration saved in the
+ * configurator over the form, a recalculation — is the guard instead: that write is no conflict with this one.
  */
-export function patchInput(id: string, diff: Row, formData: Row, baseline: Row) {
+export function patchInput(id: string, diff: Row, formData: Row, baseline: Row, fresh?: Row) {
   const header = Object.fromEntries(HEADER.filter((k) => k in diff).map((k) => [k, String(diff[k] ?? "")]));
   const lines = formData.lines as Row[];
   return {
     id,
     ...(Object.keys(header).length ? { header } : {}),
-    ...(lines !== baseline.lines ? { lines: lines.filter((l) => l.LineType !== "dlt_Alternative").map(requestLine) } : {}),
-    expectUpdatedAt: new Date(String(baseline.updatedAt)),
+    ...(lines !== baseline.lines ? { lines: requestLines(lines) } : {}),
+    expectUpdatedAt: new Date(String((fresh && written(fresh) === written(baseline) ? fresh : baseline).updatedAt)),
   };
 }

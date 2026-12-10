@@ -41,6 +41,15 @@ export async function fetchPage(client: UiSource["client"], source: CflSource, r
     });
     return { rows: page.rows, total: page.total, next: page.nextCursor };
   }
+  if (source.kind === "rows") {
+    // Search and `eq` only: another filter or a sort is dropped, as a masterdata source does.
+    const s = req.search?.trim().toLowerCase();
+    const has = (v: unknown) => (req.mode === "startswith" ? String(v ?? "").toLowerCase().startsWith(s!) : String(v ?? "").toLowerCase().includes(s!));
+    const eqs = (req.filter ?? []).filter((f) => f.op === "eq" && !Array.isArray(f.value));
+    const rows = (await source.rows()).filter((r) => (!s || (req.searchFields ?? []).some((f) => has(r[f])))
+      && eqs.every((f) => String(r[f.field] ?? "").trim() === String(f.value ?? "").trim()));
+    return { rows, total: rows.length };
+  }
   const eq = req.filter?.find((f) => f.op === "eq" && !Array.isArray(f.value));
   if (source.kind === "beas") {
     if (!client.masterdata) throw new Error("A Beas value help needs the masterdata client");
@@ -71,4 +80,5 @@ export async function fetchPage(client: UiSource["client"], source: CflSource, r
 export const sourceKey = (s: CflSource): string =>
   s.kind === "entity" ? s.entitySet
   : s.kind === "beas" ? `beas:${s.entitySet}`
+  : s.kind === "rows" ? `rows:${s.key}`
   : `${s.modelId}:${s.table}${s.where ? `:${JSON.stringify(s.where)}` : ""}`;

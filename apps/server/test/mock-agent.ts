@@ -40,7 +40,8 @@ export function chainSqlRows(store: MockStore, roots?: number[]): Row[] {
 }
 
 /** ordered-before's stored query (ORDERED_BEFORE_SQL) answered off the store, its parameters off the query string:
- *  every line of `card`'s orders not cancelled and dated from `since`, newest first, whose item (in `store.Items`, by
+ *  every line of `card`'s quotations, orders, deliveries and invoices not cancelled and dated from `since`, in
+ *  store order (the query has no ORDER BY), whose item (in `store.Items`, by
  *  the Service Layer's names; an item not there passes) is sold, not frozen, and active on `validto` (today) — Valid tNO, or
  *  Valid tYES within ValidFrom/ValidTo. */
 function orderedBeforeRows(store: MockStore, p: { card?: string; since?: string; validto?: string }): Row[] {
@@ -54,8 +55,8 @@ function orderedBeforeRows(store: MockStore, p: { card?: string; since?: string;
       || ((!i.ValidFrom || day(i.ValidFrom) <= today) && (!i.ValidTo || day(i.ValidTo) >= today));
     return i.Frozen !== "tYES" && i.SalesItem !== "tNO" && active;
   };
-  return (store.Orders ?? []).filter((d) => d.CardCode === p.card && d.Cancelled !== "tYES" && day(d.DocDate) >= (p.since ?? ""))
-    .sort((a, b) => String(b.DocDate).localeCompare(String(a.DocDate)) || Number(b.DocEntry) - Number(a.DocEntry))
+  return Object.keys(OBJ_TYPE).flatMap((set) => store[set] ?? [])
+    .filter((d) => d.CardCode === p.card && d.Cancelled !== "tYES" && day(d.DocDate) >= (p.since ?? ""))
     .flatMap((d) => linesOf(d).filter((l) => sellable(l.ItemCode)).map((l) => ({
       ItemCode: l.ItemCode, Dscription: l.ItemDescription ?? "", Quantity: l.Quantity, DocDate: day(d.DocDate),
     })));

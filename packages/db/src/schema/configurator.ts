@@ -116,8 +116,9 @@ export type ConfigPick = { candidateIdx: number };
 
 // A configuration: one model's run over some quotation lines (spec 2026-12-07-configure-lines-design.md §5.4) —
 // model + entries + batches + a copy of its lines (`tables.lines`), plus the single calculation they produced.
-// Made before its quotation exists (staff: neither id until posting links it; a customer's: its request's until
-// posting moves it to the quotation); its customer, step and SAP document are its quotation's. There is no run history and no id but this one — a recalculate overwrites
+// Made from a document form before its document is saved: a draft (neither id) its creator's form holds, linked by
+// the form's Save — a staff quotation's post, a customer's request's create or save (then posting moves it to the
+// quotation); its customer, step and SAP document are its quotation's. There is no run history and no id but this one — a recalculate overwrites
 // `candidates` in place.
 //
 // `candidates` are the entries in this same row, enumerated: there is no second copy of `entries`
@@ -132,6 +133,9 @@ export const configuration = pgTable(
     tenantId: text("tenant_id").notNull(),
     quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
     requestId: uuid("request_id").references(() => request.id, { onDelete: "cascade" }),
+    // A customer's draft (portal Configure): its company, until its request's Save links it (then null). Staff
+    // never see one; a draft without it is staff's.
+    cardCode: text("card_code"),
     modelId: uuid("model_id").notNull(),
     // the block's label
     name: text("name").notNull(),

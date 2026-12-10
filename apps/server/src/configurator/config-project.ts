@@ -1,16 +1,17 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, eq, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import {
   canEditRequest, canWrite, db, configMasterdata, configModel, configuration, quotation, request,
-  type ConfigCandidate, type Configuration, type RequestStatus,
+  type ConfigCandidate, type Configuration, type DocLine, type RequestStatus,
 } from "@confire/db";
 import {
   computeOutputs, DslError, LINES, ValZ, enumerate, missingInputs, propagate, syncTables,
   type Entries, type LineRow, type ModelDef, type Notice, type Propagation, type ResolvedLookups, type TableRows,
 } from "@confire/config-engine";
-import { engineBatches, sameRows, seedExtras } from "@confire/db/draft-lines";
+import { engineBatches, engineRows, sameRows, seedExtras } from "@confire/db/draft-lines";
+import { agentRequester, DirectTransport } from "@confire/b1";
 import {
   bindEntryValues, queryPageSource, resolveLookups, toResolvedTable,
   type MasterdataRow, type RowCache,
@@ -18,7 +19,7 @@ import {
 import { ensureFresh, pageRows, rowCache } from "../masterdata/masterdata-sync.ts";
 import { header } from "../sap/sap-cache.ts";
 import { ensurePriceList, priceListOf, priceState, syncPriceList, type PriceState } from "./price-list.ts";
-import { viaB1 } from "../sap/b1.ts";
+import { agentTarget, viaB1 } from "../sap/b1.ts";
 import { assertRequestWritable, dbNow, lockRequest, type Actor, type DbOrTx, type Side } from "../lifecycle/lifecycle.ts";
 import { touchesEngine, type InputPatch } from "./config-patch.ts";
 import { staffAccessOf } from "../access/sap-access.ts";
@@ -187,10 +188,52 @@ export const linesOf = (tables: TableRows): LineRow[] => (tables[LINES] ?? []) a
 export const batchesOf = (p: Pick<Configuration, "tables" | "batches">): number[] => engineBatches(linesOf(p.tables), p.batches);
 
 /** A configuration staff can see: this tenant's, of no request or of one staff see (never a customer's private
- *  request). */
+ *  request, nor its draft). */
 export const configVisible = (tenantId: string, id: string) =>
-  and(eq(configuration.id, id), eq(configuration.tenantId, tenantId), or(isNull(configuration.requestId),
+  and(eq(configuration.id, id), eq(configuration.tenantId, tenantId), or(and(isNull(configuration.requestId), isNull(configuration.cardCode)),
     sql`exists (select 1 from ${request} where ${request.id} = ${configuration.requestId} and ${request.status} <> 'private')`))!;
+
+/** A draft is kept 7 days, then swept when another is made. shortcut: no job runner; a scheduled sweep if the table
+ *  grows. */
+const DRAFT_DAYS = 7;
+const ITEM_NAME_TIMEOUT_MS = 4_000;
+
+/** The item's SAP name for a new line, or none when SAP is slow or down: the line is still made. */
+async function itemNameOf(tenantId: string, itemCode: string): Promise<string | undefined> {
+  try {
+    const a = await agentTarget(tenantId);
+    const b1 = new DirectTransport(agentRequester({ ...a, timeoutMs: ITEM_NAME_TIMEOUT_MS }, "b1"), a.companyDb ?? null);
+    const it = (await b1.readEntity("Items", itemCode, { select: ["ItemName"] })).data as { ItemName?: unknown };
+    return typeof it.ItemName === "string" ? it.ItemName : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Configure on a document form (configure-lines spec §5.3), staff's and a customer's alike: a draft of `model` over
+ * the form's `lines` (all on the model's quote item), its creator's until the form's Save links it — a customer's
+ * carries its company. Without lines it makes one line (the quote item, quantity 1, SAP's name for it), answered as
+ * `line` for the form to add tagged with `configId`. The extras start from the model's defaults.
+ */
+export async function createDraft(tenantId: string, actor: Actor, model: LoadedModel, lines?: DocLine[]) {
+  const quoteItem = model.definition.pricing.quoteItemCode;
+  const off = notConfigurable(model.definition, lines ?? []);
+  if (off.length) throw new ORPCError("BAD_REQUEST", { message: t("CONFIGURE_NOT_CONFIGURABLE", off.join(", "), quoteItem) });
+  const name = lines ? undefined : await itemNameOf(tenantId, quoteItem);
+  const line = { ItemCode: quoteItem, Quantity: 1, ...(name ? { ItemDescription: name } : {}) };
+  const rows = engineRows(lines ?? [line]);
+  const [row] = await db.transaction(async (tx) => {
+    await tx.delete(configuration).where(and(eq(configuration.tenantId, tenantId), isNull(configuration.quotationId),
+      isNull(configuration.requestId), lt(configuration.updatedAt, sql`now() - make_interval(days => ${DRAFT_DAYS})`)));
+    return tx.insert(configuration).values({
+      tenantId, modelId: model.id, name: model.name, createdBy: actor.userId,
+      cardCode: actor.side === "external" ? actor.cardCode : null,
+      tables: { [LINES]: rows }, batches: seedExtras(model.definition.batchDefaults, engineBatches(rows, [])[0]!),
+    }).returning({ id: configuration.id });
+  });
+  return { configId: row!.id, line };
+}
 
 /** The positions (from 1) of the lines not on the model's quote item: a configuration's lines are its item's. */
 export const notConfigurable = (model: ModelDef, lines: { ItemCode: string }[]): number[] => {
@@ -416,11 +459,12 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
   const blocking = blocksCalculation(d.missing, d.prop);
   const gateOpen = !blocking.length && !d.prop.conflicts.length;
-  // A request's: the customer's while private. Neither: staff's (configVisible keeps it from every customer). A
-  // posted quotation's: staff's, through its quotation's edit (writableConfig checks their Write on Quotations).
+  // A request's: the customer's while private. A draft: its side's (a customer's carries its company; writableConfig
+  // fences its creator). A posted quotation's: staff's, through its quotation's edit (writableConfig checks their
+  // Write on Quotations).
   const writable = row.quotationId !== null ? side === "internal"
     : row.requestStatus ? canEditRequest(row.requestStatus, side === "external" ? "client" : "staff")
-    : side === "internal";
+    : (row.cardCode !== null) === (side === "external");
   // A posted quotation's is calculated again only once an edit emptied it: a price sync never moves what was quoted.
   const refresh = row.quotationId === null ? isStale(row.calculatedAt, model, md, prices) : row.calculatedAt === null;
   if (preview) {
@@ -466,14 +510,19 @@ export const ownedBy = (w: Writable) => and(
   w.requestId === null && w.quotationId ? eq(configuration.quotationId, w.quotationId) : isNull(configuration.quotationId),
   w.requestId === null ? isNull(configuration.requestId) : eq(configuration.requestId, w.requestId))!;
 
-/** A configuration as `actor` may write it. One with no request is the tenant's staff's alone: a customer gets
- *  NOT_FOUND for it, as for a request it cannot see. A posted quotation's is written by staff with Write on
- *  Quotations, from that quotation's edit (document-lines-edit spec §6.6), and by no one else. */
+/** A configuration as `actor` may write it. A draft (no request, no quotation) is its creator's: a customer's (its
+ *  company's) only its own, staff's only staff's — the other side gets NOT_FOUND, as for a request it cannot see. A
+ *  posted quotation's is written by staff with Write on Quotations, from that quotation's edit (document-lines-edit
+ *  spec §6.6), and by no one else. */
 export async function writableConfig(tenantId: string, configId: string, actor: Actor): Promise<Writable> {
-  const [c] = await db.select({ quotationId: configuration.quotationId, requestId: configuration.requestId, step: quotation.step })
-    .from(configuration).leftJoin(quotation, eq(quotation.id, configuration.quotationId))
+  const [c] = await db.select({
+    quotationId: configuration.quotationId, requestId: configuration.requestId, cardCode: configuration.cardCode,
+    createdBy: configuration.createdBy, step: quotation.step,
+  }).from(configuration).leftJoin(quotation, eq(quotation.id, configuration.quotationId))
     .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).limit(1);
-  if (!c || (c.requestId === null && actor.side === "external")) throw new ORPCError("NOT_FOUND");
+  const customers = !!c && c.requestId === null && c.quotationId === null && c.cardCode !== null;
+  const mine = customers && c!.cardCode === actor.cardCode && c!.createdBy === actor.userId;
+  if (!c || (actor.side === "external" ? c.requestId === null && !mine : customers)) throw new ORPCError("NOT_FOUND");
   if (c.quotationId !== null) {
     if (actor.side === "internal" && actor.userId && canWrite(await staffAccessOf(tenantId, actor.userId), "Quotations"))
       return { requestId: null, quotationId: c.quotationId };

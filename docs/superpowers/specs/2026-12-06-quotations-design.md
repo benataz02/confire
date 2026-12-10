@@ -272,8 +272,9 @@ lines' descendants (orders, deliveries, invoices, Beas work orders and reclamati
   Staff share a comment or file explicitly: the composer and the API default to internal, and an assistant
   drop is always internal. A customer's timeline names no SAP company.
 - **Ordered before**: one stored SQL query (SQLQueries, the `CHAIN_SQL` / `open-counts.ts`
-  pattern), parameters `:card` and `:since` (today minus 24 months): order lines of that CardCode,
-  orders not cancelled, items valid, not frozen, sales items. Grouped per `ItemCode` (description,
+  pattern), parameters `:card` and `:since` (today minus 24 months): the lines of that CardCode's
+  quotations, orders, deliveries and invoices (one UNION ALL branch each, 2026-12-10), documents not
+  cancelled, items valid, not frozen, sales items. Grouped per `ItemCode` (description,
   last ordered date and quantity), latest first, minus every generic item (the models'
   `quoteItemCode` and the generic new-item). No price leaves the server. Read live with
   `retry: false`; page-capped with a `shortcut:` comment. Keep the live-verified SQLQueries limits

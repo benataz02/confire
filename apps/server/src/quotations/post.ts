@@ -53,15 +53,16 @@ async function quoteItems(tenantId: string): Promise<Map<string, string>> {
   return new Map(rows.flatMap((r) => (r.code ? [[r.code.trim().toUpperCase(), r.id] as const] : [])));
 }
 
-/** A configuration the form may post: no quotation yet, and the request this posts (`requestId`) or, staff's, none. */
-const postable = (requestId: string | null) =>
-  and(isNull(configuration.quotationId), requestId ? eq(configuration.requestId, requestId) : isNull(configuration.requestId))!;
-const isPostable = (c: Pick<ConfigurationRow, "quotationId" | "requestId">, requestId: string | null) =>
-  c.quotationId === null && c.requestId === requestId;
+/** A configuration the form may post: no quotation yet, and the request this posts (`requestId`) or a staff draft
+ *  (configured while posting it, or a staff quotation's) — never a customer's draft (`cardCode`). */
+const postable = (requestId: string | null) => and(isNull(configuration.quotationId), isNull(configuration.cardCode),
+  or(isNull(configuration.requestId), requestId ? eq(configuration.requestId, requestId) : undefined))!;
+const isPostable = (c: Pick<ConfigurationRow, "quotationId" | "requestId" | "cardCode">, requestId: string | null) =>
+  c.quotationId === null && c.cardCode === null && (c.requestId === null || c.requestId === requestId);
 
 /** Which configurations a write may name: the post's are postable with its request; an update's (`updateQuotation`)
- *  are this quotation's or made during its edit. */
-type Mine = (c: Pick<ConfigurationRow, "quotationId" | "requestId">) => boolean;
+ *  are this quotation's or staff drafts made during its edit. */
+type Mine = (c: Pick<ConfigurationRow, "quotationId" | "requestId" | "cardCode">) => boolean;
 
 /**
  * The configurations the lines name, checked and brought up to date, in order of first appearance: each this
@@ -268,7 +269,7 @@ export async function updateQuotation(tenantId: string, userId: string, input: U
   const [had] = ctx.companyDb ? await db.select({ id: quotation.id }).from(quotation).where(and(
     eq(quotation.tenantId, tenantId), eq(quotation.b1Company, ctx.companyDb), eq(quotation.b1DocEntry, input.docEntry),
   )).limit(1) : [];
-  const mine: Mine = (c) => (c.quotationId === null && c.requestId === null) || (!!had && c.quotationId === had.id);
+  const mine: Mine = (c) => (c.quotationId === null && c.requestId === null && c.cardCode === null) || (!!had && c.quotationId === had.id);
   // Only the lines that are new or changed, and the configurations whose lines are: a SAP user's line untouched
   // here is not judged.
   await checkedConfigs(tenantId, input.lines, mine, { ids: changed, lineAt: (i) => changedAt.has(i) });

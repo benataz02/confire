@@ -97,7 +97,10 @@ export type CflSource =
   /** A live Beas entity set, paged through the admin-only masterdata.queryPage (the model builder's
    *  pickers). Beas pages only in a fixed order, hence `orderby`; `filter` is OData declared in code
    *  (`Active eq true`), never user input. */
-  | { kind: "beas"; entitySet: string; orderby: string; filter?: string };
+  | { kind: "beas"; entitySet: string; orderby: string; filter?: string }
+  /** Rows the app reads whole (a portal customer's items), searched and matched in the browser. `key` names it in
+   *  the cache and the dialog's stored layout; `rows` should cache its own read (the type-ahead calls it per key). */
+  | { kind: "rows"; key: string; rows: () => Promise<Row[]> };
 
 /** Value-help doc §2. `keyField ?? columns[0].key` is the key everywhere. */
 export type CflDialogConfig = {

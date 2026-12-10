@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { configureTarget, loadForm, saveForm, staleConfigs, tagLines, type FormStore } from "./form.ts";
+import { configureTarget, loadForm, saveForm, staleConfigs, tagLines, type FormStore } from "./lines.ts";
 
 const C = "11111111-1111-4111-8111-111111111111";
 const D = "22222222-2222-4222-8222-222222222222";
@@ -49,8 +49,8 @@ test("Configure refuses a plain item, two models, two configurations and an alte
     { ItemCode: "BI-120", Quantity: 1 }, { ItemCode: "OTHER", Quantity: 1 },
     { ItemCode: "CFG", Quantity: 10, U_CF_Config: C, LineType: "dlt_Alternative" },
   ];
-  expect(configureTarget(lines, [0, 2], MODELS)).toEqual({ kind: "refused", reason: "CONFIGURE_PLAIN_ITEM" });
-  expect(configureTarget(lines, [0, 3], MODELS)).toEqual({ kind: "refused", reason: "CONFIGURE_TWO_MODELS" });
-  expect(configureTarget(lines, [0, 1], MODELS)).toEqual({ kind: "refused", reason: "CONFIGURE_TWO_CONFIGS" });
-  expect(configureTarget(lines, [4], MODELS)).toEqual({ kind: "refused", reason: "CONFIGURE_ALTERNATIVE" });
+  expect(configureTarget(lines, [0, 2], MODELS)).toEqual({ kind: "refused", reason: "UI_CONFIGURE_PLAIN_ITEM" });
+  expect(configureTarget(lines, [0, 3], MODELS)).toEqual({ kind: "refused", reason: "UI_CONFIGURE_TWO_MODELS" });
+  expect(configureTarget(lines, [0, 1], MODELS)).toEqual({ kind: "refused", reason: "UI_CONFIGURE_TWO_CONFIGS" });
+  expect(configureTarget(lines, [4], MODELS)).toEqual({ kind: "refused", reason: "UI_CONFIGURE_ALTERNATIVE" });
 });

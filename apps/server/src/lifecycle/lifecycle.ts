@@ -5,7 +5,7 @@ import {
   allowedMove, canDecline, canEditRequest, canSubmit, canWithdraw, fixedTarget, lifecycleOf,
   type Configuration, type DocumentSentPayload, type FixedStepKey, type FrozenInputs, type Lifecycle, type MoveRef,
   type PortalPrice, type ProjectInputs, type Quotation, type QuotationEventKind, type QuotationHeader,
-  type QuotationEventPayload, type QuotationState, type QuotedPayload, type RequestRow, type RequestState,
+  type QuotationEventPayload, type QuotationState, type QuotedPayload, type RequestLine, type RequestRow, type RequestState,
   type RevisionDiff, type SapStepPayload,
 } from "@confire/db";
 import type { Val } from "@confire/config-engine";
@@ -193,18 +193,21 @@ const lockReq = async (tx: Tx, tenantId: string, id: string) => (await tx.select
 
 /**
  * A customer's new private request and its `created` event, in one transaction. Its CardCode is the seat's company,
- * never an input (it is the fence); the list fields are read off the header, so the two never disagree.
+ * never an input (it is the fence); the list fields are read off the header, so the two never disagree. `lines` are
+ * requests.ts' to check; `also`, in the same transaction, links what they name (its configurations).
  */
-export async function createRequest(tenantId: string, actor: Actor, header: QuotationHeader): Promise<{ id: string }> {
+export async function createRequest(tenantId: string, actor: Actor, header: QuotationHeader, lines: RequestLine[] = [],
+  also?: (tx: Tx, id: string) => Promise<void>): Promise<{ id: string }> {
   if (actor.side !== "external" || !actor.cardCode) throw new ORPCError("FORBIDDEN");
   const h = { ...header, CardCode: actor.cardCode };
   const list = listFieldsOf(h);
   return db.transaction(async (tx) => {
     const [ins] = await tx.insert(request).values({
       tenantId, cardCode: actor.cardCode!, cardName: list.cardName, salesPersonCode: list.salesPersonCode,
-      header: h, lines: [], createdBy: actor.userId,
+      header: h, lines, createdBy: actor.userId,
     }).returning({ id: request.id });
     await append(tx, { tenantId, on: { requestId: ins!.id }, kind: "created", actor });
+    await also?.(tx, ins!.id);
     return { id: ins!.id };
   });
 }

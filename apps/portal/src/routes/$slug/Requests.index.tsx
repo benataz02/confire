@@ -1,27 +1,30 @@
-import { useEffect, useRef, useState } from "react";
-import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
 import { useListView } from "@confire/ui/views/useListView.ts";
 import { viewsQuery } from "@confire/ui/views/views.ts";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
-import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
+import { configSearch } from "@confire/ui/configurator/lines.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 import { REQUEST_STATUSES } from "@confire/db/lifecycle";
 import type { TextFn } from "../../features/documents/labels.ts";
 import { mayDraft } from "../../features/quotations/quotation.ts";
+import { QuotationPage } from "../../features/quotations/QuotationPage.tsx";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 
 // Requests (spec 2026-12-08-requests-design.md): the company's requests for a quotation, newest first — its private
-// ones, those it sent, those declined. Personal views only. `#create` (a buyer's or owner's) starts a new private one
-// and opens it.
+// ones, those it sent, those declined. Personal views only. `#create` (a buyer's or owner's) is a new request's form, as
+// the staff app's create forms are (QuotationPage): nothing is stored until its Save, which opens the request.
 
 const TABLE = "portal:requests";
 
 export const Route = createFileRoute("/$slug/Requests/")({
+  // `#create`'s `?form`, `?config`: the new request's form kept while the configurator is open over it.
+  validateSearch: configSearch,
   // A hovered link warms the views the list waits on; not awaited, so a click never waits for it.
   loader: ({ context }) => void context.queryClient.prefetchQuery(viewsQuery(orpc, TABLE)),
   component: RequestsPage,
@@ -53,7 +56,10 @@ function requestsFeature(t: TextFn, statuses: { value: string; label: string }[]
 
 function RequestsPage() {
   const hash = useRouterState({ select: (s) => s.location.hash });
-  return hash === "create" ? <NewRequest /> : <Requests />;
+  const role = useQuery(meQuery).data?.company?.role;
+  // A viewer starts none: its `#create` is the list.
+  const { form, config } = Route.useSearch();
+  return hash === "create" && mayDraft(role) ? <QuotationPage quotation={{ new: true }} form={form} config={config} /> : <Requests />;
 }
 
 function Requests() {
@@ -80,27 +86,4 @@ function Requests() {
         Status: (r: Row) => <StepCell step={r.stepView as never} />,
       }} />
   );
-}
-
-/** A private request at once (its header is the server's: the company, today, the company's sales employee), then
- *  its page, replacing this URL so Back does not make another. A viewer starts none. */
-function NewRequest() {
-  const navigate = useNavigate({ from: "/$slug" });
-  const qc = useQueryClient();
-  const me = useQuery(meQuery).data;
-  const create = useMutation(orpc.requests.create.mutationOptions({
-    onSuccess: (r) => {
-      void qc.invalidateQueries({ queryKey: orpc.requests.key() });
-      void navigate({ to: "/$slug/Requests/$id", params: { id: r.id }, replace: true });
-    },
-  }));
-  // Once per visit: StrictMode runs the effect twice on one instance, which keeps the ref.
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current || !me) return;
-    started.current = true;
-    if (mayDraft(me.company?.role)) create.mutate(undefined);
-    else void navigate({ to: "/$slug/Requests", replace: true });
-  }, [create, me, navigate]);
-  return create.error ? <PageError error={create.error} /> : <ObjectPageSkeleton />;
 }

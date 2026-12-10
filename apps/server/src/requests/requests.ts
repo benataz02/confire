@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
   db, configModel, configuration, portalCompany, request, RequestLineZ, PortalHeaderZ,
@@ -18,7 +18,8 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 // A request: a portal customer's quotation before staff post it (spec 2026-12-08-requests-design.md;
 // configure-lines spec §5.8) — a header and DocumentLines with SAP's field names, never a price — and its
 // configurations' copies of their lines. The ONLY writer of a request's header, lines and list fields, of its
-// deletion, and of its configurations' create, lines and delete; a configuration's other inputs are the
+// deletion, and of its configurations' link, lines and delete: the customer's form configures on drafts
+// (config-project.ts createDraft) and its Save links the ones its lines name. A configuration's other inputs are the
 // configurator's procedures', the status lifecycle.ts'. Staff never store one: they quote in SAP's create form and
 // post (quotations/post.ts), a request too.
 //
@@ -31,7 +32,7 @@ export const hasReference = (h: { NumAtCard?: string | null }) => !!h.NumAtCard?
 export const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
 
-/** How long creating a request waits for its one optional SAP read: a hung agent must not hold up New quotation. */
+/** How long creating a request waits for its one optional SAP read: a hung agent must not hold up its first Save. */
 const PARTNER_TIMEOUT_MS = 4_000;
 
 /** The business partner's name and default sales employee, from one SAP read; nothing when SAP does not answer
@@ -55,15 +56,23 @@ const customerOnly = (actor: Actor) => {
   return actor.cardCode;
 };
 
-/** A customer's new private request: dated today, valid 30 days, its seat's company's (lifecycle.ts' createRequest
- *  fences it), named as the portal knows the company, with the customer's default sales employee from SAP. */
-export async function createRequest(tenantId: string, actor: Actor): Promise<{ id: string }> {
+/** A customer's new private request, stored by its first Save (the portal's create form): its reference, comments
+ *  and lines, as `patchRequest` takes them, the drafts they name linked in the same transaction. The rest of the
+ *  header is the server's: dated today, valid 30 days, its seat's company's (lifecycle.ts' createRequest fences it),
+ *  named as the portal knows the company, with the customer's default sales employee from SAP. */
+export async function createRequest(tenantId: string, actor: Actor, input: {
+  header: z.infer<typeof PortalHeaderZ>; lines: RequestLine[];
+}): Promise<{ id: string }> {
   const cardCode = customerOnly(actor);
+  if (!hasReference(input.header)) throw bad("REQUEST_NO_REFERENCE");
   const [company] = await db.select({ cardName: portalCompany.cardName }).from(portalCompany)
     .where(and(eq(portalCompany.tenantId, tenantId), eq(portalCompany.cardCode, cardCode))).limit(1);
   const bp = await partnerOf(tenantId, cardCode);
-  const header: QuotationHeader = { ...freshDates(), CardCode: cardCode, CardName: company?.cardName ?? bp.CardName, SalesPersonCode: bp.SalesPersonCode };
-  return insertRequest(tenantId, actor, header);
+  const header: QuotationHeader = {
+    ...freshDates(), CardCode: cardCode, CardName: company?.cardName ?? bp.CardName, SalesPersonCode: bp.SalesPersonCode,
+    NumAtCard: input.header.NumAtCard, ...(input.header.Comments ? { Comments: input.header.Comments } : {}),
+  };
+  return insertRequest(tenantId, actor, header, input.lines, (tx, id) => linkConfigs(tx, tenantId, id, actor, input.lines));
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -97,6 +106,27 @@ async function syncConfigs(tx: Tx, configs: RequestConfig[], lines: RequestLine[
   }
 }
 
+/**
+ * The configurations `lines` name, checked and kept in step, in the caller's transaction: the customer's own drafts
+ * (its company's, made by this seat) become the request's, then every tag must name one of the request's
+ * configurations on its model's quote item, and their copies follow the lines (syncConfigs).
+ */
+async function linkConfigs(tx: Tx, tenantId: string, requestId: string, actor: Actor, lines: RequestLine[]) {
+  const tags = [...new Set(lines.flatMap((l) => (l.U_CF_Config ? [l.U_CF_Config] : [])))];
+  if (tags.length) {
+    await tx.update(configuration).set({ requestId, cardCode: null }).where(and(
+      eq(configuration.tenantId, tenantId), inArray(configuration.id, tags), isNull(configuration.requestId),
+      isNull(configuration.quotationId), eq(configuration.cardCode, actor.cardCode!), eq(configuration.createdBy, actor.userId)));
+  }
+  const configs = await configsOf(tx, requestId);
+  const byId = new Map(configs.map((c) => [c.id, c]));
+  lines.forEach((l, i) => {
+    const problem = tagProblem(l, byId);
+    if (problem) throw bad(problem, `${i + 1}: ${CONFIG_UDF}`);
+  });
+  await syncConfigs(tx, configs, lines);
+}
+
 /** Why a customer's configured line is refused, or null: a tag must name one of this request's configurations, on
  *  its model's quote item. */
 function tagProblem(l: RequestLine, configs: Map<string, RequestConfig>): TextKey | null {
@@ -109,8 +139,8 @@ function tagProblem(l: RequestLine, configs: Map<string, RequestConfig>): TextKe
 /**
  * A customer's edit of its request: NumAtCard and Comments merged over the header (its CardCode is its company's,
  * locked), `lines` replacing the lines whole — DocumentLines with the portal's fields only (RequestLineZ is the
- * allowlist: no price), a configured line naming one of this request's configurations on its model's quote item. The
- * configurations' copies follow in the same transaction. `expectUpdatedAt`: the request the caller read — any write
+ * allowlist: no price), a configured line naming one of this request's configurations, or one of the seat's drafts,
+ * on its model's quote item. The drafts are linked and the configurations' copies follow in the same transaction. `expectUpdatedAt`: the request the caller read — any write
  * since is a CONFLICT, not lost under this one.
  */
 export async function patchRequest(tenantId: string, id: string, actor: Actor, patch: {
@@ -137,66 +167,10 @@ export async function patchRequest(tenantId: string, id: string, actor: Actor, p
       throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
     const header = { ...row.header, ...patchHeader };
     if (!hasReference(header)) throw bad("REQUEST_NO_REFERENCE");
-    if (lines) {
-      const configs = await configsOf(tx, id);
-      const byId = new Map(configs.map((c) => [c.id, c]));
-      lines.forEach((l, i) => {
-        const problem = tagProblem(l, byId);
-        if (problem) throw bad(problem, `${i + 1}: ${CONFIG_UDF}`);
-      });
-      await syncConfigs(tx, configs, lines);
-    }
+    if (lines) await linkConfigs(tx, tenantId, id, actor, lines);
     const [u] = await tx.update(request).set({ header, ...(lines ? { lines } : {}), updatedAt: dbNow })
       .where(eq(request.id, id)).returning({ updatedAt: request.updatedAt });
     return { updatedAt: u!.updatedAt };
-  });
-}
-
-/**
- * Configure on a customer's request (§5.3, §5.8): `lines` (positions in the request) configured together — all on one
- * published model's quote item, in at most one configuration, which they join — or, with none, a new line of
- * `modelId`'s quote item (quantity 1) appended and configured alone. The lines are tagged and the configuration's
- * copy written in one transaction. Answers the configuration and the request's new `updated_at`.
- */
-export async function configureRequest(tenantId: string, id: string, actor: Actor, o: {
-  expectUpdatedAt: Date; lines?: number[]; modelId?: string;
-}): Promise<{ configId: string; updatedAt: Date }> {
-  customerOnly(actor);
-  await assertRequestWritable(tenantId, id, actor);
-  const published = await db.select({ id: configModel.id, definition: configModel.definition }).from(configModel)
-    .where(and(eq(configModel.tenantId, tenantId), eq(configModel.portal, true)));
-  return db.transaction(async (tx) => {
-    const row = await lockRequest(tx, tenantId, id);
-    if (row.updatedAt.getTime() !== o.expectUpdatedAt.getTime()) throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
-    const lines = [...row.lines];
-    let picked = o.lines ?? [];
-    let model: (typeof published)[number] | undefined;
-    if (!picked.length) {
-      model = published.find((m) => m.id === o.modelId);
-      if (!model) throw new ORPCError("NOT_FOUND", { message: t("MODEL_NOT_FOUND") });
-      lines.push({ ItemCode: model.definition.pricing.quoteItemCode, Quantity: 1 });
-      picked = [lines.length - 1];
-    } else {
-      if (picked.some((p) => !lines[p])) throw bad("CONFIGURE_REFUSED");
-      model = published.find((m) => picked.every((p) => sameItem(lines[p]!.ItemCode, m.definition.pricing.quoteItemCode)));
-      if (!model) throw bad("CONFIGURE_REFUSED");
-    }
-    const tags = [...new Set(picked.flatMap((p) => (lines[p]!.U_CF_Config ? [lines[p]!.U_CF_Config!] : [])))];
-    if (tags.length > 1) throw bad("CONFIGURE_REFUSED");
-    let configId = tags[0];
-    if (!configId) {
-      const rows = engineRows(picked.map((p) => lines[p]!) as DocLine[]);
-      const [c] = await tx.insert(configuration).values({
-        tenantId, requestId: id, modelId: model.id, name: model.definition.name, createdBy: actor.userId,
-        tables: { [LINES]: rows }, batches: seedExtras(model.definition.batchDefaults, engineBatches(rows, [])[0]!),
-      }).returning({ id: configuration.id });
-      configId = c!.id;
-    }
-    for (const p of picked) lines[p] = { ...lines[p]!, U_CF_Config: configId };
-    await syncConfigs(tx, await configsOf(tx, id), lines);
-    const [u] = await tx.update(request).set({ lines, updatedAt: dbNow })
-      .where(eq(request.id, id)).returning({ updatedAt: request.updatedAt });
-    return { configId, updatedAt: u!.updatedAt };
   });
 }
 

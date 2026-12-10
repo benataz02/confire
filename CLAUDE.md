@@ -139,7 +139,7 @@ Write these only through their module; both processes import them.
 | external member rows, portal invitations, company domains | `portal/members.ts` |
 | staff invitations and accepted staff members | `staff-invitations.tsx` |
 | `quotation.step`, `request.status`, `quotation_event`, timeline `quotation_file`; a new `quotation` or `request` row (`adoptPosted`, which takes a request over at posting; `createRequest`) | `lifecycle/lifecycle.ts` (`move`, `enterFixed`, `submit`, `withdraw`, `decline`, `assertRequestWritable`; pure rules in `@confire/db/lifecycle`, SQL mirror `lifecycle-sql.ts`) |
-| a request's header and lines, its Configure and its deletion | `requests/requests.ts` |
+| a request's header and lines, the link of the customer's drafts its lines name, its deletion | `requests/requests.ts` |
 | a configuration's `quotation_id` (linked at posting), its quoted figures | `quotations/post.ts` |
 | a quotation's list fields (`card_code`, `card_name`, `sales_person_code`, `doc_num`, `doc_total`, `currency`) | off SAP: `post.ts` (through `adoptPosted`), `lifecycle/walk.ts` `refreshListFields` (the walk, a form open); a request's off its header (`requests.ts`) |
 | SAP quotation posts and updates | `quotations/post.ts` (`postQuotation`, `updateQuotation` = `quotations.update`, through `entity-write.ts`); `entities.update` refuses Quotations |
@@ -162,7 +162,9 @@ Write these only through their module; both processes import them.
   `declined`), posted from the create form filled from it (`/Requests/<id>`), which moves its events, files and
   configurations to the new quotation and deletes it. A configured line is a line on a model's quote item tagged
   `U_CF_Config`; a configuration prices its lines together (`priceLines`, `@confire/db/draft-lines`; extra
-  quantities post as `dlt_Alternative`), one design picked. Configure starts one (`configs.create`) before any
+  quantities post as `dlt_Alternative`), one design picked. Configure (one flow and component in both apps:
+  `@confire/ui/configurator/Configure.tsx`, the configurator drawn over the form) starts a draft (`createDraft`:
+  `configs.create`, the portal's `blocks.create`; a customer's carries its `card_code`) before any
   quotation exists. The list is every SAP quotation; Confire's side of a SAP-made one is
   made on the first write that needs it (`sideFor`, `walk.ts`). The assignee is SAP's `SalesPersonCode`
   (notifications route by it). Quotations, step and timeline are base; configured lines need the

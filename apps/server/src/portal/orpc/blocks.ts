@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
-import { db, configModel, configuration, quotation, request } from "@confire/db";
+import { db, configModel, configuration, quotation, request, RequestLineZ, type RequestLine } from "@confire/db";
 import { formState, referencedTables } from "@confire/config-engine";
 import { portalBuyerProcedure, portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
 import { declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows } from "../projection.ts";
@@ -9,29 +9,34 @@ import { fencedRequest } from "../../lifecycle/lifecycle.ts";
 import { actorOf, proof, type Seat } from "../proof.ts";
 import { lastSubmitted } from "./requests.ts";
 import {
-  batchesOf, keepsCandidates, linesOf, liveProject, loadModel, QueryPageZ, queryTablePage, writableConfig, writeConfig,
-  type EditBuffer,
+  batchesOf, createDraft, keepsCandidates, linesOf, linesPatch, liveProject, loadModel, notConfigurable, QueryPageZ, queryTablePage,
+  writableConfig, writeConfig, type EditBuffer,
 } from "../../configurator/config-project.ts";
+import { engineRows } from "@confire/db/draft-lines";
 import { PatchZ, patchColumns, patchProblems, touchesEngine, type InputPatch } from "../../configurator/config-patch.ts";
 import { t } from "../../platform/i18n/index.ts";
 
-// The customer's configurations (spec §7.1; configure-lines spec §5.8): a configured line of its request, which it
-// edits while the request is private, or of a quotation posted from one, read-only. The projection of the model,
-// form and lookups is the fence (projection.ts): never a candidate.
+// The customer's configurations (spec §7.1; configure-lines spec §5.8): a draft its request form made (Configure,
+// `create`) until the form's Save links it, a configured line of its request, which it edits while the request is
+// private, or of a quotation posted from one, read-only. The projection of the model, form and lookups is the fence
+// (projection.ts): never a candidate.
 
 const configuratorReads = portalMemberProcedure.use(requirePortalConfigurator);
 const configuratorWrites = portalBuyerProcedure.use(requirePortalConfigurator);
 
 /** Where a configuration belongs, fenced for the customer: its request by the CardCode its creation locked, its
- *  quotation by a live SAP read (`proof`). One of neither is staff's: never a customer's. */
-async function ownerOf(c: Seat, configId: string): Promise<{ requestId: string } | { docEntry: number; quotationId: string }> {
-  const [b] = await db.select({ requestId: configuration.requestId, quotationId: configuration.quotationId }).from(configuration)
-    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, c.tenantId))).limit(1);
+ *  quotation by a live SAP read (`proof`), a draft by its company and creator (`draft`). Any other draft is staff's
+ *  or another seat's: never this customer's. */
+async function ownerOf(c: Seat, configId: string): Promise<{ requestId: string } | { docEntry: number; quotationId: string } | { draft: true }> {
+  const [b] = await db.select({
+    requestId: configuration.requestId, quotationId: configuration.quotationId, cardCode: configuration.cardCode, createdBy: configuration.createdBy,
+  }).from(configuration).where(and(eq(configuration.id, configId), eq(configuration.tenantId, c.tenantId))).limit(1);
   if (b?.requestId) {
     const [r] = await db.select().from(request).where(and(eq(request.id, b.requestId), eq(request.tenantId, c.tenantId))).limit(1);
     fencedRequest(r, actorOf(c));
     return { requestId: b.requestId };
   }
+  if (b && !b.quotationId && b.cardCode === c.cardCode && b.createdBy === c.user.id) return { draft: true };
   if (!b?.quotationId) throw new ORPCError("NOT_FOUND");
   const { side } = await proof(c, { id: b.quotationId });
   return { quotationId: b.quotationId, docEntry: side!.b1DocEntry! };
@@ -57,8 +62,8 @@ async function blockPayload(c: Seat, configId: string, preview?: EditBuffer) {
       id: row.id, name: row.name, modelId: row.modelId, entries: row.entries, batches: row.batches,
       tables: toPortalRows(def, row.tables), calculatedAt: row.calculatedAt, updatedAt: row.updatedAt,
     },
-    /** what it is a line of: the request's page or the quotation's */
-    owner: "requestId" in owner ? { requestId: owner.requestId } : { docEntry: owner.docEntry },
+    /** what it is a line of: the request's page or the quotation's; none for a draft (its form's) */
+    owner: "requestId" in owner ? { requestId: owner.requestId } : "docEntry" in owner ? { docEntry: owner.docEntry } : null,
     /** the quantities priced: the lines' own, then the extras; one line: quantities, several: multipliers */
     batches: batchesOf(row),
     lineCount: linesOf(row.tables).length,
@@ -67,31 +72,40 @@ async function blockPayload(c: Seat, configId: string, preview?: EditBuffer) {
     form,
     lookups: toPortalLookups(def, form, lookups),
     missing: live.missing,
-    prices: !indicative || !("requestId" in owner) ? null
-      : writable ? toPortalPrices(row.candidates, batchesOf(row)) : (await lastSubmitted(owner.requestId))?.prices?.[row.id] ?? null,
+    prices: !indicative || "docEntry" in owner ? null
+      : writable || !("requestId" in owner) ? toPortalPrices(row.candidates, batchesOf(row))
+      : (await lastSubmitted(owner.requestId))?.prices?.[row.id] ?? null,
     calcError: calc.state !== "failed" ? null : calc.noSolution ? calc.message ?? null : t("QUOTE_CONFIG_UNPRICED"),
   };
 }
 
 const BlockZ = z.object({ id: z.uuid() });
+const LinesZ = z.array(RequestLineZ).min(1).max(500);
 const NameZ = z.string().trim().min(1).max(200);
 
 /** One edit of the customer's written: its inputs, emptying the candidates in the same statement (a broken rule
- *  keeps the last calculation), and its name. `version`: the Save's check that nothing wrote it since. */
-async function writeBlock(c: Seat, id: string, patch: InputPatch, o: { name?: string; version?: string } = {}) {
+ *  keeps the last calculation), and its name. `lines`: its form's lines for it, as the form holds them now.
+ *  `version`: the Save's check that nothing wrote it since. */
+async function writeBlock(c: Seat, id: string, edit: InputPatch, o: { name?: string; version?: string; lines?: RequestLine[] } = {}) {
   const w = await writableConfig(c.tenantId, id, actorOf(c));
-  const engine = touchesEngine(patch);
+  let patch = edit;
   let keep = false;
-  if (engine) {
+  if (touchesEngine(patch) || o.lines) {
     const [stored] = await db.select({
       modelId: configuration.modelId, name: configuration.name, batches: configuration.batches,
       entries: configuration.entries, tables: configuration.tables, margin: configuration.margin,
     }).from(configuration).where(and(eq(configuration.id, id), eq(configuration.tenantId, c.tenantId))).limit(1);
     const def = (await loadModel(c.tenantId, stored!.modelId)).definition;
+    if (o.lines) {
+      const off = notConfigurable(def, o.lines);
+      if (off.length) throw new ORPCError("BAD_REQUEST", { message: t("CONFIGURE_NOT_CONFIGURABLE", off.join(", "), def.pricing.quoteItemCode) });
+      patch = { ...linesPatch(def, stored!, engineRows(o.lines)), ...patch };
+    }
     const problems = patchProblems(def, patch, "external");
     if (problems.length) throw new ORPCError("BAD_REQUEST", { message: t("PATCH_NOT_EDITABLE", problems.join("; ")) });
     keep = await keepsCandidates(c.tenantId, stored!, patch);
   }
+  const engine = touchesEngine(patch);
   if (!engine && o.name === undefined) return;
   await writeConfig(c.tenantId, id, w, {
     ...(engine ? patchColumns(patch) : {}), ...(o.name !== undefined ? { name: o.name } : {}),
@@ -102,19 +116,23 @@ async function writeBlock(c: Seat, id: string, patch: InputPatch, o: { name?: st
 export const blocksRouter = {
   get: configuratorReads.input(BlockZ).handler(({ input, context }) => blockPayload(context, input.id)),
 
-  /** The configuration's label. */
-  update: configuratorWrites.input(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(200) }))
+  /** Configure on the request form (configure-lines spec §5.3): a draft of a published model over the form's `lines`
+   *  (all on its quote item), the seat's until the form's Save links it; without lines, one new line of the model's
+   *  item (`line`) for the form to add. */
+  create: configuratorWrites
+    .input(z.object({ modelId: z.uuid(), lines: LinesZ.optional() }))
     .handler(async ({ input, context }) => {
-      const w = await writableConfig(context.tenantId, input.id, actorOf(context));
-      await writeConfig(context.tenantId, input.id, w, { name: input.name });
-      return blockPayload(context, input.id);
+      const model = await loadModel(context.tenantId, input.modelId);
+      if (!model.portal) throw new ORPCError("NOT_FOUND", { message: t("MODEL_NOT_FOUND") });
+      return createDraft(context.tenantId, actorOf(context), model, input.lines);
     }),
 
   /** One edit is one call (§7.1): write what changed, emptying the candidates in the same statement, and answer
-   *  the payload — which calculates once the inputs are complete. A broken rule keeps the last calculation. */
-  calculate: configuratorWrites.input(z.object({ id: z.uuid(), ...PatchZ })).handler(async ({ input, context }) => {
-    const { id, ...patch } = input;
-    await writeBlock(context, id, patch);
+   *  the payload — which calculates once the inputs are complete. A broken rule keeps the last calculation.
+   *  `lines`: the configuration's lines as its form holds them now (the form sends them before opening it). */
+  calculate: configuratorWrites.input(z.object({ id: z.uuid(), lines: LinesZ.optional(), ...PatchZ })).handler(async ({ input, context }) => {
+    const { id, lines, ...patch } = input;
+    await writeBlock(context, id, patch, { lines });
     return blockPayload(context, id);
   }),
 
@@ -148,7 +166,7 @@ export const blocksRouter = {
       .leftJoin(request, eq(request.id, configuration.requestId))
       .leftJoin(quotation, eq(quotation.id, configuration.quotationId))
       .where(and(eq(configuration.modelId, model.id), eq(configuration.tenantId, context.tenantId),
-        sql`coalesce(${request.cardCode}, ${quotation.cardCode}) = ${context.cardCode}`)).limit(1)).length > 0;
+        sql`coalesce(${request.cardCode}, ${quotation.cardCode}, ${configuration.cardCode}) = ${context.cardCode}`)).limit(1)).length > 0;
     if (!own || !referencedTables(model.definition).has(input.table)) throw new ORPCError("NOT_FOUND");
     // Only a filter the model declares: a free one on a column the portal hides would answer, row count by row
     // count, what that column holds.

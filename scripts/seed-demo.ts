@@ -159,10 +159,11 @@ async function main(): Promise<void> {
       .where(and(eq(quotation.tenantId, tenantId), eq(quotation.b1DocEntry, r.docEntry))).limit(1))[0]?.id;
     const made = !id;
     if (!id) {
-      const requestId = (await call(portalRouter.requests.create, undefined, asClient)).id;
-      const at = async () => new Date((await call(portalRouter.requests.get, { id: requestId }, asClient)).updatedAt);
-      const { configId: cid } = await call(portalRouter.requests.configure, { id: requestId, expectUpdatedAt: await at(), modelId }, asClient);
+      // The portal form's Configure, then its Save: a draft, linked by the request it is a line of.
+      const { configId: cid, line } = await call(portalRouter.blocks.create, { modelId }, asClient);
       await call(portalRouter.blocks.calculate, { id: cid, set: r.set }, asClient);
+      const requestId = (await call(portalRouter.requests.create, { header: { NumAtCard: r.name }, lines: [{ ...line, U_CF_Config: cid }] }, asClient)).id;
+      const at = async () => new Date((await call(portalRouter.requests.get, { id: requestId }, asClient)).updatedAt);
       await call(portalRouter.requests.submit, { id: requestId, expectUpdatedAt: await at() }, asClient);
       const [block] = await db.select().from(configuration).where(eq(configuration.id, cid));
       const value = block!.candidates[0]?.perBatch[0]?.outputs.batchTotal ?? 0;

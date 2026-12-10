@@ -195,10 +195,15 @@ The create form, the posted quotation's page and the portal draft use the same d
 
 ### 5.7 The configurator page
 
-- Route `/configurations/$cid` (`?form=<key>` brings the user back to the create form it came from). *(2026-12-08:
-  Configure on the create form, a request's included, draws the configurator over the form instead, `&config=<cid>`
-  on the form's URL; the form stays mounted beneath it, so coming back (Save, Cancel, the trail, Back) moves only its
-  configured lines' prices. The route stays for every other way in.)*
+- *(2026-12-10: one flow in both apps.)* Configure on a document form — staff's create form (a request's included),
+  a posted quotation's edit, and the portal's request form — draws the configurator over the form: `?config=<cid>` on
+  the form's URL, the form kept in session storage under `?form=<key>` for a reload, mounted beneath the configurator,
+  hidden and inert. It opens editing; Save, Cancel, the trail and Back return to the form, focus on Configure, and only
+  what the configuration changed moves. Shared in `@confire/ui/configurator`: `Configure.tsx` (the button, the
+  product dialog, `useConfigOverlay`, `ConfigOverlay`), `lines.ts` (`configureTarget`, the form store),
+  `ConfiguratorPage.tsx` (title, Edit, the Save/Cancel footer, General); `ConfigProcessPage` (staff) and `BlockPage`
+  (portal) draw their own sections in it. Staff's `/configurations/$cid` stays for an assistant's link; the portal
+  has no route of its own.
 - No item grid: the model's parameters, today's form. Batches: the extras, labelled quantities (one line) or
   multipliers. Candidates: pick one. The cost rail's per-line money comes from the configuration's lines.
   Similar configurations fill parameters only.
@@ -206,13 +211,21 @@ The create form, the posted quotation's page and the portal draft use the same d
 
 ### 5.8 Portal
 
-- The draft page gets the `EditGrid` lines with the portal's columns: `ItemCode`, `ItemDescription`, `Quantity`,
-  `Width1`, `Lengh1`, `WarehouseCode`. Add line opens the item dialog: ordered-before plus published models'
-  quote items (`ordered-before.ts` still leaves quote items out of its own list).
-- **Configure** as staff's, on the stored draft (`quotations.configure`, published models): it tags the lines with
-  the configuration (`U_CF_Config` in the draft) and keeps the configuration's lines copy in step on every save
-  of the draft. A customer may send `U_CF_Config` only naming one of this draft's configurations, on its model's
-  quote item.
+- The draft page declares its lines as a section `table` (documents.tsx' way) with the portal's columns: `ItemCode`,
+  `ItemDescription`, `Quantity`, `Width1`, `Lengh1`, `WarehouseCode`. Add line adds an empty line; `ItemCode`'s value
+  help (a `rows` source, searched in the browser) is ordered-before plus published models' quote items
+  (`ordered-before.ts` still leaves quote items out of its own list); a model's item is then configured with
+  Configure. *(2026-12-10; was an item dialog.)*
+- **Configure** exactly as staff's (§5.7), on published models: a new configuration is a **draft**
+  (`blocks.create`, `createDraft`): `card_code` the customer's company, `created_by` the seat, no request, no
+  quotation — that seat's alone (`writableConfig`; `configVisible` keeps every customer's draft from staff). The
+  form tags its lines; the request's Save (`requests.create`, `requests.patch`) links the drafts its lines name in
+  the same transaction (`card_code` cleared, `request_id` set) and keeps every configuration's lines copy in step.
+  A customer may send `U_CF_Config` only naming one of the request's configurations or its own drafts, on its
+  model's quote item. Opening a configuration sends it the form's lines first (`blocks.calculate` with `lines`: a
+  no-op when equal). A configuration's write stamps its private request's `updated_at`; the form's Save then guards
+  on the newer read when it changed nothing the form writes (`patchInput`), so saving in the configurator never
+  makes the request's own Save a conflict. Drafts are swept after 7 days, staff's and the customers' alike.
 - Prices hidden on a draft, or indicative where the model allows, as today: indicative ones are `priceLines` on
   read, never stored.
 - **Submit validates at the trust boundary**: at least one line; every ItemCode in ordered-before (one read) or a

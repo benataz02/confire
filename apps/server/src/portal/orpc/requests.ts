@@ -2,10 +2,10 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, configModel, configuration, request, quotationEvent, RequestLineZ, PortalHeaderZ, type FrozenInputs } from "@confire/db";
-import { portalBuyerProcedure, portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
+import { portalBuyerProcedure, portalMemberProcedure } from "./base.ts";
 import { orderedBefore } from "../ordered-before.ts";
 import { toPortalPrices } from "../projection.ts";
-import { bad, configureRequest, createRequest, deleteRequest, hasReference, patchRequest } from "../../requests/requests.ts";
+import { bad, createRequest, deleteRequest, hasReference, patchRequest } from "../../requests/requests.ts";
 import { requestView } from "../../requests/view.ts";
 import { REQUEST_FIELDS, requestCols, withStepView } from "../../requests/fields.ts";
 import { timelineEvents } from "../../quotations/timeline.ts";
@@ -84,26 +84,20 @@ export const requestsRouter = {
 
   get: portalMemberProcedure.input(IdZ).handler(({ input, context }) => requestView(context.tenantId, actorOf(context), input.id)),
 
-  /** A new private request of the company: its header is the server's (createRequest), never the customer's. */
-  create: portalBuyerProcedure.handler(({ context }) => createRequest(context.tenantId, actorOf(context))),
+  /** A new private request of the company, on the create form's Save: the customer's reference, comments and lines;
+   *  the rest of its header is the server's (createRequest). */
+  create: portalBuyerProcedure
+    .input(z.object({ header: PortalHeaderZ.strict(), lines: z.array(RequestLineZ).max(500) }))
+    .handler(({ input, context }) => createRequest(context.tenantId, actorOf(context), input)),
 
   /** The customer's reference and comments, and the lines (SAP DocumentLines with the portal's fields; a configured
-   *  line tagged with one of the request's configurations). */
+   *  line tagged with one of the request's configurations or the seat's drafts, which this links). */
   patch: portalBuyerProcedure
     .input(z.object({
       id: z.uuid(), header: PortalHeaderZ.strict().optional(), lines: z.array(RequestLineZ).max(500).optional(),
       expectUpdatedAt: z.coerce.date(),
     }))
     .handler(({ input, context }) => patchRequest(context.tenantId, input.id, actorOf(context), input)),
-
-  /** Configure (configure-lines spec §5.8): the lines at `lines` (positions) configured together, or with none a
-   *  new line of published model `modelId`'s item. */
-  configure: portalBuyerProcedure.use(requirePortalConfigurator)
-    .input(z.object({
-      id: z.uuid(), expectUpdatedAt: z.coerce.date(),
-      lines: z.array(z.number().int().min(0)).max(500).optional(), modelId: z.uuid().optional(),
-    }))
-    .handler(({ input, context }) => configureRequest(context.tenantId, input.id, actorOf(context), input)),
 
   /** The private request only: once sent, it is the supplier's record too. */
   remove: portalBuyerProcedure.input(IdZ).handler(async ({ input, context }) => {

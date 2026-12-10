@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { and, asc, eq, or, sql } from "drizzle-orm";
 import { db, configModel, configuration, quotation, quotationEvent, request, uiUserState } from "@confire/db";
+import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
 import type { B1EntitySchema, B1Field } from "@confire/b1";
 import { portalRouter } from "./orpc/router.ts";
 import { requestsRouter } from "../requests/router.ts";
@@ -73,12 +74,7 @@ const ordered = (card: string, ...codes: string[]) => {
 };
 
 /** A new private request of the company, named: none is saved or sent without its reference. */
-async function newRequest(w: World) {
-  const { id } = await call(portalRouter.requests.create, undefined, w.portal);
-  const v = await call(portalRouter.requests.get, { id }, w.portal);
-  await call(portalRouter.requests.patch, { id, header: { NumAtCard: "PO-1" }, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
-  return { id };
-}
+const newRequest = (w: World) => call(portalRouter.requests.create, { header: { NumAtCard: "PO-1" }, lines: [] }, w.portal);
 
 /** A private request of the company with `lines`, read back for its `updatedAt`. */
 async function draftWith(w: World, lines: Record<string, unknown>[]) {
@@ -87,9 +83,16 @@ async function draftWith(w: World, lines: Record<string, unknown>[]) {
   const { updatedAt } = await call(portalRouter.requests.patch, { id, lines: lines as never, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
   return { id, updatedAt };
 }
-/** Configure on a request: a new line of the world's model, configured alone. */
-const configureNew = async (w: World, id: string, expectUpdatedAt: Date) =>
-  call(portalRouter.requests.configure, { id, expectUpdatedAt, modelId: w.model.id }, w.portal);
+/** Configure on a request's form, then its Save: a draft's new line of the world's model added to the request's lines,
+ *  which links it. */
+async function configureNew(w: World, id: string, expectUpdatedAt: Date) {
+  const { configId, line } = await call(portalRouter.blocks.create, { modelId: w.model.id }, w.portal);
+  const stored = (await call(portalRouter.requests.get, { id }, w.portal)).lines.filter((l) => l.LineType !== "dlt_Alternative")
+    .map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => PORTAL_LINE_FIELDS.has(k))));
+  const lines = [...stored, { ...line, U_CF_Config: configId }] as never;
+  const { updatedAt } = await call(portalRouter.requests.patch, { id, lines, expectUpdatedAt }, w.portal);
+  return { configId, updatedAt };
+}
 const updatedAtOf = async (w: World, id: string) => new Date((await call(portalRouter.requests.get, { id }, w.portal)).updatedAt);
 
 const sides = (tenantId: string) => db.select().from(quotation).where(eq(quotation.tenantId, tenantId));
@@ -135,7 +138,7 @@ describe("the fence", () => {
     await insertSeat(w.tenantId, w.card, viewer.userId, "viewer");
     const as = { context: { headers: tenantHeaders(w.slug, viewer.cookie) } };
     expect(await codeOf(call(portalRouter.requests.get, { id }, as))).toBe("OK");
-    expect(await codeOf(call(portalRouter.requests.create, undefined, as))).toBe("FORBIDDEN");
+    expect(await codeOf(call(portalRouter.requests.create, { header: { NumAtCard: "PO-1" }, lines: [] }, as))).toBe("FORBIDDEN");
     expect(await codeOf(call(portalRouter.requests.submit, { id, expectUpdatedAt: new Date() }, as))).toBe("FORBIDDEN");
   });
 
@@ -228,6 +231,17 @@ describe("requesting and submitting", () => {
       }, w.portal))).toBe("BAD_REQUEST");
     // nor reach staff's through its configuration page
     expect(await codeOf(call(portalRouter.blocks.get, { id: loose }, w.portal))).toBe("NOT_FOUND");
+  });
+
+  test("a customer's draft is its seat's alone until its request links it", async () => {
+    const w = await world();
+    const d = await call(portalRouter.blocks.create, { modelId: w.model.id }, w.portal);
+    expect(await codeOf(call(portalRouter.blocks.get, { id: d.configId }, w.portal))).toBe("OK");
+    expect(await codeOf(call(portalRouter.blocks.calculate, { id: d.configId, lines: [{ ItemCode: "CFG", Quantity: 4 }] }, w.portal))).toBe("OK");
+    expect(await codeOf(call(portalRouter.blocks.calculate, { id: d.configId, lines: [ITEM("BI-120")] }, w.portal))).toBe("BAD_REQUEST");
+    expect(await codeOf(call(portalRouter.blocks.get, { id: d.configId }, w.strangerCtx))).toBe("NOT_FOUND");
+    expect(await codeOf(call(router.configs.get, { id: d.configId }, w.staff))).toBe("NOT_FOUND");
+    expect(await codeOf(call(router.configs.calculate, { id: d.configId, set: { material: "alu" } }, w.staff))).toBe("NOT_FOUND");
   });
 
   test("submit refuses a quote item outside a configuration and an item never ordered", async () => {

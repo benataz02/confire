@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { canRead } from "@confire/db/sap-access";
+import { configSearch } from "@confire/ui/configurator/lines.ts";
 import { sectionSearch } from "@confire/ui/object-page/sectionParam.ts";
 import { useI18n } from "../../i18n.ts";
 import { localizedB1Feature } from "../../features/docs/localize.ts";
@@ -15,11 +16,7 @@ export const Route = createFileRoute("/$slug/Requests/$id")({
     if (!canRead(context.me.sap, "Quotations")) throw notFound();
   },
   // `?section`: the open tab (useSectionParam).
-  validateSearch: (s: Record<string, unknown>): { form?: string; config?: string; section?: string } => ({
-    ...sectionSearch(s),
-    ...(typeof s.form === "string" ? { form: s.form } : {}),
-    ...(typeof s.config === "string" ? { config: s.config } : {}),
-  }),
+  validateSearch: (s: Record<string, unknown>) => ({ ...sectionSearch(s), ...configSearch(s) }),
   component: RequestPage,
 });
 

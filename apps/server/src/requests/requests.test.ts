@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db, configModel, configuration, portalCompany, request } from "@confire/db";
-import { configureRequest, createRequest, deleteRequest, patchRequest } from "./requests.ts";
+import { createRequest, deleteRequest, patchRequest } from "./requests.ts";
+import { createDraft, loadModel, writableConfig } from "../configurator/config-project.ts";
 import { submit, type Actor } from "../lifecycle/lifecycle.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import { makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, TEST_MODEL } from "../../test/harness.ts";
@@ -20,11 +21,11 @@ const ITEM = { ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 200 };
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** A customer's new request, named: no request is saved or sent without its reference. */
-const newRequest = async (tenantId: string) => {
-  const { id } = await createRequest(tenantId, client);
-  await patchRequest(tenantId, id, client, { header: { NumAtCard: "PO-1" }, expectUpdatedAt: (await requestRow(id)).updatedAt });
-  return { id };
-};
+const NAMED = { header: { NumAtCard: "PO-1" }, lines: [] };
+const newRequest = (tenantId: string) => createRequest(tenantId, client, NAMED);
+/** The request form's Configure: a draft of the model, over `lines` or one new line. */
+const draft = async (tenantId: string, modelId: string, lines?: { ItemCode: string; Quantity: number }[], actor = client) =>
+  createDraft(tenantId, actor, await loadModel(tenantId, modelId), lines);
 
 afterAll(() => notificationsSettled());
 
@@ -34,18 +35,18 @@ describe("requests", () => {
     await db.insert(portalCompany).values({ tenantId, cardCode: "C1", cardName: "Acme", cardType: "cCustomer" });
     const agent = startMockAgent({ BusinessPartners: [{ CardCode: "C1", CardName: "Acme SAP", SalesPersonCode: 4 }] });
     await connectTenant(tenantId, agent);
-    const { id } = await createRequest(tenantId, client);
+    const { id } = await newRequest(tenantId);
     expect(await requestRow(id)).toMatchObject({ status: "private", cardCode: "C1", cardName: "Acme", salesPersonCode: 4 });
     expect((await requestRow(id)).header.DocDate).toBe(today());
     agent.stop();
-    const down = await requestRow((await createRequest(tenantId, client)).id);
+    const down = await requestRow((await newRequest(tenantId)).id);
     expect([down.cardCode, down.cardName, down.salesPersonCode]).toEqual(["C1", "Acme", null]);
   });
 
   test("staff make no request and edit none", async () => {
     const { tenantId } = await makeTenant();
     const staff: Actor = { userId: (await makeUser("member", tenantId)).userId, side: "internal" };
-    expect(await codeOf(createRequest(tenantId, staff))).toBe("FORBIDDEN");
+    expect(await codeOf(createRequest(tenantId, staff, NAMED))).toBe("FORBIDDEN");
     const { id } = await makeRequest(tenantId, { cardCode: "C1" });
     expect(await codeOf(patchRequest(tenantId, id, staff, { lines: [ITEM], expectUpdatedAt: (await requestRow(id)).updatedAt }))).toBe("FORBIDDEN");
   });
@@ -57,7 +58,7 @@ describe("requests", () => {
     const hung = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Promise<Response>(() => {}) });
     await connectTenant(tenantId, { url: hung.url.origin, company: { db: "SBODEMO" } } as MockAgent);
     const started = Date.now();
-    const r = await requestRow((await createRequest(tenantId, client)).id);
+    const r = await requestRow((await newRequest(tenantId)).id);
     expect(Date.now() - started).toBeLessThan(8_000);
     expect([r.cardName, r.salesPersonCode]).toEqual(["Acme", null]);
     hung.stop(true);
@@ -74,12 +75,15 @@ describe("requests", () => {
     expect(await requestRow(id)).toMatchObject({ header: { CardCode: "C1", NumAtCard: "PO-8812" }, lines: [{ ...ITEM, Lengh1: 12 }] });
   });
 
-  test("a request keeps its reference: a save without one is refused", async () => {
+  test("a request is stored by its first Save, named, with its lines; a save without a reference is refused", async () => {
     const { tenantId } = await makeTenant();
-    const { id } = await createRequest(tenantId, client);
-    let at = (await requestRow(id)).updatedAt;
-    expect(await codeOf(patchRequest(tenantId, id, client, { lines: [ITEM], expectUpdatedAt: at }))).toBe("BAD_REQUEST");
-    ({ updatedAt: at } = await patchRequest(tenantId, id, client, { header: { NumAtCard: "PO-1" }, lines: [ITEM], expectUpdatedAt: at }));
+    expect(await codeOf(createRequest(tenantId, client, { header: { NumAtCard: " " }, lines: [ITEM] }))).toBe("BAD_REQUEST");
+    // No configuration is a new request's yet: Configure comes after its first Save.
+    const tagged = { ...ITEM, U_CF_Config: crypto.randomUUID() };
+    expect(await codeOf(createRequest(tenantId, client, { header: { NumAtCard: "PO-1" }, lines: [tagged] }))).toBe("BAD_REQUEST");
+    const { id } = await createRequest(tenantId, client, { header: { NumAtCard: "PO-1", Comments: "Urgent" }, lines: [ITEM] });
+    expect(await requestRow(id)).toMatchObject({ status: "private", header: { CardCode: "C1", NumAtCard: "PO-1", Comments: "Urgent" }, lines: [ITEM] });
+    const at = (await requestRow(id)).updatedAt;
     expect(await codeOf(patchRequest(tenantId, id, client, { header: { NumAtCard: " " }, expectUpdatedAt: at }))).toBe("BAD_REQUEST");
   });
 
@@ -92,22 +96,19 @@ describe("requests", () => {
     expect((await requestRow(id)).header.Comments).toBe("one");
   });
 
-  test("Configure: a new line of a published model's item, then its quantity edited empties the calculation", async () => {
+  test("Configure makes a draft, the request's Save links it; its quantity edited empties the calculation", async () => {
     const { tenantId } = await makeTenant();
     const modelId = await testModel(tenantId);
-    const unpublished = await testModel(tenantId, false);
     const { id } = await newRequest(tenantId);
-    let at = (await requestRow(id)).updatedAt;
-    expect(await codeOf(configureRequest(tenantId, id, client, { expectUpdatedAt: at, modelId: unpublished }))).toBe("NOT_FOUND");
-    const r = await configureRequest(tenantId, id, client, { expectUpdatedAt: at, modelId });
-    const lines = (await requestRow(id)).lines;
-    expect(lines).toEqual([{ ItemCode: "CFG", Quantity: 1, U_CF_Config: r.configId }]);
+    const d = await draft(tenantId, modelId);
+    expect(d.line).toEqual({ ItemCode: "CFG", Quantity: 1 });
+    const line = { ...d.line, U_CF_Config: d.configId };
+    const { updatedAt } = await patchRequest(tenantId, id, client, { lines: [line], expectUpdatedAt: (await requestRow(id)).updatedAt });
     const [c] = await configsOf(id);
-    expect(c!.tables.lines).toEqual([{ ItemCode: "CFG", Quantity: 1 }]);
+    expect([c!.id, c!.cardCode, c!.tables.lines]).toEqual([d.configId, null, [{ ItemCode: "CFG", Quantity: 1 }]]);
     await db.update(configuration).set({ candidates: [{ assignment: {}, perBatch: [] }], calculatedAt: new Date() }).where(eq(configuration.id, c!.id));
 
-    at = r.updatedAt;
-    const u = await patchRequest(tenantId, id, client, { lines: [{ ...lines[0]!, Quantity: 3 }, ITEM], expectUpdatedAt: at });
+    const u = await patchRequest(tenantId, id, client, { lines: [{ ...line, Quantity: 3 }, ITEM], expectUpdatedAt: updatedAt });
     const [after] = await configsOf(id);
     expect(after!.tables.lines).toEqual([{ ItemCode: "CFG", Quantity: 3 }]);
     expect([after!.candidates, after!.calculatedAt]).toEqual([[], null]);
@@ -117,54 +118,58 @@ describe("requests", () => {
     expect(await configsOf(id)).toEqual([]);
   });
 
-  test("Configure joins lines of one model's item into one configuration; anything else is refused", async () => {
+  test("a new request's first Save links the drafts its lines name", async () => {
     const { tenantId } = await makeTenant();
-    await testModel(tenantId);
-    const { id } = await newRequest(tenantId);
-    let { updatedAt } = await patchRequest(tenantId, id, client, {
-      lines: [{ ItemCode: "CFG", Quantity: 2 }, ITEM, { ItemCode: "cfg", Quantity: 1 }], expectUpdatedAt: (await requestRow(id)).updatedAt,
+    const modelId = await testModel(tenantId);
+    // Lines of the model's item configured together: two lines price by multipliers, seeded from the model's defaults.
+    const lines = [{ ItemCode: "CFG", Quantity: 2 }, { ItemCode: "cfg", Quantity: 1 }];
+    expect(await codeOf(draft(tenantId, modelId, [lines[0]!, ITEM]))).toBe("BAD_REQUEST");
+    const d = await draft(tenantId, modelId, lines);
+    const { id } = await createRequest(tenantId, client, {
+      header: { NumAtCard: "PO-1" }, lines: [{ ...lines[0]!, U_CF_Config: d.configId }, ITEM, { ...lines[1]!, U_CF_Config: d.configId }],
     });
-    expect(await codeOf(configureRequest(tenantId, id, client, { expectUpdatedAt: updatedAt, lines: [0, 1] }))).toBe("BAD_REQUEST");
-    const r = await configureRequest(tenantId, id, client, { expectUpdatedAt: updatedAt, lines: [0, 2] });
     const [c] = await configsOf(id);
-    expect(c!.tables.lines).toEqual([{ ItemCode: "CFG", Quantity: 2 }, { ItemCode: "cfg", Quantity: 1 }]);
-    // two lines: the extras are multipliers, seeded from the model's defaults
-    expect(c!.batches).toEqual([100, 500]);
-    updatedAt = r.updatedAt;
-    const lines = (await requestRow(id)).lines;
-    expect(lines.map((l) => l.U_CF_Config ?? null)).toEqual([r.configId, null, r.configId]);
+    expect([c!.id, c!.batches, c!.tables.lines]).toEqual([d.configId, [100, 500], lines]);
   });
 
-  test("a customer cannot name another quotation's or staff's configuration, nor move a configured line off its item", async () => {
+  test("a customer names only its own drafts and its request's configurations, each on its item", async () => {
     const { tenantId } = await makeTenant();
     const modelId = await testModel(tenantId);
     const { id } = await newRequest(tenantId);
     const other = await makeQuotation(tenantId, { b1DocEntry: 7 });
     const { configId: foreign } = await makeConfiguration(tenantId, modelId, { quotationId: other.id });
-    const { configId: loose } = await makeConfiguration(tenantId, modelId);
+    const { configId: staffs } = await makeConfiguration(tenantId, modelId);
+    const colleague = await draft(tenantId, modelId, undefined, { ...client, userId: "c2" });
+    const stranger = await draft(tenantId, modelId, undefined, { userId: "c3", side: "external", cardCode: "C2" });
     const at = (await requestRow(id)).updatedAt;
-    for (const c of [foreign, loose])
+    for (const c of [foreign, staffs, colleague.configId, stranger.configId])
       expect(await codeOf(patchRequest(tenantId, id, client, { lines: [{ ItemCode: "CFG", Quantity: 1, U_CF_Config: c }], expectUpdatedAt: at }))).toBe("BAD_REQUEST");
-    const r = await configureRequest(tenantId, id, client, { expectUpdatedAt: at, modelId });
-    expect(await codeOf(patchRequest(tenantId, id, client, { lines: [{ ...ITEM, U_CF_Config: r.configId }], expectUpdatedAt: r.updatedAt }))).toBe("BAD_REQUEST");
+    const d = await draft(tenantId, modelId);
+    expect(await codeOf(patchRequest(tenantId, id, client, { lines: [{ ...ITEM, U_CF_Config: d.configId }], expectUpdatedAt: at }))).toBe("BAD_REQUEST");
+    // A draft is its seat's alone: staff and a colleague never write it.
+    const staff: Actor = { userId: (await makeUser("member", tenantId)).userId, side: "internal" };
+    expect(await codeOf(writableConfig(tenantId, d.configId, staff))).toBe("NOT_FOUND");
+    expect(await codeOf(writableConfig(tenantId, d.configId, { ...client, userId: "c2" }))).toBe("NOT_FOUND");
+    expect(await codeOf(writableConfig(tenantId, d.configId, client))).toBe("OK");
   });
 
   test("whose turn it is: the customer nothing once submitted, and no delete", async () => {
     const { tenantId } = await makeTenant();
     const modelId = await testModel(tenantId);
     const { id } = await newRequest(tenantId);
-    const r = await configureRequest(tenantId, id, client, { expectUpdatedAt: (await requestRow(id)).updatedAt, modelId });
-    await submit(tenantId, id, client, { expectUpdatedAt: r.updatedAt });
-    expect(await codeOf(configureRequest(tenantId, id, client, { expectUpdatedAt: (await requestRow(id)).updatedAt, modelId }))).toBe("CONFLICT");
+    await submit(tenantId, id, client, { expectUpdatedAt: (await requestRow(id)).updatedAt });
+    const d = await draft(tenantId, modelId);
+    const lines = [{ ...d.line, U_CF_Config: d.configId }];
+    expect(await codeOf(patchRequest(tenantId, id, client, { lines, expectUpdatedAt: (await requestRow(id)).updatedAt }))).toBe("CONFLICT");
     expect(await codeOf(deleteRequest(tenantId, id, client))).toBe("CONFLICT");
   });
 
   test("a private request goes with its configurations", async () => {
     const { tenantId } = await makeTenant();
     const modelId = await testModel(tenantId);
-    const { id } = await newRequest(tenantId);
-    const { configId } = await configureRequest(tenantId, id, client, { expectUpdatedAt: (await requestRow(id)).updatedAt, modelId });
+    const d = await draft(tenantId, modelId);
+    const { id } = await createRequest(tenantId, client, { header: { NumAtCard: "PO-1" }, lines: [{ ...d.line, U_CF_Config: d.configId }] });
     await deleteRequest(tenantId, id, client);
-    expect(await db.select().from(configuration).where(eq(configuration.id, configId))).toEqual([]);
+    expect(await db.select().from(configuration).where(eq(configuration.id, d.configId))).toEqual([]);
   });
 });

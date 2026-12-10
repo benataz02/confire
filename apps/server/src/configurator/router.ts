@@ -1,24 +1,22 @@
 import { ORPCError } from "@orpc/server";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { canWrite, db, configModel, configuration, DocLineZ, request } from "@confire/db";
 import { staffAccessOf } from "../access/sap-access.ts";
-import { engineBatches, engineRows, seedExtras } from "@confire/db/draft-lines";
-import { agentRequester, DirectTransport } from "@confire/b1";
+import { engineRows } from "@confire/db/draft-lines";
 import { EntriesZ, historyFields, historyKey, LINES, referencedTables, type Entries, type Val } from "@confire/config-engine";
 import { configuratorProcedure, requireSap } from "../orpc/base.ts";
 import { queryRowOf } from "./lookups.ts";
 import { ensureFresh, rowCache } from "../masterdata/masterdata-sync.ts";
 import { scoreRows } from "./similarity.ts";
 import {
-  configVisible, keepsCandidates, linesOf, linesPatch, loadModel, masterdataRows, notConfigurable, QueryPageZ, queryTablePage,
-  calculateProject, ownedBy, writableConfig, writeConfig, type EditBuffer,
+  configVisible, createDraft, keepsCandidates, linesOf, linesPatch, loadModel, masterdataRows, notConfigurable, QueryPageZ,
+  queryTablePage, calculateProject, ownedBy, writableConfig, writeConfig, type EditBuffer,
 } from "./config-project.ts";
 import { PatchZ, SourcesZ, patchColumns, patchProblems, touchesEngine, writtenOf, type InputPatch } from "./config-patch.ts";
 import { configView } from "./config-view.ts";
 import { dbNow, lockRequest, type Actor } from "../lifecycle/lifecycle.ts";
-import { agentTarget } from "../sap/b1.ts";
 import { t } from "../platform/i18n/index.ts";
 // A configuration, as staff work it (spec 2026-12-07-configure-lines-design.md §5.4): one model's run over some
 // quotation lines on its quote item. Made from the create form before its quotation exists (`create`), its lines
@@ -37,23 +35,6 @@ const staff = (userId: string): Actor => ({ userId, side: "internal" });
 /** A configuration prices quotation lines: Read on SAP's Quotations, as every quotations procedure
  *  (sap-access.ts: Confire is the only fence), its writes included; posting checks Write (quotations/post.ts). */
 const blockProcedure = configuratorProcedure.use(requireSap("read").adaptInput(() => "Quotations"));
-
-/** An unposted configuration is kept 7 days, then swept when another is made.
- *  shortcut: no job runner; a scheduled sweep if the table grows. */
-const UNPOSTED_DAYS = 7;
-const ITEM_NAME_TIMEOUT_MS = 4_000;
-
-/** The item's SAP name for a new line, or none when SAP is slow or down: the line is still made. */
-async function itemNameOf(tenantId: string, itemCode: string): Promise<string | undefined> {
-  try {
-    const a = await agentTarget(tenantId);
-    const b1 = new DirectTransport(agentRequester({ ...a, timeoutMs: ITEM_NAME_TIMEOUT_MS }, "b1"), a.companyDb ?? null);
-    const it = (await b1.readEntity("Items", itemCode, { select: ["ItemName"] })).data as { ItemName?: unknown };
-    return typeof it.ItemName === "string" ? it.ItemName : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 // Similarity help: rank cached historic rows against the live (unsaved) entries. `values` are
 // the row's mapped param values, coerced to each param's type — what the Copy button applies.
@@ -224,22 +205,8 @@ export const configsRouter = {
       lines: LinesZ.optional().describe("The quotation lines to configure together, all on the model's quote item"),
     }))
     .handler(async ({ input, context }) => {
-      const model = await loadModel(context.tenantId, input.modelId);
-      const quoteItem = model.definition.pricing.quoteItemCode;
-      const off = notConfigurable(model.definition, input.lines ?? []);
-      if (off.length) throw new ORPCError("BAD_REQUEST", { message: t("CONFIGURE_NOT_CONFIGURABLE", off.join(", "), quoteItem) });
-      const name = input.lines ? undefined : await itemNameOf(context.tenantId, quoteItem);
-      const line = { ItemCode: quoteItem, Quantity: 1, ...(name ? { ItemDescription: name } : {}) };
-      const rows = engineRows(input.lines ?? [line]);
-      const [row] = await db.transaction(async (tx) => {
-        await tx.delete(configuration).where(and(eq(configuration.tenantId, context.tenantId), isNull(configuration.quotationId),
-          isNull(configuration.requestId), lt(configuration.updatedAt, sql`now() - make_interval(days => ${UNPOSTED_DAYS})`)));
-        return tx.insert(configuration).values({
-          tenantId: context.tenantId, modelId: model.id, name: model.name, createdBy: context.userId,
-          tables: { [LINES]: rows }, batches: seedExtras(model.definition.batchDefaults, engineBatches(rows, [])[0]!),
-        }).returning({ id: configuration.id });
-      });
-      return { configId: row!.id, line, ...(await fullView(context.tenantId, row!.id, context.userId)) };
+      const d = await createDraft(context.tenantId, staff(context.userId), await loadModel(context.tenantId, input.modelId), input.lines);
+      return { ...d, ...(await fullView(context.tenantId, d.configId, context.userId)) };
     }),
 
   get: blockProcedure

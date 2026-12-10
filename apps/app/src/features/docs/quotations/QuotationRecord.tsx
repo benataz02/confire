@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { engineRows, movedOn, regularOf } from "@confire/db/draft-lines";
@@ -10,33 +10,37 @@ import { sectionTables } from "@confire/ui/views/metadata.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { EntityConstraints } from "@confire/ui/views/metadata.ts";
+import { ConfigOverlay, Configure, useConfigOverlay } from "@confire/ui/configurator/Configure.tsx";
+import { configIds, dropForm, loadForm, saveForm } from "@confire/ui/configurator/lines.ts";
 import type { EntityFeature, Row } from "@confire/ui/types.ts";
 import { client, meQuery, orpc } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
 import { b1Label, useCodeNames } from "../localize.ts";
 import { quotationsFeature } from "./quotations.tsx";
-import { Configure, linesOf, usePricedLines, type EditPricing } from "./QuotationCreate.tsx";
-import { configIds, dropForm, isEdit, loadForm, saveForm, trimLines, type StoredEdit } from "./form.ts";
+import { ConfigProcessPage, linesOf, STAFF_CONFIGURE, usePricedLines, type EditPricing } from "./QuotationCreate.tsx";
+import { isEdit, trimLines, type StoredEdit } from "./form.ts";
+import { quotationName } from "./name.ts";
 
 // A posted quotation (document-lines-edit spec §6.3): the quotation form on the SAP document. Display, then Edit opens
 // its header and lines — a configured line's cells as in create, Configure on the grid's toolbar — and Save writes
 // SAP through `quotations.update` (post.ts, the one writer of SAP quotations) under the ETag read with it. A line
 // that moved on to another document is locked (documents.tsx's rule), and a configuration with one is frozen: never
-// sent its lines, never re-priced, never configured. Configure keeps the edit in session storage (`?form=<key>`): the
-// form, the record it started from, that record's ETag and each configuration's first price, so the edit resumes on
-// return as it was left.
+// sent its lines, never re-priced, never configured. Configure draws the configurator over the form (Configure.tsx,
+// `?config=<id>`), the edit kept in session storage (`?form=<key>`) for a reload: the form, the record it started from,
+// that record's ETag and each configuration's first price, so the edit resumes as it was left.
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
-export function QuotationRecord({ routeKey, form }: { routeKey: string; form?: unknown }) {
+export function QuotationRecord({ routeKey, form, config }: { routeKey: string; form?: unknown; config?: unknown }) {
   const i18n = useI18n();
   const ui = useUiI18n();
   const text = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a);
   const feature = useMemo(() => quotationsFeature(text, (k) => ui.getText(k)), [i18n, ui]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Read as the record opens (a reload): the URL's `form` comes and goes with the configurator over the form.
   const stored = useMemo(() => {
     const r = str(form) ? loadForm(str(form)!) : null;
     return isEdit(r) && String(r.docEntry) === routeKey ? r : null;
-  }, [form, routeKey]);
+  }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = useDetailView({ entity: "Quotations", routeKey, route: "/Quotations", recordNavigation: true });
   const constraints = useCodeNames(feature, d.constraints);
 
@@ -44,14 +48,16 @@ export function QuotationRecord({ routeKey, form }: { routeKey: string; form?: u
   if (d.error || !constraints || !d.row) return <PageError error={d.error ?? new Error(text("ADMIN_NOT_FOUND"))} />;
   // A stored edit is a form of its own: Save or Cancel drops it, and the page starts again from SAP's record.
   return (
-    <RecordForm key={stored ? str(form) : "sap"} feature={feature} constraints={constraints} row={d.row} etag={d.etag}
-      navigation={stored ? undefined : d.navigation} stored={stored} formKey={str(form)} />
+    <RecordForm key={stored ? "stored" : "sap"} feature={feature} constraints={constraints} row={d.row} etag={d.etag}
+      navigation={stored ? undefined : d.navigation} stored={stored} formKey={stored ? str(form) : undefined} config={str(config)} />
   );
 }
 
-function RecordForm({ feature, constraints, row, etag: readEtag, navigation, stored, formKey: storedKey }: {
+function RecordForm({ feature, constraints, row, etag: readEtag, navigation, stored, formKey: storedKey, config }: {
   feature: EntityFeature; constraints: EntityConstraints; row: Row; etag: string | null;
   navigation: ReturnType<typeof useDetailView>["navigation"]; stored: (StoredEdit & Row) | null; formKey?: string;
+  /** the configuration open over the form */
+  config?: string;
 }) {
   const i18n = useI18n();
   const ui = useUiI18n();
@@ -96,15 +102,14 @@ function RecordForm({ feature, constraints, row, etag: readEtag, navigation, sto
     void navigate({ to: "/$slug/$entity/$key", params: { entity: "Quotations", key: String(docEntry) }, search: {}, replace: true, ignoreBlocker: true });
   }, [record.isEditMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** The configurator, the edit kept for the way back. `next`: the record as just changed (state lands later). */
-  const open = (configId: string, next: Row = record.formData) => {
-    // Its first price not read yet: whatever the configurator saves is a change, priced on return.
-    if (lineBase.has(configId) && !(configId in priced.current)) priced.current[configId] = "";
+  const overlay = useConfigOverlay({ formKey, config, formData: record.formData, store: (next) => {
     const kept: StoredEdit = { docEntry, docNum: row.DocNum, etag: etag ?? "", form: next, baseline: record.baseline ?? data, priced: priced.current };
     saveForm(formKey, kept);
-    // ponytail: the configurator's Save stores the configuration before this quotation's Save (spec §6.7, decision 5):
-    // a Cancel here leaves SAP's old lines beside the new inputs, brought back together by the next edit of the quotation.
-    void navigate({ to: "/$slug/configurations/$cid", params: { cid: configId }, search: { form: formKey }, ignoreBlocker: true });
+  } });
+  const open: typeof overlay.open = (configId, next, from) => {
+    // Its first price not read yet: whatever the configurator saves is a change, priced on return.
+    if (lineBase.has(configId) && !(configId in priced.current)) priced.current[configId] = "";
+    overlay.open(configId, next, from);
   };
   /** A line that moved on, or a frozen configuration, is SAP's history: not configured. */
   const isFrozen = (positions: number[], configId?: string) => {
@@ -113,12 +118,19 @@ function RecordForm({ feature, constraints, row, etag: readEtag, navigation, sto
     return (!!configId && frozen.has(configId)) || positions.some((p) => locked(lines[p]));
   };
 
+  // ponytail: the configurator's Save stores the configuration before this quotation's Save (spec §6.7, decision 5):
+  // a Cancel here leaves SAP's old lines beside the new inputs, brought back together by the next edit of the quotation.
+  const back = { text: quotationName(text, { DocNum: row.DocNum }), to: `/Quotations/${docEntry}`, onPress: overlay.close };
   return (
+    <ConfigOverlay config={config} page={(id) => (
+      <Suspense fallback={<ObjectPageSkeleton />}><ConfigProcessPage id={id} back={back} /></Suspense>
+    )}>
     <ObjectPage record={record} entity="Quotations" sections={feature.detail.sections} header={feature.detail.header}
       sectionTemplates={feature.detail.templates?.sectionTemplates}
       editDisabled={!etag} navigation={navigation} noMessages={!record.isEditMode}
       tableActions={configurator && record.isEditMode
-        ? { lines: (sel) => <Configure sel={sel} record={record} open={open} frozen={isFrozen} /> } : undefined}
+        ? { lines: (sel) => <Configure sel={sel} record={record} linesKey="DocumentLines" api={STAFF_CONFIGURE} open={open} frozen={isFrozen} /> } : undefined}
       breadcrumbs={[{ text: b1Label("Quotations", text), to: "/Quotations" }]} />
+    </ConfigOverlay>
   );
 }

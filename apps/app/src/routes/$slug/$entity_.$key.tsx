@@ -39,9 +39,9 @@ export const Route = createFileRoute("/$slug/$entity_/$key")({
 
 function RecordPage() {
   const { entity, key } = Route.useParams();
-  // `?form`: a quotation's edit kept while the configurator was open (QuotationRecord).
-  const { form } = Route.useSearch() as { form?: unknown };
-  return entity === "Quotations" ? <QuotationRecord routeKey={key} form={form} /> : <EntityRecord />;
+  // `?form`, `?config`: a quotation's edit, kept while the configurator is open over it (QuotationRecord).
+  const { form, config } = Route.useSearch() as { form?: unknown; config?: unknown };
+  return entity === "Quotations" ? <QuotationRecord routeKey={key} form={form} config={config} /> : <EntityRecord />;
 }
 
 function EntityRecord() {

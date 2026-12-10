@@ -1,10 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Bar, Button, Dialog, List, ListItemStandard, MessageStrip, ToolbarButton, type ToolbarButtonDomRef,
-} from "@ui5/webcomponents-react";
-import { createPortal } from "react-dom";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ToolbarButton } from "@ui5/webcomponents-react";
 import type { DocLine } from "@confire/db/schema";
 import { engineRows, pickOf, priceLines, regularOf } from "@confire/db/draft-lines";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
@@ -16,7 +13,8 @@ import { errorBox } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import { withMail } from "@confire/ui/feedback/mailToast.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
-import type { Selection } from "@confire/ui/list-report/Grid.tsx";
+import { ConfigOverlay, Configure, useConfigOverlay, type ConfigureApi } from "@confire/ui/configurator/Configure.tsx";
+import { configIds, dropForm, loadForm, saveForm, staleConfigs } from "@confire/ui/configurator/lines.ts";
 import type { EntityFeature, Row } from "@confire/ui/types.ts";
 import { client, meQuery, orpc } from "../../../orpc.ts";
 import { useI18n } from "../../../i18n.ts";
@@ -24,15 +22,15 @@ import { useNotifyClient } from "../../../shell/NotifyClient.tsx";
 import { b1Label, useCodeNames } from "../localize.ts";
 import { useDeclineRequest } from "../../requests/requests.tsx";
 import { quotationsFeature, RequestComposer } from "./quotations.tsx";
-import { configIds, configureTarget, dropForm, formRoute, loadForm, saveForm, staleConfigs, tagLines } from "./form.ts";
+import { formRoute } from "./form.ts";
 
 // New quotation (configure-lines spec §5.2–§5.4, §5.6): SAP's create form for Quotations, held in the browser until
 // Save posts it (`quotations.post`, its key the command id). Its lines grid is documents.tsx's; Configure, on its
 // toolbar, configures the lines picked. Each configured line's price is its configuration's (`priceLines` over the
 // configuration's view): whenever the form's lines differ from a configuration's copy, it is sent them first
-// (`configs.calculate`), one call in flight per configuration. The configurator is a page of its own: opening it
-// keeps the form in session storage (`?form=<key>`). Opened from here, it is drawn over the form (`&config=<id>`), which
-// stays mounted beneath it: back on the form, only what the configuration changed (its lines' prices) moves.
+// (`configs.calculate`), one call in flight per configuration. The configurator is drawn over the form (Configure.tsx,
+// `&config=<id>`), the form kept in session storage under its key (`?form=<key>`, also the post's command id): back on
+// the form, only what the configuration changed (its lines' prices) moves.
 //
 // Seeded, first match: the stored form (`?form`), a portal customer's request (`/Requests/<id>`, its `request`), a
 // SAP quotation to duplicate (`?duplicate`), else the create defaults with `?CardCode` (a CRM deal's, with `?deal`).
@@ -40,10 +38,13 @@ import { configIds, configureTarget, dropForm, formRoute, loadForm, saveForm, st
 export type CreateSearch = { form?: unknown; request?: unknown; duplicate?: unknown; CardCode?: unknown; deal?: unknown; config?: unknown };
 
 // The configurator's own chunk (its route's), loaded on the first Configure.
-const ConfigProcessPage = lazy(() => import("../../configurator/ConfigProcessPage.tsx").then((m) => ({ default: m.ConfigProcessPage })));
-// The form and the configurator over it share one cell; the form stays laid out (its scroll, its grid) while hidden.
-const STACK: CSSProperties = { display: "grid", height: "100%" };
-const LAYER: CSSProperties = { gridArea: "1 / 1", minWidth: 0, minHeight: 0 };
+export const ConfigProcessPage = lazy(() => import("../../configurator/ConfigProcessPage.tsx").then((m) => ({ default: m.ConfigProcessPage })));
+/** Configure's procedures, staff's. */
+export const STAFF_CONFIGURE: ConfigureApi = {
+  models: () => client.configs.models(),
+  create: (i) => client.configs.create(i),
+  calculate: (i) => client.configs.calculate(i),
+};
 
 const HEADER_KEYS = ["CardCode", "CardName", "DocDate", "DocDueDate", "Comments", "SalesPersonCode", "DocCurrency", "NumAtCard"];
 // A customer's request is quoted to the company that drafted it (post.ts refuses another CardCode).
@@ -120,7 +121,6 @@ function CreateForm({ formKey, feature, constraints, seed, config }: {
   const text = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a);
   const qc = useQueryClient();
   const navigate = useNavigate({ from: "/$slug" });
-  const router = useRouter();
   const notifyClient = useNotifyClient("Quotations");
   const me = useQuery(meQuery).data;
   const configurator = !!me?.license?.configurator;
@@ -157,33 +157,13 @@ function CreateForm({ formKey, feature, constraints, seed, config }: {
     detail: u.candidates > 1 ? text("QUOTATION_PICK_DESIGN", u.candidates) : text("QUOTATION_NOT_PRICED"),
   }));
 
-  // Opened from this page: the way back is Back, so Save there leaves no configurator ahead in the history. The
-  // control that opened it gets focus back.
-  const openedHere = useRef(false);
-  const opener = useRef<HTMLElement | null>(null);
-  /** The configurator over the form, the form also kept for a reload. `next`: the record as just changed (state lands
-   *  later); `from`: the control that opened it. */
-  const open = (configId: string, next: Row = record.formData, from?: HTMLElement | null) => {
-    saveForm(formKey, next);
-    openedHere.current = true;
-    opener.current = from ?? null;
-    const r = formRoute(formKey, next);
-    void navigate({ to: `/$slug${r.to}`, hash: r.hash, search: (prev: Record<string, unknown>) => ({ ...prev, form: formKey, config: configId }), ignoreBlocker: true });
-  };
-  const close = () => {
-    if (openedHere.current) return router.history.back();
-    const r = formRoute(formKey, record.formData);
-    void navigate({ to: `/$slug${r.to}`, hash: r.hash, search: (prev: Record<string, unknown>) => ({ ...prev, config: undefined }), replace: true, ignoreBlocker: true });
-  };
-  useEffect(() => {
-    if (config || !opener.current) return;
-    opener.current.focus();
-    opener.current = null;
-  }, [config]);
+  const overlay = useConfigOverlay({ formKey, config, formData: record.formData, store: (next) => saveForm(formKey, next) });
+  const back = { text: requestId ? text("NAV_REQUESTS") : text("ADMIN_NEW_QUOTATION"), ...formRoute(formKey, record.formData), onPress: overlay.close };
 
   return (
-    <div style={STACK}>
-    <div style={{ ...LAYER, ...(config ? { visibility: "hidden" } : {}) }} inert={!!config}>
+    <ConfigOverlay config={config} page={(id) => (
+      <Suspense fallback={<ObjectPageSkeleton />}><ConfigProcessPage id={id} back={back} /></Suspense>
+    )}>
     <ObjectPage record={record} entity="Quotations" sections={feature.detail.sections}
       // A request's conversation and the quotation made from it: tabs, the timeline first, its comment box the footer
       // there (Save to SAP is the quotation's); the quotation's SAP user-defined fields (useObjectRecord's auto `udf`
@@ -205,19 +185,13 @@ function CreateForm({ formKey, feature, constraints, seed, config }: {
         ) : null,
       }}
       sectionTemplates={feature.detail.templates?.sectionTemplates}
-      tableActions={configurator ? { lines: (sel) => <Configure sel={sel} record={record} open={open} /> } : undefined}
+      tableActions={configurator ? {
+        lines: (sel) => <Configure sel={sel} record={record} linesKey="DocumentLines" api={STAFF_CONFIGURE} open={overlay.open} />,
+      } : undefined}
       messages={messages}
       createLabel={text("QUOTATION_SAVE")} createControls={requestId ? undefined : notifyClient.control}
       breadcrumbs={[requestId ? { text: text("NAV_REQUESTS"), to: "/Requests" } : { text: b1Label("Quotations", text), to: "/Quotations" }]} />
-    </div>
-    {config ? (
-      <div style={LAYER}>
-        <Suspense fallback={<ObjectPageSkeleton />}>
-          <ConfigProcessPage key={config} id={config} form={formKey} onBack={close} />
-        </Suspense>
-      </div>
-    ) : null}
-    </div>
+    </ConfigOverlay>
   );
 }
 
@@ -293,73 +267,4 @@ export function usePricedLines(record: ObjectRecord, edit?: EditPricing): { line
     const p = l.U_CF_Config && l.LineType !== "dlt_Alternative" ? byId.get(l.U_CF_Config)?.priced : undefined;
     return p && pickOf(p) === null ? [{ line: i + 1, candidates: p.candidates.length }] : [];
   });
-}
-
-/** Configure on the lines grid's toolbar (§5.3). `frozen`: in a posted quotation's edit, whether lines (positions)
- *  or a configuration may not be configured (a line that moved on, a configuration with one). */
-export function Configure({ sel, record, open, frozen }: {
-  sel: Selection; record: ObjectRecord; open: (configId: string, next?: Row, from?: HTMLElement | null) => void;
-  frozen?: (positions: number[], configId?: string) => boolean;
-}) {
-  const i18n = useI18n();
-  const text = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a);
-  const models = useQuery(orpc.configs.models.queryOptions()).data ?? [];
-  const [picking, setPicking] = useState(false);
-  // What focus goes back to when the configurator closes: the model dialog has taken it by then.
-  const button = useRef<ToolbarButtonDomRef>(null);
-  const failed = (e: Error) => void errorBox({ title: text("QUOTATION_CONFIGURE"), message: e.message });
-  const create = useMutation(orpc.configs.create.mutationOptions({ onError: failed }));
-  const calculate = useMutation(orpc.configs.calculate.mutationOptions({ onError: failed }));
-  const lines = linesOf(record.formData);
-  const busy = create.isPending || calculate.isPending;
-  /** The form with these lines, kept for the configurator and put on the page. */
-  const withLines = (next: DocLine[]) => {
-    const r = { ...record.formData, DocumentLines: next };
-    record.update((x) => ({ ...x, DocumentLines: next }));
-    return r;
-  };
-
-  const run = async () => {
-    const picked = sel.rows.map((r) => r["#i"] as number).sort((a, b) => a - b);
-    const t = configureTarget(lines, picked, models);
-    if (frozen?.(picked, "configId" in t ? t.configId : undefined))
-      return void errorBox({ title: text("QUOTATION_CONFIGURE"), message: text("QUOTATION_CONFIG_FROZEN") });
-    switch (t.kind) {
-      case "pick": return setPicking(true);
-      case "open": return open(t.configId, undefined, button.current);
-      case "refused": return void errorBox({ title: text("QUOTATION_CONFIGURE"), message: text(t.reason) });
-      case "join": {
-        const next = tagLines(lines, t.positions, t.configId);
-        await calculate.mutateAsync({ id: t.configId, lines: regularOf(next, t.configId) });
-        sel.clear();
-        return open(t.configId, withLines(next), button.current);
-      }
-      case "new": {
-        const c = await create.mutateAsync({ modelId: t.modelId, lines: t.positions.map((p) => lines[p]!) });
-        sel.clear();
-        return open(c.configId, withLines(tagLines(lines, t.positions, c.configId)), button.current);
-      }
-    }
-  };
-
-  return (
-    <>
-      <ToolbarButton ref={button} design="Transparent" icon="settings" disabled={busy} onClick={() => void run().catch(() => {})} text={text("QUOTATION_CONFIGURE")} />
-      {/* On the body: the button sits in the grid's Toolbar, which takes toolbar items only. */}
-      {picking ? createPortal(
-        <Dialog open headerText={text("QUOTATION_CONFIGURE_PICK")} onClose={() => setPicking(false)} style={{ width: "30rem" }}
-          footer={<Bar design="Footer" endContent={<Button design="Transparent" onClick={() => setPicking(false)}>{text("QUOTATION_CANCEL")}</Button>} />}>
-          {models.length === 0 ? <MessageStrip design="Information" hideCloseButton>{text("QUOTATION_NO_MODELS")}</MessageStrip> : (
-            <List onItemClick={(e) => {
-              const id = (e.detail.item as HTMLElement).dataset.id;
-              setPicking(false);
-              if (id) void create.mutateAsync({ modelId: id }).then((c) =>
-                open(c.configId, withLines([...linesOf(record.formData), { ...c.line, U_CF_Config: c.configId }]), button.current));
-            }}>
-              {models.map((m) => <ListItemStandard key={m.id} data-id={m.id} description={m.name}>{m.quoteItemCode}</ListItemStandard>)}
-            </List>
-          )}
-        </Dialog>, document.body) : null}
-    </>
-  );
 }

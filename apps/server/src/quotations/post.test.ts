@@ -43,10 +43,10 @@ async function setup(def: ModelDef = TEST_MODEL) {
   const owner = await makeUser("owner", t.tenantId);
   const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "Cable", definition: def }).returning();
   /** A calculated configuration with no quotation over one CFG line of `quantity`, extras `batches`. */
-  const configured = async (quantity: number, batches: number[] = [], o: { quotationId?: string; requestId?: string; entries?: Record<string, string> } = {}) => {
+  const configured = async (quantity: number, batches: number[] = [], o: { quotationId?: string; requestId?: string; cardCode?: string; entries?: Record<string, string> } = {}) => {
     const { configId } = await makeConfiguration(t.tenantId, model!.id, {
       batches, entries: o.entries ?? { material: "steel" }, lines: [{ ItemCode: "CFG", Quantity: quantity }],
-      quotationId: o.quotationId, requestId: o.requestId,
+      quotationId: o.quotationId, requestId: o.requestId, cardCode: o.cardCode,
     });
     await calculateProject(t.tenantId, configId);
     return configId;
@@ -172,14 +172,17 @@ describe("posting the create form", () => {
     const c = await s.configured(5, [], { requestId: r.id });
     const lines = [{ ItemCode: "CFG", Quantity: 5, U_CF_Config: c }];
     expect(await failure(s.post(lines, { requestId: r.id, header: { CardCode: "C2" } }))).toMatch(/^BAD_REQUEST/);
-    // staff's own configuration is not the request's, nor the request's theirs
-    const loose = await s.configured(5);
-    expect(await failure(s.post([{ ItemCode: "CFG", Quantity: 5, U_CF_Config: loose }], { requestId: r.id }))).toMatch(/^BAD_REQUEST: Line 1/);
+    // A customer's draft is never staff's to post, nor the request's configuration a staff quotation's
+    const theirs = await s.configured(5, [], { cardCode: "C1" });
+    expect(await failure(s.post([{ ItemCode: "CFG", Quantity: 5, U_CF_Config: theirs }], { requestId: r.id }))).toMatch(/^BAD_REQUEST: Line 1/);
     expect(await failure(s.post(lines))).toMatch(/^BAD_REQUEST: Line 1/);
-    const posted = await s.post(lines, { requestId: r.id });
+    // Configured while posting it: staff's draft goes with the request's configurations.
+    const mine = await s.configured(2);
+    const posted = await s.post([...lines, { ItemCode: "CFG", Quantity: 2, U_CF_Config: mine }], { requestId: r.id });
     expect(await s.row(posted.id)).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry, fromPortal: true });
     expect(await db.select().from(request).where(eq(request.id, r.id))).toEqual([]);
     expect(await s.config(c)).toMatchObject({ quotationId: posted.id, requestId: null });
+    expect(await s.config(mine)).toMatchObject({ quotationId: posted.id, requestId: null });
     // Posted once: a second post of it finds no request.
     expect(await failure(s.post(lines, { requestId: r.id }))).toMatch(/^NOT_FOUND/);
   });

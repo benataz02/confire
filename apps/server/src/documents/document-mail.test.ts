@@ -86,11 +86,10 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   /** A customer's request with a configured line, sent from the portal and posted by staff: the quotation's id and
    *  the post. */
   const quoted = async (notify?: boolean) => {
-    const { id } = await call(portalRouter.requests.create, undefined, client);
-    const at = async () => new Date((await call(portalRouter.requests.get, { id }, client)).updatedAt);
-    await call(portalRouter.requests.patch, { id, header: { NumAtCard: "PO-1" }, expectUpdatedAt: await at() }, client);
-    const { configId } = await call(portalRouter.requests.configure, { id, expectUpdatedAt: await at(), modelId: model!.id }, client);
+    const { configId, line } = await call(portalRouter.blocks.create, { modelId: model!.id }, client);
     await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" } }, client);
+    const { id } = await call(portalRouter.requests.create, { header: { NumAtCard: "PO-1" }, lines: [{ ...line, U_CF_Config: configId }] }, client);
+    const at = async () => new Date((await call(portalRouter.requests.get, { id }, client)).updatedAt);
     await call(portalRouter.requests.submit, { id, expectUpdatedAt: await at() }, client);
     const posted = await post(id, notify);
     return { id: posted.id, configId, posted };

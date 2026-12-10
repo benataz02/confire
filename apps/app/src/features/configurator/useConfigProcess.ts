@@ -37,8 +37,6 @@ export function useConfigProcess(id: string) {
   const selection = queue.picks ?? asSels(view?.selection.pick ?? null, view?.batches ?? []);
   return {
     q, view, queue, refetch, edit,
-    /** Edit: from the configuration as stored now (its version, which Save checks). */
-    startEdit: () => { if (q.data) edit.start(new Date(q.data.project.updatedAt).toISOString()); },
     /** the project as the user sees it: their pending edit over the last answer */
     project: view ? overlay(view.project, queue.pending) : undefined,
     form: view ? overlayForm(view.form, queue.pending) : undefined,

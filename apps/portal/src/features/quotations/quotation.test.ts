@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mayDraft, patchInput, quotationTitle, requestTitle, rightsOf } from "./quotation.ts";
+import { createInput, mayDraft, patchInput, quotationTitle, requestTitle, rightsOf } from "./quotation.ts";
 
 const draft = { canEdit: true, canSubmit: true, canWithdraw: false };
 const quoted = { moves: ["accepted", "declined"] };
@@ -31,6 +31,12 @@ test("Save sends what changed, guarded by the read the edits began on", () => {
   expect(patchInput("q1", { NumAtCard: "PO-1" }, formData, baseline)).toEqual({
     id: "q1", header: { NumAtCard: "PO-1" }, expectUpdatedAt: new Date("2026-12-06T10:00:00.000Z"),
   });
+  // A newer read that changed nothing the form writes (a configuration saved, its prices on the lines) guards it
+  // instead; one that changed a line does not.
+  const priced = { updatedAt: "2026-12-06T12:00:00.000Z", NumAtCard: "", lines: [{ ...lines[0], UnitPrice: 3 }] };
+  expect(patchInput("q1", { NumAtCard: "PO-1" }, formData, baseline, priced).expectUpdatedAt).toEqual(new Date("2026-12-06T12:00:00.000Z"));
+  const moved = { ...priced, lines: [{ ...lines[0], Quantity: 3 }] };
+  expect(patchInput("q1", { NumAtCard: "PO-1" }, formData, baseline, moved).expectUpdatedAt).toEqual(new Date("2026-12-06T10:00:00.000Z"));
   // An indicative price and its alternative line, put on by the read, never go back; a configured line keeps its tag.
   const C = "11111111-1111-4111-8111-111111111111";
   const edited = [...lines, { ItemCode: "CFG", Quantity: 5, U_CF_Config: C, UnitPrice: 7, LineNum: 1 }, { ItemCode: "CFG", Quantity: 50, U_CF_Config: C, LineType: "dlt_Alternative", UnitPrice: 6 }];
@@ -38,6 +44,11 @@ test("Save sends what changed, guarded by the read the edits began on", () => {
     header: { Comments: "" },
     lines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }, { ItemCode: "CFG", Quantity: 5, U_CF_Config: C }],
   });
+});
+
+test("a new request's first Save sends its reference, comments and lines, never a grid's own field", () => {
+  const formData = { NumAtCard: "PO-1", lines: [{ ItemCode: "BI-120", Quantity: 2, "#i": 0, UnitPrice: null }] };
+  expect(createInput(formData)).toEqual({ header: { NumAtCard: "PO-1", Comments: "" }, lines: [{ ItemCode: "BI-120", Quantity: 2 }] });
 });
 
 test("a request is called by its reference, a quotation by its number", () => {

@@ -26,14 +26,16 @@ Confire's side of a SAP quotation.
   configurations are theirs once sent, as they configure its lines while posting.
 - **Posting** (`quotations.post` with `requestId`): the quotation side is created at `quoted` (`from_portal`), the
   request's events, files and configurations move to it in the same transaction, and the request row is deleted.
-- **Writers.** `requests/requests.ts`: a request's header, lines, configurations' create/delete, deletion.
+- **Writers.** `requests/requests.ts`: a request's header, lines, its configurations' link (the customer's drafts its
+  lines name, configure-lines spec §5.8), lines copy and delete, its deletion.
   `lifecycle.ts` stays the only writer of `quotation_event` and files, and writes `request.status` (create, submit,
   withdraw, decline).
 - **URLs**, every one on SAP's `/<Entity>` pattern:
   - staff: `/Requests` (submitted and declined), `/Requests/<id>` (SAP's create form filled from it: Save posts it,
     Decline declines it); no staff create.
-  - portal: `/Requests`, `/Requests#create` (a new private request, then its page), `/Requests/<id>`,
-    `/Requests/<id>/configurations/<cid>`; `/Quotations`, `/Quotations/<DocEntry>`. Gone: `/quotations/new`,
+  - portal: `/Requests`, `/Requests#create` (a new request's form, as the staff create forms: nothing is stored until
+    its Save, `requests.create` with the reference, comments and lines, which opens its page), `/Requests/<id>`
+    (`?config=<cid>`: the configurator over the form, configure-lines spec §5.7); `/Quotations`, `/Quotations/<DocEntry>`. Gone: `/quotations/new`,
     `/quotations/<id>`, `/quotations/sap/<DocEntry>`, staff `/Quotations?quotation=<id>#create`.
 - Quotations lists (both apps) are SAP's quotations only, Confire's step joined by DocEntry; DocumentStatus `draft`
   goes.

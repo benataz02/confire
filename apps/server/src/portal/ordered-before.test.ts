@@ -5,8 +5,9 @@ import { groupOrdered, ORDERED_BEFORE_CODE, ORDERED_BEFORE_SQL, orderedBefore } 
 import { makeTenant, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
-// What a portal customer may quote as an existing item (quotations spec §5.7): the items its own company
-// ordered in the last 24 months, read live from SAP by one stored SQL query, minus the generic items.
+// What a portal customer may quote as an existing item (quotations spec §5.7): the items its own company was
+// quoted, ordered, delivered or invoiced in the last 24 months, read live from SAP by one stored SQL query, minus
+// the generic items.
 
 test("ordered-before groups per item, newest first, drops generic items", () => {
   const rows = [
@@ -28,7 +29,13 @@ test("the stored query keeps the Service Layer's SQL limits", () => {
   // Verified on hera for CHAIN_SQL (doc-chain.ts): BETWEEN is refused, a parameter inside IN (…) drops the connection.
   expect(ORDERED_BEFORE_SQL).not.toMatch(/BETWEEN/i);
   expect(ORDERED_BEFORE_SQL).not.toMatch(/IN\s*\([^)]*:/i);
-  for (const param of [":card", ":since", ":validfrom", ":validto"]) expect(ORDERED_BEFORE_SQL.split(param).length).toBe(2); // each once
+  // One UNION ALL branch per document, each with every parameter (repeated across branches, as CHAIN_SQL's are).
+  const branches = ORDERED_BEFORE_SQL.split(" UNION ALL ");
+  expect(branches.map((b) => b.match(/FROM (\w+) L INNER JOIN (\w+) H/)!.slice(1).join("/"))).toEqual(["QUT1/OQUT", "RDR1/ORDR", "DLN1/ODLN", "INV1/OINV"]);
+  for (const b of branches) for (const param of [":card", ":since", ":validfrom", ":validto"]) expect(b.split(param).length).toBe(2);
+  // hera refused these joined branches with an unqualified ORDER BY ("Invalid SQL syntax", 2026-12-10); it takes
+  // joined branches without one (CF_DC) and an ORDER BY over unjoined ones (CF_LD).
+  expect(ORDERED_BEFORE_SQL).not.toMatch(/ORDER BY/i);
   // B1's ordinary active item is validFor 'N'; 'Y' is active for a period only.
   expect(ORDERED_BEFORE_SQL).toContain("I.frozenFor = 'N'");
   expect(ORDERED_BEFORE_SQL).toContain("I.validFor = 'N' OR");
@@ -52,6 +59,13 @@ beforeAll(() => {
       // Past the 24-month window.
       { DocEntry: 5, CardCode: "C1", DocDate: ago(800), Cancelled: "tNO", DocumentLines: [{ ItemCode: "OLD-1", ItemDescription: "Long ago", Quantity: 1 }] },
     ],
+    // Quoted only, invoiced without an order, and an order's delivery: every sales document counts, the newest wins.
+    Quotations: [{ DocEntry: 1, CardCode: "C1", DocDate: ago(10), Cancelled: "tNO", DocumentLines: [{ ItemCode: "QU-1", ItemDescription: "Quoted", Quantity: 7 }] }],
+    Invoices: [{ DocEntry: 1, CardCode: "C1", DocDate: ago(20), Cancelled: "tNO", DocumentLines: [{ ItemCode: "IN-1", ItemDescription: "Invoiced", Quantity: 2 }] }],
+    DeliveryNotes: [
+      { DocEntry: 1, CardCode: "C1", DocDate: ago(30), Cancelled: "tNO", DocumentLines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 150 }] },
+      { DocEntry: 2, CardCode: "C1", DocDate: ago(5), Cancelled: "tYES", DocumentLines: [{ ItemCode: "CX-2", ItemDescription: "Cancelled", Quantity: 1 }] },
+    ],
     Items: [
       { ItemCode: "BI-120", Valid: "tNO", Frozen: "tNO" },
       { ItemCode: "FR-1", Valid: "tNO", Frozen: "tYES" },
@@ -62,13 +76,15 @@ beforeAll(() => {
 });
 afterAll(() => agent.stop());
 
-test("orderedBefore: the company's own items, live, without the models' quote items", async () => {
+test("orderedBefore: the company's own items from every sales document, live, without the models' quote items", async () => {
   const t = await makeTenant();
   await connectTenant(t.tenantId, agent);
   await db.insert(configModel).values({ tenantId: t.tenantId, name: "M", definition: { ...TEST_MODEL, pricing: { ...TEST_MODEL.pricing, quoteItemCode: "CFG" } } });
   expect(await orderedBefore(t.tenantId, "C1")).toEqual([
+    { ItemCode: "QU-1", ItemDescription: "Quoted", lastDate: ago(10), lastQuantity: 7 },
+    { ItemCode: "IN-1", ItemDescription: "Invoiced", lastDate: ago(20), lastQuantity: 2 },
+    { ItemCode: "BI-120", ItemDescription: "Bisagra inox", lastDate: ago(30), lastQuantity: 150 },
     { ItemCode: "PE-1", ItemDescription: "Active this season", lastDate: ago(57), lastQuantity: 4 },
-    { ItemCode: "BI-120", ItemDescription: "Bisagra inox", lastDate: ago(60), lastQuantity: 200 },
   ]);
   const run = agent.calls.filter((c) => c.route === "/sql").at(-1)!;
   expect(run.body.key).toBe(ORDERED_BEFORE_CODE);

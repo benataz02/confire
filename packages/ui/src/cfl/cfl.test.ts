@@ -107,3 +107,17 @@ test("a Beas source pages masterdata.queryPage: search, exact probe, offset curs
   expect(calls[1]).toMatchObject({ query: { entitySet: "Resource", orderby: "ResourceId", filter: "Active eq true" }, match: { col: "ResourceId", value: "ACA" } });
   expect(sourceKey(src)).toBe("beas:OperationsCatalog");
 });
+
+test("a rows source searches and matches in the browser", async () => {
+  const src = { kind: "rows" as const, key: "ordered", rows: async () => [
+    { ItemCode: "BI-120", ItemDescription: "Bisagra inox" }, { ItemCode: "TO-7", ItemDescription: "Tornillo" },
+  ] };
+  const client = {} as UiSource["client"];
+  const codes = async (req: Parameters<typeof fetchPage>[2]) => (await fetchPage(client, src, req)).rows.map((r) => r.ItemCode);
+  expect(await codes({ search: "INOX", searchFields: ["ItemCode", "ItemDescription"] })).toEqual(["BI-120"]);
+  expect(await codes({ search: "to", searchFields: ["ItemCode"], mode: "startswith" })).toEqual(["TO-7"]);
+  expect(await codes({ search: "o", searchFields: ["ItemCode"], mode: "startswith" })).toEqual([]);
+  // the probe: keyField eq value
+  expect(await codes(probeRequest({ dialogConfig: { title: "Item", source: src, columns: [{ key: "ItemCode" }], searchFields: [] } }, " TO-7 "))).toEqual(["TO-7"]);
+  expect(sourceKey(src)).toBe("rows:ordered");
+});
