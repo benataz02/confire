@@ -34,7 +34,7 @@ const portalRole = portalRoleOf(member.role);
 const isExternal = inArray(member.role, EXTERNAL_ROLES);
 
 /** Every supplier with the Portal this user has a seat at, by supplier name: the sign-in dispatcher's portal rows
- *  (internal `sap.lobby`) and the portal shell's "Switch supplier" (portal `lobby`). */
+ *  (internal `sap.lobby`) and both `me`s' place count (the user menus' "Switch place"/"Switch supplier"). */
 export const portalSeats = async (userId: string) => {
   const seats = await db
     .select({

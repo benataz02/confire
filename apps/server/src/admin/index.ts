@@ -1,9 +1,8 @@
 import { Hono } from "hono";
 import { ORPCError } from "@orpc/server";
-import { auth, operatorDenial } from "../platform/auth.ts";
+import { auth, operatorDenial, readSession } from "../platform/auth.ts";
 import { fileResponse, handle, UUID } from "../files/files.ts";
 import { getInvoice, invoicePreview } from "../billing/invoices.ts";
-import { readSession } from "./orpc/base.ts";
 import { adminUrl } from "../platform/tenant.ts";
 import { serve } from "../platform/serve.ts";
 import { adminRouter } from "./orpc/router.ts";

@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server";
 import * as Sentry from "@sentry/bun";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, quotationFile } from "@confire/db";
-import { auth } from "../platform/auth.ts";
+import { readSession } from "../platform/auth.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { isInternalMember, seatOf } from "../portal/members.ts";
 import { tenantOf } from "../portal/orpc/base.ts";
@@ -63,7 +63,7 @@ type Who = { tenantId: string; actor: Actor; canUpload: boolean; isAdmin: boolea
  *  user's membership (staff) or seat (portal — and never the supplier's own staff). */
 export async function whoFor(side: Side, c: Context): Promise<Who> {
   const headers = c.req.raw.headers;
-  const data = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
+  const data = await readSession(headers);
   if (!data) throw new ORPCError("UNAUTHORIZED");
   const userId = data.user.id;
   if (side === "internal") {

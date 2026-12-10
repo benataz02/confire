@@ -29,6 +29,7 @@ export const portalRouter = {
     const available = license.portal;
     const company = internal ? null : ((await seatOf(tenant.id, id)) ?? null);
     if (company && available) await rememberActiveOrganization(context.session, tenant.id);
+    const [seats, workspace] = await Promise.all([portalSeats(id), hasWorkspace(id)]);
     return {
       user: { id, name, givenName: givenName ?? null, familyName: familyName ?? null, email, image: image ?? null, emailVerified, preferences: preferences ?? null },
       // Branded (D20): the display name, logo and accent the supplier picked, over its own.
@@ -45,14 +46,12 @@ export const portalRouter = {
       currency: company && available ? await tenantCurrency(tenant.id) : null,
       // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
       impersonating: !!context.session.impersonatedBy,
+      // How many places this user can go (supplier seats, plus a workspace of their own, any supplier's):
+      // the user menu offers the /login chooser above one, as "Switch place" when one is a workspace.
+      // A seat gained mid-session shows on the next page load.
+      places: seats.length + (workspace ? 1 : 0),
+      workspace,
     };
-  }),
-
-  /** How many places this user can go (supplier seats, plus a workspace of their own): the shell
-   *  offers the /login chooser when there are two. */
-  lobby: portalAuthedProcedure.handler(async ({ context }) => {
-    const [seats, workspace] = await Promise.all([portalSeats(context.user.id), hasWorkspace(context.user.id)]);
-    return { places: seats.length + (workspace ? 1 : 0), workspace };
   }),
 
   onboarding: onboardingRouter,

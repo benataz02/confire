@@ -317,7 +317,7 @@ export const auth = betterAuth({
     .map((e) => e.path)
     .filter((p): p is string => !!p && !BROWSER_ORG_PATHS.has(p)),
   // Off: a signed session_data cookie would keep a deleted/expired row "valid" for maxAge,
-  // and login's getSession would bounce the 401 interceptor back to the tenant. oRPC also
+  // and login's getSession would bounce the 401 interceptor back to the tenant. readSession also
   // passes disableCookieCache so a future re-enable cannot paper over the tenant boundary.
   user: {
     // Settings' email field: the current inbox approves, then the new address confirms (Better Auth
@@ -377,6 +377,11 @@ export const auth = betterAuth({
     crossSubDomainCookies: { enabled: cookieDomain !== undefined, domain: cookieDomain },
   },
 });
+
+/** The request's session, or null: every server-side session read (the procedure builders, the plain
+ *  routes, the admin gate). Read live, never off a cookie cache: a deleted or expired row must stop
+ *  working at once, so a future cookieCache re-enable cannot paper over the tenant boundary. */
+export const readSession = (headers: Headers) => auth.api.getSession({ headers, query: { disableCookieCache: true } });
 
 /** The session remembers the organization its last request was scoped to: where the dispatcher sends
  *  a fresh visit to /login. Written to the row directly, and only when it changes — the caller has

@@ -8,7 +8,7 @@ import {
   chat, chatParamsFromRequestBody, convertSchemaToJsonSchema, maxIterations, toServerSentEventsResponse,
   type AgentLoopStrategy, type AnyServerTool, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk, type UIMessage,
 } from "@tanstack/ai";
-import { auth } from "../platform/auth.ts";
+import { readSession } from "../platform/auth.ts";
 import { configView } from "../configurator/config-view.ts";
 import { membershipOf } from "../orpc/base.ts";
 import { accessOf, assertSap } from "../access/sap-access.ts";
@@ -189,7 +189,7 @@ export function assistantRoutes(): Hono {
     // (index.ts); tests calling `.request()` have none. A disconnect still aborts the run (abortController).
     (c.env as { timeout?: (req: Request, seconds: number) => void } | undefined)?.timeout?.(c.req.raw, 0);
     const headers = c.req.raw.headers;
-    const session = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
+    const session = await readSession(headers);
     if (!session) return c.json({ code: "UNAUTHORIZED", message: t("SIGN_IN_AGAIN") }, 401);
     const userId = session.user.id;
 

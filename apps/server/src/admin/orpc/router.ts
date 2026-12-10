@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { BillingProfileZ } from "@confire/db";
-import { operatorDenial } from "../../platform/auth.ts";
+import { operatorDenial, readSession } from "../../platform/auth.ts";
 import { usageReport } from "../../assistant/usage.ts";
 import { actions, ActionsZ, mcpReport } from "../../assistant/actions.ts";
 import { listWorkspaces, revokeSession, workspaceDetail } from "../monitor.ts";
@@ -11,7 +11,7 @@ import {
   annulInvoice, createCorrective, createDraft, deleteDraft, getInvoice, issueInvoice, issuerStatus, listInvoices, mailInvoice, markPaid,
   profileOf, reissueInvoice, resendInvoice, saveIssuer, saveProfile, updateDraft, uploadCertificate,
 } from "../../billing/invoices.ts";
-import { adminBase, operatorProcedure, readSession } from "./base.ts";
+import { adminBase, operatorProcedure } from "./base.ts";
 
 // The admin panel's procedures (spec 2026-11-16-admin-panel-design.md §5.3). Account management is the
 // admin plugin's own endpoints, which the SPA calls through Better Auth's client.

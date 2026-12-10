@@ -172,22 +172,22 @@ describe("portal router", () => {
     expect(await active()).toBe(a.tenantId);
   });
 
-  test("lobby lists the user's companies across suppliers", async () => {
+  test("me counts the user's places across suppliers", async () => {
     const a = await makeTenant();
     const b = await makeTenant();
     const { userId, cookie } = await makePortalUser();
     await makePortalSeat(a.tenantId, userId, "owner", "A-Kunde");
     await makePortalSeat(b.tenantId, userId, "viewer", "B-Kunde");
-    const lobby = await call(portalRouter.lobby, undefined, { context: { headers: new Headers({ cookie }) } });
-    expect(lobby).toEqual({ places: 2, workspace: false });
+    expect(await call(portalRouter.me, undefined, ctx(a.slug, cookie))).toMatchObject({ places: 2, workspace: false });
   });
 
-  test("lobby counts a workspace of the customer's own, so the portal can switch to it", async () => {
+  test("me counts a workspace of the customer's own, so the portal can switch to it", async () => {
     const own = await makeTenant();
     const staff = await makeUser("admin", own.tenantId);
-    await makePortalSeat((await makeTenant()).tenantId, staff.userId, "buyer");
-    const lobby = await call(portalRouter.lobby, undefined, { context: { headers: new Headers({ cookie: staff.cookie }) } });
-    expect(lobby).toEqual({ places: 2, workspace: true });
+    const other = await makeTenant();
+    await makePortalSeat(other.tenantId, staff.userId, "buyer");
+    const me = await call(portalRouter.me, undefined, ctx(other.slug, await portalSignIn(staff.email)));
+    expect(me).toMatchObject({ places: 2, workspace: true });
   });
 });
 

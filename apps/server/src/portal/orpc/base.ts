@@ -1,7 +1,7 @@
 import { os, ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { db, organization } from "@confire/db";
-import { auth } from "../../platform/auth.ts";
+import { readSession } from "../../platform/auth.ts";
 import { TENANT_HEADER, tenantSlug } from "../../platform/tenant.ts";
 import { allows, licenseOf, type Effective } from "@confire/db/license";
 import { isInternalMember, seatOf } from "../members.ts";
@@ -41,7 +41,7 @@ export const portalBase = os.$context<PortalContext>().use(async ({ next }) => {
 /** Signed in — the one session staff and customers share, read live (no cookie cache). Signed in is
  *  not a seat: every tenant-scoped builder below joins one. */
 export const portalAuthedProcedure = portalBase.use(async ({ context, next }) => {
-  const data = await auth.api.getSession({ headers: context.headers, query: { disableCookieCache: true } });
+  const data = await readSession(context.headers);
   if (!data) throw new ORPCError("UNAUTHORIZED");
   return next({ context: { session: data.session, user: data.user } });
 });

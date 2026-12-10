@@ -13,7 +13,7 @@ import { useUiI18n } from "@confire/ui/i18n.ts";
 import { useI18n } from "../i18n.ts";
 import { ROLE_KEY } from "../features/documents/labels.ts";
 import { authClient } from "../auth-client.ts";
-import { lobbyQuery, meQuery, notifications, orpc, type Me } from "../orpc.ts";
+import { meQuery, notifications, orpc, type Me } from "../orpc.ts";
 import { authUrl, hardRedirect, tenantPath } from "@confire/ui/host.ts";
 import { initials } from "@confire/ui/format/format.ts";
 import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
@@ -63,8 +63,6 @@ export function PortalShell() {
   const pathname = useRouterState({ select: (s) => tenantPath(s.location.pathname).toLowerCase() });
   // Primed by $slug's beforeLoad, which only renders the shell for a user with a seat.
   const me = useQuery(meQuery).data as Me & { company: NonNullable<Me["company"]> };
-  // Switching only means something with more than one place (seats, or a workspace of one's own).
-  const lobby = useQuery(lobbyQuery);
   usePreferencesSync(me.user.preferences);
   // The user menu's Settings dialog, mounted while open on this item.
   const [settingsItem, setSettingsItem] = useState<UserSettingsItemKey | null>(null);
@@ -198,8 +196,9 @@ export function PortalShell() {
           >
             <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
               onClick={() => { setMenuOpen(false); setSettingsItem("account"); }} />
-            {(lobby.data?.places ?? 0) > 1 ? (
-              <UserMenuItem text={i18n.getText(lobby.data?.workspace ? "USER_MENU_SWITCH_PLACE" : "USER_MENU_SWITCH_SUPPLIER")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
+            {/* Switching only means something with more than one place (seats, or a workspace of one's own). */}
+            {me.places > 1 ? (
+              <UserMenuItem text={i18n.getText(me.workspace ? "USER_MENU_SWITCH_PLACE" : "USER_MENU_SWITCH_SUPPLIER")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
           </UserMenu>
           <NotificationsPopover api={notifications} opener={bellOpener} open={bellOpener !== null}

@@ -1,14 +1,11 @@
 import { os, ORPCError } from "@orpc/server";
-import { auth, operatorDenial } from "../../platform/auth.ts";
+import { operatorDenial, readSession } from "../../platform/auth.ts";
 
 // The admin panel's procedure builders (spec 2026-11-16-admin-panel-design.md §5.2). Mounted only on
 // the admin listener (admin/index.ts); the gate is auth.ts' operatorDenial, which the admin plugin's
 // own endpoints pass too.
 
 export const adminBase = os.$context<{ headers: Headers }>();
-
-/** The session read live — the cookie cache would keep a revoked one alive. */
-export const readSession = (headers: Headers) => auth.api.getSession({ headers, query: { disableCookieCache: true } });
 
 /** An operator signed in with Google Workspace on their own domain, not impersonating. */
 export const operatorProcedure = adminBase.use(async ({ context, next }) => {

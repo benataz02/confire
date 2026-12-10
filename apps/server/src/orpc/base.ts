@@ -2,7 +2,7 @@ import { os, ORPCError } from "@orpc/server";
 import { and, eq, notInArray } from "drizzle-orm";
 import { db, EXTERNAL_ROLES, license, member, organization, user } from "@confire/db";
 import { allows, effectiveLicense, type Addon, type Effective } from "@confire/db/license";
-import { auth } from "../platform/auth.ts";
+import { readSession, type auth } from "../platform/auth.ts";
 import { TENANT_HEADER, tenantSlug } from "../platform/tenant.ts";
 import { t } from "../platform/i18n/index.ts";
 import { licenseError } from "../platform/license-fence.ts";
@@ -28,19 +28,13 @@ export const base = os.$context<InitialContext>();
 
 // --- Layer 1: human user via Better Auth session ---
 const requireSession = base.middleware(async ({ context, next }) => {
-  // Cookie cache is a signed snapshot, not a pointer at the row — a deleted or expired
-  // session would otherwise stay valid for session.cookieCache.maxAge. Same as Better Auth's
-  // sensitiveSessionMiddleware: the tenant boundary is a live read.
-  const data = await auth.api.getSession({
-    headers: context.headers,
-    query: { disableCookieCache: true },
-  });
+  const data = await readSession(context.headers);
   if (!data) throw new ORPCError("UNAUTHORIZED");
   return next({ context: { session: data.session, user: data.user } });
 });
 
 /** The user behind a workspace call: the MCP token's (read live, so a deleted user is refused at
- *  once), otherwise the cookie session's. Only userProcedure takes a token: `me`, the lobby and setup
+ *  once), otherwise the cookie session's. Only userProcedure takes a token: `me`, `sap.lobby` and setup
  *  (sessionProcedure) are the browser's and keep requireSession. */
 const requireUser = base.middleware(async ({ context, next }) => {
   if (context.mcpUserId) {
@@ -49,7 +43,7 @@ const requireUser = base.middleware(async ({ context, next }) => {
     // The row and the session's user differ only in optionality (the json `preferences` field): one type.
     return next({ context: { user: row as typeof auth.$Infer.Session.user, sessionId: undefined as string | undefined } });
   }
-  const data = await auth.api.getSession({ headers: context.headers, query: { disableCookieCache: true } });
+  const data = await readSession(context.headers);
   if (!data) throw new ORPCError("UNAUTHORIZED");
   // The session rides along for what is about the browser rather than the user: the bell's markSeen.
   return next({ context: { user: data.user, sessionId: data.session.id as string | undefined } });

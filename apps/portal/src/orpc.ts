@@ -15,8 +15,4 @@ export const notifications = notificationsApi(client.notifications);
  *  session like the internal app's `me`. The server re-checks on every procedure regardless. */
 export const meQuery = orpc.me.queryOptions({ staleTime: Infinity, retry: false });
 
-/** Every supplier this user has a seat at — the shell's "Switch supplier". Uncached: a seat can
- *  appear between two visits. */
-export const lobbyQuery = orpc.lobby.queryOptions({ staleTime: 0, retry: false });
-
 export type Me = Awaited<ReturnType<typeof client.me>>;

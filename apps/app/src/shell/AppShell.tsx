@@ -6,7 +6,7 @@ import {
 } from "@ui5/webcomponents-react";
 import type { NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
 import { authClient } from "../auth-client.ts";
-import { client, lobbyQuery, meQuery, notifications, orpc } from "../orpc.ts";
+import { client, meQuery, notifications, orpc } from "../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../roleAreas.ts";
 import { authUrl, currentSlug, hardRedirect, tenantPath } from "@confire/ui/host.ts";
@@ -84,9 +84,6 @@ function Shell() {
   // Role decides the model builder, master data and invitations (roleAreas.ts); `me.sap` decides which
   // SAP pages show. Settings is the admins'; everyone's own settings are the user menu's dialog.
   const me = useQuery(meQuery);
-  // Someone who is also a supplier's customer can switch to that portal (the /login chooser).
-  // lobbyQuery's staleTime 0 is the sign-in page's; here a portal seat gained mid-session waits for a reload.
-  const lobby = useQuery({ ...lobbyQuery, staleTime: Infinity });
   const user = me.data?.user;
   usePreferencesSync(user?.preferences);
   // The user menu's Settings dialog, mounted while open on this item.
@@ -287,7 +284,8 @@ function Shell() {
           >
             <UserMenuItem text={ui.getText("UI_SETTINGS_TITLE")} icon="action-settings"
               onClick={() => { setUserMenuOpen(false); setSettingsItem("account"); }} />
-            {lobby.data?.portals.length ? (
+            {/* Someone who is also a supplier's customer can switch to that portal (the /login chooser). */}
+            {(me.data?.places ?? 0) > 1 ? (
               <UserMenuItem text={t("USER_MENU_SWITCH_PLACE")} icon="switch-views" onClick={() => void hardRedirect(authUrl("/login?choose=1"))} />
             ) : null}
           </UserMenu>}

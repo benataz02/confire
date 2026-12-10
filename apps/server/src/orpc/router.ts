@@ -21,6 +21,7 @@ import { crmRouter } from "../crm/router.ts";
 import { accessOf } from "../access/sap-access.ts";
 import { sessionProcedure, membershipOf } from "./base.ts";
 import { sapOptionalOf } from "../sap/sap-optional.ts";
+import { portalSeats } from "../portal/members.ts";
 import { tenantBeas, tenantCompanyName, tenantCurrency } from "../sap/b1.ts";
 import { rememberActiveOrganization } from "../platform/auth.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
@@ -48,6 +49,9 @@ export const router = {
       beas: await tenantBeas(membership.tenantId),
       // Confire's operator signed in as this user (admin panel): the shell says so, with a way back.
       impersonating: !!context.session.impersonatedBy,
+      // Where else this user can go (this workspace plus every portal seat): the user menu's "Switch place"
+      // above one. A seat gained mid-session shows on the next page load.
+      places: 1 + (await portalSeats(context.user.id)).length,
       // What this member may do in SAP: the app hides what the server would refuse.
       sap: await accessOf(membership.tenantId, membership.memberId, membership.role),
       // A workspace that runs without SAP (CRM spec §5.3): the shell leaves out the B1 pages and the model builder.

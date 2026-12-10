@@ -9,7 +9,7 @@ import {
 } from "@confire/db";
 import type { B1Transport } from "@confire/b1";
 import { sideFor } from "../lifecycle/walk.ts";
-import { auth } from "../platform/auth.ts";
+import { readSession } from "../platform/auth.ts";
 import { decryptSecret, encryptSecret } from "../platform/crypto.ts";
 import { letterHtml, letterSubject, letterTitle } from "./letter.tsx";
 import { mailLang, type MailLang } from "../platform/mail/layout.tsx";
@@ -131,7 +131,7 @@ export function documentMailRoutes(): Hono {
   app.get("/api/mail/microsoft/connect", async (c) => {
     const slug = tenantSlug(c.req.query("tenant"));
     if (!slug) return c.redirect(authUrl);
-    const session = await auth.api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
+    const session = await readSession(c.req.raw.headers);
     // Signed out: the page's own guard sends them to sign-in.
     if (!session) return c.redirect(settingsUrl(slug));
     const m = await membershipOf(slug, session.user.id).catch(() => null);
@@ -170,7 +170,7 @@ export function documentMailRoutes(): Hono {
     if (claimed.expiresAt < new Date()) return back("expired");
     if (q.error || !q.code) return back(refusal(q.error ?? "", q.error_description));
     // The same person, still an admin there: the state alone is not a session.
-    const session = await auth.api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
+    const session = await readSession(c.req.raw.headers);
     const m = session?.user.id === s.userId ? await membershipOf(s.slug, s.userId).catch(() => null) : null;
     if (!m || m.tenantId !== s.tenantId || !isAdmin(m.role) || !(await isActive(m.tenantId))) return back("forbidden");
     try {
