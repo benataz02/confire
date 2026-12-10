@@ -188,8 +188,9 @@ export function useObjectRecord(o: RecordOptions) {
   // --- save -------------------------------------------------------------------------------------
   const diffOf = (formData: Row, baseline: Row) => recordDiff(formData, baseline, { fields, locked, isNew });
 
-  /** Save `next` when given (a caller that changed the record in this same tick), else the buffer. */
-  const save = async (next?: Row, createAction: CreateAction = "view") => {
+  /** Save `next` when given (a caller that changed the record in this same tick), else the buffer.
+   *  Resolves whether it saved: a refusal (the rules, the server) did not. */
+  const save = async (next?: Row, createAction: CreateAction = "view"): Promise<boolean> => {
     const formData = next ?? latest.current.s.formData;
     const baseline = latest.current.s.baseline ?? formData;
     if (next) dispatch({ type: "edit", fn: () => next });
@@ -226,21 +227,23 @@ export function useObjectRecord(o: RecordOptions) {
       const allEx = { ...Object.fromEntries(Object.entries(latest.current.s.existence).filter(([k]) => !(k in ex))), ...ex };
       if (hasIssues(checked) || Object.keys(allEx).length || Object.keys(cells).length) {
         dispatch({ type: "refused", errors: o.validate ? {} : checked.fields ?? {}, existence: allEx, cells });
-        return;
+        return false;
       }
       const diff = diffOf(formData, baseline);
       if (!isNew && !Object.keys(diff).length) {
         dispatch({ type: "saved", record: formData, keepEditing: always });
-        return;
+        return true;
       }
       const stored = await o.onSave(diff, { createAction, formData, baseline });
       if (!isNew) dispatch({ type: "saved", record: stored ?? formData, keepEditing: always });
+      return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       const keys = matchErrorFields(msg, allFields.map((f) => f.key));
       dispatch(keys.length
         ? { type: "refused", errors: { ...latest.current.s.errors, ...Object.fromEntries(keys.map((k) => [k, msg])) }, saveError: null }
         : { type: "refused", saveError: msg });
+      return false;
     } finally {
       saving.current = false;
       dispatch({ type: "idle" });

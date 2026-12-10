@@ -235,6 +235,7 @@ export const en = {
 
   // The portal's quotations (portal/orpc/quotations.ts)
   QUOTE_EMPTY: "Add at least one line before sending",
+  REQUEST_NO_REFERENCE: "Enter your reference before saving or sending",
   QUOTE_ITEM_NOT_ORDERED: "Your company has not ordered these items before: {0}. Add them as new items",
 
   // Files (files.ts, assistant/files.ts)

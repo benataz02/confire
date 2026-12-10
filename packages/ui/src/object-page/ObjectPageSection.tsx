@@ -132,23 +132,41 @@ const blockOf = (b: Block, label: string, id: string, ctx: SectionContext): Reac
   : b.fields?.length || b.groups?.length ? formOf(ctx, b.fields, b.groups)
   : undefined;
 
-export function objectPageSection(s: Section, ctx: SectionContext): ReactElement<ObjectPageSectionPropTypes> {
+/** A section's own block, its template's if it has one. */
+function bodyOf(s: Section, ctx: SectionContext): ReactNode {
   const content = blockOf(s, s.label, s.id, ctx);
   const tpl = ctx.templates.sectionTemplates?.[s.id];
-  const subsections = (s.subsections ?? []).map((sub) => {
-    const subTpl = ctx.templates.subsectionTemplates?.[sub.id];
-    const subContent = blockOf(sub, sub.label, sub.id, ctx);
-    return (
-      <ObjectPageSubSection key={sub.id} id={`${s.id}-${sub.id}`} titleText={sub.label}>
-        {subTpl ? subTpl({ ...ctx, content: subContent }) : subContent}
-      </ObjectPageSubSection>
-    );
-  });
+  return tpl ? tpl({ ...ctx, content }) : content;
+}
 
+const subsectionsOf = (s: Section, ctx: SectionContext) => (s.subsections ?? []).map((sub) => {
+  const subTpl = ctx.templates.subsectionTemplates?.[sub.id];
+  const subContent = blockOf(sub, sub.label, sub.id, ctx);
+  return (
+    <ObjectPageSubSection key={sub.id} id={`${s.id}-${sub.id}`} titleText={sub.label}>
+      {subTpl ? subTpl({ ...ctx, content: subContent }) : subContent}
+    </ObjectPageSubSection>
+  );
+});
+
+export function objectPageSection(s: Section, ctx: SectionContext): ReactElement<ObjectPageSectionPropTypes> {
   return (
     <ObjectPageSection key={s.id} id={s.id} titleText={ctx.titleOf(s)}>
-      {tpl ? tpl({ ...ctx, content }) : content}
-      {subsections}
+      {bodyOf(s, ctx)}
+      {subsectionsOf(s, ctx)}
+    </ObjectPageSection>
+  );
+}
+
+/** Several sections drawn as one, each a subsection (ObjectPage `groups`): the sections stay what layouts, grid
+ *  settings and messages name. */
+export function objectPageGroup(id: string, title: string, sections: Section[], ctx: SectionContext): ReactElement<ObjectPageSectionPropTypes> {
+  return (
+    <ObjectPageSection key={id} id={id} titleText={title}>
+      {sections.flatMap((s) => [
+        <ObjectPageSubSection key={s.id} id={`${id}-${s.id}`} titleText={ctx.titleOf(s)}>{bodyOf(s, ctx)}</ObjectPageSubSection>,
+        ...subsectionsOf(s, ctx),
+      ])}
     </ObjectPageSection>
   );
 }

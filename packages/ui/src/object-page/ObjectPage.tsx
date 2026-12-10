@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   Bar, Button, Dialog, Menu, MenuItem, ObjectPage as Ui5ObjectPage, SplitButton, Tab, TabContainer,
-  ToolbarButton, ToolbarItem, type ObjectPageDomRef,
+  ToolbarButton, type ObjectPageDomRef,
 } from "@ui5/webcomponents-react";
 import { errorBox } from "../feedback/confirm.ts";
 import { useUiI18n } from "../i18n.ts";
@@ -15,7 +15,7 @@ import { ObjectPageSkeleton } from "./ObjectPageSkeleton.tsx";
 import { applyObjectView, resolveObjectState, withTableColumns } from "./objectView.ts";
 import { objectPageHeaderArea, objectPageTitle, recordTitle, type RecordNavigation } from "./ObjectPageHeader.tsx";
 import type { Crumb } from "../shell/PageBreadcrumbs.tsx";
-import { objectPageSection, type SectionContext, type Templates } from "./ObjectPageSection.tsx";
+import { objectPageGroup, objectPageSection, type SectionContext, type Templates } from "./ObjectPageSection.tsx";
 import { useSectionParam } from "./sectionParam.ts";
 import { useObjectRecord, type CreateAction, type ObjectRecord, type RecordOptions } from "./useObjectRecord.ts";
 import type { FormField, HeaderConfig, ObjectViewState, Section } from "../types.ts";
@@ -36,6 +36,10 @@ type PageProps = Templates & {
   header: HeaderConfig;
   /** one section at a time behind a tab bar, the open one in the URL (`?section=`) */
   mode?: "tabs";
+  /** sections drawn together as one section's subsections (in tabs mode, one tab), in the place of the first shown */
+  groups?: { id: string; label: string; sections: string[] }[];
+  /** tabs mode: a tab's own footer while it is open (a timeline's comment box), in place of the edit footer */
+  tabFooters?: Record<string, ReactElement>;
   /** Edit is offered but disabled — no ETag came with the row */
   editDisabled?: boolean;
   /** layout views without server calls or save chrome */
@@ -45,6 +49,9 @@ type PageProps = Templates & {
   /** drawn in the create footer before the create button: a choice that goes with the post (the
    *  sales documents' "Notify the client") */
   createControls?: ReactNode;
+  /** what a saved record goes on to (a portal request's Send): the footer's button while nothing is
+   *  unsaved; while something is, Save's split menu offers `saveText` (Save, then this). */
+  next?: { text: string; saveText: string; disabled?: boolean; tooltip?: string; run: () => unknown };
   navigation?: RecordNavigation;
   /** the parent pages, above the title */
   breadcrumbs?: Crumb[];
@@ -81,7 +88,9 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
   // A message's jump: the tab in tabs mode (a URL, so Back leaves the record), else the section
   // scrolled in. Focus first: focus entering the content sets the page's scroll padding (the sticky
   // title and anchor bar), so the section lands below them rather than under.
-  const goSection = (id: string) => {
+  const groupOf = (id: string) => p.groups?.find((g) => g.sections.includes(id));
+  const goSection = (sectionId: string) => {
+    const id = groupOf(sectionId)?.id ?? sectionId;
     if (tabs) return section.go(id);
     const el = pageRef.current?.querySelector<HTMLElement>(`[id="ObjectPageSection-${id}"]`);
     el?.focus({ preventScroll: true });
@@ -184,6 +193,20 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
   // The saved layout reorders and hides sections: drawn before it lands, the page would jump.
   if (!p.localViews && !layout.state) return <ObjectPageSkeleton />;
 
+  const drawn = shown.flatMap((s) => {
+    const g = groupOf(s.id);
+    if (!g) return [objectPageSection(s, ctx)];
+    const members = shown.filter((x) => g.sections.includes(x.id));
+    if (members[0] !== s) return [];
+    const n = members.reduce((sum, x) => sum + negativeCount(messages, x.id), 0);
+    return [objectPageGroup(g.id, n ? t("UI_SECTION_COUNT", g.label, n) : g.label, members, ctx)];
+  });
+  // The open tab: the URL's, else the first (UI5's own default).
+  const ids = drawn.map((e) => e.props.id);
+  const asked = section.props.selectedSectionId;
+  const open = asked && ids.includes(asked) ? asked : ids[0];
+  const tabFooter = tabs && open ? p.tabFooters?.[open] : undefined;
+
   return (
     <>
       <Ui5ObjectPage
@@ -199,19 +222,24 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
           editDisabled: p.editDisabled,
           navigation: p.navigation,
           breadcrumbs: p.breadcrumbs,
-          messages: p.noMessages ? undefined : (
-            <ToolbarItem overflowPriority="NeverOverflow">
-              <PageMessages messages={messages} onSection={goSection} openOn={r.refused} />
-            </ToolbarItem>
-          ),
+          messages: p.noMessages ? undefined : <PageMessages messages={messages} onSection={goSection} openOn={r.refused} />,
           layout: layoutControl,
         })}
         headerArea={objectPageHeaderArea(p.header.facets, r.formData, fields, p.notice)}
-        footerArea={r.isEditMode ? (
+        footerArea={tabFooter ?? (r.isEditMode ? (
           <Bar design="FloatingFooter" endContent={
             <>
               {creating ? p.createControls : null}
-              {!creating ? (
+              {!creating && p.next && !r.dirty ? (
+                <Button design="Emphasized" icon="paper-plane" disabled={r.saving || p.next.disabled} tooltip={p.next.tooltip}
+                  onClick={() => void p.next!.run()}>{p.next.text}</Button>
+              ) : !creating && p.next ? (
+                <SplitButton id={menuId} design="Emphasized" disabled={r.saving}
+                  accessibilityAttributes={{ arrowButton: { hasPopup: "menu", expanded: createMenu } }}
+                  onClick={() => void r.save()} onArrowClick={() => setCreateMenu(true)}>
+                  {r.saving ? t("UI_SAVING") : t("UI_SAVE")}
+                </SplitButton>
+              ) : !creating ? (
                 // A new record is unsaved by definition: pressing Save is what shows what it still needs.
                 <Button design="Emphasized" disabled={r.saving || (!r.dirty && !r.isNew)} onClick={() => void r.save()}>
                   {r.saving ? t("UI_SAVING") : t("UI_SAVE")}
@@ -230,22 +258,24 @@ function Page({ record: r, ...p }: PageProps & { record: ObjectRecord }) {
               <Button disabled={r.saving} onClick={() => void r.cancel()}>{t("UI_CANCEL")}</Button>
             </>
           } />
-        ) : undefined}
+        ) : undefined)}
       >
-        {shown.map((s) => objectPageSection(s, ctx))}
+        {drawn}
       </Ui5ObjectPage>
       {createMenu ? (
         <Menu open opener={menuId} onClose={() => setCreateMenu(false)}
           onItemClick={(e) => {
-            const a = (e.detail.item as HTMLElement).dataset.action as CreateAction;
             setCreateMenu(false);
+            // An existing record's menu is the one Save and `next`.
+            if (!creating) return void r.save().then((saved) => saved && p.next?.run());
+            const a = (e.detail.item as HTMLElement).dataset.action as CreateAction;
             setCreateAction(a);
             localStorage.setItem(storageKey, a);
             void r.save(undefined, a);
           }}>
-          {(["view", "new", "back"] as CreateAction[]).map((a) => (
+          {creating ? (["view", "new", "back"] as CreateAction[]).map((a) => (
             <MenuItem key={a} data-action={a} text={createText(a)} icon={a === createAction ? "accept" : undefined} />
-          ))}
+          )) : <MenuItem text={p.next?.saveText} icon="paper-plane" disabled={p.next?.disabled} />}
         </Menu>
       ) : null}
       {layoutOpen && layout.state ? (

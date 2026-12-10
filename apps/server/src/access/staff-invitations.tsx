@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db, EXTERNAL_ROLES, invitation, member, organization, user } from "@confire/db";
-import { CONFIRE } from "../platform/mail/layout.tsx";
-import { StaffInvitation } from "../platform/auth-mail.tsx";
+import { CONFIRE, staffLang } from "../platform/mail/layout.tsx";
+import { StaffInvitation, staffInvitationSubject } from "../platform/auth-mail.tsx";
 import { sendMailInBackground } from "../platform/mail/mailer.ts";
 import { openInvitation, type Tx } from "../portal/members.ts";
 import { appTenantUrl } from "../platform/tenant.ts";
@@ -43,7 +43,7 @@ export async function sendStaffInvitation(i: {
   tenantId: string; email: string; role: StaffRole; inviter: { id: string; name: string };
 }): Promise<{ id: string }> {
   const email = i.email.trim().toLowerCase();
-  const [u] = await db.select({ id: user.id }).from(user).where(sql`lower(${user.email}) = ${email}`).limit(1);
+  const [u] = await db.select({ id: user.id, preferences: user.preferences }).from(user).where(sql`lower(${user.email}) = ${email}`).limit(1);
   const problem = u && await joinProblem(db, i.tenantId, u.id, email);
   if (problem) throw problem;
 
@@ -62,9 +62,11 @@ export async function sendStaffInvitation(i: {
   });
 
   const url = appTenantUrl(org.slug, `/accept/${id}`);
+  // The invitee's own language when they already have an account, else English.
+  const props = { brand: CONFIRE, lang: staffLang(u?.preferences), inviterName: i.inviter.name, workspace: org.name, role: i.role, url, expiresAt };
   sendMailInBackground({
-    to: email, subject: `Join ${org.name} on Confire`, fromName: CONFIRE.name, idempotencyKey: `staff-invite/${id}`,
-    body: <StaffInvitation brand={CONFIRE} inviterName={i.inviter.name} workspace={org.name} role={i.role} url={url} expiresAt={expiresAt} />,
+    to: email, subject: staffInvitationSubject(props), fromName: CONFIRE.name, idempotencyKey: `staff-invite/${id}`,
+    body: <StaffInvitation {...props} />,
   });
   return { id };
 }

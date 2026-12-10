@@ -53,7 +53,9 @@ function titleOf(n: NotificationItem, getText: GetText, uiText: GetText) {
   const doc = typeof p.entity === "string" && DOC[p.entity] ? uiText(DOC[p.entity]!) : s(p.entity);
   const step = typeof p.step === "string" ? stepLabel({ key: p.step }, uiText) : "";
   const license = typeof p.license === "string" ? getText(`${textKey(n.type)}_${p.license.toUpperCase()}`) : "";
-  return getText(`${textKey(n.type)}_TITLE`, s(p.actorName), s(p.quotationNum), s(p.companyName), s(p.docNum), doc, step, license,
+  // A customer's submit is the one `quotation.moved` without a step (notify.ts typeOf): it was sent, not moved.
+  const title = n.type === "quotation.moved" && p.step == null ? "NOTIF_QUOTATION_SENT_TITLE" : `${textKey(n.type)}_TITLE`;
+  return getText(title, s(p.actorName), s(p.quotationNum), s(p.companyName), s(p.docNum), doc, step, license,
     s(quotationOf(n, uiText))).replace(/\s+/g, " ").trim();
 }
 

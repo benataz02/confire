@@ -57,6 +57,27 @@ describe("internal email verification", () => {
   });
 });
 
+describe("account mail language", () => {
+  test("a saved language picks it; a sign-up has none, so the browser's; neither, English", async () => {
+    const { email } = await signUp();
+    await mailsTo(email);
+    await db.update(user).set({ preferences: { language: "eu" } }).where(eq(user.email, email));
+    await auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-password" } });
+    const [, reset] = await mailsTo(email, 2);
+    expect(reset!.subject).toBe("Berrezarri zure pasahitza");
+    expect(reset!.text).toContain("Kaixo Vera,");
+
+    const browser = `b${uid()}@test.local`;
+    await auth.handler(new Request("http://localhost:5173/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost:5173", "accept-language": "es-ES,es;q=0.9,en;q=0.5" },
+      body: JSON.stringify({ email: browser, password, name: "Vera" }),
+    }));
+    const [verify] = await mailsTo(browser);
+    expect(verify!.subject).toBe("Verifique su dirección de correo");
+  });
+});
+
 describe("formatFrom", () => {
   test("quotes the display name so commas, ampersands and quotes stay one name", () => {
     expect(formatFrom('Müller & "Söhne", GmbH', "notify@mail.example.com"))

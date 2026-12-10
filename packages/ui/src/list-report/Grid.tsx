@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import {
-  AnalyticalTable, AnalyticalTableHooks, Bar, Button, Form, FormGroup, FormItem, IllustratedMessage, Label, ObjectStatus, Title,
+  AnalyticalTable, AnalyticalTableHooks, Form, FormGroup, FormItem, IllustratedMessage, Label, ObjectStatus, Title, Toolbar, ToolbarButton, ToolbarItem, ToolbarSpacer,
   type AnalyticalTableCellInstance, type AnalyticalTableColumnDefinition, type AnalyticalTablePropTypes,
   type AnalyticalTableInstance, type ReactTableHooks,
 } from "@ui5/webcomponents-react";
@@ -413,48 +413,38 @@ export function Grid({
   const selCount = selectedIds && keyOf ? rows.filter((r) => selectedIds[keyOf(r)]).length : selected.rows.length;
   const fullScreenLabel = i18n.getText(maximized ? "UI_EXIT_FULL_SCREEN" : "UI_FULL_SCREEN");
   const toolbar = (
-    <Bar
-      startContent={title ? (
-        <Title level="H5">
-          {title} ({selectionMode === "Multiple" && selCount ? `${selCount}/` : ""}{total ?? rows.length})
-        </Title>
-      ) : undefined}
-      endContent={
-        <>
-          {/* The caller's actions ride in an element of ours, as ObjectPageHeader's ToolbarItem does.
-              ui5 hands `slot` to each slot child, and a component child (PrintActions) drops it: its
-              buttons fell into the Bar's middle, and its closed Dialog became a slotted child that the
-              Bar's `::slotted(*) { display: inline-block }` overrode `[popover] { display: none }` on —
-              a stretched blank sheet over the page for as long as one row was selected. The gap
-              replaces the `::slotted([ui5-button])` margins the buttons no longer get. */}
-          {toolbarActions ? (
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              {toolbarActions({ rows: selected.rows, clear: () => setSelected(NO_SELECTION) })}
-            </div>
-          ) : null}
-          {exportName ? (
-            <Button icon="excel-attachment" design="Transparent" tooltip={i18n.getText("UI_EXPORT_EXCEL")} accessibleName={i18n.getText("UI_EXPORT_EXCEL")}
-              disabled={exporting || !rows.length}
-              onClick={async () => {
-                setExporting(true);
-                try {
-                  await exportXlsx(exportName, visible, loadAll ? await loadAll() : rows);
-                } finally {
-                  setExporting(false);
-                }
-              }} />
-          ) : null}
-          <Button icon={maximized ? "exit-full-screen" : "full-screen"} design="Transparent"
-            tooltip={fullScreenLabel} accessibleName={fullScreenLabel} onClick={toggleMaximized} />
-          {showSettings && onStateChange ? (
-            <Button icon="action-settings" design="Transparent" tooltip={i18n.getText("UI_VIEW_SETTINGS")} accessibleName={i18n.getText("UI_VIEW_SETTINGS")}
-              onClick={() => setSettingsOpen(true)} />
-          ) : null}
-          {/* In an element of ours for the same reason as the caller's actions above. */}
-          {endActions ? <div style={{ display: "flex", alignItems: "center" }}>{endActions}</div> : null}
-        </>
-      }
-    />
+    // A Toolbar, so the actions overflow into its menu on a narrow table: every child is a toolbar
+    // item (callers pass ToolbarButtons; a popup of theirs renders on the body, never in here).
+    <Toolbar design="Transparent">
+      {title ? (
+        <ToolbarItem>
+          <Title level="H5">
+            {title} ({selectionMode === "Multiple" && selCount ? `${selCount}/` : ""}{total ?? rows.length})
+          </Title>
+        </ToolbarItem>
+      ) : null}
+      <ToolbarSpacer />
+      {toolbarActions?.({ rows: selected.rows, clear: () => setSelected(NO_SELECTION) })}
+      {exportName ? (
+        <ToolbarButton icon="excel-attachment" design="Transparent" tooltip={i18n.getText("UI_EXPORT_EXCEL")} accessibleName={i18n.getText("UI_EXPORT_EXCEL")}
+          disabled={exporting || !rows.length}
+          onClick={async () => {
+            setExporting(true);
+            try {
+              await exportXlsx(exportName, visible, loadAll ? await loadAll() : rows);
+            } finally {
+              setExporting(false);
+            }
+          }} />
+      ) : null}
+      <ToolbarButton icon={maximized ? "exit-full-screen" : "full-screen"} design="Transparent"
+        tooltip={fullScreenLabel} accessibleName={fullScreenLabel} onClick={toggleMaximized} />
+      {showSettings && onStateChange ? (
+        <ToolbarButton icon="action-settings" design="Transparent" tooltip={i18n.getText("UI_VIEW_SETTINGS")} accessibleName={i18n.getText("UI_VIEW_SETTINGS")}
+          onClick={() => setSettingsOpen(true)} />
+      ) : null}
+      {endActions ? <ToolbarItem overflowPriority="NeverOverflow">{endActions}</ToolbarItem> : null}
+    </Toolbar>
   );
 
   return (

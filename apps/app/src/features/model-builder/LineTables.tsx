@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties, type ReactElement } from "react";
 import {
-  Bar, Button, Dialog, FlexBox, Form, FormGroup, FormItem, Input, Label, SegmentedButton, SegmentedButtonItem, Tag, Text,
+  Bar, Button, Dialog, FlexBox, Form, FormGroup, FormItem, Input, Label, SegmentedButton, SegmentedButtonItem, Tag, Text, ToolbarButton,
 } from "@ui5/webcomponents-react";
 import {
   checkModel, OPERATION_VARS, type ModelDef,
@@ -118,19 +118,15 @@ export function LineTables({ kind, draft, tables, update }: {
           onRowClick={(row) => open(Number(row[AT]))}
           toolbarActions={(sel) => (
             <>
-              <Button icon="add" design="Transparent"
-                onClick={() => setEditing({ line: kind === "bom" ? newBomLine() : newOpLine() })}>
-                {t("MODEL_ADD_LINE")}
-              </Button>
-              <Button icon="delete" design="Transparent" disabled={!sel.rows.length}
+              <ToolbarButton icon="add" design="Transparent"
+                onClick={() => setEditing({ line: kind === "bom" ? newBomLine() : newOpLine() })} text={t("MODEL_ADD_LINE")} />
+              <ToolbarButton icon="delete" design="Transparent" disabled={!sel.rows.length}
                 onClick={() => {
                   const gone = new Set(sel.rows.map((r) => Number(r[AT])));
                   // row ids are positions, so a kept selection would land on the rows that moved up
                   sel.clear();
                   setLines(lines.filter((_, i) => !gone.has(i)));
-                }}>
-                {t("MODEL_DELETE")}
-              </Button>
+                }} text={t("MODEL_DELETE")} />
             </>
           )} />
       </GridForm>

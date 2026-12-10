@@ -7,12 +7,12 @@ import {
 import { licenseOf } from "@confire/db/license";
 import { tenantCurrency } from "../sap/b1.ts";
 import { modelLabels } from "@confire/config-engine";
-import { CONFIRE, MAIL_LOCALE, mailLang, type MailLang } from "../platform/mail/layout.tsx";
+import { CONFIRE, MAIL_LOCALE, mailLang, staffLang, type MailLang } from "../platform/mail/layout.tsx";
 import {
   clientOnboardedMail, clientQuotationMail, quotationLabel, staffQuotationMail, type ClientEventKind, type StaffEventKind,
 } from "../portal/portal-mail.tsx";
 import type { Mail } from "../platform/mail/mailer.ts";
-import { englishDocName, mailFailedMail } from "../documents/letter.tsx";
+import { docName, mailFailedMail } from "../documents/letter.tsx";
 import { deliver, staffOf, type NotificationType, type Person } from "./notifications.ts";
 import { staffAccessOf } from "../access/sap-access.ts";
 import { tenantBrand } from "../portal/settings.ts";
@@ -167,12 +167,13 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
     ? await db.select({
       private: sql<boolean>`${request.status} = 'private'`, docEntry: sql<number | null>`null`, cardCode: request.cardCode,
       cardName: request.cardName, salesPersonCode: request.salesPersonCode, docNum: sql<number | null>`null`,
-      currency: sql<string | null>`null`, createdAt: request.createdAt, ...lang,
+      currency: sql<string | null>`null`, createdAt: request.createdAt, reference: sql<string | null>`${request.header}->>'NumAtCard'`, ...lang,
     }).from(request).leftJoin(portalCompany, company(request.cardCode))
       .where(and(eq(request.id, e.requestId), eq(request.tenantId, tenantId))).limit(1)
     : await db.select({
       private: sql<boolean>`false`, docEntry: quotation.b1DocEntry, cardCode: quotation.cardCode, cardName: quotation.cardName,
-      salesPersonCode: quotation.salesPersonCode, docNum: quotation.docNum, currency: quotation.currency, createdAt: quotation.createdAt, ...lang,
+      salesPersonCode: quotation.salesPersonCode, docNum: quotation.docNum, currency: quotation.currency, createdAt: quotation.createdAt,
+      reference: sql<string | null>`null`, ...lang,
     }).from(quotation).leftJoin(portalCompany, company(quotation.cardCode))
       .where(and(eq(quotation.id, e.quotationId!), eq(quotation.tenantId, tenantId))).limit(1);
   // A customer's private request is theirs alone (its comments and files reach no one): staff never see it.
@@ -196,9 +197,10 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   const companyName = q.companyName ?? q.cardName ?? "";
   // One path in both apps: a request's page, or the quotation's SAP record.
   const path = e.requestId ? `/Requests/${e.requestId}` : `/Quotations/${q.docEntry}`;
-  // The bell's inputs: the step as its key and the document's entity (each app translates them).
+  // The bell's inputs: the step as its key and the document's entity (each app translates them); a request is
+  // named by the customer's own reference (NumAtCard), having no number.
   const params: NotificationParams = {
-    actorName, companyName, quotationNum, note: excerpt(e.note), fileName,
+    actorName, companyName, quotationNum, reference: q.reference || null, note: excerpt(e.note), fileName,
     ...(move ? { step: move.to } : {}), ...(doc ? { entity: doc.entity, docNum: doc.docNum } : {}),
   };
   const mailKey = `quotation-event/${eventId}`;
@@ -219,15 +221,18 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
     };
     mail = (x) => clientQuotationMail({ ...common, to: x.email });
   } else {
-    // Internal mail is Confire's, from notify@mail.<domain>.
+    // Internal mail is Confire's, from notify@mail.<domain>, in each recipient's own language.
     const kind: StaffEventKind = type === "reclamation.opened" ? "reclamation"
       : move ? (move.to === "accepted" ? "quote_accepted" : "quote_declined")
       : e.kind as "submitted" | "comment" | "file";
     const common = {
-      brand: CONFIRE, kind, companyName, quotation: quotationLabel(quotationNum, q.createdAt, "en"), actorName,
+      brand: CONFIRE, kind, companyName, actorName,
       note: e.note, fileName, docNum: doc?.docNum ?? null, url: appTenantUrl(slug, path),
     };
-    mail = (x) => staffQuotationMail({ ...common, to: x.email });
+    mail = (x) => {
+      const lang = staffLang(x.preferences);
+      return staffQuotationMail({ ...common, lang, quotation: quotationLabel(quotationNum, q.createdAt, lang), to: x.email });
+    };
   }
   const r = await deliver({ tenantId, type, to, params, path, mailKey, mail });
   if (r.error || r.mailed.length) {
@@ -252,7 +257,7 @@ export function notifyOnboarded(o: {
       tenantId: o.tenantId, type: "client.onboarded", to, path, mailKey: `onboarded/${o.invitationId}`,
       params: { actorName: o.client.name, companyName: o.cardName, cardCode: o.cardCode },
       mail: (x) => clientOnboardedMail({
-        brand: CONFIRE, to: x.email, invitationId: o.invitationId,
+        brand: CONFIRE, lang: staffLang(x.preferences), to: x.email, invitationId: o.invitationId,
         clientName: o.client.name, clientEmail: o.client.email, cardCode: o.cardCode, cardName: o.cardName,
         url: appTenantUrl(slug, path),
       }),
@@ -275,9 +280,10 @@ export function notifyMailFailed(o: {
     const r = await deliver({
       tenantId: o.tenantId, type: "document.mail_failed", to, path, mailKey: `mail-failed/${o.tenantId}/${o.entity}/${o.docEntry}`,
       params: { entity: o.entity, docNum, cardCode: o.cardCode, note: o.error },
-      mail: (x) => mailFailedMail({
-        to: x.email, docName: englishDocName(o.entity), docNum, cardCode: o.cardCode, error: o.error, url: appTenantUrl(slug, path),
-      }),
+      mail: (x) => {
+        const lang = staffLang(x.preferences);
+        return mailFailedMail({ to: x.email, lang, docName: docName(o.entity, lang), docNum, cardCode: o.cardCode, error: o.error, url: appTenantUrl(slug, path) });
+      },
     });
     if (r.error) console.error(`[mail] mail-failed ${o.entity} ${o.docEntry} failed: ${r.error}`);
   });

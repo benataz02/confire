@@ -2,7 +2,7 @@ import { ADDON_NAME, type Addon } from "@confire/db/license";
 import { Action, CONFIRE, Facts, Fine, H1, Layout, P } from "../platform/mail/layout.tsx";
 import type { Mail } from "../platform/mail/mailer.ts";
 
-// Licensing mail (spec 2026-12-03 §5.5), Confire's own and in English (CLAUDE.md, Mail): the grantee's
+// Licensing mail (spec 2026-12-03 §5.5), Confire's own and in English (its recipients are grantees without a saved language, or Confire's operators): the grantee's
 // invitation, and the admins' "now on".
 
 type GrantProps = { url: string };

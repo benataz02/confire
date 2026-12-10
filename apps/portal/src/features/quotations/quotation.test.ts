@@ -40,8 +40,9 @@ test("Save sends what changed, guarded by the read the edits began on", () => {
   });
 });
 
-test("a request is called by its date, a quotation by its number", () => {
+test("a request is called by its reference, a quotation by its number", () => {
   const t = (k: string, ...a: string[]) => `${k}(${a.join(",")})`;
   expect(quotationTitle(t, { DocNum: 1234 })).toBe("PORTAL_QUOTATION_NUM(1234)");
-  expect(requestTitle(t, { DocDate: "2026-12-06" })).toMatch(/^PORTAL_REQUEST_TITLE\(.+\)$/);
+  expect(requestTitle(t, { NumAtCard: " PO-7 " })).toBe("PO-7");
+  expect(requestTitle(t, { NumAtCard: "" })).toBe(t("PORTAL_HOME_NEW_REQUEST"));
 });

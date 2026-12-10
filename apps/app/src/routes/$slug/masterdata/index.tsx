@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@ui5/webcomponents-react";
+import { ToolbarButton } from "@ui5/webcomponents-react";
 import { useI18n } from "../../../i18n.ts";
 import { orpc } from "../../../orpc.ts";
 import { viewsQuery } from "@confire/ui/views/views.ts";
@@ -125,14 +125,10 @@ function Masterdata() {
       cellTemplates={{ source: (row) => sourceLabel(String(row.source ?? ""), t) }}
       toolbarActions={({ rows: sel, clear }) => (
         <>
-          <Button icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
-            onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })}>
-            {t("ADMIN_DUPLICATE")}
-          </Button>
-          <Button icon="delete" design="Transparent" disabled={!sel.length || remove.isPending}
-            onClick={() => void del(sel, clear)}>
-            {t("ADMIN_DELETE")}
-          </Button>
+          <ToolbarButton icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
+            onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })} text={t("ADMIN_DUPLICATE")} />
+          <ToolbarButton icon="delete" design="Transparent" disabled={!sel.length || remove.isPending}
+            onClick={() => void del(sel, clear)} text={t("ADMIN_DELETE")} />
         </>
       )}
     />

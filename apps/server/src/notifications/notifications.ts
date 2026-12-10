@@ -44,11 +44,13 @@ export const NOTIFICATION_TYPES = [
 ] as const satisfies readonly { id: string; audience: Audience; group: string }[];
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]["id"];
 
-export type Person = { userId: string; email: string; name: string };
+/** `preferences`: the recipient's saved settings, which pick a staff mail's language (`staffLang`); a
+ *  customer's mail follows its company instead. */
+export type Person = { userId: string; email: string; name: string; preferences?: unknown };
 
 /** The tenant's staff — every member but its customers — narrowed by `where`, by name. */
 export const staffOf = (tenantId: string, where?: SQL) => db
-  .select({ userId: user.id, email: user.email, name: user.name })
+  .select({ userId: user.id, email: user.email, name: user.name, preferences: user.preferences })
   .from(member).innerJoin(user, eq(user.id, member.userId))
   .where(and(eq(member.organizationId, tenantId), notInArray(member.role, EXTERNAL_ROLES), where))
   .orderBy(user.name);

@@ -42,7 +42,6 @@ const GROUP: Record<string, string> = {
   sales: "ADMIN_GROUP_SALES",
   customer: "ADMIN_GROUP_CUSTOMER",
   dates: "ADMIN_GROUP_DATES",
-  amounts: "ADMIN_GROUP_AMOUNTS",
   item: "ADMIN_GROUP_ITEM",
   units: "ADMIN_GROUP_UOM",
 };

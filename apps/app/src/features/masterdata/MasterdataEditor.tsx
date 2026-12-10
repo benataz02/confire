@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Icon, IllustratedMessage, Input, Option, Select, SuggestionItem } from "@ui5/webcomponents-react";
+import { Button, Icon, IllustratedMessage, Input, Option, Select, SuggestionItem, ToolbarButton } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoData.js";
 import type { QuerySource, Val } from "@confire/config-engine";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
@@ -287,24 +287,18 @@ function Editor({ row }: { row?: MasterdataRow }) {
             {d.kind === "query" ? (
               // Disabled while dirty for the same reason Duplicate is: the sync runs the SAVED query,
               // so running it against edits still on screen would cache the wrong answer.
-              <Button design="Transparent" icon="synchronize" disabled={record.dirty || sync.isPending}
-                onClick={() => sync.mutate({ id })}>
-                {sync.isPending ? t("ADMIN_SYNCING") : t("ADMIN_SYNC_NOW")}
-              </Button>
+              <ToolbarButton design="Transparent" icon="synchronize" disabled={record.dirty || sync.isPending}
+                onClick={() => sync.mutate({ id })} text={sync.isPending ? t("ADMIN_SYNCING") : t("ADMIN_SYNC_NOW")} />
             ) : null}
-            <Button design="Transparent" icon="copy" disabled={record.dirty || duplicate.isPending}
-              onClick={() => duplicate.mutate({ id })}>
-              {t("ADMIN_DUPLICATE")}
-            </Button>
-            <Button design="Transparent" icon="delete" disabled={remove.isPending}
+            <ToolbarButton design="Transparent" icon="copy" disabled={record.dirty || duplicate.isPending}
+              onClick={() => duplicate.mutate({ id })} text={t("ADMIN_DUPLICATE")} />
+            <ToolbarButton design="Transparent" icon="delete" disabled={remove.isPending}
               onClick={async () => {
                 if (await confirm({
                   title: t("ADMIN_DELETE_TABLE"), message: t("ADMIN_MD_DELETE_MSG", d.name),
                   actionText: t("ADMIN_DELETE"), destructive: true,
                 })) remove.mutate({ ids: [id] });
-              }}>
-              {t("ADMIN_DELETE")}
-            </Button>
+              }} text={t("ADMIN_DELETE")} />
           </>
         ) : undefined,
       }}
@@ -448,7 +442,10 @@ function PreviewSection({ d, preview, fetching, onFetch }: {
   return preview ? (
     <GridForm name={i18n.getText("ADMIN_PREVIEW")}>
       <Grid title={i18n.getText("ADMIN_PREVIEW")} columns={columns} state={state} rows={rows} fill={false}
-        showSettings={false} noDataText={i18n.getText("ADMIN_NO_ROWS_RETURNED")} toolbarActions={() => fetch} />
+        showSettings={false} noDataText={i18n.getText("ADMIN_NO_ROWS_RETURNED")} toolbarActions={() => (
+          <ToolbarButton design="Transparent" icon="refresh" disabled={fetching || !d.query.query.entitySet} onClick={onFetch}
+            text={fetching ? i18n.getText("ADMIN_LOADING") : i18n.getText("ADMIN_TEST_FETCH")} />
+        )} />
     </GridForm>
   ) : (
     <IllustratedMessage name="NoData" design="Dot" titleText={i18n.getText("ADMIN_NO_PREVIEW")}

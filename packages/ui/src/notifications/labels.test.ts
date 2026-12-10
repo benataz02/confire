@@ -8,6 +8,7 @@ const row = (type: string, params: Record<string, string | number | null>) =>
 test("staff read the quotation and its customer; a request has a word, not a number", () => {
   expect(footnotesOf(row("quotation.comment", { quotationNum: 1234, companyName: "Fagor" }), t).slice(0, 2)).toEqual(["Quotation 1234", "Fagor"]);
   expect(footnotesOf(row("quotation.moved", { quotationNum: null, companyName: "Fagor" }), t).slice(0, 2)).toEqual(["Request", "Fagor"]);
+  expect(footnotesOf(row("quotation.moved", { quotationNum: null, reference: "PO-8812" }), t)[0]).toBe("Request PO-8812");
 });
 
 test("a customer is never shown its own company", () => {

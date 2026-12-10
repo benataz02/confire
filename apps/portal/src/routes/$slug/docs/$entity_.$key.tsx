@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@ui5/webcomponents-react";
+import { ToolbarButton } from "@ui5/webcomponents-react";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
 import { useDetailView } from "@confire/ui/views/useDetailView.ts";
@@ -57,8 +57,7 @@ function QuotationLink({ entity, docEntry }: { entity: DocEntity; docEntry: numb
   if (!quotation.data) return null;
   const key = String(quotation.data.docEntry);
   return (
-    <Button icon="sales-quote" design="Transparent" onClick={() => void navigate({ to: "/$slug/Quotations/$docEntry", params: { docEntry: key } })}>
-      {i18n.getText("PORTAL_QUOTATION_LINK")}
-    </Button>
+    <ToolbarButton icon="sales-quote" design="Transparent" text={i18n.getText("PORTAL_QUOTATION_LINK")}
+      onClick={() => void navigate({ to: "/$slug/Quotations/$docEntry", params: { docEntry: key } })} />
   );
 }

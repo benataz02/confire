@@ -1,6 +1,6 @@
 import type { LineRow } from "@confire/config-engine";
 import type { DocLine } from "@confire/db/schema";
-import { engineRows, regularOf } from "@confire/db/draft-lines";
+import { engineRows, regularOf, sameRows } from "@confire/db/draft-lines";
 
 // The create form's pure half (configure-lines spec §5.2–§5.4): the unsaved form kept in session storage while
 // the configurator is open, which configurations have fallen behind the form's lines, and what Configure does with
@@ -33,11 +33,11 @@ export const isEdit = (r: Row | null): r is StoredEdit & Row => typeof r?.docEnt
 
 /** Where the form under `key` lives, inside the workspace: a posted quotation's edit at `/Quotations/<DocEntry>`, a
  *  request's at `/Requests/<id>` (its `requestId`), else the create form. What the configurator's Done and the form's
- *  own URL go to. */
-export const formRoute = (key: string, record: Row | null = loadForm(key)): { to: string; hash?: string; search: { form: string } } =>
+ *  own URL go to; a request's on its Quotation tab, where Configure is. */
+export const formRoute = (key: string, record: Row | null = loadForm(key)): { to: string; hash?: string; search: { form: string; section?: string } } =>
   (isEdit(record) ? { to: `/Quotations/${record.docEntry}`, search: { form: key } }
     : typeof record?.requestId === "string"
-    ? { to: `/Requests/${record.requestId}`, search: { form: key } }
+    ? { to: `/Requests/${record.requestId}`, search: { form: key, section: "document" } }
     : { to: "/Quotations", hash: "create", search: { form: key } });
 
 /** A SAP line as the quotation form holds it: the grid's fields (`keys`) and its LineNum. SAP's other fields stay
@@ -61,7 +61,7 @@ export const configIds = (lines: DocLine[]): string[] =>
 export const staleConfigs = (lines: DocLine[], views: Map<string, { lines: LineRow[] }>): string[] =>
   configIds(lines).filter((id) => {
     const v = views.get(id);
-    return !!v && JSON.stringify(v.lines) !== JSON.stringify(engineRows(regularOf(lines, id)));
+    return !!v && !sameRows(v.lines, engineRows(regularOf(lines, id)));
   });
 
 /** What Configure does with the lines at `picked` (positions): ask for a model (nothing picked), open the one

@@ -10,7 +10,7 @@ import {
   computeOutputs, DslError, LINES, ValZ, enumerate, missingInputs, propagate, syncTables,
   type Entries, type LineRow, type ModelDef, type Notice, type Propagation, type ResolvedLookups, type TableRows,
 } from "@confire/config-engine";
-import { engineBatches, seedExtras } from "@confire/db/draft-lines";
+import { engineBatches, sameRows, seedExtras } from "@confire/db/draft-lines";
 import {
   bindEntryValues, queryPageSource, resolveLookups, toResolvedTable,
   type MasterdataRow, type RowCache,
@@ -202,7 +202,7 @@ export const notConfigurable = (model: ModelDef, lines: { ItemCode: string }[]):
  *  to the model's when the line count crosses one (absolute quantities become multipliers, or back). */
 export function linesPatch(model: ModelDef, row: Pick<Configuration, "tables">, rows: LineRow[]): { lines?: LineRow[]; batches?: number[] } {
   const cur = linesOf(row.tables);
-  if (JSON.stringify(cur) === JSON.stringify(rows)) return {};
+  if (sameRows(cur, rows)) return {};
   const crossed = (cur.length === 1) !== (rows.length === 1);
   return { lines: rows, ...(crossed ? { batches: seedExtras(model.batchDefaults, engineBatches(rows, [])[0] ?? 1) } : {}) };
 }

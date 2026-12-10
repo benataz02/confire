@@ -1,7 +1,8 @@
 import { Fragment, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Label, Menu, MenuItem, MenuSeparator, Text, type ButtonDomRef } from "@ui5/webcomponents-react";
+import { createPortal } from "react-dom";
+import { Label, Menu, MenuItem, MenuSeparator, Text, ToolbarButton, type ToolbarButtonDomRef } from "@ui5/webcomponents-react";
 import { useI18n } from "../../i18n.ts";
 import { orpc, useCurrency } from "../../orpc.ts";
 import { money } from "@confire/ui/format/money.ts";
@@ -53,10 +54,9 @@ export function CloseQuotations({ rows, disabled, onClosed }: { rows: Row[]; dis
     }
   };
   return (
-    <Button icon="locked" design="Transparent" disabled={disabled || close.isPending || !open.length}
-      tooltip={open.length ? undefined : i18n.getText("ADMIN_CLOSE_ONLY_OPEN")} onClick={() => void run().catch(() => {})}>
-      {i18n.getText("ADMIN_CLOSE")}
-    </Button>
+    <ToolbarButton icon="locked" design="Transparent" disabled={disabled || close.isPending || !open.length}
+      tooltip={open.length ? undefined : i18n.getText("ADMIN_CLOSE_ONLY_OPEN")} onClick={() => void run().catch(() => {})}
+      text={i18n.getText("ADMIN_CLOSE")} />
   );
 }
 
@@ -79,33 +79,45 @@ export function CopyTo({ entity, flows, rows, disabled, steps = [], onStep }: {
   const i18n = useI18n();
   const ui = useUiI18n();
   const navigate = useNavigate({ from: "/$slug" });
-  const opener = useRef<ButtonDomRef>(null);
+  const qc = useQueryClient();
+  const opener = useRef<ToolbarButtonDomRef>(null);
   const [open, setOpen] = useState(false);
+  // The draft is read before the target opens: a refusal (a configured line with no part code) is a box
+  // over this page, which stays as it was. The draft page then draws it from the cache (same input).
+  const draft = useMutation({
+    mutationFn: (target: string) => qc.fetchQuery({
+      ...orpc.entities.copyDraft.queryOptions({
+        input: { sourceEntity: entity, targetEntity: target, docEntries: rows.map((r) => Number(r.DocEntry)) },
+      }),
+      retry: false,
+    }),
+    onSuccess: (_, target) => void navigate({
+      to: "/$slug/$entity",
+      params: { entity: target },
+      search: { from: entity, docs: rows.map((r) => r.DocEntry).join(",") },
+      hash: "copy",
+    }),
+    onError: (e) => void errorBox({ title: i18n.getText("ADMIN_COPY_TO"), message: e.message }),
+  });
   if (!flows.length && !steps.length) return null;
   const partners = new Set(rows.map((r) => r.CardCode)).size;
   // B1 copies nothing out of a closed document; a list view without the status column reads open.
   const closed = rows.some((r) => r.DocumentStatus === "bost_Close");
   return (
     <>
-      <Button ref={opener} icon="copy" endIcon="slim-arrow-down" design="Transparent"
-        disabled={disabled || closed || partners !== 1}
+      <ToolbarButton ref={opener} icon="copy" endIcon="slim-arrow-down" design="Transparent"
+        disabled={disabled || closed || partners !== 1 || draft.isPending}
         tooltip={closed ? i18n.getText("ADMIN_COPY_ONLY_OPEN")
           : partners > 1 ? i18n.getText("ADMIN_COPY_ONE_PARTNER") : undefined}
         accessibilityAttributes={{ hasPopup: "menu", expanded: open }}
-        onClick={() => setOpen(true)}>
-        {i18n.getText("ADMIN_COPY_TO")}
-      </Button>
-      {open ? (
+        onClick={() => setOpen(true)} text={i18n.getText("ADMIN_COPY_TO")} />
+      {/* On the body: the button sits in a Toolbar, which takes toolbar items only. */}
+      {open ? createPortal(
         <Menu open opener={opener.current} onClose={() => setOpen(false)}
           onItemClick={(e) => {
             const { target, step } = (e.detail.item as HTMLElement).dataset;
             if (step) return onStep?.(step);
-            void navigate({
-              to: "/$slug/$entity",
-              params: { entity: target! },
-              search: { from: entity, docs: rows.map((r) => r.DocEntry).join(",") },
-              hash: "copy",
-            });
+            draft.mutate(target!);
           }}>
           {flows.map((f) => (
             <MenuItem key={f.target} data-target={f.target} text={TARGET[f.target] ? i18n.getText(TARGET[f.target]!) : f.label} />
@@ -114,8 +126,7 @@ export function CopyTo({ entity, flows, rows, disabled, steps = [], onStep }: {
           {steps.map((s) => (
             <MenuItem key={s} data-step={s} icon={stepIcon({ key: s })} text={stepLabel({ key: s }, (k) => ui.getText(k))} />
           ))}
-        </Menu>
-      ) : null}
+        </Menu>, document.body) : null}
     </>
   );
 }
@@ -147,35 +158,33 @@ function useMoveTo() {
 
 /** A SAP quotation's Copy to, the answers staff may record on a portal customer's quotation in the same menu
  *  (quotations.moves, by DocEntry), Duplicate (the create form filled from it) and Close. */
-function QuotationCopyTo({ ctx, docEntry, disabled }: { ctx: HeaderActionContext; docEntry: number; disabled: boolean }) {
+function QuotationCopyTo({ ctx, docEntry }: { ctx: HeaderActionContext; docEntry: number }) {
   const i18n = useI18n();
   const navigate = useNavigate({ from: "/$slug" });
   const side = useQuery(orpc.quotations.moves.queryOptions({ input: { docEntry } })).data;
   const mover = useMoveTo();
   return (
     <>
-      <Button design="Transparent" icon="copy" disabled={disabled}
-        onClick={() => void navigate({ to: "/$slug/$entity", params: { entity: "Quotations" }, hash: "create", search: { duplicate: String(docEntry) } })}>
-        {i18n.getText("QUOTATION_DUPLICATE")}
-      </Button>
-      <CopyTo entity="Quotations" flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={disabled || mover.pending}
+      <ToolbarButton design="Transparent" icon="copy" text={i18n.getText("QUOTATION_DUPLICATE")}
+        onClick={() => void navigate({ to: "/$slug/$entity", params: { entity: "Quotations" }, hash: "create", search: { duplicate: String(docEntry) } })} />
+      <CopyTo entity="Quotations" flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={mover.pending}
         steps={side?.moves} onStep={(to) => mover.run(side!.id!, to)} />
-      {ctx.constraints?.writable ? <CloseQuotations rows={[ctx.formData]} disabled={disabled} /> : null}
+      {ctx.constraints?.writable ? <CloseQuotations rows={[ctx.formData]} /> : null}
     </>
   );
 }
 
-/** Print and Copy to on the Object Page. */
+/** Print and Copy to on the Object Page; gone while editing (they act on the stored document). */
 function DocumentActions({ entity, ctx }: { entity: string; ctx: HeaderActionContext }) {
-  if (ctx.isNew) return null;
+  if (ctx.isNew || ctx.isEditMode) return null;
   const docEntry = Number(ctx.formData.DocEntry);
   return (
     <>
       {ctx.constraints?.printable ? (
-        <PrintActions entity={entity} docEntry={docEntry} disabled={ctx.isEditMode} />
+        <PrintActions entity={entity} docEntry={docEntry} />
       ) : null}
-      {entity === "Quotations" ? <QuotationCopyTo ctx={ctx} docEntry={docEntry} disabled={ctx.isEditMode} />
-        : <CopyTo entity={entity} flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={ctx.isEditMode} />}
+      {entity === "Quotations" ? <QuotationCopyTo ctx={ctx} docEntry={docEntry} />
+        : <CopyTo entity={entity} flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} />}
     </>
   );
 }
@@ -295,14 +304,8 @@ export function documentFeature(entity: string, o: {
             {
               id: "dates",
               label: "Dates",
-              fields: [{ key: "DocDate" }, { key: "DocDueDate" }, { key: "DocumentStatus", readonly: true }],
-            },
-            {
-              id: "amounts",
-              label: "Amounts",
               fields: [
-                { key: "DocCurrency", cfl: { dialogConfig: cfl.currencies() } },
-                { key: "DocTotal", readonly: true },
+                { key: "DocDate" }, { key: "DocDueDate" }, { key: "DocumentStatus", readonly: true },
                 { key: "Comments", controlType: "textarea" },
               ],
             },

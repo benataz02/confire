@@ -28,7 +28,7 @@ test("the stored query keeps the Service Layer's SQL limits", () => {
   // Verified on hera for CHAIN_SQL (doc-chain.ts): BETWEEN is refused, a parameter inside IN (…) drops the connection.
   expect(ORDERED_BEFORE_SQL).not.toMatch(/BETWEEN/i);
   expect(ORDERED_BEFORE_SQL).not.toMatch(/IN\s*\([^)]*:/i);
-  for (const param of [":card", ":since", ":from", ":to"]) expect(ORDERED_BEFORE_SQL.split(param).length).toBe(2); // each once
+  for (const param of [":card", ":since", ":validfrom", ":validto"]) expect(ORDERED_BEFORE_SQL.split(param).length).toBe(2); // each once
   // B1's ordinary active item is validFor 'N'; 'Y' is active for a period only.
   expect(ORDERED_BEFORE_SQL).toContain("I.frozenFor = 'N'");
   expect(ORDERED_BEFORE_SQL).toContain("I.validFor = 'N' OR");
@@ -76,6 +76,6 @@ test("orderedBefore: the company's own items, live, without the models' quote it
   const qs = new URLSearchParams(String(run.body.qs));
   expect(qs.get("card")).toBe("'C1'");
   expect(qs.get("since")).toMatch(/^'\d{8}'$/);
-  expect(qs.get("from")).toBe(`'${ago(0).replace(/-/g, "")}'`);
-  expect(qs.get("to")).toBe(qs.get("from"));
+  expect(qs.get("validfrom")).toBe(`'${ago(0).replace(/-/g, "")}'`);
+  expect(qs.get("validto")).toBe(qs.get("validfrom"));
 });

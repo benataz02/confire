@@ -3,7 +3,7 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button, Form, FormGroup, FormItem, Label, List, ListItemStandard, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle,
-  Text, Title, Toolbar, ToolbarItem,
+  Text, Title, Toolbar,
 } from "@ui5/webcomponents-react";
 import { CompanyPeople, type PortalMemberRow } from "@confire/ui/portal/CompanyPeople.tsx";
 import { InviteDialog } from "@confire/ui/portal/InviteDialog.tsx";
@@ -98,9 +98,7 @@ function Company() {
           subHeader={<Text>{[me.company.cardCode, typeLabel].filter(Boolean).join(" · ")}</Text>}
           actionsBar={
             <Toolbar design="Transparent">
-              <ToolbarItem overflowPriority="NeverOverflow">
-                <PageMessages messages={messages} openOn={refused} onSection={goSection} />
-              </ToolbarItem>
+              <PageMessages messages={messages} openOn={refused} onSection={goSection} />
             </Toolbar>
           }
         />

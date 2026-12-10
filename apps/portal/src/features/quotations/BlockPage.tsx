@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Form, FormGroup, FormItem, Input, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, Table,
+  Bar, BusyIndicator, Button, Form, FormGroup, FormItem, Input, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, Table,
   TableCell, TableHeaderCell, TableHeaderRow, TableRow, Text, Title, Toolbar, ToolbarButton, ToolbarItem,
 } from "@ui5/webcomponents-react";
 import type { PortalPrice } from "@confire/db/schema";
@@ -85,7 +85,7 @@ export function BlockPage({ id }: { id: string }) {
   const crumbs = docEntry !== null
     ? [{ text: t("PORTAL_QUOTATIONS"), to: "/Quotations" }, { text: t("PORTAL_QUOTATION"), to: `/Quotations/${docEntry}` }]
     : [{ text: t("PORTAL_REQUESTS"), to: "/Requests" },
-      { text: request.data ? requestTitle(t, { DocDate: request.data.header.DocDate }) : t("PORTAL_REQUESTS"), to: `/Requests/${requestId}` }];
+      { text: request.data ? requestTitle(t, request.data.header) : t("PORTAL_REQUESTS"), to: `/Requests/${requestId}` }];
 
   // Everything the block has to say about itself, behind the title's messages button: what the calculation waits
   // on, the rules the inputs break, and whatever a call ran into.
@@ -122,28 +122,27 @@ export function BlockPage({ id }: { id: string }) {
             items={crumbs} />}
           actionsBar={
             <Toolbar design="Transparent">
-              <ToolbarItem overflowPriority="NeverOverflow">
-                <PageMessages messages={messages} openOn={refused} onSection={goSection} />
-              </ToolbarItem>
+              {editor.editing ? <PageMessages messages={messages} openOn={refused} onSection={goSection} /> : null}
               {queue.sending ? <ToolbarItem><BusyIndicator active delay={0} size="S" /></ToolbarItem> : null}
               {/* An edit that never reached the server is kept; this sends it again. */}
               {queue.error && !queue.error.refused ? (
                 <ToolbarButton icon="refresh" design="Transparent" text={t("PORTAL_RETRY")} onClick={queue.retry} />
               ) : null}
               {canEdit && !editor.editing ? (
-                <ToolbarButton design="Emphasized" text={ui.getText("UI_EDIT")}
+                <ToolbarButton design="Emphasized" icon="edit" text={ui.getText("UI_EDIT")}
                   onClick={() => editor.start(new Date(p.block.updatedAt).toISOString())} />
-              ) : null}
-              {editor.editing ? (
-                <ToolbarButton design="Emphasized" text={ui.getText("UI_SAVE")} disabled={queue.busy || editor.saving} onClick={save} />
-              ) : null}
-              {editor.editing ? (
-                <ToolbarButton design="Transparent" text={ui.getText("UI_CANCEL")} disabled={editor.saving}
-                  onClick={() => void editor.cancel()} />
               ) : null}
             </Toolbar>
           } />
-      }>
+      }
+      footerArea={editor.editing ? (
+        <Bar design="FloatingFooter" endContent={
+          <>
+            <Button design="Emphasized" disabled={queue.busy || editor.saving} onClick={save}>{ui.getText("UI_SAVE")}</Button>
+            <Button disabled={editor.saving} onClick={() => void editor.cancel()}>{ui.getText("UI_CANCEL")}</Button>
+          </>
+        } />
+      ) : undefined}>
       {/* One flat array: ObjectPage reads sections (or booleans) off its children, one level deep. */}
       {[
         <ObjectPageSection key={GENERAL_SECTION} id={GENERAL_SECTION} titleText={t("PORTAL_GENERAL")}>

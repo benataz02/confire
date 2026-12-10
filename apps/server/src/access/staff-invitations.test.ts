@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, invitation, member } from "@confire/db";
+import { db, invitation, member, user } from "@confire/db";
 import { router } from "../orpc/router.ts";
 import { devOutbox } from "../platform/mail/mailer.ts";
 import { call, insertSeat, makePortalUser, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
@@ -34,6 +34,19 @@ describe("staff invitations", () => {
     expect(row?.role).toBe("admin");
     expect(await code(call(router.invitations.accept, { id: inv.id }, ctx))).toBe("CONFLICT");
     expect(await call(router.invitations.invitee, { id: inv.id }, { context: { headers: new Headers() } })).toBeNull();
+  });
+
+  test("the mail is in the invitee's saved language, English for an address with no account", async () => {
+    const w = await workspace();
+    const invitee = await makeUser();
+    await db.update(user).set({ preferences: { language: "es" } }).where(eq(user.id, invitee.userId));
+    await call(router.access.invite, { email: invitee.email, role: "member" }, w.owner);
+    const stranger = `new${crypto.randomUUID().slice(0, 8)}@nowhere.test`;
+    await call(router.access.invite, { email: stranger, role: "member" }, w.owner);
+    const sent = (to: string) => devOutbox.find((m) => m.to === to && m.html.includes("/accept/"))!;
+    expect(sent(invitee.email).subject).toMatch(/^Únase a .* en Confire$/);
+    expect(sent(invitee.email).text).toContain("Aceptar la invitación");
+    expect(sent(stranger).subject).toMatch(/^Join .* on Confire$/);
   });
 
   test("owner only; one open invitation per address; cancel", async () => {

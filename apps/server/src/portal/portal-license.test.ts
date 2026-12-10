@@ -82,7 +82,7 @@ describe("portal license", () => {
     const { id } = await call(portalRouter.requests.create, undefined, s.on);
     const v = await call(portalRouter.requests.get, { id }, s.on);
     const { updatedAt } = await call(portalRouter.requests.patch, {
-      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt),
+      id, header: { NumAtCard: "PO-1" }, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt),
     }, s.on);
     await call(portalRouter.requests.submit, { id, expectUpdatedAt: updatedAt }, s.on);
     await setTestLicense(s.tenantId, { portalSince: null });

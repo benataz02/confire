@@ -5,7 +5,7 @@ import { db, configModel, configuration, request, quotationEvent, RequestLineZ, 
 import { portalBuyerProcedure, portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
 import { orderedBefore } from "../ordered-before.ts";
 import { toPortalPrices } from "../projection.ts";
-import { bad, configureRequest, createRequest, deleteRequest, patchRequest } from "../../requests/requests.ts";
+import { bad, configureRequest, createRequest, deleteRequest, hasReference, patchRequest } from "../../requests/requests.ts";
 import { requestView } from "../../requests/view.ts";
 import { REQUEST_FIELDS, requestCols, withStepView } from "../../requests/fields.ts";
 import { timelineEvents } from "../../quotations/timeline.ts";
@@ -45,6 +45,7 @@ async function submitRequest(c: Seat, id: string, expectUpdatedAt: Date) {
   const row = fencedRequest(found, actor);
   if (row.updatedAt.getTime() !== expectUpdatedAt.getTime()) throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
   const lines = row.lines;
+  if (!hasReference(row.header)) throw bad("REQUEST_NO_REFERENCE");
   if (!lines.length) throw bad("QUOTE_EMPTY");
   const configs = await db.select({
     id: configuration.id, name: configuration.name, candidates: configuration.candidates, batches: configuration.batches,

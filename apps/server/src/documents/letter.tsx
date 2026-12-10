@@ -1,6 +1,7 @@
 import { Body, Head, Html, Preview, render, Text } from "react-email";
 import { Action, CONFIRE, Fine, H1, Layout, P, type MailLang } from "../platform/mail/layout.tsx";
 import type { Mail } from "../platform/mail/mailer.ts";
+import type { Lang } from "../platform/i18n/index.ts";
 
 // Document mail (document-mail spec §5.9): the letter a sales document goes out with, from the
 // tenant's own Microsoft 365 mailbox — so a reply reaches the supplier, and it reads like a business
@@ -69,26 +70,47 @@ function DocumentLetter(p: DocumentLetterProps) {
 
 export const letterHtml = (p: DocumentLetterProps) => render(<DocumentLetter {...p} />);
 
-export type MailFailedProps = { docName: string; docNum: string; cardCode: string; error: string; url: string };
+export type MailFailedProps = { lang: Lang; docName: string; docNum: string; cardCode: string; error: string; url: string };
 
-const failedSubject = (p: MailFailedProps) => `${p.docName} ${p.docNum} was not emailed`;
+const EU_DOC: Record<string, string> = { Quotations: "Eskaintza", Orders: "Bezero eskaera", DeliveryNotes: "Albarana", Invoices: "Faktura" };
+/** A document's name in a staff mail's language (the letter itself is only ever en/es). */
+export const docName = (entity: string, lang: Lang) => lang === "eu" ? EU_DOC[entity] ?? entity : docOf(lang, entity).singular;
+
+const FAILED: Record<Lang, { subject: (p: MailFailedProps) => string; body: (p: MailFailedProps) => string; hint: string; open: string; orLink: string }> = {
+  en: {
+    subject: (p) => `${p.docName} ${p.docNum} was not emailed`,
+    body: (p) => `Confire could not email ${p.docName.toLowerCase()} ${p.docNum} (${p.cardCode}) to the customer: ${p.error}`,
+    hint: "The document is posted in SAP. Send it to the customer by hand, from SAP or your mail program.",
+    open: "Open the document", orLink: "Or open this link:",
+  },
+  es: {
+    subject: (p) => `${p.docName} ${p.docNum} no se ha enviado por correo`,
+    body: (p) => `Confire no ha podido enviar por correo al cliente (${p.cardCode}) el documento ${p.docName} ${p.docNum}: ${p.error}`,
+    hint: "El documento está registrado en SAP. Envíelo al cliente a mano, desde SAP o su programa de correo.",
+    open: "Abrir el documento", orLink: "O abra este enlace:",
+  },
+  eu: {
+    subject: (p) => `${p.docName} ${p.docNum} ez da posta bidez bidali`,
+    body: (p) => `Confirek ezin izan du ${p.docName} ${p.docNum} (${p.cardCode}) bezeroari posta bidez bidali: ${p.error}`,
+    hint: "Dokumentua SAPen dago argitaratuta. Bidali bezeroari eskuz, SAPetik edo zure posta programatik.",
+    open: "Ireki dokumentua", orLink: "Edo ireki esteka hau:",
+  },
+};
 
 function MailFailedMail(p: MailFailedProps) {
+  const w = FAILED[p.lang];
   return (
-    <Layout brand={CONFIRE} preview={failedSubject(p)}>
-      <H1>{failedSubject(p)}</H1>
-      <P>Confire could not email {p.docName.toLowerCase()} {p.docNum} ({p.cardCode}) to the customer: {p.error}</P>
-      <P>The document is posted in SAP. Send it to the customer by hand, from SAP or your mail program.</P>
-      <Action brand={CONFIRE} href={p.url}>Open the document</Action>
-      <Fine>Or open this link: {p.url}</Fine>
+    <Layout brand={CONFIRE} preview={w.subject(p)} lang={p.lang}>
+      <H1>{w.subject(p)}</H1>
+      <P>{w.body(p)}</P>
+      <P>{w.hint}</P>
+      <Action brand={CONFIRE} href={p.url}>{w.open}</Action>
+      <Fine>{w.orLink} {p.url}</Fine>
     </Layout>
   );
 }
 
-/** Staff mail is English (CLAUDE.md, Mail), so the document's English name. */
-export const englishDocName = (entity: string) => docOf("en", entity).singular;
-
 export const mailFailedMail = (p: MailFailedProps & { to: string }): Mail => ({
-  to: p.to, subject: failedSubject(p), fromName: CONFIRE.name,
+  to: p.to, subject: FAILED[p.lang].subject(p), fromName: CONFIRE.name,
   body: <MailFailedMail {...p} />,
 });

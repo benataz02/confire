@@ -117,6 +117,15 @@ describe("posting the create form", () => {
     expect(await failure(s.post([PLAIN, { ItemCode: "CFG", Quantity: 6, U_CF_Config: c }]))).toMatch(/^BAD_REQUEST: Line 2: its configuration has not caught up/);
   });
 
+  test("the same lines in another key order are caught up (jsonb sorts a stored copy's keys)", async () => {
+    const s = await setup();
+    const { configId: c } = await makeConfiguration(s.tenantId, s.model.id, {
+      batches: [], entries: { material: "steel" }, lines: [{ ItemCode: "CFG", ItemDescription: "Cable", Quantity: 5 }],
+    });
+    await calculateProject(s.tenantId, c);
+    expect(await failure(s.post([{ ItemCode: "CFG", ItemDescription: "Cable", Quantity: 5, U_CF_Config: c }]))).toBe("OK");
+  });
+
   test("refuses a quote-item line outside a configuration, naming it", async () => {
     const s = await setup();
     expect(await failure(s.post([PLAIN, { ItemCode: "cfg", Quantity: 1 }]))).toMatch(/^BAD_REQUEST: Line 2: cfg is a configurable item/);

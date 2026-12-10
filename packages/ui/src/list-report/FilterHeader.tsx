@@ -2,8 +2,8 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSPropertie
 import { createPortal } from "react-dom";
 import {
   Bar, Button, CheckBox, DateRangePicker, Dialog, FilterBar, FilterGroupItem, Input, Label, List, ListItemStandard,
-  MultiComboBox, MultiComboBoxItem, RadioButton, ResponsivePopover, Text, Title, ToolbarItem, VariantItem,
-  VariantManagement, type ButtonDomRef,
+  MultiComboBox, MultiComboBoxItem, RadioButton, ResponsivePopover, Text, Title, ToolbarButton, VariantItem,
+  VariantManagement, type ToolbarButtonDomRef,
 } from "@ui5/webcomponents-react";
 import { CflField } from "../cfl/CflField.tsx";
 import { keysToTokens, tokensToKeys } from "../cfl/cfl-configs.ts";
@@ -102,23 +102,23 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** The Object Page's layout views as a toolbar button, styled like Copy to: the views
  *  in its popover, Save / Save As / Manage under them; Restore for a dirty system view lives on the
  *  filter bar. A local table has system views only and no save chrome; with nothing to choose there
- *  is no button. A Toolbar child: it brings its own ToolbarItem. */
+ *  is no button. A Toolbar child: a ToolbarButton, its popover and dialogs portalled out. */
 export const ViewMenu = memo(function ViewMenu({ title, views }: { title: string; views: AnyViews }) {
   const i18n = useUiI18n();
-  const opener = useRef<ButtonDomRef>(null);
+  const opener = useRef<ToolbarButtonDomRef>(null);
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<"saveAs" | "manage" | null>(null);
   if (views.local && views.views.length < 2) return null;
   const canSave = views.dirty && !!views.active?.canEdit;
   const close = (next: typeof dialog = null) => { setOpen(false); setDialog(next); };
   return (
-    // Keeps an overflowed menu open under the popover, which would otherwise lose its opener.
-    <ToolbarItem preventOverflowClosing>
-      <Button ref={opener} design="Transparent" endIcon="slim-arrow-down" tooltip={title}
-        accessibilityAttributes={{ hasPopup: "dialog", expanded: open }} onClick={() => setOpen(true)}>
-        {`${views.active ? viewName(views.active, i18n) : title}${views.dirty ? " *" : ""}`}
-      </Button>
-      {open ? (
+    <>
+      {/* preventOverflowClosing keeps an overflowed menu open under the popover, which would otherwise lose its opener. */}
+      <ToolbarButton ref={opener} preventOverflowClosing design="Transparent" endIcon="slim-arrow-down" tooltip={title}
+        accessibilityAttributes={{ hasPopup: "dialog", expanded: open }} onClick={() => setOpen(true)}
+        text={`${views.active ? viewName(views.active, i18n) : title}${views.dirty ? " *" : ""}`} />
+      {/* On the body: a Toolbar renders only its items, and may move this one into its overflow, hidden once closed. */}
+      {open ? createPortal(
         <ResponsivePopover open opener={opener.current ?? undefined} headerText={title} onClose={() => setOpen(false)}
           footer={views.local ? undefined : (
             <Bar design="Footer" endContent={
@@ -142,12 +142,12 @@ export const ViewMenu = memo(function ViewMenu({ title, views }: { title: string
               </ListItemStandard>
             ))}
           </List>
-        </ResponsivePopover>
+        </ResponsivePopover>,
+        document.body,
       ) : null}
-      {/* On the body: a Toolbar may move this item into its overflow, which is hidden once closed. */}
       {dialog === "saveAs" ? createPortal(<SaveViewDialog views={views} onClose={() => setDialog(null)} />, document.body) : null}
       {dialog === "manage" ? createPortal(<ManageViewsDialog views={views} onClose={() => setDialog(null)} />, document.body) : null}
-    </ToolbarItem>
+    </>
   );
 });
 

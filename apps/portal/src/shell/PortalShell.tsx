@@ -113,7 +113,7 @@ export function PortalShell() {
   const searchSources = (page: SearchPage): SearchSource[] => [
     { key: "requests", header: t("PORTAL_REQUESTS"), options: orpc.requests.rows.queryOptions({
       input: { query: page.query, top: page.top }, retry: false,
-      select: (d) => d.rows.map((r) => ({ text: requestTitle(t, r), description: r.NumAtCard ?? undefined, icon: "inbox", to: `/Requests/${r.Key}` })),
+      select: (d) => d.rows.map((r) => ({ text: requestTitle(t, r), icon: "inbox", to: `/Requests/${r.Key}` })),
     }) },
     { key: "quotations", header: t("PORTAL_QUOTATIONS"), options: orpc.quotations.rows.queryOptions({
       input: { query: page.query }, retry: false,

@@ -223,6 +223,7 @@ export const es: Partial<Record<keyof typeof en, string>> = {
   FORM_SHIP_TO_SAME: "Enviar a la dirección de facturación",
 
   QUOTE_EMPTY: "Añada al menos una línea antes de enviar",
+  REQUEST_NO_REFERENCE: "Introduzca su referencia antes de guardar o enviar",
   QUOTE_ITEM_NOT_ORDERED: "Su empresa no ha pedido antes estos artículos: {0}. Añádalos como artículos nuevos",
 
   FILE_LOGO_TOO_LARGE: "Un logotipo puede ocupar hasta 1 MB",

@@ -1,5 +1,5 @@
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Button, ObjectStatus } from "@ui5/webcomponents-react";
+import { ObjectStatus, ToolbarButton } from "@ui5/webcomponents-react";
 import { formatValue } from "../format/format.ts";
 import { useUiI18n } from "../i18n.ts";
 import { FormField } from "../object-page/FormField.tsx";
@@ -159,16 +159,16 @@ export function EditGrid({
           {readOnly ? null : (
             <>
               {fixedRows ? null : (
-                <Button icon="add" design="Transparent" onClick={() => onChange([...rows, newRow?.(rows) ?? {}])}>{i18n.getText("UI_ADD_LINE")}</Button>
+                <ToolbarButton icon="add" design="Transparent" onClick={() => onChange([...rows, newRow?.(rows) ?? {}])} text={i18n.getText("UI_ADD_LINE")} />
               )}
-              <Button icon="delete" design="Transparent"
+              <ToolbarButton icon="delete" design="Transparent"
                 disabled={!sel.rows.length || (!!rowLocked && sel.rows.some((r) => rowLocked(rows[r[IDX] as number] ?? {})))}
                 onClick={() => {
                   const gone = new Set(sel.rows.map((r) => r[IDX] as number));
                   // row ids are positions, so a kept selection would land on the lines that moved up
                   sel.clear();
                   onChange(rows.filter((_, j) => !gone.has(j)));
-                }}>{i18n.getText("UI_DELETE")}</Button>
+                }} text={i18n.getText("UI_DELETE")} />
             </>
           )}
         </>

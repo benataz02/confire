@@ -183,7 +183,9 @@ export const seatsOf = (userId: string) =>
 /** A customer company with one seat. */
 export async function makePortalSeat(tenantId: string, userId: string, role: PortalRole, cardName = "Kunde GmbH") {
   const [company] = await db.insert(portalCompany)
-    .values({ tenantId, cardCode: `C${uid()}`, cardName, cardType: "cCustomer" })
+    // English (SAP 3): a company with no language reads Spanish (layout.tsx `mailLang`), and the tests
+    // that mean that set it null.
+    .values({ tenantId, cardCode: `C${uid()}`, cardName, cardType: "cCustomer", languageCode: 3 })
     .returning();
   await insertSeat(tenantId, company!.cardCode, userId, role);
   return company!;

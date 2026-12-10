@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Bar, Button, Link, MessageItem, MessageView, MessageViewButton, ResponsivePopover,
+  Bar, Button, Link, MessageItem, MessageView, MessageViewButton, ResponsivePopover, ToolbarItem,
   type ButtonDomRef,
 } from "@ui5/webcomponents-react";
 import { useUiI18n } from "../i18n.ts";
@@ -71,6 +71,9 @@ export function useRefusals(...signals: unknown[]): number {
  * grouped by ObjectPageSection in the popover. A message's title is a link that lands on the
  * offending field; a click elsewhere on the row opens its details, as MessageView does.
  *
+ * A Toolbar child: it brings its own ToolbarItem (never overflows), as MessageViewButton has no
+ * Toolbar counterpart.
+ *
  * Opens itself only when `openOn` goes up (an action came back refused) and there is a Negative
  * message to show — never while typing, never for warnings.
  */
@@ -113,7 +116,7 @@ export function PageMessages({ messages, okText, onSection, openOn }: {
   ) : m.text);
 
   return (
-    <>
+    <ToolbarItem overflowPriority="NeverOverflow">
       <MessageViewButton ref={button} type={worst} counter={counter}
         accessibilityAttributes={{ hasPopup: "dialog", expanded: open ? "true" : "false" }}
         tooltip={messages.length
@@ -147,6 +150,6 @@ export function PageMessages({ messages, okText, onSection, openOn }: {
           )}
         </MessageView>
       </ResponsivePopover> : null}
-    </>
+    </ToolbarItem>
   );
 }

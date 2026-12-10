@@ -4,7 +4,7 @@ import {
   Avatar, Button, NavigationLayout, ShellBar, ShellBarBranding, SideNavigation, SideNavigationGroup, SideNavigationItem,
   Tag, Text, ToggleButton, UserMenu, UserMenuAccount, UserMenuItem, UserSettingsItem, UserSettingsView,
 } from "@ui5/webcomponents-react";
-import type { SideNavigationPropTypes, NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
+import type { NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
 import { authClient } from "../auth-client.ts";
 import { client, lobbyQuery, meQuery, notifications, orpc } from "../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
@@ -112,11 +112,6 @@ function Shell() {
     void queryClient.invalidateQueries({ queryKey: orpc.entities.rows.key() });
   };
 
-  const onSelect: SideNavigationPropTypes["onSelectionChange"] = (e) => {
-    const to = (e.detail.item as HTMLElement).dataset.to;
-    if (to) go(to);
-  };
-
   // The side nav, which is also the search's pages: one list, the role and SAP-access cuts made once.
   const home: SearchHit = { text: t("NAV_HOME"), icon: "home", to: "/" };
   const settings: SearchHit = { text: t("NAV_SETTINGS"), icon: "action-settings", to: "/settings" };
@@ -189,7 +184,7 @@ function Shell() {
       })) }) }] : []),
     ...(!sapOptional && !!sap && canRead(sap, "Quotations") && has("portal") ? [{ key: "requests", header: t("NAV_REQUESTS"),
       options: orpc.requests.rows.queryOptions({ input: { query: page.query, top: page.top }, select: (d) => d.rows.map((r) => ({
-        text: requestName(t, r), description: join(r.CardName, r.NumAtCard), icon: "inbox", to: `/Requests/${r.Key}`,
+        text: requestName(t, r), description: r.CardName ?? undefined, icon: "inbox", to: `/Requests/${r.Key}`,
       })) }) }] : []),
     ...(has("crm") ? [
       { key: "crm:companies", header: t("CRM_COMPANIES"), options: orpc.crm.companies.rows.queryOptions({ input: page, select: (d) => d.rows.map((r) =>
@@ -214,7 +209,9 @@ function Shell() {
     profile: { expanded: userMenuOpen, hasPopup: "menu" as const },
   }), [bellOpen, userMenuOpen]);
   const assistantAria = useMemo(() => ({ expanded: assistant.open }), [assistant.open]);
-  const navItem = (i: SearchHit) => <SideNavigationItem key={i.to} text={i.text} icon={i.icon} data-to={i.to} selected={at(i.to)} />;
+  // The item's click, not the nav's selection-change: UI5 fires none for the selected item, so on
+  // /Quotations/41 the Quotations entry would not lead back to the list.
+  const navItem = (i: SearchHit) => <SideNavigationItem key={i.to} text={i.text} icon={i.icon} selected={at(i.to)} onClick={() => go(i.to)} />;
 
   const accounts = useAccounts(authClient.multiSession, user?.id, !!me.data?.impersonating);
   const signOut = async () => {
@@ -329,7 +326,7 @@ function Shell() {
         </>
       }
       sideContent={
-        <SideNavigation onSelectionChange={onSelect} fixedItems={<>
+        <SideNavigation fixedItems={<>
           {/* The server's OpenAPI docs (Scalar) and spec (/api/openapi/spec.json), signed-in users only (serve.ts). */}
           <SideNavigationItem text={t("NAV_API_DOCS")} icon="syntax" href="/api/openapi" target="_blank" />
           {admin && navItem(settings)}

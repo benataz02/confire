@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, FlexBox, Input, Label, MessageStrip, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow,
-  TableRowAction, Text,
+  BusyIndicator, Button, FlexBox, Input, Label, MessageStrip, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, TableRowAction, Text, ToolbarButton,
 } from "@ui5/webcomponents-react";
+import { createPortal } from "react-dom";
 import { useLanguage } from "@confire/ui/i18n.ts";
 import { useI18n } from "../../i18n.ts";
 import { orpc } from "../../orpc.ts";
@@ -45,10 +45,10 @@ export function InviteToPortal({ cardCode, cardName }: { cardCode: string; cardN
   const first = !company.data?.members.length;
   return (
     <>
-      <Button icon="paper-plane" disabled={company.isPending} onClick={() => { invite.reset(); setOpen(true); }}>
-        {i18n.getText("ADMIN_INVITE_PORTAL")}
-      </Button>
-      {open ? (
+      <ToolbarButton icon="paper-plane" disabled={company.isPending} text={i18n.getText("ADMIN_INVITE_PORTAL")}
+        onClick={() => { invite.reset(); setOpen(true); }} />
+      {/* On the body: the button sits in the page header's Toolbar, which takes toolbar items only. */}
+      {open ? createPortal(
         <InviteDialog
           headerText={i18n.getText("ADMIN_INVITE_PORTAL")}
           intro={<Text>{first
@@ -58,8 +58,7 @@ export function InviteToPortal({ cardCode, cardName }: { cardCode: string; cardN
           busy={invite.isPending}
           error={invite.error?.message}
           onSubmit={(v) => invite.mutate({ cardCode, ...v })}
-          onClose={() => setOpen(false)} />
-      ) : null}
+          onClose={() => setOpen(false)} />, document.body) : null}
     </>
   );
 }

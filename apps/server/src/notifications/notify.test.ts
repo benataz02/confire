@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configuration, DEFAULT_PRESETS, member, portalCompany, quotation, quotationEvent, request, sapConnection, type PortalRole } from "@confire/db";
+import { db, configModel, configuration, DEFAULT_PRESETS, member, portalCompany, quotation, quotationEvent, request, sapConnection, user, type PortalRole } from "@confire/db";
 import { storePreset } from "../access/sap-access.ts";
 import { call } from "@orpc/server";
 import { devOutbox, mailDomain } from "../platform/mail/mailer.ts";
@@ -66,7 +66,7 @@ async function setup() {
   const client: Actor = { userId: buyer.userId, side: "external", cardCode: company.cardCode };
   const staff = (u: { userId: string }): Actor => ({ userId: u.userId, side: "internal" });
   /** The buyer's private request, with sales employee `spc`. */
-  const portalDraft = (spc?: number) => createRequest(t.tenantId, client, { SalesPersonCode: spc }).then((r) => r.id);
+  const portalDraft = (spc?: number, NumAtCard?: string) => createRequest(t.tenantId, client, { SalesPersonCode: spc, NumAtCard }).then((r) => r.id);
   const send = async (id: string) => {
     const [r] = await db.select({ updatedAt: request.updatedAt }).from(request).where(eq(request.id, id));
     return submit(t.tenantId, id, client, { expectUpdatedAt: r!.updatedAt });
@@ -103,7 +103,7 @@ describe("staff: by the quotation's sales employee", () => {
   test("a submit tells the quotation's sales employee, else all staff", async () => {
     const s = await setup();
     // Sales employee 5 is rep's: rep alone hears it.
-    const mine = await s.portalDraft(5);
+    const mine = await s.portalDraft(5, "PO-8812");
     let m = await mark();
     await s.send(mine);
     let to = await mailSince(m);
@@ -115,7 +115,7 @@ describe("staff: by the quotation's sales employee", () => {
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
     expect(await s.bell(s.rep)).toMatchObject([{
       type: "quotation.moved", path: `/Requests/${mine}`, read: false,
-      params: { companyName: "Kunde GmbH", actorName: s.buyer.email, quotationNum: null },
+      params: { companyName: "Kunde GmbH", actorName: s.buyer.email, quotationNum: null, reference: "PO-8812" },
     }]);
     expect(await s.bell(s.owner)).toHaveLength(0);
     // The timeline says who was mailed.
@@ -276,6 +276,24 @@ describe("client: the company's seats", () => {
     to = await mailSince(m);
     expect(to(s.buyer.email).map((x) => x.subject)).toEqual([`${DRAFT} was declined`]);
     expect((await s.bell(s.buyer))[0]).toMatchObject({ type: "quotation.client.moved", params: { step: "declined" } });
+  });
+
+  test("a company with no SAP language is mailed in Spanish; staff in their saved language, English with none", async () => {
+    const s = await setup();
+    await db.update(portalCompany).set({ languageCode: null })
+      .where(and(eq(portalCompany.tenantId, s.tenantId), eq(portalCompany.cardCode, s.company.cardCode)));
+    await db.update(user).set({ preferences: { language: "eu" } }).where(eq(user.id, s.rep.userId));
+    const id = await s.portalDraft(5);
+    let m = await mark();
+    await s.send(id);
+    let to = await mailSince(m);
+    expect(to(s.rep.email)[0]!.subject).toBe("Eskaera berria: Kunde GmbH");
+    expect(to(s.rep.email)[0]!.text).toContain("Ireki eskaintza");
+
+    m = await mark();
+    await decline(s.tenantId, id, s.staff(s.admin), "No lo fabricamos");
+    to = await mailSince(m);
+    expect(to(s.buyer.email)[0]!.subject).toBe(`Oferta rechazada: ${quotationLabel(null, new Date(), "es")}`);
   });
 
   test("client mail is in the company's SAP language; staff mail stays English", async () => {

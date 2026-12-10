@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button, Link, Menu, MenuItem, ObjectStatus, Text } from "@ui5/webcomponents-react";
+import { Button, Link, Menu, MenuItem, ObjectStatus, Text, ToolbarButton } from "@ui5/webcomponents-react";
 import { EMPLOYEE_BANDS, outcomeOf, REJECT_REASONS, type Fact } from "@confire/db/crm";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPageSkeleton.tsx";
@@ -168,20 +168,18 @@ function CompanyPage({ detail }: { detail?: Detail }) {
           <>
             {state === "proposed" ? (
               <>
-                <Button design="Emphasized" icon="accept" disabled={review.isPending} tooltip={t("CRM_REVIEW_ACCEPT_HINT")} onClick={() => review.mutate({ id, accept: true })}>{t("CRM_ACCEPT")}</Button>
-                <Button design="Transparent" icon="decline" disabled={review.isPending} accessibilityAttributes={{ hasPopup: "menu" }}
-                  onClick={(e) => setRejectMenu(e.currentTarget as HTMLElement)}>{t("CRM_REJECT")}</Button>
+                <ToolbarButton design="Emphasized" icon="accept" disabled={review.isPending} tooltip={t("CRM_REVIEW_ACCEPT_HINT")} onClick={() => review.mutate({ id, accept: true })} text={t("CRM_ACCEPT")} />
+                <ToolbarButton design="Transparent" icon="decline" disabled={review.isPending} accessibilityAttributes={{ hasPopup: "menu" }}
+                  onClick={(e) => setRejectMenu(e.currentTarget as HTMLElement)} text={t("CRM_REJECT")} />
               </>
             ) : null}
-            <Button design="Transparent" icon="ai" disabled={research.isPending} tooltip={t("CRM_RESEARCH_HINT")} onClick={() => research.mutate({ id })}>
-              {t(research.isPending ? "CRM_RESEARCHING" : "CRM_RESEARCH")}
-            </Button>
-            <Button design="Transparent" icon="add" onClick={() => setDealOpen(true)}>{t("CRM_NEW_DEAL")}</Button>
-            <Button design="Transparent" icon="delete" disabled={remove.isPending}
+            <ToolbarButton design="Transparent" icon="ai" disabled={research.isPending} tooltip={t("CRM_RESEARCH_HINT")} onClick={() => research.mutate({ id })} text={t(research.isPending ? "CRM_RESEARCHING" : "CRM_RESEARCH")} />
+            <ToolbarButton design="Transparent" icon="add" onClick={() => setDealOpen(true)} text={t("CRM_NEW_DEAL")} />
+            <ToolbarButton design="Transparent" icon="delete" disabled={remove.isPending}
               onClick={async () => {
                 if (await confirm({ title: t("CRM_DELETE_COMPANY"), message: t("CRM_DELETE_COMPANY_MESSAGE", detail!.company.name), actionText: t("CRM_DELETE"), destructive: true }))
                   remove.mutate({ id });
-              }}>{t("CRM_DELETE")}</Button>
+              }} text={t("CRM_DELETE")} />
           </>
         ) : undefined,
       }}

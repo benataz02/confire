@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  Button, ComboBox, ComboBoxItem, Dialog, Form, FormItem, Label, Link, MessageStrip, ObjectStatus, Text,
+  Button, ComboBox, ComboBoxItem, Dialog, Form, FormItem, Label, Link, MessageStrip, ObjectStatus, Text, ToolbarButton, ToolbarItem,
 } from "@ui5/webcomponents-react";
 import { dealStepLabel, outcomeOf, pipelineName } from "@confire/db/crm";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
@@ -97,12 +97,15 @@ function DealPage({ d }: { d: Detail }) {
         subtitleFields: ["companyName"],
         actions: () => (
           <>
-            <DealMoveMenu steps={steps} current={d.deal.step} disabled={move.isPending} onMove={(to) => move.mutate({ id: d.deal.id, to })} />
-            <Button design="Transparent" icon="delete" disabled={remove.isPending}
+            {/* Also on the board's cards, outside a Toolbar: wrapped here, menu and all. */}
+            <ToolbarItem>
+              <DealMoveMenu steps={steps} current={d.deal.step} disabled={move.isPending} onMove={(to) => move.mutate({ id: d.deal.id, to })} />
+            </ToolbarItem>
+            <ToolbarButton design="Transparent" icon="delete" disabled={remove.isPending}
               onClick={async () => {
                 if (await confirm({ title: t("CRM_DELETE_DEAL"), message: t("CRM_DELETE_DEAL_MESSAGE", d.deal.name), actionText: t("CRM_DELETE"), destructive: true }))
                   remove.mutate({ id: d.deal.id });
-              }}>{t("CRM_DELETE")}</Button>
+              }} text={t("CRM_DELETE")} />
           </>
         ),
       }}

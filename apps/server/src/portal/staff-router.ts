@@ -111,7 +111,7 @@ export const portalInvitationsRouter = {
     .handler(({ input, context }) => sendInvitation({
       tenantId: context.tenantId, cardCode: null, email: input.email, role: "owner",
       inviter: { id: context.user.id, name: context.user.name, email: context.user.email },
-      languageCode: sapLanguage(input.language ?? "en"),
+      languageCode: sapLanguage(input.language ?? "es"),
     })),
 
   cancel: portalStaffAdminProcedure

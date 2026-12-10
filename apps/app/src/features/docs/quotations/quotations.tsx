@@ -19,25 +19,25 @@ import { localizeFeature, type AdminText } from "../localize.ts";
 /** Every step a page may show, Beas' too (the server answers which apply). */
 const LC = lifecycleOf({ beas: true });
 
-/** The conversation with the customer on its request; a refused comment or file a message box. */
+/** The conversation with the customer on its request. */
 function Timeline({ ctx }: { ctx: FormContext }) {
+  const currency = useCurrency();
+  const events = useQuery(orpc.requests.timeline.list.queryOptions({ input: { id: String(ctx.formData.requestId) } }));
+  return <QuotationTimeline side="internal" currency={currency} lifecycle={LC} events={events.data?.events} loading={events.isPending} />;
+}
+
+/** A request's comment box, the floating footer of its Timeline tab (QuotationCreate); a refused comment or file a
+ *  message box. */
+export function RequestComposer({ id }: { id: string }) {
   const ui = useUiI18n();
   const qc = useQueryClient();
   const invalidate = () => qc.invalidateQueries({ queryKey: orpc.requests.key() });
-  const currency = useCurrency();
-  const id = String(ctx.formData.requestId);
-  const events = useQuery(orpc.requests.timeline.list.queryOptions({ input: { id } }));
   const comment = useMutation(orpc.requests.timeline.comment.mutationOptions({ onSuccess: () => void invalidate() }));
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
-      <QuotationTimeline side="internal" currency={currency} lifecycle={LC} events={events.data?.events} loading={events.isPending} />
-      <div style={{ width: "100%", maxWidth: "60rem", marginInline: "auto" }}>
-        <TimelineComposer side="internal"
-          onError={(m) => void (m && errorBox({ title: ui.getText("UI_COMMENT_REFUSED"), message: m }))}
-          onComment={(note, internal) => comment.mutateAsync({ id, note, internal })}
-          onUpload={(file, internal) => uploadFile({ requestId: id }, file, internal).then(() => invalidate())} />
-      </div>
-    </div>
+    <TimelineComposer side="internal" floating
+      onError={(m) => void (m && errorBox({ title: ui.getText("UI_COMMENT_REFUSED"), message: m }))}
+      onComment={(note, internal) => comment.mutateAsync({ id, note, internal })}
+      onUpload={(file, internal) => uploadFile({ requestId: id }, file, internal).then(() => invalidate())} />
   );
 }
 
@@ -52,9 +52,9 @@ export function quotationsFeature(t: AdminText, ui: (key: string) => string): En
   ];
   const at = base.list.columns.findIndex((c) => c.key === "DocumentStatus");
   const sections: Section[] = [
-    ...base.detail.sections,
-    // A customer's request only: a conversation needs someone there.
+    // A customer's request only: a conversation needs someone there. Its first tab (QuotationCreate).
     { id: "timeline", label: t("QUOTATION_SECTION_TIMELINE"), visible: (r) => typeof r.requestId === "string" },
+    ...base.detail.sections,
   ];
   const f: EntityFeature = {
     ...base,

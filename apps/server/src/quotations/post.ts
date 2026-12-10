@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   canWrite, configModel, configuration, db, DocLineZ, quotation, request, QuotationHeaderZ, type DocLine, type RequestRow,
 } from "@confire/db";
-import { ENGINE_EXCLUDED, engineBatches, engineRows, movedOn, pickOf, priceLines, regularOf } from "@confire/db/draft-lines";
+import { ENGINE_EXCLUDED, engineBatches, engineRows, movedOn, pickOf, priceLines, regularOf, sameRows } from "@confire/db/draft-lines";
 import { B1Error, rowsOf, type B1Transport } from "@confire/b1";
 import { DEDUP_UDF, pricedOf, type ConfigurationRow } from "../configurator/config-quote.ts";
 import { calculateProject, linesOf } from "../configurator/config-project.ts";
@@ -96,7 +96,7 @@ async function checkedConfigs(tenantId: string, lines: DocLine[], mine: Mine,
     const calc = await calculateProject(tenantId, id);
     const [c] = await db.select().from(configuration).where(eq(configuration.id, id));
     if (!c || !mine(c)) throw bad("QUOTE_CONFIG_FOREIGN", at);
-    if (JSON.stringify(linesOf(c.tables)) !== JSON.stringify(engineRows(regularOf(lines, id)))) throw bad("QUOTE_CONFIG_STALE", at);
+    if (!sameRows(linesOf(c.tables), engineRows(regularOf(lines, id)))) throw bad("QUOTE_CONFIG_STALE", at);
     if (calc.state !== "current") throw bad("QUOTE_NEEDS_CALCULATION", at);
     if (pickOf(pricedOf(c)) === null) throw bad("QUOTE_NEEDS_SELECTION", at);
     out.push(c);

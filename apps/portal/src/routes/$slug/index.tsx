@@ -129,7 +129,8 @@ function Home() {
                     <FlexBox direction="Column" style={{ gap: "0.125rem" }}>
                       {/* A real href (new tab, middle-click); the router's own navigation and preload on a plain click. */}
                       <RouterLink from="/$slug" {...linkOf(r)} style={{ fontFamily: "var(--sapFontSemiboldDuplexFamily)" }}>
-                        {[r.docEntry === null ? requestTitle(t, { DocDate: r.docDate }) : quotationTitle(t, { DocNum: r.docNum }), r.numAtCard].filter(Boolean).join(" · ")}
+                        {r.docEntry === null ? requestTitle(t, { NumAtCard: r.numAtCard })
+                          : [quotationTitle(t, { DocNum: r.docNum }), r.numAtCard].filter(Boolean).join(" · ")}
                       </RouterLink>
                       <Text style={{ color: "var(--sapContent_LabelColor)", fontSize: "var(--sapFontSmallSize)" }}>{since(r)}</Text>
                     </FlexBox>

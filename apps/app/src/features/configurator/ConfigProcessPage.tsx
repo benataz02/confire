@@ -252,16 +252,13 @@ export function ConfigProcessPage({ id, form: formKey, onBack }: { id: string; f
             <Toolbar design="Transparent">
               {/* A Toolbar only measures — and overflows — its own item types: the plain
                   controls are wrapped, everything else is a ToolbarButton. */}
-              <ToolbarItem overflowPriority="NeverOverflow">
-                <PageMessages messages={messages} okText={t("CONFIG_OK")} openOn={refused}
-                  onSection={goSection} />
-              </ToolbarItem>
+              {edit.editing ? <PageMessages messages={messages} okText={t("CONFIG_OK")} openOn={refused} onSection={goSection} /> : null}
               {/* An edit that never reached the server is kept; this sends it again. */}
               {queue.error && !queue.error.refused ? (
                 <ToolbarButton icon="refresh" design="Transparent" text={t("CONFIG_RETRY")} onClick={queue.retry} />
               ) : null}
               {!edit.editing && !readOnly && !viewOnly ? (
-                <ToolbarButton design="Emphasized" text={ui.getText("UI_EDIT")} onClick={proc.startEdit} />
+                <ToolbarButton design="Emphasized" icon="edit" text={ui.getText("UI_EDIT")} onClick={proc.startEdit} />
               ) : null}
               {/* A toggle, so the pressed state is announced — Fiori's trigger for side content. */}
               <ToolbarItem overflowPriority="NeverOverflow">

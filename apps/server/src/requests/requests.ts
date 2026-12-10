@@ -5,7 +5,7 @@ import {
   db, configModel, configuration, portalCompany, request, RequestLineZ, PortalHeaderZ,
   type DocLine, type QuotationHeader, type RequestLine,
 } from "@confire/db";
-import { engineBatches, engineRows, regularOf, seedExtras } from "@confire/db/draft-lines";
+import { engineBatches, engineRows, regularOf, sameRows, seedExtras } from "@confire/db/draft-lines";
 import { LINES, type LineRow, type ModelDef } from "@confire/config-engine";
 import { assertRequestWritable, createRequest as insertRequest, dbNow, lockRequest, type Actor } from "../lifecycle/lifecycle.ts";
 import { linesOf } from "../configurator/config-project.ts";
@@ -24,6 +24,9 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 //
 // Every write checks `assertRequestWritable`, locks the request while it is still private (`lockRequest`), and
 // stamps `updated_at` in the same statement as its own change.
+
+/** A request is named by the customer's reference: none is saved or sent without one. */
+export const hasReference = (h: { NumAtCard?: string | null }) => !!h.NumAtCard?.trim();
 
 export const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "header"}: ${i.message}`).join("; ");
@@ -84,7 +87,7 @@ async function syncConfigs(tx: Tx, configs: RequestConfig[], lines: RequestLine[
     const rows: LineRow[] = engineRows(regularOf(lines as DocLine[], c.id));
     const cur = linesOf(c.tables);
     if (!rows.length) { await tx.delete(configuration).where(eq(configuration.id, c.id)); continue; }
-    if (JSON.stringify(rows) === JSON.stringify(cur)) continue;
+    if (sameRows(rows, cur)) continue;
     const crossed = (cur.length === 1) !== (rows.length === 1);
     await tx.update(configuration).set({
       tables: { ...c.tables, [LINES]: rows },
@@ -133,6 +136,7 @@ export async function patchRequest(tenantId: string, id: string, actor: Actor, p
     if (row.updatedAt.getTime() !== patch.expectUpdatedAt.getTime())
       throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
     const header = { ...row.header, ...patchHeader };
+    if (!hasReference(header)) throw bad("REQUEST_NO_REFERENCE");
     if (lines) {
       const configs = await configsOf(tx, id);
       const byId = new Map(configs.map((c) => [c.id, c]));

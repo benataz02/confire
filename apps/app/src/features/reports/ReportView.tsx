@@ -85,9 +85,7 @@ export function ReportView({ report, result, busy, failed, actions, onChip, onRe
             them; it measures only its own item types, hence the ToolbarItems. */}
         <Toolbar design="Transparent" accessibleName={t("REPORT_ACTIONS")} overflowButtonAccessibleName={t("REPORT_ACTIONS")}
           style={{ flex: "1 1 18rem", width: "auto" }}>
-          <ToolbarItem overflowPriority="NeverOverflow">
-            <PageMessages messages={messages} okText={t("REPORT_NO_ISSUES")} onSection={() => {}} openOn={failed ? 1 : 0} />
-          </ToolbarItem>
+          <PageMessages messages={messages} okText={t("REPORT_NO_ISSUES")} onSection={() => {}} openOn={failed ? 1 : 0} />
           <ToolbarButton design="Transparent" icon="refresh" disabled={busy} text={t("REPORT_REFRESH")} onClick={onRefresh} />
           {/* A toggle, so "saved" is announced as a pressed state rather than read off an icon. */}
           <ToolbarItem overflowPriority="NeverOverflow">

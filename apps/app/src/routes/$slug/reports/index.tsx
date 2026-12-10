@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "@ui5/webcomponents-react";
+import { ToolbarButton } from "@ui5/webcomponents-react";
 import { t, title } from "../../../head.ts";
 import { useI18n } from "../../../i18n.ts";
 import { client, orpc } from "../../../orpc.ts";
@@ -81,9 +81,7 @@ function Reports() {
       error={error}
       cellTemplates={{ title: (row) => String(row.title || t("REPORT_UNTITLED")) }}
       toolbarActions={({ rows: sel, clear }) => (
-        <Button icon="delete" design="Transparent" disabled={!sel.length || busy} onClick={() => void del(sel, clear)}>
-          {t("REPORT_DELETE")}
-        </Button>
+        <ToolbarButton icon="delete" design="Transparent" disabled={!sel.length || busy} onClick={() => void del(sel, clear)} text={t("REPORT_DELETE")} />
       )}
     />
   );

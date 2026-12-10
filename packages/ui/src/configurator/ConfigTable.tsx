@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
-import { Button, CheckBox, Input, Option, Select } from "@ui5/webcomponents-react";
+import { CheckBox, Input, Option, Select, ToolbarButton } from "@ui5/webcomponents-react";
 import {
   cellDefault, columnOptions, requiredColumn,
   type ResolvedTable, type TableColumn, type TableDef, type Val,
@@ -201,25 +201,25 @@ export function ConfigTable({ def, rows, evaluated, tables, onChange, disabled, 
         toolbarActions={readOnly && !actions ? undefined : (sel) => readOnly ? actions : (
           <>
             {actions}
-            <Button icon="add" design="Transparent" disabled={disabled || atMax}
-              onClick={() => onChange(addRow(rows))}>{i18n.getText("UI_ADD_ROW")}</Button>
+            <ToolbarButton icon="add" design="Transparent" disabled={disabled || atMax}
+              onClick={() => onChange(addRow(rows))} text={i18n.getText("UI_ADD_ROW")} />
             {/* Copies land at the end, like a new row: positions above stay put, so the selection
                 still names the rows it did. Stored cells only — a formula cell nobody typed over
                 stays absent and the copy follows the formula too. */}
-            <Button icon="copy" design="Transparent"
+            <ToolbarButton icon="copy" design="Transparent"
               disabled={!editable || !sel.rows.length || (maxRows !== undefined && rows.length + sel.rows.length > maxRows)}
               onClick={() => {
                 const picked = sel.rows.map((r) => r[IDX] as number).sort((a, b) => a - b);
                 onChange([...rows, ...picked.map((i) => ({ ...rows[i] }))]);
-              }}>{i18n.getText("UI_DUPLICATE")}</Button>
-            <Button icon="delete" design="Transparent"
+              }} text={i18n.getText("UI_DUPLICATE")} />
+            <ToolbarButton icon="delete" design="Transparent"
               disabled={!editable || !sel.rows.length || rows.length - sel.rows.length < minRows}
               onClick={() => {
                 const gone = new Set(sel.rows.map((r) => r[IDX] as number));
                 // row ids are positions, so a kept selection would land on the rows that moved up
                 sel.clear();
                 onChange(removeRows(rows, gone));
-              }}>{i18n.getText("UI_DELETE")}</Button>
+              }} text={i18n.getText("UI_DELETE")} />
           </>
         )} />
     </div>

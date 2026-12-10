@@ -1,4 +1,4 @@
-import { pairMoney, type LineRow, type Val } from "@confire/config-engine";
+import { canonicalJson, pairMoney, type LineRow, type Val } from "@confire/config-engine";
 import type { DocLine } from "./schema/quotation.ts";
 
 // The one rule that puts a configuration's prices and alternative lines on quotation lines (spec
@@ -33,6 +33,10 @@ const isVal = (v: unknown): v is Val => v === null || ["string", "number", "bool
 /** Each line's engine fields: what a configuration keeps as its copy (`tables.lines`) and is calculated on. */
 export const engineRows = (lines: DocLine[]): LineRow[] =>
   lines.map((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => !ENGINE_EXCLUDED.has(k) && isVal(v))) as LineRow);
+
+/** Whether two copies of a configuration's lines are the same, whatever their keys' order: a stored copy comes back
+ *  with jsonb's, a form's line with the grid's. */
+export const sameRows = (a: LineRow[], b: LineRow[]): boolean => canonicalJson(a) === canonicalJson(b);
 
 /** The engine's batch quantities: one line's Quantity is the regular batch (absolute extras); several lines
  *  take multipliers, the regular one 1. An extra equal to the regular batch is not an alternative. */

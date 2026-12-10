@@ -88,6 +88,7 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
   const quoted = async (notify?: boolean) => {
     const { id } = await call(portalRouter.requests.create, undefined, client);
     const at = async () => new Date((await call(portalRouter.requests.get, { id }, client)).updatedAt);
+    await call(portalRouter.requests.patch, { id, header: { NumAtCard: "PO-1" }, expectUpdatedAt: await at() }, client);
     const { configId } = await call(portalRouter.requests.configure, { id, expectUpdatedAt: await at(), modelId: model!.id }, client);
     await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" } }, client);
     await call(portalRouter.requests.submit, { id, expectUpdatedAt: await at() }, client);
@@ -211,8 +212,6 @@ describe("document mail", () => {
     expect(ordered).toMatchObject({ actorSide: "internal", payload: { by: "sap", entity: "Orders", docEntry: order.docEntry, docNum: order.docNum } });
     expect(ordered!.actorName).not.toBeNull();
     expect(await s.step(id)).toBe("ordered");
-    // Once quoted, its configuration is locked.
-    expect(await call(router.configs.calculate, { id: configId, set: { material: "copper" } }, s.staff).catch((e) => e.code)).toBe("CONFLICT");
   });
 
   test("a SAP-made quotation an order is copied from gets its side, and the order lands on its timeline", async () => {

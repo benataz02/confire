@@ -19,7 +19,7 @@ test("quotation rows: a SAP quotation by its DocEntry with its step or total; a 
   expect(d.items[1]!.info).toContain("120");
   expect(d.total).toBe(40);
   const r = requestItems({ rows: [{ Key: "r1", DocDate: "2026-12-08", CardName: "ACME", NumAtCard: "PO-2", stepView: step("submitted", "Information") }] }, words);
-  expect(r.items[0]).toMatchObject({ id: "r1", description: "ACME · PO-2", info: "Sent", infoState: "Information", link: { to: "/Requests/r1" } });
+  expect(r.items[0]).toMatchObject({ id: "r1", title: "PO-2", description: "ACME", info: "Sent", infoState: "Information", link: { to: "/Requests/r1" } });
 });
 
 test("document items link only where the reader may open them", () => {

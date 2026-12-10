@@ -70,7 +70,7 @@ describe("portalInvitations.inviteNew", () => {
   test("a pending owner invitation with no company, listed without a CardCode, mailed as a new client", async () => {
     const { as, slug } = await setup();
     const email = `n${uid()}@neu.de`;
-    const { id } = await call(router.portalInvitations.inviteNew, { email }, as);
+    const { id } = await call(router.portalInvitations.inviteNew, { email, language: "en" }, as);
     const [inv] = await db.select().from(invitation).where(eq(invitation.id, id));
     expect(inv).toMatchObject({ cardCode: null, role: "portal_owner", status: "pending" });
     const page = await call(router.portalInvitations.rows, { query: { ...NO_QUERY, filter: [{ field: "email", op: "eq", value: email }] }, top: 10 }, as);

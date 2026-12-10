@@ -41,10 +41,10 @@ export function chainSqlRows(store: MockStore, roots?: number[]): Row[] {
 
 /** ordered-before's stored query (ORDERED_BEFORE_SQL) answered off the store, its parameters off the query string:
  *  every line of `card`'s orders not cancelled and dated from `since`, newest first, whose item (in `store.Items`, by
- *  the Service Layer's names; an item not there passes) is sold, not frozen, and active on `to` (today) — Valid tNO, or
+ *  the Service Layer's names; an item not there passes) is sold, not frozen, and active on `validto` (today) — Valid tNO, or
  *  Valid tYES within ValidFrom/ValidTo. */
-function orderedBeforeRows(store: MockStore, p: { card?: string; since?: string; to?: string }): Row[] {
-  const today = p.to ?? "";
+function orderedBeforeRows(store: MockStore, p: { card?: string; since?: string; validto?: string }): Row[] {
+  const today = p.validto ?? "";
   const items = new Map((store.Items ?? []).map((i) => [i.ItemCode, i]));
   const day = (v: unknown) => String(v ?? "").replace(/-/g, "").slice(0, 8);
   const sellable = (code: unknown) => {

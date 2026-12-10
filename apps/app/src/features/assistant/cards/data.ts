@@ -43,7 +43,7 @@ type RequestRow = { Key: string; DocDate?: string | null; CardName?: string | nu
 export function requestItems(out: Page<RequestRow>, t: T): ListCardData {
   return {
     items: out.rows.map((r) => ({
-      id: r.Key, title: requestName((k, ...a) => t(k, ...a), r), description: join(r.CardName, r.NumAtCard),
+      id: r.Key, title: requestName((k, ...a) => t(k, ...a), r), description: r.CardName ?? undefined,
       info: stepLabel(r.stepView, t), infoState: r.stepView.state, link: { to: `/Requests/${r.Key}` },
     })),
     total: out.total ?? out.rows.length,

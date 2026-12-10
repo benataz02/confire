@@ -72,9 +72,17 @@ const ordered = (card: string, ...codes: string[]) => {
   });
 };
 
+/** A new private request of the company, named: none is saved or sent without its reference. */
+async function newRequest(w: World) {
+  const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+  const v = await call(portalRouter.requests.get, { id }, w.portal);
+  await call(portalRouter.requests.patch, { id, header: { NumAtCard: "PO-1" }, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
+  return { id };
+}
+
 /** A private request of the company with `lines`, read back for its `updatedAt`. */
 async function draftWith(w: World, lines: Record<string, unknown>[]) {
-  const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+  const { id } = await newRequest(w);
   const v = await call(portalRouter.requests.get, { id }, w.portal);
   const { updatedAt } = await call(portalRouter.requests.patch, { id, lines: lines as never, expectUpdatedAt: new Date(v.updatedAt!) }, w.portal);
   return { id, updatedAt };
@@ -110,7 +118,7 @@ describe("the fence", () => {
 
   test("another company's request and a private one stay where they belong", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     expect(await codeOf(call(portalRouter.requests.get, { id }, w.strangerCtx))).toBe("NOT_FOUND");
     expect(await codeOf(call(portalRouter.requests.remove, { id }, w.strangerCtx))).toBe("NOT_FOUND");
     // Staff never see a customer's unsent request.
@@ -122,7 +130,7 @@ describe("the fence", () => {
 
   test("a viewer reads and comments, never writes", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     const viewer = await makePortalUser();
     await insertSeat(w.tenantId, w.card, viewer.userId, "viewer");
     const as = { context: { headers: tenantHeaders(w.slug, viewer.cookie) } };
@@ -148,7 +156,7 @@ describe("requesting and submitting", () => {
   test("the server builds the header: the seat's company and its BP's sales employee; the customer edits its reference and comments", async () => {
     const w = await world();
     agent.store.BusinessPartners = [{ CardCode: w.card, CardName: "Kunde AG (SAP)", SalesPersonCode: 7 }];
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     const v = await call(portalRouter.requests.get, { id }, w.portal);
     expect(v.header).toMatchObject({ CardCode: w.card, CardName: w.company.cardName, SalesPersonCode: 7 });
     expect(v).toMatchObject({ posted: false, status: "private", canEdit: true, canSubmit: true });
@@ -181,7 +189,7 @@ describe("requesting and submitting", () => {
 
   test("a request shows the customer all it wrote, before and after it is sent", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     const v = await call(portalRouter.requests.get, { id }, w.portal);
     const { updatedAt } = await call(portalRouter.requests.patch, {
       id, header: { Comments: "Deliver by March" }, lines: [ITEM("BI-120")], expectUpdatedAt: new Date(v.updatedAt),
@@ -195,7 +203,7 @@ describe("requesting and submitting", () => {
 
   test("a customer's save keeps its configured line and refuses what it may not write", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     const r = await configureNew(w, id, await updatedAtOf(w, id));
     const C = r.configId;
     const tagged = { ItemCode: "CFG", Quantity: 3, U_CF_Config: C };
@@ -210,8 +218,8 @@ describe("requesting and submitting", () => {
 
   test("a customer cannot name another request's configuration", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
-    const other = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
+    const other = await newRequest(w);
     const theirs = await configureNew(w, other.id, await updatedAtOf(w, other.id));
     const { configId: loose } = await makeConfiguration(w.tenantId, w.model.id);
     for (const C of [theirs.configId, loose])
@@ -234,7 +242,7 @@ describe("requesting and submitting", () => {
   test("an indicative model's lines read priced, another's not", async () => {
     for (const pricing of ["indicative", "request"] as const) {
       const w = await world({ pricing });
-      const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+      const { id } = await newRequest(w);
       const r = await configureNew(w, id, await updatedAtOf(w, id));
       await call(portalRouter.blocks.calculate, { id: r.configId, set: { material: "steel" } }, w.portal);
       const lines = (await call(portalRouter.requests.get, { id }, w.portal)).lines;
@@ -249,7 +257,7 @@ describe("requesting and submitting", () => {
 
   test("a recalculation on the customer's turn moves the request's stamp, so a submit from the old page is refused; staff's does not", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     const { configId } = await configureNew(w, id, await updatedAtOf(w, id));
     await call(portalRouter.blocks.calculate, { id: configId, set: { material: "steel" } }, w.portal);
     const page = new Date((await call(portalRouter.requests.get, { id }, w.portal)).updatedAt);
@@ -279,7 +287,7 @@ describe("requesting and submitting", () => {
 
   test("submit refuses an empty request and an uncalculated configuration, naming it", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     const at = new Date((await call(portalRouter.requests.get, { id }, w.portal)).updatedAt);
     expect(await codeOf(call(portalRouter.requests.submit, { id, expectUpdatedAt: at }, w.portal))).toBe("BAD_REQUEST");
     const b = await configureNew(w, id, at);
@@ -354,7 +362,7 @@ describe("requesting and submitting", () => {
 
   test("a configuration's raw problem stays home: staff's words never reach the customer", async () => {
     const w = await world();
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     // A model reading a price list nobody has read yet: the calculation cannot price it, and says so to staff alone.
     await db.update(configModel).set({ definition: { ...TEST_MODEL, bom: [{ itemCode: '"BODY"', qty: "1" }], pricing: { ...TEST_MODEL.pricing, priceList: 77 } } })
       .where(eq(configModel.id, w.model.id));
@@ -418,7 +426,7 @@ describe("posted quotations", () => {
     const mine = await makeQuotation(w.tenantId, { b1DocEntry: 41, cardCode: w.card, fromPortal: true });
     await makeQuotation(w.tenantId, { b1DocEntry: 42, cardCode: w.card });
     const declined = await makeRequest(w.tenantId, { cardCode: w.card, status: "declined" });
-    const { id: draft } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id: draft } = await newRequest(w);
     const home = await call(portalRouter.home.overview, undefined, w.portal);
     expect(home.inquiries.map((i) => [i.id, i.stepView.key, i.answer])).toEqual([[mine.id, "quoted", true], [draft, "private", false]]);
     expect(home.inquiries[0]).toMatchObject({ docEntry: 41, docNum: 1041, total: 240, currency: "EUR" });
@@ -523,7 +531,7 @@ describe("licenses", () => {
   test("configured products need the Configurator; requests do not", async () => {
     const w = await world();
     await setTestLicense(w.tenantId, { configuratorSince: null });
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     expect(await codeOf(call(portalRouter.requests.get, { id }, w.portal))).toBe("OK");
     expect(await codeOf(configureNew(w, id, await updatedAtOf(w, id)))).toBe("FORBIDDEN");
     expect(await codeOf(call(portalRouter.models.list, undefined, w.portal))).toBe("FORBIDDEN");
@@ -533,7 +541,7 @@ describe("licenses", () => {
     const w = await world();
     await db.update(configModel).set({ portal: false }).where(eq(configModel.id, w.model.id));
     expect(await call(portalRouter.models.list, undefined, w.portal)).toEqual([]);
-    const { id } = await call(portalRouter.requests.create, undefined, w.portal);
+    const { id } = await newRequest(w);
     expect(await codeOf(configureNew(w, id, await updatedAtOf(w, id)))).toBe("NOT_FOUND");
   });
 });

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, notFound, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageStrip, ToolbarButton } from "@ui5/webcomponents-react";
@@ -16,6 +16,7 @@ import { useListView } from "@confire/ui/views/useListView.ts";
 import { useDetailView } from "@confire/ui/views/useDetailView.ts";
 import { useEntityNav } from "@confire/ui/shell/EntityLink.tsx";
 import { toast } from "@confire/ui/feedback/toast.ts";
+import { errorBox } from "@confire/ui/feedback/confirm.ts";
 import { withMail } from "@confire/ui/feedback/mailToast.ts";
 import { useNotifyClient } from "../../shell/NotifyClient.tsx";
 import { useUiI18n } from "@confire/ui/i18n.ts";
@@ -201,9 +202,14 @@ function EntityCopy({ feature }: { feature: EntityFeature }) {
     [feature],
   );
   const back = () => open(`/${input.sourceEntity}`, input.docEntries.length === 1 ? input.docEntries[0] : undefined);
+  // A refused draft here is a reload or a link (Copy to checks first): the box, over the source it came from.
+  useEffect(() => {
+    if (!draft.error) return;
+    void errorBox({ title: i18n.getText("ADMIN_COPY_TO"), message: draft.error.message });
+    back();
+  }, [draft.error]);
 
-  if (draft.isPending) return <ObjectPageSkeleton />;
-  if (draft.error) return <PageError error={draft.error} />;
+  if (draft.isPending || draft.error) return <ObjectPageSkeleton />;
   return (
     <ObjectPage isNew entity={feature.entity} constraints={draft.data.constraints} data={draft.data.draft}
       sections={sections} header={feature.detail.header} noMessages={feature.detail.noMessages} createLabel={ui.getText("UI_CREATE")}

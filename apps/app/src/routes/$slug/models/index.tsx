@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@ui5/webcomponents-react";
+import { ToolbarButton } from "@ui5/webcomponents-react";
 import { orpc } from "../../../orpc.ts";
 import { viewsQuery } from "@confire/ui/views/views.ts";
 import { useI18n } from "../../../i18n.ts";
@@ -95,14 +95,10 @@ function Models() {
       error={remove.error ?? duplicate.error}
       toolbarActions={({ rows: sel, clear }) => (
         <>
-          <Button icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
-            onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })}>
-            {t("MODEL_DUPLICATE")}
-          </Button>
-          <Button icon="delete" design="Transparent" disabled={!sel.length || remove.isPending}
-            onClick={() => void del(sel, clear)}>
-            {t("MODEL_DELETE")}
-          </Button>
+          <ToolbarButton icon="copy" design="Transparent" disabled={sel.length !== 1 || duplicate.isPending}
+            onClick={() => duplicate.mutate({ id: String(sel[0]!.id) })} text={t("MODEL_DUPLICATE")} />
+          <ToolbarButton icon="delete" design="Transparent" disabled={!sel.length || remove.isPending}
+            onClick={() => void del(sel, clear)} text={t("MODEL_DELETE")} />
         </>
       )}
     />

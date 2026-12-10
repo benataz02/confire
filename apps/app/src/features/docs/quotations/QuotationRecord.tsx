@@ -116,7 +116,7 @@ function RecordForm({ feature, constraints, row, etag: readEtag, navigation, sto
   return (
     <ObjectPage record={record} entity="Quotations" sections={feature.detail.sections} header={feature.detail.header}
       sectionTemplates={feature.detail.templates?.sectionTemplates}
-      editDisabled={!etag} navigation={navigation}
+      editDisabled={!etag} navigation={navigation} noMessages={!record.isEditMode}
       tableActions={configurator && record.isEditMode
         ? { lines: (sel) => <Configure sel={sel} record={record} open={open} frozen={isFrozen} /> } : undefined}
       breadcrumbs={[{ text: b1Label("Quotations", text), to: "/Quotations" }]} />

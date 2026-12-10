@@ -61,7 +61,7 @@ async function setup() {
     const { id } = await call(portalRouter.requests.create, undefined, on(buyer.cookie));
     const v = await call(portalRouter.requests.get, { id }, on(buyer.cookie));
     const { updatedAt } = await call(portalRouter.requests.patch, {
-      id, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt),
+      id, header: { NumAtCard: "PO-1" }, lines: [{ ItemCode: "KAB-1", ItemDescription: "Kabel 1", Quantity: 1 }], expectUpdatedAt: new Date(v.updatedAt),
     }, on(buyer.cookie));
     await call(portalRouter.requests.submit, { id, expectUpdatedAt: updatedAt }, on(buyer.cookie));
     return id;

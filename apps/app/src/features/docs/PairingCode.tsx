@@ -8,10 +8,10 @@ import { useI18n } from "../../i18n.ts";
 // the SAP server — and the one-time code its wizard asks for last. Onboarding and Settings → SAP
 // agent both show it; each issues the code through its own procedure.
 
-export const DOWNLOAD = authUrl("/download/confire-agent.exe");
+const DOWNLOAD = authUrl("/download/confire-agent.exe");
 
 /** Whether `code` has expired, looked at again now and then so an expired code says so without a reload. */
-export function useExpired(code: { expiresAt: Date } | null) {
+function useExpired(code: { expiresAt: Date } | null) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);

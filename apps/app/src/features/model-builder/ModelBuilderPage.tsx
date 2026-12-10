@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, MessageStrip, type ButtonDomRef } from "@ui5/webcomponents-react";
+import { Button, MessageStrip, ToolbarButton, type ButtonDomRef } from "@ui5/webcomponents-react";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
@@ -72,24 +72,18 @@ export function ModelBuilderPage() {
           ),
           actions: id ? () => (
             <>
-              <Button icon="history" design="Transparent" tooltip={t("MODEL_VERSIONS_TIP")}
-                onClick={() => void navigate({ to: "/$slug/models/$id/versions", params: { id } })}>
-                {t("MODEL_VERSIONS")}
-              </Button>
-              <Button icon="copy" design="Transparent" disabled={m.record.dirty || duplicate.isPending}
+              <ToolbarButton icon="history" design="Transparent" tooltip={t("MODEL_VERSIONS_TIP")}
+                onClick={() => void navigate({ to: "/$slug/models/$id/versions", params: { id } })} text={t("MODEL_VERSIONS")} />
+              <ToolbarButton icon="copy" design="Transparent" disabled={m.record.dirty || duplicate.isPending}
                 tooltip={m.record.dirty ? t("MODEL_SAVE_FIRST") : t("MODEL_DUPLICATE_TIP")}
-                onClick={() => duplicate.mutate({ id })}>
-                {t("MODEL_DUPLICATE")}
-              </Button>
-              <Button icon="delete" design="Transparent" disabled={remove.isPending}
+                onClick={() => duplicate.mutate({ id })} text={t("MODEL_DUPLICATE")} />
+              <ToolbarButton icon="delete" design="Transparent" disabled={remove.isPending}
                 onClick={async () => {
                   if (await confirm({
                     title: t("MODEL_DELETE_TITLE"), message: t("MODEL_DELETE_IN_USE", name),
                     actionText: t("MODEL_DELETE"), destructive: true,
                   })) remove.mutate({ ids: [id] });
-                }}>
-                {t("MODEL_DELETE")}
-              </Button>
+                }} text={t("MODEL_DELETE")} />
             </>
           ) : undefined,
         }}

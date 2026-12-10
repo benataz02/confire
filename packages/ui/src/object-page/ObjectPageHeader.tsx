@@ -104,8 +104,8 @@ export function objectPageTitle(o: {
           {o.onEdit && !ctx.isEditMode ? (
             <ToolbarButton design="Emphasized" icon="edit" text={o.t("UI_EDIT")} disabled={o.editDisabled} onClick={o.onEdit} />
           ) : null}
-          {/* A Toolbar child has to be a ToolbarButton/Select or be wrapped, or it never overflows. */}
-          {actions ? <ToolbarItem>{actions}</ToolbarItem> : null}
+          {/* Actions are ToolbarButtons, each a Toolbar child of its own, so each overflows on its own. */}
+          {actions}
           {o.layout}
         </Toolbar>
       }

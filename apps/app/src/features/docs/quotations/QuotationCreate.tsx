@@ -1,7 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bar, Button, Dialog, List, ListItemStandard, MessageStrip, type ButtonDomRef } from "@ui5/webcomponents-react";
+import {
+  Bar, Button, Dialog, List, ListItemStandard, MessageStrip, ToolbarButton, type ToolbarButtonDomRef,
+} from "@ui5/webcomponents-react";
+import { createPortal } from "react-dom";
 import type { DocLine } from "@confire/db/schema";
 import { engineRows, pickOf, priceLines, regularOf } from "@confire/db/draft-lines";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
@@ -20,7 +23,7 @@ import { useI18n } from "../../../i18n.ts";
 import { useNotifyClient } from "../../../shell/NotifyClient.tsx";
 import { b1Label, useCodeNames } from "../localize.ts";
 import { useDeclineRequest } from "../../requests/requests.tsx";
-import { quotationsFeature } from "./quotations.tsx";
+import { quotationsFeature, RequestComposer } from "./quotations.tsx";
 import { configIds, configureTarget, dropForm, formRoute, loadForm, saveForm, staleConfigs, tagLines } from "./form.ts";
 
 // New quotation (configure-lines spec §5.2–§5.4, §5.6): SAP's create form for Quotations, held in the browser until
@@ -43,6 +46,8 @@ const STACK: CSSProperties = { display: "grid", height: "100%" };
 const LAYER: CSSProperties = { gridArea: "1 / 1", minWidth: 0, minHeight: 0 };
 
 const HEADER_KEYS = ["CardCode", "CardName", "DocDate", "DocDueDate", "Comments", "SalesPersonCode", "DocCurrency", "NumAtCard"];
+// A customer's request is quoted to the company that drafted it (post.ts refuses another CardCode).
+const REQUEST_LOCKED = ["CardCode"];
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 /** A value the post sends: nothing empty (SAP's own default stands), nothing the grid keeps for itself. */
 const kept = ([k, v]: [string, unknown]) => !k.startsWith("#") && v !== null && v !== undefined && v !== "";
@@ -124,6 +129,7 @@ function CreateForm({ formKey, feature, constraints, seed, config }: {
 
   const record = useObjectRecord({
     data: seed, sections: feature.detail.sections, constraints, isNew: true,
+    ...(requestId ? { lockedFields: REQUEST_LOCKED } : {}),
     onSave: async (_diff, { formData }) => {
       const header = Object.fromEntries(Object.entries(formData).filter(([k, v]) => HEADER_KEYS.includes(k) && kept([k, v])));
       const lines = linesOf(formData).map((l) => Object.fromEntries(Object.entries(l).filter(kept)) as DocLine);
@@ -179,17 +185,23 @@ function CreateForm({ formKey, feature, constraints, seed, config }: {
     <div style={STACK}>
     <div style={{ ...LAYER, ...(config ? { visibility: "hidden" } : {}) }} inert={!!config}>
     <ObjectPage record={record} entity="Quotations" sections={feature.detail.sections}
+      // A request's conversation and the quotation made from it: tabs, the timeline first, its comment box the footer
+      // there (Save to SAP is the quotation's); the quotation's SAP user-defined fields (useObjectRecord's auto `udf`
+      // section) in its tab.
+      {...(requestId ? {
+        mode: "tabs" as const,
+        groups: [{ id: "document", label: text("QUOTATION_SECTION_DOCUMENT"), sections: ["general", "lines", "udf"] }],
+        tabFooters: { timeline: <RequestComposer id={requestId} /> },
+      } : {})}
       header={{
         ...feature.detail.header,
         actions: () => requestId && seed.canDecline === true ? (
-          <Button design="Transparent" icon="decline" disabled={decline.pending}
+          <ToolbarButton design="Transparent" icon="decline" disabled={decline.pending}
             onClick={() => void decline.run(requestId).then((declined) => {
               if (!declined) return;
               dropForm(formKey);
               void navigate({ to: "/$slug/Requests", ignoreBlocker: true });
-            })}>
-            {text("QUOTATION_DECLINE")}
-          </Button>
+            })} text={text("QUOTATION_DECLINE")} />
         ) : null,
       }}
       sectionTemplates={feature.detail.templates?.sectionTemplates}
@@ -294,7 +306,7 @@ export function Configure({ sel, record, open, frozen }: {
   const models = useQuery(orpc.configs.models.queryOptions()).data ?? [];
   const [picking, setPicking] = useState(false);
   // What focus goes back to when the configurator closes: the model dialog has taken it by then.
-  const button = useRef<ButtonDomRef>(null);
+  const button = useRef<ToolbarButtonDomRef>(null);
   const failed = (e: Error) => void errorBox({ title: text("QUOTATION_CONFIGURE"), message: e.message });
   const create = useMutation(orpc.configs.create.mutationOptions({ onError: failed }));
   const calculate = useMutation(orpc.configs.calculate.mutationOptions({ onError: failed }));
@@ -332,8 +344,9 @@ export function Configure({ sel, record, open, frozen }: {
 
   return (
     <>
-      <Button ref={button} design="Transparent" icon="settings" disabled={busy} onClick={() => void run().catch(() => {})}>{text("QUOTATION_CONFIGURE")}</Button>
-      {picking ? (
+      <ToolbarButton ref={button} design="Transparent" icon="settings" disabled={busy} onClick={() => void run().catch(() => {})} text={text("QUOTATION_CONFIGURE")} />
+      {/* On the body: the button sits in the grid's Toolbar, which takes toolbar items only. */}
+      {picking ? createPortal(
         <Dialog open headerText={text("QUOTATION_CONFIGURE_PICK")} onClose={() => setPicking(false)} style={{ width: "30rem" }}
           footer={<Bar design="Footer" endContent={<Button design="Transparent" onClick={() => setPicking(false)}>{text("QUOTATION_CANCEL")}</Button>} />}>
           {models.length === 0 ? <MessageStrip design="Information" hideCloseButton>{text("QUOTATION_NO_MODELS")}</MessageStrip> : (
@@ -346,8 +359,7 @@ export function Configure({ sel, record, open, frozen }: {
               {models.map((m) => <ListItemStandard key={m.id} data-id={m.id} description={m.name}>{m.quoteItemCode}</ListItemStandard>)}
             </List>
           )}
-        </Dialog>
-      ) : null}
+        </Dialog>, document.body) : null}
     </>
   );
 }

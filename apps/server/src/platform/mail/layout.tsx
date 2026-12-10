@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Body, Button, Column, Container, Head, Heading, Hr, Html, Img, Preview, Row, Section, Text } from "react-email";
+import { PreferencesZ } from "@confire/db/preferences";
+import type { Lang } from "../i18n/index.ts";
 
 // The one frame every mail is drawn in. Inline styles rather than <Tailwind>: email clients drop
 // <style> blocks and `rem`, and inline objects need no CSS compile per render. Tables, not flexbox
@@ -22,21 +24,26 @@ export const CONFIRE: Brand = { name: "Confire", logoUrl: "https://confire.ai/co
 
 /** A client mail's language: its company's SAP language, `BusinessPartners.LanguageCode` →
  *  `UserLanguages.Code`, whose codes are SAP's built-in languages (3 English, 23 Spanish, 25 Spanish
- *  (LA), …). Only English and Spanish are written; any other language reads English. The SPAs
- *  also offer Basque, which has no built-in SAP code, so a Basque UI still sends this mail in English.
+ *  (LA), …). Only English and Spanish are written; a company with no language set reads Spanish (the
+ *  portal's own), any other language English. The SPAs also offer Basque, which has no built-in SAP
+ *  code, so a Basque UI still sends this mail in English.
  *  ponytail: built-in codes only — a user-defined UserLanguages row (its own Code, pointing at 23
  *  through RelatedSystemLanguage) reads English; resolve it through UserLanguages if one shows up. */
 export type MailLang = "en" | "es";
 export const mailLang = (languageCode: number | null | undefined): MailLang =>
-  languageCode === 23 || languageCode === 25 ? "es" : "en";
+  languageCode == null || languageCode === 23 || languageCode === 25 ? "es" : "en";
 /** The other way, for a new client: the inviter's app language (`LANGUAGES` ids) as an SAP language. */
 export const sapLanguage = (appLanguage: string): number => (appLanguage === "es" ? 23 : 3);
+/** A staff mail's language: its recipient's saved language (`user.preferences`, the Settings dialog);
+ *  `fallback` (English) for one who saved none. */
+export const staffLang = (preferences: unknown, fallback: Lang = "en"): Lang => PreferencesZ.safeParse(preferences).data?.language ?? fallback;
 /** Dates and amounts in the mail's language. */
-export const MAIL_LOCALE: Record<MailLang, string> = { en: "en-GB", es: "es-ES" };
+export const MAIL_LOCALE: Record<Lang, string> = { en: "en-GB", es: "es-ES", eu: "eu-ES" };
 
-const FOOTER: Record<MailLang, { sentWith: string; noReply: string }> = {
+const FOOTER: Record<Lang, { sentWith: string; noReply: string }> = {
   en: { sentWith: "sent with Confire", noReply: "This is an automated message. Replies to this address are not received." },
   es: { sentWith: "enviado con Confire", noReply: "Este es un mensaje automático. No se reciben respuestas en esta dirección." },
+  eu: { sentWith: "Confirekin bidalia", noReply: "Mezu automatikoa da hau. Helbide honetara bidalitako erantzunak ez dira jasotzen." },
 };
 
 // The brand's palette (packages/brand/brand.css; copied: a mail takes no CSS variables).
@@ -63,7 +70,7 @@ function Mark({ brand }: { brand: Brand }) {
 }
 
 export function Layout({ brand, preview, lang = "en", replyable = false, children }: {
-  brand: Brand; preview: string; lang?: MailLang;
+  brand: Brand; preview: string; lang?: Lang;
   /** Reply-To is set (only the demo request's), so the no-reply line would be false */
   replyable?: boolean;
   children: ReactNode;

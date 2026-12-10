@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { t, title } from "../../../head.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@ui5/webcomponents-react";
+import { ToolbarButton } from "@ui5/webcomponents-react";
 import { useI18n } from "../../../i18n.ts";
 import { orpc } from "../../../orpc.ts";
 import { viewsQuery } from "@confire/ui/views/views.ts";
@@ -110,14 +110,10 @@ function Invitations() {
         toolbarActions={({ rows: sel, clear }) => (
           <>
             {/* A new client, no CardCode yet (spec §5.1); an existing BP is invited from its Object Page. */}
-            <Button design="Transparent" icon="paper-plane" onClick={() => setInviting(true)}>
-              {t("ADMIN_INVITE_NEW_CLIENT")}
-            </Button>
-            <Button design="Transparent" icon="cancel"
+            <ToolbarButton design="Transparent" icon="paper-plane" onClick={() => setInviting(true)} text={t("ADMIN_INVITE_NEW_CLIENT")} />
+            <ToolbarButton design="Transparent" icon="cancel"
               disabled={cancel.isPending || !sel.some((r) => r.state === "pending" || r.state === "expired")}
-              onClick={() => void cancelSelected(sel, clear)}>
-              {t("ADMIN_CANCEL_INVITE")}
-            </Button>
+              onClick={() => void cancelSelected(sel, clear)} text={t("ADMIN_CANCEL_INVITE")} />
           </>
         )}
       />

@@ -11,7 +11,7 @@ import { ObjectPageSkeleton, PageError } from "@confire/ui/object-page/ObjectPag
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 import { REQUEST_STATUSES } from "@confire/db/lifecycle";
 import type { TextFn } from "../../features/documents/labels.ts";
-import { mayDraft, requestTitle } from "../../features/quotations/quotation.ts";
+import { mayDraft } from "../../features/quotations/quotation.ts";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 
@@ -34,7 +34,6 @@ function requestsFeature(t: TextFn, statuses: { value: string; label: string }[]
     tableId: TABLE,
     title: t("PORTAL_REQUESTS"),
     columns: [
-      { key: "Title", label: t("PORTAL_QUOTATION"), width: 200, sortable: false },
       { key: "NumAtCard", label: t("PORTAL_DOC_YOUR_REF") },
       { key: "DocDate", label: t("PORTAL_DATE"), type: "date", width: 120 },
       { key: "Status", label: t("PORTAL_STATUS"), type: "enum", width: 160, groupable: true, options: statuses },
@@ -78,7 +77,6 @@ function Requests() {
   return (
     <ListReport feature={requestsFeature(t, statuses)} data={data} onQuery={setQuery} keyOf={(r) => String(r.Key)}
       cellTemplates={{
-        Title: (r: Row) => <span>{requestTitle(t, r)}</span>,
         Status: (r: Row) => <StepCell step={r.stepView as never} />,
       }} />
   );

@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { Bar, Button, Dialog, Form, FormGroup, FormItem, Input, Label, MultiComboBox, MultiComboBoxItem, Option, Select, Text } from "@ui5/webcomponents-react";
+import {
+  Bar, Button, Dialog, Form, FormGroup, FormItem, Input, Label, MultiComboBox, MultiComboBoxItem, Option, Select, Text, ToolbarButton,
+} from "@ui5/webcomponents-react";
 import type { ModelDef, ResolvedLookups, Val } from "@confire/config-engine";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
 import { FORM_LAYOUT } from "@confire/ui/object-page/formLayout.ts";
@@ -50,15 +52,13 @@ export function CombinationTables({ draft, lookups, update }: { draft: ModelDef;
           selectionMode="Multiple" onRowClick={(row) => setEditing(tables[row[AT] as number]!.i)}
           toolbarActions={(sel) => (
             <>
-              <Button icon="add" design="Transparent"
+              <ToolbarButton icon="add" design="Transparent"
                 onClick={() => {
                   update((d) => ({ ...d, constraints: [...d.constraints, { kind: "table", params: [], rows: [], mode: "forbid" }] }));
                   setEditing(draft.constraints.length);
-                }}>
-                {t("MODEL_ADD_COMBO")}
-              </Button>
+                }} text={t("MODEL_ADD_COMBO")} />
               {/* A combination table can hold a lot of hand-entered rows — confirm before discarding them. */}
-              <Button icon="delete" design="Transparent" disabled={!sel.rows.length}
+              <ToolbarButton icon="delete" design="Transparent" disabled={!sel.rows.length}
                 onClick={async () => {
                   const picked = sel.rows.map((r) => tables[r[AT] as number]!);
                   const n = picked.reduce((sum, x) => sum + x.c.rows.length, 0);
@@ -73,9 +73,7 @@ export function CombinationTables({ draft, lookups, update }: { draft: ModelDef;
                   sel.clear();
                   const gone = new Set(picked.map((x) => x.i));
                   update((d) => ({ ...d, constraints: d.constraints.filter((_, j) => !gone.has(j)) }));
-                }}>
-                {t("MODEL_DELETE")}
-              </Button>
+                }} text={t("MODEL_DELETE")} />
             </>
           )} />
       </GridForm>

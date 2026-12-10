@@ -57,7 +57,9 @@ function OnboardingForm() {
   }
 
   return (
-    <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
+    // Fixed to the viewport, as NavigationLayout is: in flow, body's default margin framed the page and
+    // made it overflow, shifting the ObjectPage by a fractional device pixel (blurred text) at scaled zoom.
+    <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column" }}>
       <ShellBar
         branding={
           <ShellBarBranding logo={me.tenant.logo
@@ -78,6 +80,7 @@ function OnboardingForm() {
             header={{ ...ONBOARDING_HEADER, createTitle: i18n.getText("PORTAL_YOUR_COMPANY") }}
             lockedFields={ONBOARDING_LOCKED}
             localViews
+            noMessages
             createLabel={i18n.getText("PORTAL_SUBMIT")}
             notice={
               <MessageStrip design="Information" hideCloseButton>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation } from "@tanstack/react-query";
-import { Bar, Button, Dialog, Modals, Text } from "@ui5/webcomponents-react";
+import { Bar, Button, Dialog, Modals, Text, ToolbarButton } from "@ui5/webcomponents-react";
 import { useUiI18n } from "../i18n.ts";
 import { useUiSource } from "../source.tsx";
 import { printErrorText } from "./printErrors.ts";
@@ -68,13 +69,12 @@ export function PrintActions({ entity, docEntry, disabled }: { entity: string; d
 
   return (
     <>
-      {/* `loading` also swallows clicks while the print runs (UI5's Button), so no double request. */}
-      <Button icon="pdf-attachment" design="Transparent" disabled={disabled || none}
-        loading={print.isPending} loadingDelay={0} onClick={() => void open()}>
-        {i18n.getText("UI_PREVIEW")}
-      </Button>
+      {/* Disabled while the print runs (a ToolbarButton has no `loading`), so no double request. */}
+      <ToolbarButton icon="pdf-attachment" design="Transparent" disabled={disabled || none || print.isPending}
+        onClick={() => void open()} text={i18n.getText("UI_PREVIEW")} />
       {/* Mounted only while a preview shows: the timeline draws one PrintActions per document. */}
-      {preview ? (
+      {/* On the body: the button sits in a Toolbar, which takes toolbar items only. */}
+      {preview ? createPortal(
         <Dialog
           stretch
           open
@@ -84,8 +84,7 @@ export function PrintActions({ entity, docEntry, disabled }: { entity: string; d
         >
           <iframe src={preview.url} title={preview.fileName}
             style={{ width: "100%", height: "100%", border: 0 }} />
-        </Dialog>
-      ) : null}
+        </Dialog>, document.body) : null}
     </>
   );
 }

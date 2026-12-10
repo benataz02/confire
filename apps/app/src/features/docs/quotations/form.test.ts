@@ -25,6 +25,9 @@ test("staleConfigs names a configuration whose line quantity moved, not one whos
     { ItemCode: "CFG", Quantity: 10, U_CF_Config: D, LineType: "dlt_Alternative" },
   ];
   expect(staleConfigs(lines, views)).toEqual([C]);
+  // the view's copy in jsonb's key order, the form's in the grid's: the same lines
+  const jsonb = new Map([[C, { lines: [{ Width1: 120, ItemCode: "CFG", Quantity: 5 }] }]]);
+  expect(staleConfigs([{ ItemCode: "CFG", Quantity: 5, Width1: 120, U_CF_Config: C }], jsonb)).toEqual([]);
 });
 
 test("Configure: nothing picked asks for a model; one configured line opens it", () => {

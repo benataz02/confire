@@ -14,7 +14,7 @@ import { isoDay } from "../lifecycle/doc-chain.ts";
 // parameter inside `IN (…)`; a date comes back as `20151002`. ORDR.CANCELED 'N' leaves out cancelled orders and
 // their cancellation twins ('C'). The item must be sold (SellItem), not frozen (frozenFor 'N'), and active today:
 // B1's ordinary active item has validFor 'N' ("active" with no period); validFor 'Y' is active only between
-// validFrom and validTo, an open end being null. Each parameter appears once (`:from` and `:to` are both today).
+// validFrom and validTo, an open end being null. Each parameter appears once (`:validfrom` and `:validto` are both today); a parameter named after a keyword (`:to`, `:from`) fails to parse (hera, 2026-12-08).
 // ponytail: an item frozen only for a period (frozenFor 'Y' with frozenFrom/frozenTo) counts as frozen all the
 // time; read those dates too if customers miss such items.
 // ponytail: unverified live (no SQLQueries create on a real company without the founder's OK): that OITM passes
@@ -24,7 +24,7 @@ export const ORDERED_BEFORE_SQL =
   "INNER JOIN ORDR H ON H.DocEntry = L.DocEntry INNER JOIN OITM I ON I.ItemCode = L.ItemCode " +
   "WHERE H.CardCode = :card AND H.CANCELED = 'N' AND H.DocDate >= :since " +
   "AND I.SellItem = 'Y' AND I.frozenFor = 'N' " +
-  "AND (I.validFor = 'N' OR ((I.validFrom IS NULL OR I.validFrom <= :from) AND (I.validTo IS NULL OR I.validTo >= :to))) " +
+  "AND (I.validFor = 'N' OR ((I.validFrom IS NULL OR I.validFrom <= :validfrom) AND (I.validTo IS NULL OR I.validTo >= :validto))) " +
   "ORDER BY H.DocDate DESC, H.DocEntry DESC";
 export const ORDERED_BEFORE_CODE = `CF_OB_${createHash("sha1").update(ORDERED_BEFORE_SQL).digest("hex").slice(0, 8)}`;
 
@@ -68,7 +68,7 @@ export async function orderedBefore(tenantId: string, cardCode: string): Promise
   const { b1 } = await tenantConnector(tenantId);
   const [rows, generic] = await Promise.all([
     viaB1(() => storedQueryRows(b1, { code: ORDERED_BEFORE_CODE, name: "Confire: ordered before", text: ORDERED_BEFORE_SQL }, {
-      maxPageSize: PAGE, maxPages: PAGES, params: { card: cardCode, since: day(since), from: day(today), to: day(today) },
+      maxPageSize: PAGE, maxPages: PAGES, params: { card: cardCode, since: day(since), validfrom: day(today), validto: day(today) },
     })),
     genericItems(tenantId),
   ]);

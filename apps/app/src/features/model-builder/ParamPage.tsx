@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Button } from "@ui5/webcomponents-react";
+import { ToolbarButton } from "@ui5/webcomponents-react";
 import type { Param } from "@confire/config-engine";
 import { confirm } from "@confire/ui/feedback/confirm.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
@@ -68,9 +68,9 @@ export function ParamPage({ search }: { search: ParamSearch }) {
         createTitle: heading,
         actions: isNew ? undefined : (ctx) => (
           <>
-            <Button icon="copy" design="Transparent" disabled={!sameState(ctx.formData, initial)}
-              onClick={duplicate}>{t("MODEL_DUPLICATE")}</Button>
-            <Button icon="delete" design="Transparent" onClick={() => void remove()}>{t("MODEL_DELETE")}</Button>
+            <ToolbarButton icon="copy" design="Transparent" disabled={!sameState(ctx.formData, initial)}
+              onClick={duplicate} text={t("MODEL_DUPLICATE")} />
+            <ToolbarButton icon="delete" design="Transparent" onClick={() => void remove()} text={t("MODEL_DELETE")} />
           </>
         ),
       }}

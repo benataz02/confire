@@ -1,6 +1,5 @@
 import type { RequestLine } from "@confire/db/schema";
 import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
-import { formatDate, parseIsoDate } from "@confire/ui/format/format.ts";
 
 // The customer's request and quotation, pure (requests spec 2026-12-08, quotations spec §5.7, configure-lines spec
 // §5.8): what each is called, what a seat may do on it, and what Save sends. The server decides each right again;
@@ -11,11 +10,8 @@ type T = (key: string, ...args: string[]) => string;
 /** A quotation's number (spec §5.1: a quotation has no name). */
 export const quotationTitle = (t: T, q: { DocNum?: unknown }): string => t("PORTAL_QUOTATION_NUM", String(q.DocNum ?? ""));
 
-/** "Request" and its date. */
-export function requestTitle(t: T, r: { DocDate?: unknown }): string {
-  const d = typeof r.DocDate === "string" ? parseIsoDate(r.DocDate) : null;
-  return t("PORTAL_REQUEST_TITLE", d ? formatDate(d, "dayMonthYear") : "").trim();
-}
+/** A request's name: its reference (mandatory to save and send); "New request" before it has one. */
+export const requestTitle = (t: T, r: { NumAtCard?: string | null }): string => r.NumAtCard?.trim() || t("PORTAL_HOME_NEW_REQUEST");
 
 /** A seat's role on the portal (me.company.role). */
 export type Role = "owner" | "buyer" | "viewer";

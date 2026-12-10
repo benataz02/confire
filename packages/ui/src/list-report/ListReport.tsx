@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Button, DynamicPage, DynamicPageHeader, DynamicPageTitle, MessageStrip, Toolbar, ToolbarButton,
-} from "@ui5/webcomponents-react";
+import { DynamicPage, DynamicPageHeader, DynamicPageTitle, MessageStrip, Toolbar, ToolbarButton } from "@ui5/webcomponents-react";
 import { Bar } from "../object-page/ObjectPageSkeleton.tsx";
 import { resolveColumns, resolveFilters, udfColumns, type Constraints } from "../views/metadata.ts";
 import {
@@ -234,9 +232,7 @@ export function ListReport({
               toolbarActions={(sel) => (
                 <>
                   {data.onCreate && !readOnly ? (
-                    <Button design="Transparent" icon="add" onClick={data.onCreate} disabled={!!createDisabled} tooltip={createDisabled}>
-                      {i18n.getText("UI_CREATE")}
-                    </Button>
+                    <ToolbarButton design="Transparent" icon="add" onClick={data.onCreate} disabled={!!createDisabled} tooltip={createDisabled} text={i18n.getText("UI_CREATE")} />
                   ) : null}
                   {toolbarActions?.(sel)}
                 </>

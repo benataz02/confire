@@ -1,10 +1,11 @@
 import { Action, Fine, H1, Layout, MAIL_LOCALE, P, type Brand, type MailLang } from "../platform/mail/layout.tsx";
 import type { Mail } from "../platform/mail/mailer.ts";
+import type { Lang } from "../platform/i18n/index.ts";
 
 // Customer portal mail: invitations, and the mail side of a quotation notification (notifications spec
 // 2026-10-22; notify.ts decides who gets one). One typed props object per template (spec §17).
 // Client mail is in its company's SAP language (`lang`, layout.tsx `mailLang`), worded like the
-// portal's own Spanish (usted, "oferta"); staff mail below stays English.
+// portal's own Spanish (usted, "oferta"); staff mail below is in its recipient's own language (`lang`, layout.tsx `staffLang`).
 
 /** What every client mail says around its own copy. */
 const CLIENT_UI: Record<MailLang, { orLink: string; openQuotation: string; changed: string }> = {
@@ -85,10 +86,10 @@ export const invitationMail = ({ id, to, ...p }: InvitationProps & { id: string;
 });
 
 /** A quotation as mail names it: its number; a request (no number) by its date (neither has a name). */
-export function quotationLabel(docNum: number | null, createdAt: Date, lang: MailLang): string {
-  if (docNum !== null) return `${lang === "es" ? "Oferta" : "Quotation"} ${docNum}`;
+export function quotationLabel(docNum: number | null, createdAt: Date, lang: Lang): string {
+  if (docNum !== null) return `${{ en: "Quotation", es: "Oferta", eu: "Eskaintza" }[lang]} ${docNum}`;
   const day = createdAt.toLocaleDateString(MAIL_LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
-  return lang === "es" ? `Solicitud del ${day}` : `Request of ${day}`;
+  return { en: `Request of ${day}`, es: `Solicitud del ${day}`, eu: `Eskaera (${day})` }[lang];
 }
 
 /** What staff changed in a round (§7.4), as lines; written with the (re-)quote and listed in its mail —
@@ -242,9 +243,10 @@ export type StaffEventKind = "submitted" | "comment" | "file" | "quote_accepted"
 /** A quotation event its sales employee hears about. */
 export type StaffQuotationProps = {
   brand: Brand;
+  lang: Lang;
   kind: StaffEventKind;
   companyName: string;
-  /** `quotationLabel`, in English */
+  /** `quotationLabel`, in `lang` */
   quotation: string;
   /** the customer who acted */
   actorName: string;
@@ -255,69 +257,151 @@ export type StaffQuotationProps = {
   url: string;
 };
 
-const STAFF_COPY: Record<StaffEventKind, (p: StaffQuotationProps) => { subject: string; title: string; lead: string }> = {
-  submitted: (p) => ({
-    subject: `New quotation request from ${p.companyName}`, title: "New portal quotation",
-    lead: `${p.actorName} (${p.companyName}) sent ${p.quotation}. Review it, then post it to SAP.`,
-  }),
-  comment: (p) => ({
-    subject: `${p.actorName} (${p.companyName}) commented on ${p.quotation}`, title: "New comment",
-    lead: `${p.actorName} (${p.companyName}) commented on ${p.quotation}.`,
-  }),
-  file: (p) => ({
-    subject: `${p.actorName} (${p.companyName}) added a file to ${p.quotation}`, title: "New file",
-    lead: `${p.actorName} (${p.companyName}) added ${p.fileName ?? "a file"} to ${p.quotation}.`,
-  }),
-  quote_accepted: (p) => ({
-    subject: `${p.companyName} accepted ${p.quotation}`, title: "Quotation accepted",
-    lead: `${p.actorName} (${p.companyName}) accepted ${p.quotation}. Create the sales order in SAP.`,
-  }),
-  quote_declined: (p) => ({
-    subject: `${p.companyName} declined ${p.quotation}`, title: "Quotation declined",
-    lead: `${p.actorName} (${p.companyName}) declined ${p.quotation}.`,
-  }),
-  reclamation: (p) => ({
-    subject: `Reclamation ${p.docNum ?? ""} on ${p.quotation}`, title: "Reclamation opened",
-    lead: `A reclamation${p.docNum ? ` (${p.docNum})` : ""} was opened in Beas on ${p.quotation}${p.companyName ? ` for ${p.companyName}` : ""}.`,
-  }),
+type StaffCopy = { subject: string; title: string; lead: string };
+// Basque never inflects a name (no "-k" on a customer or company): the lead names its actor as "<name>
+// (<company>) bezeroak" and puts the rest in nouns.
+const STAFF_COPY: Record<Lang, Record<StaffEventKind, (p: StaffQuotationProps) => StaffCopy>> = {
+  en: {
+    submitted: (p) => ({
+      subject: `New quotation request from ${p.companyName}`, title: "New portal quotation",
+      lead: `${p.actorName} (${p.companyName}) sent ${p.quotation}. Review it, then post it to SAP.`,
+    }),
+    comment: (p) => ({
+      subject: `${p.actorName} (${p.companyName}) commented on ${p.quotation}`, title: "New comment",
+      lead: `${p.actorName} (${p.companyName}) commented on ${p.quotation}.`,
+    }),
+    file: (p) => ({
+      subject: `${p.actorName} (${p.companyName}) added a file to ${p.quotation}`, title: "New file",
+      lead: `${p.actorName} (${p.companyName}) added ${p.fileName ?? "a file"} to ${p.quotation}.`,
+    }),
+    quote_accepted: (p) => ({
+      subject: `${p.companyName} accepted ${p.quotation}`, title: "Quotation accepted",
+      lead: `${p.actorName} (${p.companyName}) accepted ${p.quotation}. Create the sales order in SAP.`,
+    }),
+    quote_declined: (p) => ({
+      subject: `${p.companyName} declined ${p.quotation}`, title: "Quotation declined",
+      lead: `${p.actorName} (${p.companyName}) declined ${p.quotation}.`,
+    }),
+    reclamation: (p) => ({
+      subject: `Reclamation ${p.docNum ?? ""} on ${p.quotation}`, title: "Reclamation opened",
+      lead: `A reclamation${p.docNum ? ` (${p.docNum})` : ""} was opened in Beas on ${p.quotation}${p.companyName ? ` for ${p.companyName}` : ""}.`,
+    }),
+  },
+  es: {
+    submitted: (p) => ({
+      subject: `Nueva solicitud de oferta de ${p.companyName}`, title: "Nueva solicitud del portal",
+      lead: `${p.actorName} (${p.companyName}) ha enviado ${p.quotation}. Revísela y después publíquela en SAP.`,
+    }),
+    comment: (p) => ({
+      subject: `${p.actorName} (${p.companyName}) ha comentado en ${p.quotation}`, title: "Nuevo comentario",
+      lead: `${p.actorName} (${p.companyName}) ha comentado en ${p.quotation}.`,
+    }),
+    file: (p) => ({
+      subject: `${p.actorName} (${p.companyName}) ha añadido un archivo a ${p.quotation}`, title: "Nuevo archivo",
+      lead: `${p.actorName} (${p.companyName}) ha añadido ${p.fileName ?? "un archivo"} a ${p.quotation}.`,
+    }),
+    quote_accepted: (p) => ({
+      subject: `${p.companyName} ha aceptado ${p.quotation}`, title: "Oferta aceptada",
+      lead: `${p.actorName} (${p.companyName}) ha aceptado ${p.quotation}. Cree el pedido de venta en SAP.`,
+    }),
+    quote_declined: (p) => ({
+      subject: `${p.companyName} ha rechazado ${p.quotation}`, title: "Oferta rechazada",
+      lead: `${p.actorName} (${p.companyName}) ha rechazado ${p.quotation}.`,
+    }),
+    reclamation: (p) => ({
+      subject: `Reclamación ${p.docNum ?? ""} en ${p.quotation}`, title: "Reclamación abierta",
+      lead: `Se ha abierto una reclamación${p.docNum ? ` (${p.docNum})` : ""} en Beas sobre ${p.quotation}${p.companyName ? ` de ${p.companyName}` : ""}.`,
+    }),
+  },
+  eu: {
+    submitted: (p) => ({
+      subject: `Eskaera berria: ${p.companyName}`, title: "Portaleko eskaera berria",
+      lead: `${p.actorName} (${p.companyName}) bezeroak bidali du ${p.quotation}. Berrikusi ezazu eta gero argitaratu SAPen.`,
+    }),
+    comment: (p) => ({
+      subject: `Iruzkin berria: ${p.quotation} (${p.companyName})`, title: "Iruzkin berria",
+      lead: `${p.actorName} (${p.companyName}) bezeroak iruzkina utzi du hemen: ${p.quotation}.`,
+    }),
+    file: (p) => ({
+      subject: `Fitxategi berria: ${p.quotation} (${p.companyName})`, title: "Fitxategi berria",
+      lead: `${p.actorName} (${p.companyName}) bezeroak ${p.fileName ?? "fitxategi bat"} gehitu du hemen: ${p.quotation}.`,
+    }),
+    quote_accepted: (p) => ({
+      subject: `Eskaintza onartua: ${p.companyName} — ${p.quotation}`, title: "Eskaintza onartu da",
+      lead: `${p.actorName} (${p.companyName}) bezeroak onartu du ${p.quotation}. Sortu bezero eskaera SAPen.`,
+    }),
+    quote_declined: (p) => ({
+      subject: `Eskaintza baztertua: ${p.companyName} — ${p.quotation}`, title: "Eskaintza baztertu da",
+      lead: `${p.actorName} (${p.companyName}) bezeroak baztertu du ${p.quotation}.`,
+    }),
+    reclamation: (p) => ({
+      subject: `Erreklamazioa ${p.docNum ?? ""} — ${p.quotation}`, title: "Erreklamazioa ireki da",
+      lead: `Erreklamazio bat${p.docNum ? ` (${p.docNum})` : ""} ireki da Beasen. Eskaintza: ${p.quotation}${p.companyName ? ` · ${p.companyName}` : ""}.`,
+    }),
+  },
+};
+
+/** The words around a staff mail's own copy: the "or open this link" line and each button. */
+const STAFF_UI: Record<Lang, { orLink: string; openQuotation: string; openPartner: string }> = {
+  en: { orLink: "Or open this link:", openQuotation: "Open the quotation", openPartner: "Open the business partner" },
+  es: { orLink: "O abra este enlace:", openQuotation: "Abrir la oferta", openPartner: "Abrir el socio de negocios" },
+  eu: { orLink: "Edo ireki esteka hau:", openQuotation: "Ireki eskaintza", openPartner: "Ireki negozio bazkidea" },
 };
 
 function StaffQuotationMail(p: StaffQuotationProps) {
-  const c = STAFF_COPY[p.kind](p);
+  const c = STAFF_COPY[p.lang][p.kind](p);
+  const ui = STAFF_UI[p.lang];
   return (
-    <Layout brand={p.brand} preview={c.lead}>
+    <Layout brand={p.brand} preview={c.lead} lang={p.lang}>
       <H1>{c.title}</H1>
       <P>{c.lead}</P>
       <Note who={p.actorName} note={p.note} />
-      <Action brand={p.brand} href={p.url}>Open the quotation</Action>
-      <Fine>Or open this link: {p.url}</Fine>
+      <Action brand={p.brand} href={p.url}>{ui.openQuotation}</Action>
+      <Fine>{ui.orLink} {p.url}</Fine>
     </Layout>
   );
 }
 
 export const staffQuotationMail = (p: StaffQuotationProps & { to: string }): Mail => ({
-  to: p.to, subject: STAFF_COPY[p.kind](p).subject, fromName: p.brand.name,
+  to: p.to, subject: STAFF_COPY[p.lang][p.kind](p).subject, fromName: p.brand.name,
   body: <StaffQuotationMail {...p} />,
 });
 
 /** The inviter's "new client onboarded" (§5.4 step 6): a lead now exists in B1. */
 export type ClientOnboardedProps = {
-  brand: Brand; clientName: string; clientEmail: string; cardCode: string; cardName: string; url: string;
+  brand: Brand; lang: Lang; clientName: string; clientEmail: string; cardCode: string; cardName: string; url: string;
+};
+
+const ONBOARDED_COPY: Record<Lang, (p: ClientOnboardedProps) => { subject: string; title: string; body: string }> = {
+  en: (p) => ({
+    subject: `${p.cardName} joined your customer portal (${p.cardCode})`, title: `${p.cardName} is on your customer portal`,
+    body: `${p.clientName} (${p.clientEmail}) accepted your invitation and filled in their company's details. SAP now has the lead ${p.cardCode}, and they are its owner on the portal.`,
+  }),
+  es: (p) => ({
+    subject: `${p.cardName} se ha unido a su portal de clientes (${p.cardCode})`, title: `${p.cardName} ya está en su portal de clientes`,
+    body: `${p.clientName} (${p.clientEmail}) ha aceptado su invitación y ha rellenado los datos de su empresa. SAP ya tiene el cliente potencial ${p.cardCode}, y esa persona es su propietaria en el portal.`,
+  }),
+  eu: (p) => ({
+    subject: `${p.cardName} zure bezeroen atarira batu da (${p.cardCode})`, title: `${p.cardName} zure bezeroen atarian dago`,
+    body: `${p.clientName} (${p.clientEmail}) bezeroak zure gonbidapena onartu du eta bere enpresaren datuak bete ditu. SAPek ${p.cardCode} bezero potentziala dauka orain, eta bera da portaleko jabea.`,
+  }),
 };
 
 function ClientOnboardedMail(p: ClientOnboardedProps) {
+  const c = ONBOARDED_COPY[p.lang](p);
+  const ui = STAFF_UI[p.lang];
   return (
-    <Layout brand={p.brand} preview={`${p.cardName} is on your customer portal`}>
-      <H1>{p.cardName} is on your customer portal</H1>
-      <P>{p.clientName} ({p.clientEmail}) accepted your invitation and filled in their company's details. SAP now has the lead {p.cardCode}, and they are its owner on the portal.</P>
-      <Action brand={p.brand} href={p.url}>Open the business partner</Action>
-      <Fine>Or open this link: {p.url}</Fine>
+    <Layout brand={p.brand} preview={c.title} lang={p.lang}>
+      <H1>{c.title}</H1>
+      <P>{c.body}</P>
+      <Action brand={p.brand} href={p.url}>{ui.openPartner}</Action>
+      <Fine>{ui.orLink} {p.url}</Fine>
     </Layout>
   );
 }
 
 export const clientOnboardedMail = (p: ClientOnboardedProps & { to: string; invitationId: string }): Mail => ({
-  to: p.to, subject: `${p.cardName} joined your customer portal (${p.cardCode})`, fromName: p.brand.name,
+  to: p.to, subject: ONBOARDED_COPY[p.lang](p).subject, fromName: p.brand.name,
   idempotencyKey: `onboarded/${p.invitationId}`,
   body: <ClientOnboardedMail {...p} />,
 });

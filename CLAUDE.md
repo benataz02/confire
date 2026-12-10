@@ -185,7 +185,7 @@ Write these only through their module; both processes import them.
   deliveries and invoices; quotations live under Quotations (`/Quotations/<DocEntry>`), requests under Requests. Files are `quotation_file` rows behind
   `files.ts`. Onboarding: `portal/onboarding-form.ts`.
 - **Mail** (`platform/mail/`; each template beside its feature, e.g. `documents/letter.tsx`): `sendMail` is Resend or console; fire-and-forget, never throws,
-  except the demo form, which awaits. Client mail uses the company's SAP language. Business documents
+  except the demo form, which awaits. Client mail uses the company's SAP language (Spanish when unset); staff mail the recipient's saved language (`user.preferences`, English when none; en/es/eu). Business documents
   go out from the tenant's Microsoft 365 mailbox (`document-mail.ts`), never from the assistant or MCP.
 - **Assistant** (`apps/server/src/assistant/`, `2026-10-24-ai-assistant-design.md`): staff only.
   `model.ts` is the provider seam. The prompt prefix must stay stable across turns (`route.ts`,

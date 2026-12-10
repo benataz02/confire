@@ -1,7 +1,6 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  Button, FileUploader, Icon, IllustratedMessage, Link, MessageStrip, ObjectStatus, Text, Timeline,
-  TimelineItem, ToggleButton,
+  Button, FileUploader, Icon, IllustratedMessage, Link, MessageStrip, ObjectStatus, Text, Timeline, TimelineItem, ToggleButton, Toolbar, ToolbarButton,
 } from "@ui5/webcomponents-react";
 import "@ui5/webcomponents-fiori/dist/illustrations/NoActivities.js";
 import { addCustomCSS } from "@ui5/webcomponents-base/dist/Theming.js";
@@ -213,12 +212,12 @@ export function QuotationTimeline({
           {sent ? null : envelope}
           {/* Beas documents have no page and no print layout in Confire: drawn, not linked (spec §5.3). */}
           {doc && SAP_DOC.has(doc.entity) && (onOpenDocument || canPreview) ? (
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <Toolbar design="Transparent">
               {onOpenDocument ? (
-                <Button design="Transparent" icon="document-text" onClick={() => onOpenDocument(doc.entity, doc.docEntry)}>{i18n.getText("UI_OPEN")}</Button>
+                <ToolbarButton design="Transparent" icon="document-text" onClick={() => onOpenDocument(doc.entity, doc.docEntry)} text={i18n.getText("UI_OPEN")} />
               ) : null}
               {canPreview ? <PrintActions entity={doc.entity} docEntry={doc.docEntry} /> : null}
-            </div>
+            </Toolbar>
           ) : null}
           {x.kind === "event" ? entryActions?.(x.e) : null}
         </div>
@@ -249,9 +248,11 @@ export function QuotationTimeline({
 export type QuotationTimelineProps = Parameters<typeof QuotationTimeline>[0];
 
 /** A quotation's comment box: a note, staff's internal-only toggle, and a file, under the timeline. */
-export function TimelineComposer({ side, onComment, onUpload, onError }: {
+export function TimelineComposer({ side, onComment, onUpload, onError, floating }: {
   /** who is writing — the internal side gets the internal-only toggle */
   side: "internal" | "external";
+  /** a page's floating footer (ObjectPage `tabFooters`): centered at the timeline's width, lifted by a shadow */
+  floating?: boolean;
   onComment: (note: string, internalOnly: boolean) => Promise<unknown>;
   /** attach a file (≤ 10 MB, any type); omit for a reader who may not upload (a portal viewer).
    *  Staff's internal-only toggle applies to it as to a comment. */
@@ -293,8 +294,9 @@ export function TimelineComposer({ side, onComment, onUpload, onError }: {
 
   // Leading: attach, then staff's internal-only switch; trailing: send.
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", ...(floating ? { maxWidth: "60rem", marginInline: "auto" } : {}) }}>
       <Composer value={note} onInput={setNote} onSend={() => void post()} maxlength={4000} disabled={posting}
+        look={floating ? { shadow: "var(--sapContent_Shadow1)" } : undefined}
         placeholder={i18n.getText(side === "internal" ? "UI_COMMENT_STAFF" : "UI_COMMENT_CLIENT")} accessibleName={i18n.getText("UI_COMMENT")}
         leading={<>
           {onUpload ? (

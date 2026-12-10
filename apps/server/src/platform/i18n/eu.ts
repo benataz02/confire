@@ -223,6 +223,7 @@ export const eu: Partial<Record<keyof typeof en, string>> = {
   FORM_SHIP_TO_SAME: "Bidali fakturazio helbidera",
 
   QUOTE_EMPTY: "Gehitu lerro bat gutxienez bidali aurretik",
+  REQUEST_NO_REFERENCE: "Idatzi zuen erreferentzia gorde edo bidali aurretik",
   QUOTE_ITEM_NOT_ORDERED: "Zure enpresak ez ditu artikulu hauek lehenago eskatu: {0}. Gehitu artikulu berri gisa",
 
   FILE_LOGO_TOO_LARGE: "Logotipo batek gehienez 1 MB izan dezake",
