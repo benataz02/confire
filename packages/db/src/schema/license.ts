@@ -1,5 +1,6 @@
 import { boolean, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { Addon } from "../license.ts";
 import { organization } from "./auth.ts";
 
 // Licensing (spec docs/superpowers/specs/2026-12-03-licensing-design.md §5.1): one row per workspace, and
@@ -18,6 +19,8 @@ export const license = pgTable("license", {
   configuratorDemoAt: timestamp("configurator_demo_at", { withTimezone: true }),
   portalDemoAt: timestamp("portal_demo_at", { withTimezone: true }),
   crmDemoAt: timestamp("crm_demo_at", { withTimezone: true }),
+  /** The add-ons a demo leaves out; empty = every add-on. */
+  demoWithout: text("demo_without").array().$type<Addon[]>().notNull().default([]),
   /** Confire's own workspace: the site's demo form and in-app demo requests land in its CRM. Here, not in
    *  `organization.metadata`, because Better Auth's create endpoint lets the creator write the metadata. */
   sales: boolean("sales").notNull().default(false),
@@ -35,6 +38,8 @@ export const licenseGrant = pgTable(
     configurator: boolean("configurator").notNull().default(false),
     portal: boolean("portal").notNull().default(false),
     crm: boolean("crm").notNull().default(false),
+    /** A demo grant's add-ons left out; empty = every add-on. */
+    demoWithout: text("demo_without").array().$type<Addon[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     createdBy: text("created_by").notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),

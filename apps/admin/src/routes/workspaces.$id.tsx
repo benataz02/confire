@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, Button, FlexBox, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Option, Select,
+  BusyIndicator, Button, CheckBox, FlexBox, Label, MessageStrip, ObjectPage, ObjectPageSection, ObjectPageTitle, ObjectStatus, Option, Select,
   StepInput, Switch, Text, Title,
 } from "@ui5/webcomponents-react";
 import { Grid, type GridState } from "@confire/ui/list-report/Grid.tsx";
@@ -208,7 +208,16 @@ function License({ id, license: l, onDone }: { id: string; license: LicenseView;
   return (
     <FlexBox direction="Column" gap="1rem" style={{ maxWidth: 720 }}>
       {set.error ? <MessageStrip design="Negative" hideCloseButton>{set.error.message}</MessageStrip> : null}
-      {toggle("demo", "Demo", row?.demoSince, "Opens everything while on; band, staff and the AI ceiling still apply. Off falls back to the license below.")}
+      {toggle("demo", "Demo", row?.demoSince, "Opens the add-ons ticked below while on; band, staff and the AI ceiling still apply. Off falls back to the license below.")}
+      {row?.demoSince ? (
+        <FlexBox alignItems="Center" gap="0.5rem" wrap="Wrap">
+          <Label showColon>In the demo</Label>
+          {ADDONS.map(([k, label]) => (
+            <CheckBox key={k} text={label} checked={!row.demoWithout.includes(k)} disabled={busy}
+              onChange={(e) => set.mutate({ demoWithout: e.target.checked ? row.demoWithout.filter((a) => a !== k) : [...row.demoWithout, k] })} />
+          ))}
+        </FlexBox>
+      ) : null}
       {toggle("active", "Active", row?.activeSince, "Off stops access (e.g. unpaid); no data is touched. On again tells its admins.")}
       <FlexBox direction="Column" gap="0.25rem">
         <FlexBox alignItems="Center" gap="0.5rem">
@@ -223,7 +232,7 @@ function License({ id, license: l, onDone }: { id: string; license: LicenseView;
         </FlexBox>
         <Text style={MUTED}>Staff users the band allows, and its AI ceiling.</Text>
       </FlexBox>
-      {ADDONS.map(([k, label]) => <div key={k}>{toggle(k, label, row?.[`${k}Since`], `Needs Active (or Demo). On tells its admins "${label} is now on".`)}</div>)}
+      {ADDONS.map(([k, label]) => <div key={k}>{toggle(k, label, row?.[`${k}Since`], `Its license: needs Active. On tells its admins "${label} is now on".`)}</div>)}
       <FlexBox direction="Column" gap="0.25rem">
         <FlexBox alignItems="Center" gap="0.5rem">
           <Switch id="license-sales" checked={!!row?.sales} disabled={busy} onChange={(e) => set.mutate({ sales: e.target.checked })} />

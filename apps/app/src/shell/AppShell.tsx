@@ -120,7 +120,7 @@ function Shell() {
   const beas = (e: string) => BEAS_PAGES.has(e) && !!me.data?.beas;
   const admin = role === "admin" || role === "owner";
   // What the license leaves out is hidden (licensing spec §5.2); an admin sees one locked entry per add-on
-  // the workspace lacks, to its page (§5.4). Demo has every add-on, so nothing is locked.
+  // the workspace lacks, to its page (§5.4); one a demo leaves out is locked like any other.
   const license = me.data?.license;
   const has = (need: ShellNeed) => licensed(license, need);
   const locked = (addon: Addon): SearchHit[] => (admin && license && !license[addon]

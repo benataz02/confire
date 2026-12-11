@@ -36,14 +36,20 @@ test("licenses.set round-trips into workspaces.get", async () => {
   await call(adminRouter.licenses.set, { id: tenantId, band: "s", aiCeilingUsd: null, demo: true }, ctx(op.cookie));
   const again = (await call(adminRouter.workspaces.get, { id: tenantId }, ctx(op.cookie))).license;
   expect(again).toMatchObject({ overBand: true, ai: { ceiling: 25 }, effective: { demo: true } });
+
+  // The harness workspace pays for Portal; a paid add-on stays on whatever the demo leaves out.
+  await call(adminRouter.licenses.set, { id: tenantId, portal: false, demoWithout: ["portal"] }, ctx(op.cookie));
+  const trimmed = (await call(adminRouter.workspaces.get, { id: tenantId }, ctx(op.cookie))).license;
+  expect(trimmed.row?.demoWithout).toEqual(["portal"]);
+  expect(trimmed.effective.portal).toBe(false);
 });
 
 test("grants: create shows it open in list, revoke removes it", async () => {
   const op = await makeOperator();
   const to = email();
-  const { id } = await call(adminRouter.grants.create, { email: to, band: "m", demo: false, configurator: true, portal: false, crm: true }, ctx(op.cookie));
+  const { id } = await call(adminRouter.grants.create, { email: to, band: "m", demo: false, configurator: true, portal: false, crm: true, demoWithout: [] }, ctx(op.cookie));
   expect((await call(adminRouter.grants.list, undefined, ctx(op.cookie))).find((g) => g.id === id))
-    .toMatchObject({ email: to, band: "m", demo: false, configurator: true, portal: false, crm: true, usedAt: null });
+    .toMatchObject({ email: to, band: "m", demo: false, configurator: true, portal: false, crm: true, demoWithout: [], usedAt: null });
   await call(adminRouter.grants.revoke, { id }, ctx(op.cookie));
   expect((await call(adminRouter.grants.list, undefined, ctx(op.cookie))).some((g) => g.id === id)).toBe(false);
 });

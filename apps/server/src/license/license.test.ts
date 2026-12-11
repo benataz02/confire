@@ -69,6 +69,26 @@ test("an add-on switched on under demo, or while inactive, was already on or is 
   expect(await bells(q.tenantId, qo.userId)).toHaveLength(0);
 });
 
+test("an add-on ticked into a demo clears its open demo request; demo stays silent", async () => {
+  const { tenantId } = await makeTenant({ activeSince: null, configuratorSince: null, portalSince: null, crmSince: null,
+    demoSince: new Date(), demoWithout: ["crm"], crmDemoAt: new Date() });
+  const owner = await makeUser("owner", tenantId);
+  const row = await setLicense(tenantId, { demoWithout: [] }, "op");
+  expect(row.demoWithout).toEqual([]);
+  expect(row.crmDemoAt).toBeNull();
+  expect(effectiveLicense(row).crm).toBe(true);
+  await notificationsSettled();
+  expect(await bells(tenantId, owner.userId)).toHaveLength(0);
+});
+
+test("a paid add-on the demo leaves out, switched on, tells the admins", async () => {
+  const { tenantId } = await makeTenant({ crmSince: null, demoSince: new Date(), demoWithout: ["crm"] });
+  const owner = await makeUser("owner", tenantId);
+  await setLicense(tenantId, { crm: true }, "op");
+  await notificationsSettled();
+  expect((await bells(tenantId, owner.userId)).map((n) => n.params)).toEqual([{ license: "crm" }]);
+});
+
 test("active again tells the admins", async () => {
   const { tenantId } = await makeTenant({ activeSince: null });
   const owner = await makeUser("owner", tenantId);

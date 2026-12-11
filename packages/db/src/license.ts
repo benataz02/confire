@@ -23,15 +23,15 @@ export type Effective = { active: boolean; demo: boolean; band: Band } & Record<
 
 const asBand = (b: string | undefined): Band => (b === "m" || b === "l" ? b : "s");
 
-/** Demo opens everything; otherwise the columns, an add-on only inside an active license. */
+/** An add-on is on when licensed (inside an active license) or in the demo (every add-on it does not leave
+ *  out). Demo makes the workspace active. */
 export function effectiveLicense(row: LicenseRow | null | undefined): Effective {
   if (!row) return { active: false, demo: false, configurator: false, portal: false, crm: false, band: "s" };
-  const band = asBand(row.band);
-  if (row.demoSince) return { active: true, demo: true, configurator: true, portal: true, crm: true, band };
-  const active = !!row.activeSince;
+  const demo = !!row.demoSince, licensed = !!row.activeSince;
+  const on = (a: Addon, since: Date | null) => (licensed && !!since) || (demo && !row.demoWithout.includes(a));
   return {
-    active, demo: false, band,
-    configurator: active && !!row.configuratorSince, portal: active && !!row.portalSince, crm: active && !!row.crmSince,
+    active: licensed || demo, demo, band: asBand(row.band),
+    configurator: on("configurator", row.configuratorSince), portal: on("portal", row.portalSince), crm: on("crm", row.crmSince),
   };
 }
 
@@ -83,7 +83,7 @@ export async function applyGrant(tenantId: string, email: string): Promise<void>
     const now = new Date();
     const on = (yes: boolean) => (yes && !g.demo ? now : null);
     await tx.insert(license).values({
-      tenantId, band: g.band, demoSince: g.demo ? now : null, activeSince: on(true),
+      tenantId, band: g.band, demoSince: g.demo ? now : null, demoWithout: g.demo ? g.demoWithout : [], activeSince: on(true),
       configuratorSince: on(g.configurator), portalSince: on(g.portal), crmSince: on(g.crm), updatedBy: g.createdBy,
     });
   });

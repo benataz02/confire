@@ -22,8 +22,8 @@ followed until the add-on is on.
   operator first **grants** an email address (band, licenses or demo); only that user can create a
   workspace, and it is born with what the grant says. Everyone else sees "Confire is by invitation: ask for
   a demo". No SAP, no AI, no MCP for free.
-- An operator can put a workspace in **demo mode**: every feature on, whatever its license, and a Demo tag in
-  the staff app's shell bar. Existing workspaces start in demo mode (the founder, 2026-12-03).
+- An operator can put a workspace in **demo mode**: every feature on, whatever its license (but the add-ons the
+  operator leaves out of the demo), and a Demo tag in the staff app's shell bar. Existing workspaces start in demo mode (the founder, 2026-12-03).
 - A workspace without an add-on cannot use it from any door: staff app, portal, in-app assistant, MCP.
 - Each workspace has a **band** by staff users; Confire counts and flags a workspace past its band, and
   never blocks anyone for it.
@@ -106,7 +106,8 @@ the work.
 |---|---|
 | `tenant_id` | PK, FK `organization.id`, cascade |
 | `active_since` | timestamptz; null = not active (deactivated by an operator) |
-| `demo_since` | timestamptz; null = off. On = active with every add-on, whatever the other columns say |
+| `demo_since` | timestamptz; null = off. On = active, with every add-on not in `demo_without`, whatever the other columns say |
+| `demo_without` | `text[]`, default `{}`: the add-ons a demo leaves out (`2026-12-11-demo-addons-design.md`) |
 | `band` | `s` \| `m` \| `l` |
 | `configurator_since` | timestamptz; null = off |
 | `portal_since`, `crm_since` | timestamptz; null = off |
@@ -116,7 +117,8 @@ the work.
 | `updated_at`, `updated_by` | the last operator change |
 
 An add-on needs an active workspace: `configurator_since` without `active_since` opens nothing. Every check
-reads the **effective** license, one pure function: demo → everything on; otherwise the columns.
+reads the **effective** license, one pure function: an add-on is on when licensed (inside an active license)
+or in the demo; demo makes the workspace active.
 A missing row reads as not active, band S, no add-ons (fail closed). A workspace gets its row when it is
 created, from its grant (§5.5).
 
@@ -127,6 +129,7 @@ created, from its grant (§5.5).
 | `id` | uuid PK |
 | `email` | lower-cased; one open grant per address (unique where `used_at` is null) |
 | `band`, `demo`, `configurator`, `portal`, `crm` | what the workspace is born with (`demo` or a license; a license is always active) |
+| `demo_without` | a demo grant's add-ons left out, copied to the workspace's row; default `{}` |
 | `created_at`, `created_by` | the operator |
 | `used_at`, `tenant_id` | the workspace it created; null = open |
 **Reads** go through one function in `@confire/db` (`licenseOf`, beside `sap-access` and `lifecycle`), so
@@ -189,8 +192,9 @@ row and its grant's use, which `applyGrant` in `@confire/db/license` writes from
 
 ### 5.3 Demo mode
 
-- Set by an operator only (admin panel, License section: a Demo switch with its date). It turns on every
-  door in §5.2 and hides every locked entry and page (nothing to ask for). Band, staff count and the AI
+- Set by an operator only (admin panel, License section: a Demo switch with its date, and while on, a checkbox per
+  add-on: "In the demo"). It turns on every door in §5.2 but the add-ons it leaves out (`demo_without`); those
+  show their locked page, as for any workspace without them. A paid add-on stays on whatever the demo leaves out. Band, staff count and the AI
   ceiling still apply: demo is not free AI. *(My call.)*
 - The staff app's shell bar shows a UI5 `Tag` "Demo" (i18n `SHELL_DEMO`; `design="Set2"`,
   `hideStateIcon`) in the ShellBar's `content` slot, for every member. The portal shows no tag: its
@@ -225,7 +229,7 @@ row and its grant's use, which `applyGrant` in `@confire/db/license` writes from
 ### 5.5 Switching on, and the customer told
 
 **Grants and creation.** An operator grants an email in the admin panel (workspaces list, *Allow a new
-workspace*: email, band, demo or licenses). The grantee gets a mail "You can set up Confire now" with the
+workspace*: email, band, demo with its add-ons, or licenses). The grantee gets a mail "You can set up Confire now" with the
 sign-in link. They sign up (a verified address, as today), onboarding shows the company step, and
 `afterCreateOrganization` writes the workspace's license row from the grant and marks it used. Open grants
 are listed with a Revoke action. A user without a grant who reaches onboarding sees "Confire is by
@@ -237,11 +241,12 @@ again, its admins get a `license.on` notification "Your workspace is active agai
 An operator switches an add-on on in the admin panel: `<addon>_since` = now, `<addon>_demo_at` cleared,
 `updated_by` = the operator. A new notification type `license.on` (audience staff, to admins and owners,
 through `notifications.ts`) says "Configurator is now on". Off: `<addon>_since` null, nothing else touched.
-An operator can also clear an open demo request (a lost deal), so the customer can ask again.
+An add-on ticked into a demo clears its open demo request too (it came on). An operator can also clear an open
+demo request (a lost deal), so the customer can ask again.
 
 ### 5.6 Admin panel
 
-- **Workspace page**, new **License** section: Demo switch with its date, Active switch with its date, band (select), Configurator and Portal switches with their
+- **Workspace page**, new **License** section: Demo switch with its date (and the add-ons in the demo), Active switch with its date, band (select), Configurator and Portal switches with their
   since dates, staff users against the band (flagged when over), this month's in-app AI spend against
   allowance and ceiling, the ceiling override, open demo requests with date and a Clear action, last
   changed by and when.
@@ -290,9 +295,9 @@ An operator can also clear an open demo request (a lost deal), so the customer c
 ## 9. Tests
 
 - Pure: band of a staff count, over-band, ceiling of a row (override vs band), add-on without active opens
-  nothing, demo opens everything whatever the columns.
+  nothing, demo opens every add-on it does not leave out whatever the columns, a paid add-on stays on.
 - Demo: a never-licensed workspace in demo passes every gate; `me.license.demo` is true; turning demo off
-  makes it inactive; no locked entries in demo.
+  makes it inactive; no locked entries for the add-ons in the demo.
 - Creation: refused without an open grant; with one, the workspace is born with its license (or demo) and
   the grant is used; a used or revoked grant creates nothing; `lobby.canCreate` follows the grant.
 - A deactivated workspace: billing passes; every other staff procedure, pairing, MCP and `/api/assistant`

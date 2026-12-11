@@ -330,6 +330,13 @@
       "when": 1796908546354,
       "tag": "0046_customer_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797001558486,
+      "tag": "0047_small_makkari",
+      "breakpoints": true
     }
   ]
 }

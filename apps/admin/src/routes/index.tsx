@@ -77,6 +77,8 @@ function Workspaces() {
   );
 }
 
+const ADDONS = [["configurator", "Configurator"], ["portal", "Portal"], ["crm", "CRM"]] as const;
+
 const GRANT_COLUMNS: ListColumn[] = [
   { key: "email", label: "Email" },
   { key: "band", label: "Band", width: 90 },
@@ -96,7 +98,7 @@ function Grants() {
   const refresh = () => void qc.invalidateQueries({ queryKey: orpc.grants.key() });
   const rows = useMemo(() => sortRows((q.data ?? []).map((g) => ({
     id: g.id, email: g.email, band: g.band.toUpperCase(), createdAt: toIsoDay(new Date(g.createdAt)),
-    what: g.demo ? "Demo" : ["License", g.configurator && "Configurator", g.portal && "Portal", g.crm && "CRM"].filter(Boolean).join(", "),
+    what: [g.demo ? "Demo" : "License", ...ADDONS.filter(([k]) => (g.demo ? !g.demoWithout.includes(k) : g[k])).map(([, l]) => l)].join(", "),
   })) as Row[], state.sortBy), [q.data, state.sortBy]);
   const revoke = useMutation({
     mutationFn: (id: string) => client.grants.revoke({ id }),
@@ -119,15 +121,22 @@ function Grants() {
   );
 }
 
-/** A grant: the address is mailed the sign-in link; its first workspace is born in demo or with these licenses. */
+/** A grant: the address is mailed the sign-in link; its first workspace is born with these licenses, or in a
+ *  demo of the add-ons ticked. */
 function AllowWorkspace({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [form, setForm] = useState({ email: "", band: "s" as "s" | "m" | "l", demo: true, configurator: false, portal: false, crm: false });
+  const [form, setForm] = useState({ email: "", band: "s" as "s" | "m" | "l", demo: true, configurator: true, portal: true, crm: true });
   const create = useMutation({
-    mutationFn: () => client.grants.create({ ...form, email: form.email.trim() }),
+    mutationFn: () => client.grants.create({
+      ...form, email: form.email.trim(), demoWithout: form.demo ? ADDONS.map(([k]) => k).filter((k) => !form[k]) : [],
+    }),
     onSuccess: () => { toast("Grant sent"); onDone(); onClose(); },
   });
   const check = (k: "demo" | "configurator" | "portal" | "crm", text: string) => (
-    <CheckBox text={text} checked={form[k]} disabled={k !== "demo" && form.demo} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.checked }))} />
+    <CheckBox text={text} checked={form[k]} onChange={(e) => {
+      const on = e.target.checked;
+      // Demo on ticks every add-on into it; off starts the license from none.
+      setForm((f) => (k === "demo" ? { ...f, demo: on, configurator: on, portal: on, crm: on } : { ...f, [k]: on }));
+    }} />
   );
   return (
     <Dialog open headerText="Allow a new workspace" onClose={onClose} initialFocus="grant-email" style={{ width: "min(32rem, 90vw)" }}
@@ -147,7 +156,7 @@ function AllowWorkspace({ onClose, onDone }: { onClose: () => void; onDone: () =
         </FormItem>
         <FormItem labelContent={<Label showColon>Licenses</Label>}>
           <FlexBox direction="Column">
-            {check("demo", "Demo (everything, until an operator turns it off)")}
+            {check("demo", "Demo (the add-ons ticked, until an operator turns it off)")}
             {check("configurator", "Configurator")}
             {check("portal", "Portal")}
             {check("crm", "CRM")}

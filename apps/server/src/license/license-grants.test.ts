@@ -41,7 +41,17 @@ test("a demo grant creates a workspace in demo", async () => {
   const s = slug();
   await create(u.userId, s);
   const [row] = await db.select().from(license).where(eq(license.tenantId, (await orgOf(s))!.id));
-  expect(effectiveLicense(row).demo).toBe(true);
+  expect(effectiveLicense(row)).toMatchObject({ demo: true, configurator: true, portal: true, crm: true });
+});
+
+test("a demo grant's left-out add-ons reach the workspace", async () => {
+  const u = await makeUser();
+  await makeGrant(u.email, { demoWithout: ["portal", "crm"] });
+  const s = slug();
+  await create(u.userId, s);
+  const [row] = await db.select().from(license).where(eq(license.tenantId, (await orgOf(s))!.id));
+  expect(row!.demoWithout).toEqual(["portal", "crm"]);
+  expect(effectiveLicense(row)).toMatchObject({ demo: true, configurator: true, portal: false, crm: false });
 });
 
 test("a used grant and a revoked one create nothing", async () => {

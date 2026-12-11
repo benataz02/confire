@@ -19,6 +19,7 @@ import { adminBase, operatorProcedure } from "./base.ts";
 const IdZ = z.object({ id: z.string() });
 const TenantZ = z.object({ tenantId: z.string() });
 const BandZ = z.enum(["s", "m", "l"]);
+const AddonZ = z.enum(["configurator", "portal", "crm"]);
 const text = (max: number) => z.string().max(max);
 const IssuerZ = z.object({
   legalName: text(120), nif: text(20), street: text(200), postalCode: text(10), city: text(80), province: text(80),
@@ -65,16 +66,16 @@ export const adminRouter = {
   },
   /** A workspace's license (licensing spec 2026-12-03 §5.6); `workspaces.get` reads it back. */
   licenses: {
-    set: operatorProcedure.input(IdZ.extend({
+    set: operatorProcedure.input(IdZ.extend({ demoWithout: z.array(AddonZ).optional(),
       band: BandZ.optional(), active: z.boolean().optional(), demo: z.boolean().optional(),
       configurator: z.boolean().optional(), portal: z.boolean().optional(), crm: z.boolean().optional(), sales: z.boolean().optional(),
-      aiCeilingUsd: z.number().positive().max(100_000).nullable().optional(), clearDemoRequest: z.enum(["configurator", "portal", "crm"]).optional(),
+      aiCeilingUsd: z.number().positive().max(100_000).nullable().optional(), clearDemoRequest: AddonZ.optional(),
     })).handler(({ input: { id, ...patch }, context }) => setLicense(id, patch, context.user.id)),
   },
   /** Allow a new workspace (§5.5): a grant per email, open until a workspace uses it. */
   grants: {
     list: operatorProcedure.handler(() => openGrants()),
-    create: operatorProcedure.input(z.object({ email: z.email(), band: BandZ, demo: z.boolean(), configurator: z.boolean(), portal: z.boolean(), crm: z.boolean() }))
+    create: operatorProcedure.input(z.object({ email: z.email(), band: BandZ, demo: z.boolean(), configurator: z.boolean(), portal: z.boolean(), crm: z.boolean(), demoWithout: z.array(AddonZ).default([]) }))
       .handler(({ input, context }) => createGrant(input, context.user.id)),
     revoke: operatorProcedure.input(IdZ).handler(async ({ input }) => { await revokeGrant(input.id); return { revoked: true }; }),
   },

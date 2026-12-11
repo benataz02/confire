@@ -18,14 +18,14 @@ import { grantMail, licenseOnMail, upsellRequestMail } from "./license-mail.tsx"
 
 export type LicensePatch = {
   band?: Band; active?: boolean; demo?: boolean; configurator?: boolean; portal?: boolean; crm?: boolean;
-  aiCeilingUsd?: number | null; clearDemoRequest?: Addon; sales?: boolean;
+  aiCeilingUsd?: number | null; clearDemoRequest?: Addon; sales?: boolean; demoWithout?: Addon[];
 };
 
 /** Each add-on's open demo request. */
 const DEMO_AT = { configurator: "configuratorDemoAt", portal: "portalDemoAt", crm: "crmDemoAt" } as const satisfies Record<Addon, keyof LicenseRow>;
 
 /** Upsert. A switch on keeps its date if already on, else now; off is null, and nothing else is
- *  touched. An add-on switched on clears its open demo request. Admins and owners hear of the
+ *  touched. An add-on that comes on (its license, or ticked into a demo) clears its open demo request. Admins and owners hear of the
  *  workspace or an add-on going off → on; demo never tells anyone. One sales workspace at a time:
  *  switching it on here takes it off wherever it was. */
 export async function setLicense(tenantId: string, patch: LicensePatch, by: string): Promise<LicenseRow> {
@@ -34,8 +34,7 @@ export async function setLicense(tenantId: string, patch: LicensePatch, by: stri
     const [old] = await tx.select().from(license).where(eq(license.tenantId, tenantId)).for("update");
     if (patch.sales) await tx.update(license).set({ sales: false }).where(and(eq(license.sales, true), ne(license.tenantId, tenantId)));
     const since = (on: boolean | undefined, was: Date | null | undefined) => (on === undefined ? was ?? null : on ? was ?? now : null);
-    const demoAt = (a: Addon, was: Date | null | undefined) => (patch[a] || patch.clearDemoRequest === a ? null : was ?? null);
-    const next = {
+    const base = {
       band: patch.band ?? old?.band ?? "s",
       aiCeilingUsd: patch.aiCeilingUsd === undefined ? old?.aiCeilingUsd ?? null : patch.aiCeilingUsd === null ? null : String(patch.aiCeilingUsd),
       activeSince: since(patch.active, old?.activeSince),
@@ -43,17 +42,26 @@ export async function setLicense(tenantId: string, patch: LicensePatch, by: stri
       configuratorSince: since(patch.configurator, old?.configuratorSince),
       portalSince: since(patch.portal, old?.portalSince),
       crmSince: since(patch.crm, old?.crmSince),
-      configuratorDemoAt: demoAt("configurator", old?.configuratorDemoAt),
-      portalDemoAt: demoAt("portal", old?.portalDemoAt),
-      crmDemoAt: demoAt("crm", old?.crmDemoAt),
+      demoWithout: patch.demoWithout ?? old?.demoWithout ?? [],
       sales: patch.sales ?? old?.sales ?? false,
       updatedAt: now, updatedBy: by,
     };
+    // Effective, not stamped: an add-on switched on under a demo (or while inactive) was already on.
+    const was = effectiveLicense(old);
+    const after = effectiveLicense({ tenantId, ...base, configuratorDemoAt: null, portalDemoAt: null, crmDemoAt: null });
+    const demoAt = (a: Addon, at: Date | null | undefined) =>
+      (patch[a] || patch.clearDemoRequest === a || (!was[a] && after[a]) ? null : at ?? null);
+    const next = {
+      ...base,
+      configuratorDemoAt: demoAt("configurator", old?.configuratorDemoAt),
+      portalDemoAt: demoAt("portal", old?.portalDemoAt),
+      crmDemoAt: demoAt("crm", old?.crmDemoAt),
+    };
     const [row] = await tx.insert(license).values({ tenantId, ...next })
       .onConflictDoUpdate({ target: license.tenantId, set: next }).returning();
-    // Effective, not stamped: an add-on switched on under a demo (or while inactive) was already on.
-    const [was, now2] = [effectiveLicense(old), effectiveLicense(row)];
-    const turnedOn = (["active", ...ADDONS] as const).filter((k) => patch[k] && !was[k] && now2[k] && !now2.demo);
+    // Told only of what its license turned on: a demo turns nothing on for anyone to hear of.
+    const licensed = effectiveLicense({ tenantId, ...base, demoSince: null, configuratorDemoAt: null, portalDemoAt: null, crmDemoAt: null });
+    const turnedOn = (["active", ...ADDONS] as const).filter((k) => patch[k] && !was[k] && licensed[k]);
     return { row: row!, turnedOn };
   });
   for (const l of turnedOn) notifyLicenseOn(tenantId, l, now);
@@ -76,7 +84,7 @@ function notifyLicenseOn(tenantId: string, l: "active" | Addon, at: Date): void 
 /** One open grant per address (the partial unique index): a second is CONFLICT. The grantee is
  *  mailed the sign-in link, their address filled in. */
 export async function createGrant(
-  input: { email: string; band: Band; demo: boolean; configurator: boolean; portal: boolean; crm: boolean }, by: string,
+  input: { email: string; band: Band; demo: boolean; configurator: boolean; portal: boolean; crm: boolean; demoWithout?: Addon[] }, by: string,
 ): Promise<{ id: string }> {
   const email = input.email.trim().toLowerCase();
   const [g] = await db.insert(licenseGrant).values({ ...input, email, createdBy: by })
