@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { DynamicPage, DynamicPageHeader, DynamicPageTitle, MessageStrip, Toolbar, ToolbarButton } from "@ui5/webcomponents-react";
+import { DynamicPage, DynamicPageHeader, DynamicPageTitle, Toolbar, ToolbarButton } from "@ui5/webcomponents-react";
 import { Bar } from "../object-page/ObjectPageSkeleton.tsx";
 import { resolveColumns, resolveFilters, udfColumns, type Constraints } from "../views/metadata.ts";
 import {
@@ -11,7 +11,7 @@ import { useUiSource } from "../source.tsx";
 import { usePhone } from "../format/phone.ts";
 import { HOME_KEY, type HomeLayout } from "../home/homeLayout.ts";
 import { toast } from "../feedback/toast.ts";
-import { connectionError } from "../feedback/confirm.ts";
+import { connectionError, connectionErrorBox, errorBox } from "../feedback/confirm.ts";
 import type { ListData } from "../views/useListView.ts";
 import { FilterHeader, ViewTitle, type FilterTemplate } from "./FilterHeader.tsx";
 import { Grid, type CellTemplate, type GridState, type Selection } from "./Grid.tsx";
@@ -156,6 +156,13 @@ export function ListReport({
   });
 
   const err = data.error ?? views.error ?? pin.error ?? error;
+  // A message box, not a strip (CLAUDE.md: never a red strip). A connection failure is the one box the
+  // QueryCache already opens for a query (connectionErrorBox shows one at a time); anything else is the list's.
+  useEffect(() => {
+    if (!err) return;
+    void (connectionError(err, (k) => i18n.getText(k)) ? connectionErrorBox(err) : errorBox({ title: feature.title, message: err.message }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [err]);
 
   // On a phone the filter bar, expanded, fills the first screen and leaves the rows below the fold: it
   // starts snapped (the title's arrow expands it) and then stays as the user leaves it.
@@ -202,11 +209,6 @@ export function ListReport({
       {/* Flex column so the table gets exactly the leftover height and the page never scrolls.
           DynamicPage's content padding is `1rem 1rem 0`, so the bottom gap is ours to add: the top's. */}
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", height: "100%", paddingBottom: "1rem", boxSizing: "border-box" }}>
-        {err ? (
-          <MessageStrip design="Negative" hideCloseButton>
-            {connectionError(err, (k) => i18n.getText(k))?.message ?? err.message}
-          </MessageStrip>
-        ) : null}
         {/* The leftover height. The Card (global.css) is the table itself, else the frame (the placeholder, the board). */}
         <div className={loading || content ? "confire-list-frame confire-list-card" : "confire-list-frame"}>
           {loading || !state ? <SkeletonTable /> : content ? content : (
