@@ -11,9 +11,9 @@ import { webFetchTool, webSearchTool } from "@tanstack/ai-anthropic/tools";
 export const ASSISTANT_MODEL = process.env.ASSISTANT_MODEL || "claude-sonnet-5-5";
 export const INTAKE_MODEL = process.env.ASSISTANT_INTAKE_MODEL || "claude-haiku-5-5";
 
-/** The chat's effort. Sonnet 5.5's own default is `high`; `scripts/assistant-eval.ts --chat
- *  --effort` measures the others before this moves. */
-export const CHAT_EFFORT = (process.env.ASSISTANT_EFFORT || "high") as "low" | "medium" | "high" | "xhigh" | "max";
+/** The chat's effort: `medium` (decided 2026-12-11, unmeasured; Sonnet 5.5's own default is `high`).
+ *  ASSISTANT_EFFORT overrides it. */
+export const CHAT_EFFORT = (process.env.ASSISTANT_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max";
 
 let testAdapter: AnyTextAdapter | null = null;
 

@@ -9,8 +9,6 @@
  *   bun --env-file=.env scripts/assistant-eval.ts --yes           # run it
  *   bun --env-file=.env scripts/assistant-eval.ts --model claude-opus-5-5 --intake-model claude-haiku-5-5 --limit 30 --yes
  *
- * The chat's own behaviour (sources, asking, never posting unasked) is `assistant-chat-eval.ts`.
- *
  * Stored entries are the final values, which the client may have revised after the drawing: every
  * difference is listed with its source for a person to mark misread or revised. Misreads are the bar.
  */

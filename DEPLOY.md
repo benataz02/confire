@@ -97,7 +97,7 @@ CF_ACCESS_CLIENT_ID=....access
 CF_ACCESS_CLIENT_SECRET=...
 
 # The assistant. Unset = off everywhere. Optional: ASSISTANT_MODEL, ASSISTANT_INTAKE_MODEL,
-# ASSISTANT_EFFORT (the monthly AI limit is the workspace's band ceiling, or its override)
+# ASSISTANT_EFFORT (default medium; the monthly AI limit is the workspace's band ceiling, or its override)
 ANTHROPIC_API_KEY=sk-ant-...
 # CRM prospecting (also needs the assistant): TheirStack's key for SAP B1 users found from job posts.
 # Optional — a workspace can store its own in Settings → CRM, with its FullEnrich key

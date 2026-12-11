@@ -657,6 +657,10 @@ Superseding §12's `chatAdapter` and the thinking guard of §4.7/§4.8.
   read price ($0.10/MTok) on each later call: at the old values one would rewrite ~60k ($0.15) to save
   $0.002 a call. In the traced threads it never cleared (the largest prompt drop was 7k), and no
   thread has come near 200k since 2026-11-09.
+- **Effort `medium`** (`model.ts` `CHAT_EFFORT`, `ASSISTANT_EFFORT` still overrides): the user's
+  decision on 2026-12-11, without the planned medium/high eval (estimated $7.80, not run). Dev had
+  run medium since before this. The chat's eval (`scripts/assistant-chat-eval.ts` and its harness
+  `chat-eval.ts`, §6) is removed with it; the extraction eval (`scripts/assistant-eval.ts`) stays.
 - **Skipped, and why:**
 
 | Lever | Why not |
