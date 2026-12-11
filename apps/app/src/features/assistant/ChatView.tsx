@@ -1,4 +1,7 @@
-import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  Children, Fragment, isValidElement, memo, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type CSSProperties, type ReactElement, type ReactNode,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { UIMessage } from "@tanstack/ai-react";
@@ -110,10 +113,70 @@ const Working = ({ text }: { text: string }) => (
 
 // The answer's markdown blocks: a paragraph's gap below it.
 const block = { margin: "0 0 0.5rem" };
+// A table drawn as UI5's Table (Horizon's TableHeaderRow/TableCell parameters) in a card's frame, like
+// the tool cards beside it. Cells and headers wrap between words; words stay whole (`anywhere` would let
+// the table squeeze every column to one letter).
+const cell: CSSProperties = { padding: "0.5rem 0.625rem", textAlign: "start", verticalAlign: "top" };
+const rowLine = "var(--sapList_BorderWidth) solid var(--sapList_BorderColor)";
+// The markdown passes a column's alignment (`|--:|`) as `style.textAlign`: kept over ours.
+type CellProps = { style?: CSSProperties };
+type El = ReactElement<{ children?: ReactNode }>;
+const kids = (n: ReactNode): El[] => Children.toArray(isValidElement(n) ? (n as El).props.children : null).filter(isValidElement) as El[];
+
+/** A markdown table that never outgrows the chat: when its whole words don't fit, it pops in like UI5's
+ *  Table (`overflowMode="Popin"`): each row a block, its first cell the title, the rest `Header: value`.
+ *  The table stays rendered, hidden, to measure, so a wider panel (maximized) turns it back. */
+function MdTable({ children }: { children?: ReactNode }) {
+  const [thead, tbody] = Children.toArray(children); // the markdown's `thead > tr > th[]`, `tbody > tr[] > td[]`
+  const head = kids(kids(thead)[0]);
+  const box = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLTableElement>(null);
+  const [popin, setPopin] = useState(false);
+  useLayoutEffect(() => {
+    const b = box.current!, t = table.current!;
+    const fit = () => setPopin(t.offsetWidth > b.clientWidth);
+    fit();
+    const ro = new ResizeObserver(fit); // the panel resizing, and rows streaming in
+    ro.observe(b); ro.observe(t);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} style={{
+      position: "relative", overflow: "hidden", margin: "0.25rem 0 0.75rem", background: "var(--sapList_Background)",
+      color: "var(--sapList_TextColor)", borderRadius: "var(--sapTile_BorderCornerRadius)", boxShadow: "var(--sapContent_Shadow0)",
+      fontVariantNumeric: "tabular-nums",
+    }}>
+      <table ref={table} aria-hidden={popin || undefined} style={{
+        width: "100%", borderCollapse: "collapse", fontSize: "var(--sapFontSize)",
+        ...(popin ? { position: "absolute", top: 0, left: 0, visibility: "hidden" } : null),
+      }}>{children}</table>
+      {popin && kids(tbody).map(kids).map((row, i) => (
+        <div key={i} style={{ padding: "0.5rem 0.75rem", borderTop: i ? rowLine : undefined, overflowWrap: "anywhere" }}>
+          <div style={{ fontFamily: "var(--sapFontSemiboldDuplexFamily)" }}>{row[0]?.props.children}</div>
+          {row.slice(1).map((c, j) => (
+            <div key={j}>
+              <span style={{ color: "var(--sapContent_LabelColor)" }}>{head[j + 1]?.props.children}: </span>{c.props.children}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const MARKDOWN = {
   p: (p: object) => <p {...p} style={block} />,
   ul: (p: object) => <ul {...p} style={{ ...block, paddingInlineStart: "1.25rem" }} />,
   ol: (p: object) => <ol {...p} style={{ ...block, paddingInlineStart: "1.25rem" }} />,
+  table: MdTable,
+  th: (p: CellProps) => (
+    <th {...p} style={{
+      ...cell, fontFamily: "var(--sapFontSemiboldDuplexFamily)", fontWeight: "normal", color: "var(--sapList_HeaderTextColor)",
+      background: "var(--sapList_HeaderBackground)", borderBottom: "var(--sapList_BorderWidth) solid var(--sapList_HeaderBorderColor)",
+      ...p.style,
+    }} />
+  ),
+  td: (p: CellProps) => <td {...p} style={{ ...cell, borderTop: rowLine, ...p.style }} />,
 };
 
 /** An answer as it streams, revealed a few characters a frame. The API sends text in bursts of ~12
