@@ -651,6 +651,12 @@ Superseding §12's `chatAdapter` and the thinking guard of §4.7/§4.8.
   the prefix changed, rewriting history the API would have kept. Messages stored before this carry a
   `prefix` (and a user turn possibly `resetThinking`) in their metadata; nothing reads either, and the
   adapter reads only its compaction key off a message's metadata, so they are harmless.
+- **Context editing is a window guard, not a saving** (`route.ts` `CHAT_OPTIONS`): it now triggers at
+  200k input tokens and clears at least 100k (was 80k and 20k), keeping the last 8 tool uses and the
+  same exclusions. A clear rewrites the cache from the cut at the write price ($2.50/MTok) to save the
+  read price ($0.10/MTok) on each later call: at the old values one would rewrite ~60k ($0.15) to save
+  $0.002 a call. In the traced threads it never cleared (the largest prompt drop was 7k), and no
+  thread has come near 200k since 2026-11-09.
 - **Skipped, and why:**
 
 | Lever | Why not |

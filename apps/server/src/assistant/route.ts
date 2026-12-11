@@ -47,18 +47,19 @@ const CACHE = { cache_control: { type: "ephemeral" as const } };
  * the request's last block, so each model call of a run (up to 12) and the next turn read the history
  * from the cache. It must be set here: the system prompts carry markers of their own, and the adapter
  * then adds none (`promptCache` is a no-op once a request has a marker), so without it the history
- * was never cached. Context editing clears old tool results server-side once a long chat passes 80k
- * input tokens — at least 20k at a time, so the cache it invalidates is worth it — keeping the last 8
- * and never what was read off the client's files, asked, or a loaded skill.
+ * was never cached. Context editing clears old tool results server-side once a long chat passes 200k
+ * input tokens — at least 100k at a time — keeping the last 8 and never what was read off the
+ * client's files, asked, or a loaded skill.
  */
 export const CHAT_OPTIONS = {
   cache_control: { type: "ephemeral" },
   context_management: {
     edits: [{
       type: "clear_tool_uses_20250919",
-      trigger: { type: "input_tokens", value: 80_000 },
+      // A clear rewrites the cache from the cut ($2.50/MTok) to save $0.10/MTok per later call: it is for the window, not the bill, so rarely and in large batches. No thread came near 200k since 2026-11-09.
+      trigger: { type: "input_tokens", value: 200_000 },
       keep: { type: "tool_uses", value: 8 },
-      clear_at_least: { type: "input_tokens", value: 20_000 },
+      clear_at_least: { type: "input_tokens", value: 100_000 },
       exclude_tools: ["read_request", "extract_values", ASK_USER, LOAD_SKILL],
     }],
   },
