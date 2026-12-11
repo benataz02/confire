@@ -165,7 +165,7 @@ async function notifyEvent(tenantId: string, eventId: string): Promise<void> {
   const lang = { companyName: portalCompany.cardName, languageCode: portalCompany.languageCode };
   const [q] = e.requestId
     ? await db.select({
-      private: sql<boolean>`${request.status} = 'private'`, docEntry: sql<number | null>`null`, cardCode: request.cardCode,
+      private: sql<boolean>`${request.status} = 'draft'`, docEntry: sql<number | null>`null`, cardCode: request.cardCode,
       cardName: request.cardName, salesPersonCode: request.salesPersonCode, docNum: sql<number | null>`null`,
       currency: sql<string | null>`null`, createdAt: request.createdAt, reference: sql<string | null>`${request.header}->>'NumAtCard'`, ...lang,
     }).from(request).leftJoin(portalCompany, company(request.cardCode))

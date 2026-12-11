@@ -7,7 +7,7 @@ import { priceLines } from "@confire/db/draft-lines";
 import { cachedLookups, calculateProject, loadModel, writableConfig } from "./config-project.ts";
 import { pricedOf } from "./config-quote.ts";
 import { configsRouter } from "./router.ts";
-import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, TEST_MODEL, tenantHeaders } from "../../test/harness.ts";
+import { call, makeConfiguration, makeTenant, makeUser, TEST_COMPANY, TEST_MODEL, tenantHeaders } from "../../test/harness.ts";
 import type { RowCache } from "./lookups.ts";
 
 const tenantId = `test-cfg-${crypto.randomUUID()}`;
@@ -337,7 +337,7 @@ describe("configurations on their lines", () => {
     const res = await call(configsRouter.create, { modelId }, ctx);
     expect(res.line).toEqual({ ItemCode: "CFG", Quantity: 1 });
     const row = await load(res.configId);
-    expect(row.quotationId).toBeNull();
+    expect(row.b1DocEntry).toBeNull();
     expect(row.tables.lines).toEqual([{ ItemCode: "CFG", Quantity: 1 }]);
     expect(row.batches).toEqual([100, 500]);
     expect(res.batches).toEqual([1, 100, 500]);
@@ -396,8 +396,7 @@ describe("configurations on their lines", () => {
     const { tid, ctx, modelId } = await setup();
     const { configId: old } = await makeConfiguration(tid, modelId, { updatedAt: new Date(Date.now() - 8 * 86_400_000) });
     const { configId: recent } = await makeConfiguration(tid, modelId, { updatedAt: new Date(Date.now() - 6 * 86_400_000) });
-    const q = await makeQuotation(tid, { b1DocEntry: 5 });
-    const { configId: posted } = await makeConfiguration(tid, modelId, { quotationId: q.id, updatedAt: new Date(Date.now() - 30 * 86_400_000) });
+    const { configId: posted } = await makeConfiguration(tid, modelId, { b1DocEntry: 5, b1Company: TEST_COMPANY, updatedAt: new Date(Date.now() - 30 * 86_400_000) });
     await call(configsRouter.create, { modelId }, ctx);
     const left = (await db.select({ id: configuration.id }).from(configuration).where(eq(configuration.tenantId, tid))).map((r) => r.id);
     expect(left).not.toContain(old);

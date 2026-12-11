@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
-import { db, configModel, configuration, quotation, request, RequestLineZ, type RequestLine } from "@confire/db";
+import { db, configModel, configuration, request, RequestLineZ, type RequestLine } from "@confire/db";
 import { formState, referencedTables } from "@confire/config-engine";
 import { portalBuyerProcedure, portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
 import { declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows } from "../projection.ts";
@@ -158,15 +158,14 @@ export const blocksRouter = {
     }),
 
   /** Value help (§7.1): a table the model names, of a model the customer may use — published, or the model of a
-   *  configuration on one of its company's requests or quotations (unpublishing never breaks one). Hidden columns
+   *  configuration on one of its company's requests (posted or not) or drafts (unpublishing never breaks one). Hidden columns
    *  out. */
   queryPage: configuratorReads.input(QueryPageZ).handler(async ({ input, context }) => {
     const model = await loadModel(context.tenantId, input.modelId);
     const own = model.portal || (await db.select({ id: configuration.id }).from(configuration)
       .leftJoin(request, eq(request.id, configuration.requestId))
-      .leftJoin(quotation, eq(quotation.id, configuration.quotationId))
       .where(and(eq(configuration.modelId, model.id), eq(configuration.tenantId, context.tenantId),
-        sql`coalesce(${request.cardCode}, ${quotation.cardCode}, ${configuration.cardCode}) = ${context.cardCode}`)).limit(1)).length > 0;
+        sql`coalesce(${request.cardCode}, ${configuration.cardCode}) = ${context.cardCode}`)).limit(1)).length > 0;
     if (!own || !referencedTables(model.definition).has(input.table)) throw new ORPCError("NOT_FOUND");
     // Only a filter the model declares: a free one on a column the portal hides would answer, row count by row
     // count, what that column holds.

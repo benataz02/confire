@@ -36,7 +36,7 @@ describe("requests", () => {
     const agent = startMockAgent({ BusinessPartners: [{ CardCode: "C1", CardName: "Acme SAP", SalesPersonCode: 4 }] });
     await connectTenant(tenantId, agent);
     const { id } = await newRequest(tenantId);
-    expect(await requestRow(id)).toMatchObject({ status: "private", cardCode: "C1", cardName: "Acme", salesPersonCode: 4 });
+    expect(await requestRow(id)).toMatchObject({ status: "draft", cardCode: "C1", cardName: "Acme", salesPersonCode: 4 });
     expect((await requestRow(id)).header.DocDate).toBe(today());
     agent.stop();
     const down = await requestRow((await newRequest(tenantId)).id);
@@ -82,7 +82,7 @@ describe("requests", () => {
     const tagged = { ...ITEM, U_CF_Config: crypto.randomUUID() };
     expect(await codeOf(createRequest(tenantId, client, { header: { NumAtCard: "PO-1" }, lines: [tagged] }))).toBe("BAD_REQUEST");
     const { id } = await createRequest(tenantId, client, { header: { NumAtCard: "PO-1", Comments: "Urgent" }, lines: [ITEM] });
-    expect(await requestRow(id)).toMatchObject({ status: "private", header: { CardCode: "C1", NumAtCard: "PO-1", Comments: "Urgent" }, lines: [ITEM] });
+    expect(await requestRow(id)).toMatchObject({ status: "draft", header: { CardCode: "C1", NumAtCard: "PO-1", Comments: "Urgent" }, lines: [ITEM] });
     const at = (await requestRow(id)).updatedAt;
     expect(await codeOf(patchRequest(tenantId, id, client, { header: { NumAtCard: " " }, expectUpdatedAt: at }))).toBe("BAD_REQUEST");
   });
@@ -164,7 +164,7 @@ describe("requests", () => {
     expect(await codeOf(deleteRequest(tenantId, id, client))).toBe("CONFLICT");
   });
 
-  test("a private request goes with its configurations", async () => {
+  test("a draft request goes with its configurations", async () => {
     const { tenantId } = await makeTenant();
     const modelId = await testModel(tenantId);
     const d = await draft(tenantId, modelId);

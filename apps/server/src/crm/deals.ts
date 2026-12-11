@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
-import { activity, company, db, deal, dealQuotation, member, person, quotation } from "@confire/db";
+import { activity, company, db, deal, dealQuotation, member, person } from "@confire/db";
 import { staffOf } from "../notifications/notifications.ts";
 import { defaultPipeline, pipelineOf } from "./pipelines.ts";
 import { t } from "../platform/i18n/index.ts";
@@ -89,23 +89,21 @@ export async function removeDeal(tenantId: string, id: string): Promise<void> {
   if (!gone.length) throw new ORPCError("NOT_FOUND");
 }
 
-/** A quotation made for this deal. Only this tenant's; a quotation belongs to one deal at most. */
-export async function linkQuotation(tenantId: string, dealId: string, quotationId: string): Promise<void> {
+/** A SAP quotation (DocEntry in `company`: a pointer, SAP keeps the quotation) made for this deal. Only this tenant's
+ *  deal; a quotation belongs to one deal at most. */
+export async function linkQuotation(tenantId: string, dealId: string, company: string, docEntry: number): Promise<void> {
   const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, dealId), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
-  const [q] = await db.select({ id: quotation.id }).from(quotation)
-    .where(and(eq(quotation.id, quotationId), eq(quotation.tenantId, tenantId))).limit(1);
-  if (!q) throw new ORPCError("NOT_FOUND");
-  const [linked] = await db.insert(dealQuotation).values({ tenantId, dealId, quotationId })
+  const [linked] = await db.insert(dealQuotation).values({ tenantId, dealId, b1Company: company, b1DocEntry: docEntry })
     .onConflictDoNothing().returning({ dealId: dealQuotation.dealId });
   if (linked) return;
-  const [other] = await db.select({ dealId: dealQuotation.dealId }).from(dealQuotation)
-    .where(eq(dealQuotation.quotationId, quotationId)).limit(1);
+  const [other] = await db.select({ dealId: dealQuotation.dealId }).from(dealQuotation).where(and(
+    eq(dealQuotation.tenantId, tenantId), eq(dealQuotation.b1Company, company), eq(dealQuotation.b1DocEntry, docEntry))).limit(1);
   if (other && other.dealId !== dealId) throw new ORPCError("CONFLICT", { message: t("CRM_QUOTATION_LINKED") });
 }
 
-export async function unlinkQuotation(tenantId: string, dealId: string, quotationId: string): Promise<void> {
-  await db.delete(dealQuotation).where(and(
-    eq(dealQuotation.tenantId, tenantId), eq(dealQuotation.dealId, dealId), eq(dealQuotation.quotationId, quotationId)));
+export async function unlinkQuotation(tenantId: string, dealId: string, company: string, docEntry: number): Promise<void> {
+  await db.delete(dealQuotation).where(and(eq(dealQuotation.tenantId, tenantId), eq(dealQuotation.dealId, dealId),
+    eq(dealQuotation.b1Company, company), eq(dealQuotation.b1DocEntry, docEntry)));
 }
 

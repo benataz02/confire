@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
-  db, configModel, configuration, DEFAULT_PRESETS, OWNER_ACCESS, quotation, quotationEvent, dealQuotation, request, type DocLine,
+  db, configModel, configuration, DEFAULT_PRESETS, OWNER_ACCESS, quotationEvent, dealQuotation, request, type DocLine,
 } from "@confire/db";
 import { postQuotation, updateQuotation, type PostInput } from "./post.ts";
 import { storePreset } from "../access/sap-access.ts";
@@ -14,13 +14,13 @@ import { router } from "../orpc/router.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import type { ModelDef } from "@confire/config-engine";
 import {
-  call, insertSeat, makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL,
+  call, insertSeat, makeConfiguration, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders, TEST_COMPANY, TEST_MODEL,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // SAP's create form's Save (spec 2026-12-07-configure-lines-design.md §5.6): the form's lines posted, each configured
-// line re-priced from its configuration as stored, the U_CF_Key check-then-create, the side at `quoted` with its
-// configurations linked. TEST_MODEL: quote item CFG, no BOM, SAW 10 min setup + 0.5 min a unit at 60/h, margin 50%.
+// line re-priced from its configuration as stored, the U_CF_Key check-then-create, its configurations linked to the
+// SAP quotation; a customer's request moves to `quoted` and stays (spec 2026-12-11-no-quotation-table-design.md). TEST_MODEL: quote item CFG, no BOM, SAW 10 min setup + 0.5 min a unit at 60/h, margin 50%.
 
 type Line = Record<string, unknown>;
 const PLAIN: DocLine = { ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 2, UnitPrice: 7 };
@@ -43,10 +43,11 @@ async function setup(def: ModelDef = TEST_MODEL) {
   const owner = await makeUser("owner", t.tenantId);
   const [model] = await db.insert(configModel).values({ tenantId: t.tenantId, name: "Cable", definition: def }).returning();
   /** A calculated configuration with no quotation over one CFG line of `quantity`, extras `batches`. */
-  const configured = async (quantity: number, batches: number[] = [], o: { quotationId?: string; requestId?: string; cardCode?: string; entries?: Record<string, string> } = {}) => {
+  const configured = async (quantity: number, batches: number[] = [], o: { b1DocEntry?: number; requestId?: string; cardCode?: string; entries?: Record<string, string> } = {}) => {
     const { configId } = await makeConfiguration(t.tenantId, model!.id, {
       batches, entries: o.entries ?? { material: "steel" }, lines: [{ ItemCode: "CFG", Quantity: quantity }],
-      quotationId: o.quotationId, requestId: o.requestId, cardCode: o.cardCode,
+      requestId: o.requestId, cardCode: o.cardCode,
+      ...(o.b1DocEntry !== undefined ? { b1DocEntry: o.b1DocEntry, b1Company: TEST_COMPANY } : {}),
     });
     await calculateProject(t.tenantId, configId);
     return configId;
@@ -54,8 +55,10 @@ async function setup(def: ModelDef = TEST_MODEL) {
   const post = (lines: DocLine[], o: Partial<PostInput> = {}) =>
     postQuotation(t.tenantId, owner.userId, { commandId: crypto.randomUUID(), header: { CardCode: "C1" }, lines, ...o });
   const config = async (id: string) => (await db.select().from(configuration).where(eq(configuration.id, id)))[0]!;
-  const row = async (id: string) => (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!;
-  return { ...t, owner, model: model!, configured, post, config, row };
+  const req = async (id: string) => (await db.select().from(request).where(eq(request.id, id)))[0]!;
+  const moves = async (id: string) => (await db.select().from(quotationEvent)
+    .where(and(eq(quotationEvent.requestId, id), eq(quotationEvent.kind, "moved")))).map((e) => e.payload);
+  return { ...t, owner, model: model!, configured, post, config, req, moves };
 }
 
 const creates = (key: string) => agent.calls.filter((c) => c.route === "/create" && c.body.entitySet === "Quotations"
@@ -79,16 +82,14 @@ describe("posting the create form", () => {
     // SAP names the partner; the company's currency rides with a configured line
     expect((creates(commandId)[0]!.body.data as Line).CardName).toBeUndefined();
 
-    const side = await s.row(posted.id);
-    expect(side).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry, fromPortal: false });
+    // A staff post keeps nothing of SAP's: no request, no timeline.
+    expect(await db.select().from(request).where(eq(request.tenantId, s.tenantId))).toEqual([]);
+    expect(await db.select().from(quotationEvent).where(eq(quotationEvent.tenantId, s.tenantId))).toEqual([]);
     const linked = await s.config(c);
-    expect(linked.quotationId).toBe(posted.id);
+    expect([linked.b1DocEntry, linked.b1Company]).toEqual([posted.docEntry, TEST_COMPANY]);
     expect(linked.selection).toEqual({ candidateIdx: 0 });
     expect(Number(linked.quotedValue)).toBeCloseTo(Math.round(priceAt(5) * 5 * 100) / 100, 2);
     expect(Number(linked.quotedCost)).toBeCloseTo(priceAt(5) * 5 / 2, 4);
-    const events = await db.select().from(quotationEvent).where(eq(quotationEvent.quotationId, posted.id));
-    expect(events.map((e) => e.kind).sort()).toEqual(["created", "moved"]);
-    expect(events.find((e) => e.kind === "moved")!.payload).toMatchObject({ to: "quoted", docEntry: posted.docEntry });
   });
 
   test("a typed UnitPrice posts as typed", async () => {
@@ -103,8 +104,7 @@ describe("posting the create form", () => {
 
   test("refuses a configuration of another quotation", async () => {
     const s = await setup();
-    const other = await makeQuotation(s.tenantId, { b1DocEntry: 99 });
-    const c = await s.configured(5, [], { quotationId: other.id });
+    const c = await s.configured(5, [], { b1DocEntry: 99 });
     expect(await failure(s.post([{ ItemCode: "CFG", Quantity: 5, U_CF_Config: c }]))).toMatch(/^BAD_REQUEST: Line 1: its configuration belongs to another quotation/);
     const stranger = await setup();
     const foreign = await stranger.configured(5);
@@ -149,13 +149,12 @@ describe("posting the create form", () => {
     const lines = [{ ItemCode: "CFG", Quantity: 5, U_CF_Config: c }];
     agent.lose.add("/create");
     expect(await failure(s.post(lines, { commandId }))).toMatch(/^SERVICE_UNAVAILABLE/);
-    expect((await s.config(c)).quotationId).toBeNull();
+    expect((await s.config(c)).b1DocEntry).toBeNull();
     const again = await s.post(lines, { commandId });
     const third = await s.post(lines, { commandId });
     expect(creates(commandId)).toHaveLength(1);
     expect(third.docEntry).toBe(again.docEntry);
-    expect(third.id).toBe(again.id);
-    expect((await s.config(c)).quotationId).toBe(again.id);
+    expect((await s.config(c)).b1DocEntry).toBe(again.docEntry);
   });
 
   test("two posts of one form at once make one SAP quotation", async () => {
@@ -166,7 +165,7 @@ describe("posting the create form", () => {
     expect(a.docEntry).toBe(b.docEntry);
   });
 
-  test("a customer's request posts as the quotation that takes it over", async () => {
+  test("a customer's request posts as a SAP quotation and stays, quoted", async () => {
     const s = await setup();
     const r = await makeRequest(s.tenantId, { cardCode: "C1", lines: [{ ItemCode: "CFG", Quantity: 5 }] });
     const c = await s.configured(5, [], { requestId: r.id });
@@ -178,13 +177,29 @@ describe("posting the create form", () => {
     expect(await failure(s.post(lines))).toMatch(/^BAD_REQUEST: Line 1/);
     // Configured while posting it: staff's draft goes with the request's configurations.
     const mine = await s.configured(2);
-    const posted = await s.post([...lines, { ItemCode: "CFG", Quantity: 2, U_CF_Config: mine }], { requestId: r.id });
-    expect(await s.row(posted.id)).toMatchObject({ step: "quoted", b1DocEntry: posted.docEntry, fromPortal: true });
-    expect(await db.select().from(request).where(eq(request.id, r.id))).toEqual([]);
-    expect(await s.config(c)).toMatchObject({ quotationId: posted.id, requestId: null });
-    expect(await s.config(mine)).toMatchObject({ quotationId: posted.id, requestId: null });
-    // Posted once: a second post of it finds no request.
-    expect(await failure(s.post(lines, { requestId: r.id }))).toMatch(/^NOT_FOUND/);
+    const posted = await s.post([...lines, { ItemCode: "CFG", Quantity: 2, U_CF_Config: mine }], { requestId: r.id, header: { CardCode: "C1", SalesPersonCode: 4 } });
+    expect(await s.req(r.id)).toMatchObject({ status: "quoted", b1DocEntry: posted.docEntry, b1Company: TEST_COMPANY, salesPersonCode: 4 });
+    expect(await s.config(c)).toMatchObject({ b1DocEntry: posted.docEntry, b1Company: TEST_COMPANY, requestId: r.id });
+    expect(await s.config(mine)).toMatchObject({ b1DocEntry: posted.docEntry, requestId: null });
+    expect(await s.moves(r.id)).toEqual([expect.objectContaining({ to: "quoted", from: "submitted", by: "staff", docEntry: posted.docEntry })]);
+    // Posted once: a second post of it (another form) is refused.
+    expect(await failure(s.post(lines, { requestId: r.id }))).toMatch(/^CONFLICT/);
+  });
+
+  test("a retried post of a request quotes it once", async () => {
+    const s = await setup();
+    const r = await makeRequest(s.tenantId, { cardCode: "C1", lines: [{ ItemCode: "CFG", Quantity: 5 }] });
+    const c = await s.configured(5, [], { requestId: r.id });
+    const lines = [{ ItemCode: "CFG", Quantity: 5, U_CF_Config: c }];
+    const commandId = crypto.randomUUID();
+    const first = await s.post(lines, { commandId, requestId: r.id });
+    // The answer was lost: the form posts again with its key.
+    const again = await s.post(lines, { commandId, requestId: r.id });
+    expect(again.docEntry).toBe(first.docEntry);
+    expect(creates(commandId)).toHaveLength(1);
+    expect((await s.req(r.id)).status).toBe("quoted");
+    expect(await s.moves(r.id)).toHaveLength(1);
+    expect((await s.config(c)).b1DocEntry).toBe(first.docEntry);
   });
 
   test("dealId links the new side to the deal", async () => {
@@ -194,7 +209,8 @@ describe("posting the create form", () => {
     const { id: companyId } = await call(router.crm.companies.create, { name: "Deal Co", cardCode: "C1" }, as);
     const { id: dealId } = await call(router.crm.deals.create, { companyId, name: "D" }, as);
     const posted = await s.post([PLAIN], { dealId });
-    expect((await db.select().from(dealQuotation).where(eq(dealQuotation.dealId, dealId))).map((r) => r.quotationId)).toEqual([posted.id]);
+    expect((await db.select().from(dealQuotation).where(eq(dealQuotation.dealId, dealId))).map((r) => [r.b1Company, r.b1DocEntry]))
+      .toEqual([[TEST_COMPANY, posted.docEntry]]);
   });
 
   test("no customer, no post; a customer, a stranger and staff without Quotations write cannot post", async () => {
@@ -233,7 +249,7 @@ describe("a posted quotation's edit (quotations.update)", () => {
     expect(sent.data.DocumentLines.map((l) => (l.LineNum === undefined ? l.ItemCode : Object.keys(l).sort().join())))
       .toEqual(["LineNum,UnitPrice", "LineNum", "CFG"]);
     expect((doc().DocumentLines as Line[]).map((l) => l.ItemCode)).toEqual(["CFG", "BI-120", "CFG"]);
-    expect((await s.config(added)).quotationId).toBe(posted.id);
+    expect((await s.config(added)).b1DocEntry).toBe(posted.docEntry);
     expect(Number((await s.config(c)).quotedValue)).toBeCloseTo(250, 2);
 
     // A configuration's engine field changed: it is judged as a post judges it — its copy is not the lines.

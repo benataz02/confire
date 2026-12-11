@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { and, eq, inArray } from "drizzle-orm";
-import { canRead, canWrite, db, portalCompany, quotation, type SapAccess } from "@confire/db";
+import { and, eq } from "drizzle-orm";
+import { canRead, canWrite, db, portalCompany, type SapAccess } from "@confire/db";
 import { B1Error, coerceKey, type B1EntitySchema, type B1Field, type B1Transport, type Key } from "@confire/b1";
 import { movedOn } from "@confire/db/draft-lines";
 import { entitySchema } from "./entity-meta.ts";
@@ -13,7 +13,7 @@ import { viaB1 } from "../sap/b1.ts";
 import { bad } from "./entity-read.ts";
 import { t } from "../platform/i18n/index.ts";
 import { quotationsBehind, type ChainEntity } from "../lifecycle/doc-chain.ts";
-import { advanceSapSteps } from "../lifecycle/walk.ts";
+import { advanceRequests, requestsPostedAs } from "../lifecycle/walk.ts";
 import { background } from "../notifications/notify.ts";
 
 // The B1 write bodies, once (b1-tools spec §5.0): create, update and copy for the pages' procedures
@@ -349,19 +349,18 @@ export async function postWrite(ctx: WriteCtx, p: Prepared, o: { reread?: boolea
 const STEP_OF = new Set(["Orders", "DeliveryNotes", "Invoices"]);
 
 /** A copy is SAP's next step for the quotations its sources descend from — an order of any of a quotation's
- *  lines makes it `ordered`: the Confire sides behind its sources, in the agent's company, are walked again
- *  (advanceSapSteps). A SAP-made quotation with no side gets none: a copy is not a write that needs one (§5.1).
- *  Off the request path, so it never fails a post that went through; the next SAP read would find it too. */
+ *  lines makes it `ordered`: the portal requests posted as them, in the agent's company, are walked again
+ *  (advanceRequests, by the copier). A staff-made quotation has none: nothing walks it. Off the request path
+ *  (`background`, which logs a failure), so it never fails a copy that went through; opening the request walks it
+ *  too. */
 async function stepAfterCopy(ctx: WriteCtx, input: CopyInput, entity: string) {
   if (!STEP_OF.has(entity) || !ctx.companyDb) return;
   const quotations = await viaB1(() => quotationsBehind(ctx.b1,
     input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as ChainEntity, docEntry }))));
   if (!quotations.length) return;
-  const sides = await db.select({ id: quotation.id }).from(quotation).where(and(
-    eq(quotation.tenantId, ctx.tenantId), eq(quotation.b1Company, ctx.companyDb), inArray(quotation.b1DocEntry, quotations),
-  ));
+  const requests = await requestsPostedAs(ctx.tenantId, ctx.companyDb, quotations);
   // The copier made the copy's document; anything else the walk finds is SAP's own.
-  await advanceSapSteps(ctx.tenantId, sides.map((s) => s.id), ctx.userId ? { userId: ctx.userId, entity: entity as ChainEntity } : null);
+  await advanceRequests(ctx.tenantId, requests, ctx.userId ? { userId: ctx.userId, entity: entity as ChainEntity } : null);
 }
 
 /** A collection's fields, for b1.schema. */

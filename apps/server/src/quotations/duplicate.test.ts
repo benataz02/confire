@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, configModel, configuration } from "@confire/db";
 import { duplicateQuotation } from "./duplicate.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { makeConfiguration, makeQuotation, makeTenant, makeUser, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
+import { makeConfiguration, makeTenant, makeUser, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent } from "../../test/mock-agent.ts";
 
 // Duplicate (configure-lines spec §5.10): the create form filled from a SAP quotation.
@@ -18,8 +18,7 @@ describe("duplicate", () => {
   test("the create form filled from a SAP quotation, its configurations copied as new ones", async () => {
     const { tenantId } = await makeTenant();
     const modelId = await testModel(tenantId);
-    const posted = await makeQuotation(tenantId, { b1DocEntry: 4711, b1Company: TEST_COMPANY });
-    const { configId } = await makeConfiguration(tenantId, modelId, { quotationId: posted.id, entries: { material: "alu" }, quotedValue: "10" });
+    const { configId } = await makeConfiguration(tenantId, modelId, { b1DocEntry: 4711, b1Company: TEST_COMPANY, entries: { material: "alu" }, quotedValue: "10" });
     const agent = startMockAgent({
       Quotations: [{
         DocEntry: 4711, DocNum: 9, CardCode: "C1", CardName: "Acme", DocDate: "2026-01-01", DocumentLines: [
@@ -41,7 +40,7 @@ describe("duplicate", () => {
       // a tag naming no configuration of this quotation is dropped, with its calculated price
       expect(d.lines[2]).toEqual({ ItemCode: "CFG", Quantity: 1 });
       const [c] = await db.select().from(configuration).where(eq(configuration.id, copy));
-      expect(c).toMatchObject({ quotationId: null, entries: { material: "alu" }, quotedValue: null, createdBy: userId });
+      expect(c).toMatchObject({ b1DocEntry: null, b1Company: null, entries: { material: "alu" }, quotedValue: null, createdBy: userId });
 
       const plain = await duplicateQuotation(tenantId, userId, 4711, { configurator: false });
       // every tagged line is a configured one: left out without the Configurator

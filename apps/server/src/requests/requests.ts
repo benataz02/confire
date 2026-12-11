@@ -182,7 +182,7 @@ export async function deleteRequest(tenantId: string, id: string, actor: Actor):
   customerOnly(actor);
   await assertRequestWritable(tenantId, id, actor);
   const gone = await db.delete(request)
-    .where(and(eq(request.id, id), eq(request.tenantId, tenantId), eq(request.status, "private")))
+    .where(and(eq(request.id, id), eq(request.tenantId, tenantId), eq(request.status, "draft")))
     .returning({ id: request.id });
   if (!gone.length) throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
 }

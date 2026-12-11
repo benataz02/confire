@@ -94,7 +94,7 @@ async function fullView(tenantId: string, id: string, userId: string) {
   const named = referencedTables(m.definition);
   const tables = Object.fromEntries(Object.entries(live.lookups.tables).filter(([k]) => named.has(k)));
   // A posted quotation's: staff with Write on Quotations, as writableConfig says.
-  const canEdit = live.writable && (live.row.quotationId === null || canWrite(await staffAccessOf(tenantId, userId), "Quotations"));
+  const canEdit = live.writable && (live.row.b1DocEntry === null || canWrite(await staffAccessOf(tenantId, userId), "Quotations"));
   return { ...view, model: { id: m.id, name: m.name, definition: m.definition }, tables, canEdit };
 }
 

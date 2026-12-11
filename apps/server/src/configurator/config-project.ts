@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, eq, getTableColumns, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import {
-  canEditRequest, canWrite, db, configMasterdata, configModel, configuration, quotation, request,
+  canEditRequest, canWrite, db, configMasterdata, configModel, configuration, request,
   type ConfigCandidate, type Configuration, type DocLine, type RequestStatus,
 } from "@confire/db";
 import {
@@ -191,7 +191,7 @@ export const batchesOf = (p: Pick<Configuration, "tables" | "batches">): number[
  *  request, nor its draft). */
 export const configVisible = (tenantId: string, id: string) =>
   and(eq(configuration.id, id), eq(configuration.tenantId, tenantId), or(and(isNull(configuration.requestId), isNull(configuration.cardCode)),
-    sql`exists (select 1 from ${request} where ${request.id} = ${configuration.requestId} and ${request.status} <> 'private')`))!;
+    sql`exists (select 1 from ${request} where ${request.id} = ${configuration.requestId} and ${request.status} <> 'draft')`))!;
 
 /** A draft is kept 7 days, then swept when another is made. shortcut: no job runner; a scheduled sweep if the table
  *  grows. */
@@ -224,7 +224,7 @@ export async function createDraft(tenantId: string, actor: Actor, model: LoadedM
   const line = { ItemCode: quoteItem, Quantity: 1, ...(name ? { ItemDescription: name } : {}) };
   const rows = engineRows(lines ?? [line]);
   const [row] = await db.transaction(async (tx) => {
-    await tx.delete(configuration).where(and(eq(configuration.tenantId, tenantId), isNull(configuration.quotationId),
+    await tx.delete(configuration).where(and(eq(configuration.tenantId, tenantId), isNull(configuration.b1DocEntry),
       isNull(configuration.requestId), lt(configuration.updatedAt, sql`now() - make_interval(days => ${DRAFT_DAYS})`)));
     return tx.insert(configuration).values({
       tenantId, modelId: model.id, name: model.name, createdBy: actor.userId,
@@ -364,13 +364,15 @@ export async function recalculate(
     const done = await tx.update(configuration).set(set)
       .where(and(eq(configuration.id, row.id), eq(configuration.tenantId, tenantId),
         sql`${configuration.updatedAt} = ${row.version}::timestamptz`,
-        row.requestId && row.requestStatus
+        row.b1DocEntry !== null && row.b1Company !== null
+          ? ownedBy({ requestId: null, posted: { company: row.b1Company, docEntry: row.b1DocEntry } })
+          : row.requestId && row.requestStatus
           ? and(ownedBy({ requestId: row.requestId, status: row.requestStatus }),
             sql`exists (select 1 from ${request} where ${request.id} = ${configuration.requestId} and ${request.status} = ${row.requestStatus})`)
-          : ownedBy({ requestId: null, ...(row.quotationId ? { quotationId: row.quotationId } : {}) })))
+          : ownedBy({ requestId: null })))
       .returning({ id: configuration.id });
     // The customer's figures moved: its stale page may not submit them. A refresh on staff's turn is not an edit.
-    if (done.length && row.requestId && row.requestStatus === "private") await tx.update(request).set({ updatedAt: dbNow }).where(eq(request.id, row.requestId));
+    if (done.length && row.requestId && row.requestStatus === "draft") await tx.update(request).set({ updatedAt: dbNow }).where(eq(request.id, row.requestId));
     return done.length === 0;
   });
   // A missing input or a failure drops the candidates: nothing replaces them. A broken rule does
@@ -459,14 +461,14 @@ export async function liveProject(tenantId: string, where: SQL, side: Side, cach
   let calculation: Calculation = d.prop.conflicts.length ? { state: "waiting" } : shown(row);
   const blocking = blocksCalculation(d.missing, d.prop);
   const gateOpen = !blocking.length && !d.prop.conflicts.length;
-  // A request's: the customer's while private. A draft: its side's (a customer's carries its company; writableConfig
-  // fences its creator). A posted quotation's: staff's, through its quotation's edit (writableConfig checks their
-  // Write on Quotations).
-  const writable = row.quotationId !== null ? side === "internal"
+  // A posted quotation's: staff's, through its quotation's edit (writableConfig checks their Write on Quotations),
+  // whatever its request's status. A request's: the customer's while a draft. A draft: its side's (a customer's
+  // carries its company; writableConfig fences its creator).
+  const writable = row.b1DocEntry !== null ? side === "internal"
     : row.requestStatus ? canEditRequest(row.requestStatus, side === "external" ? "client" : "staff")
     : (row.cardCode !== null) === (side === "external");
   // A posted quotation's is calculated again only once an edit emptied it: a price sync never moves what was quoted.
-  const refresh = row.quotationId === null ? isStale(row.calculatedAt, model, md, prices) : row.calculatedAt === null;
+  const refresh = row.b1DocEntry === null ? isStale(row.calculatedAt, model, md, prices) : row.calculatedAt === null;
   if (preview) {
     // Calculated in memory, never stored: what the edit would make. A broken rule keeps the last calculation, as a
     // write would; untouched inputs keep the stored one.
@@ -502,31 +504,33 @@ export async function calculateProject(tenantId: string, configId: string, cache
   return live.calculation;
 }
 
-/** Where a configuration's writes may go: its request as `writableConfig` found it, its posted quotation
- *  (`quotationId`), or neither (staff's). */
-export type Writable = { requestId: null; quotationId?: string } | { requestId: string; status: RequestStatus };
-/** A configuration still owned as `w` says: its quotation or none, and the same request or none. */
-export const ownedBy = (w: Writable) => and(
-  w.requestId === null && w.quotationId ? eq(configuration.quotationId, w.quotationId) : isNull(configuration.quotationId),
-  w.requestId === null ? isNull(configuration.requestId) : eq(configuration.requestId, w.requestId))!;
+/** Where a configuration's writes may go: its request as `writableConfig` found it, the SAP quotation it was posted
+ *  on (`posted`; the request it keeps is not the writer's), or neither (staff's). */
+export type Writable = { requestId: null; posted?: { company: string; docEntry: number } } | { requestId: string; status: RequestStatus };
+/** A configuration still owned as `w` says: posted on that SAP quotation, or on none and the same request or none. */
+export const ownedBy = (w: Writable) => (w.requestId === null && w.posted
+  ? and(eq(configuration.b1Company, w.posted.company), eq(configuration.b1DocEntry, w.posted.docEntry))
+  : and(isNull(configuration.b1DocEntry),
+    w.requestId === null ? isNull(configuration.requestId) : eq(configuration.requestId, w.requestId)))!;
 
 /** A configuration as `actor` may write it. A draft (no request, no quotation) is its creator's: a customer's (its
  *  company's) only its own, staff's only staff's — the other side gets NOT_FOUND, as for a request it cannot see. A
- *  posted quotation's is written by staff with Write on Quotations, from that quotation's edit (document-lines-edit
- *  spec §6.6), and by no one else. */
+ *  posted one (on a SAP quotation) is written by staff with Write on Quotations, from that quotation's edit
+ *  (document-lines-edit spec §6.6), whatever its request's status; the request never writes it, and the portal never
+ *  does (its request, quoted, is frozen: assertRequestWritable). */
 export async function writableConfig(tenantId: string, configId: string, actor: Actor): Promise<Writable> {
   const [c] = await db.select({
-    quotationId: configuration.quotationId, requestId: configuration.requestId, cardCode: configuration.cardCode,
-    createdBy: configuration.createdBy, step: quotation.step,
-  }).from(configuration).leftJoin(quotation, eq(quotation.id, configuration.quotationId))
-    .where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).limit(1);
-  const customers = !!c && c.requestId === null && c.quotationId === null && c.cardCode !== null;
+    b1DocEntry: configuration.b1DocEntry, b1Company: configuration.b1Company, requestId: configuration.requestId,
+    cardCode: configuration.cardCode, createdBy: configuration.createdBy,
+  }).from(configuration).where(and(eq(configuration.id, configId), eq(configuration.tenantId, tenantId))).limit(1);
+  const customers = !!c && c.requestId === null && c.b1DocEntry === null && c.cardCode !== null;
   const mine = customers && c!.cardCode === actor.cardCode && c!.createdBy === actor.userId;
   if (!c || (actor.side === "external" ? c.requestId === null && !mine : customers)) throw new ORPCError("NOT_FOUND");
-  if (c.quotationId !== null) {
-    if (actor.side === "internal" && actor.userId && canWrite(await staffAccessOf(tenantId, actor.userId), "Quotations"))
-      return { requestId: null, quotationId: c.quotationId };
-    throw new ORPCError("CONFLICT", { message: t("QUOTATION_LOCKED", stepText(c.step ?? "quoted")) });
+  // Before the request: a posted configuration is the quotation's, not its request's.
+  if (c.b1DocEntry !== null && c.b1Company !== null && actor.side === "internal") {
+    if (actor.userId && canWrite(await staffAccessOf(tenantId, actor.userId), "Quotations"))
+      return { requestId: null, posted: { company: c.b1Company, docEntry: c.b1DocEntry } };
+    throw new ORPCError("CONFLICT", { message: t("QUOTATION_LOCKED", stepText("quoted")) });
   }
   if (c.requestId === null) return { requestId: null };
   return { requestId: c.requestId, status: (await assertRequestWritable(tenantId, c.requestId, actor)).status };

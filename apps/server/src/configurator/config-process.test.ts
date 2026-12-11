@@ -11,7 +11,7 @@ import { pricedOf } from "./config-quote.ts";
 import { configsRouter } from "./router.ts";
 import { submit, type Actor } from "../lifecycle/lifecycle.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { call, makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeConfiguration, makeRequest, makeTenant, makeUser, TEST_COMPANY, tenantHeaders } from "../../test/harness.ts";
 
 // A configuration's process through the real procedures (spec 2026-10-24; configure-lines spec §5.4): the
 // server computes, the page sends patches and draws the view. Every price comes out of the masterdata
@@ -168,8 +168,7 @@ describe.skipIf(!process.env.DATABASE_URL)("the configuration process", () => {
       .where(eq(configModel.id, s.modelId));
     expect(price(await call(configsRouter.get, { id }, s.ctx))).toBeCloseTo(20);
 
-    const posted = await makeQuotation(s.tenantId, { b1DocEntry: 1 });
-    await db.update(configuration).set({ quotationId: posted.id }).where(eq(configuration.id, id));
+    await db.update(configuration).set({ b1DocEntry: 1, b1Company: TEST_COMPANY }).where(eq(configuration.id, id));
     await s.sync(7);
     const v = await call(configsRouter.get, { id }, s.ctx);
     // Staff with Write on Quotations edit it from the quotation's edit; a price sync alone never moves it.
@@ -313,9 +312,9 @@ describe.skipIf(!process.env.DATABASE_URL)("a configuration of a request is its 
   const quotationOf = async (id: string) =>
     (await db.select().from(request).where(eq(request.id, (await load(id)).requestId!)))[0]!;
   const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
-  /** A customer's request's configuration: private to the customer unless submitted. */
+  /** A customer's request's configuration: the customer's draft unless submitted. */
   const portalConfig = async (s: Awaited<ReturnType<typeof setup>>, clientPrivate: boolean) => {
-    const q = await makeRequest(s.tenantId, { cardCode: "C1", status: clientPrivate ? "private" : "submitted", lines: [{ ItemCode: "BOX", Quantity: 1 }] });
+    const q = await makeRequest(s.tenantId, { cardCode: "C1", status: clientPrivate ? "draft" : "submitted", lines: [{ ItemCode: "BOX", Quantity: 1 }] });
     return { q: q.id, id: (await makeConfiguration(s.tenantId, s.modelId, { requestId: q.id, lines: [{ ItemCode: "BOX", Quantity: 10 }] })).configId };
   };
 
@@ -349,7 +348,7 @@ describe.skipIf(!process.env.DATABASE_URL)("a configuration of a request is its 
     expect([after.selection, after.calculatedAt]).toEqual([frozen.selection, frozen.calculatedAt]);
   });
 
-  test("staff never read a configuration of a private request; a submitted one is theirs", async () => {
+  test("staff never read a configuration of a draft request; a submitted one is theirs", async () => {
     const s = await setup();
     const client: Actor = { userId: "c1", side: "external", cardCode: "C1" };
     const { q, id } = await portalConfig(s, true);

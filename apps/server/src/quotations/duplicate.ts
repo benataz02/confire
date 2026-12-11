@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { db, configuration, quotation, QuotationHeaderZ, type DocLine, type QuotationHeader } from "@confire/db";
+import { db, configuration, QuotationHeaderZ, type DocLine, type QuotationHeader } from "@confire/db";
 import { CALC_PRICE_UDF, CONFIG_UDF } from "../configurator/config-quote.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
 
@@ -36,12 +36,12 @@ export async function duplicateQuotation(tenantId: string, userId: string, docEn
   Promise<{ header: QuotationHeader; lines: DocLine[] }> {
   const conn = await tenantConnector(tenantId);
   const doc = (await viaB1(() => conn.b1.readEntity("Quotations", docEntry))).data as Record<string, unknown>;
-  const [side] = conn.companyDb ? await db.select({ id: quotation.id }).from(quotation).where(and(
-    eq(quotation.tenantId, tenantId), eq(quotation.b1Company, conn.companyDb), eq(quotation.b1DocEntry, docEntry))).limit(1) : [];
   const sapLines = (doc.DocumentLines as Record<string, unknown>[] | undefined) ?? [];
   const tagged = [...new Set(sapLines.flatMap((l) => (typeof l[CONFIG_UDF] === "string" && l[CONFIG_UDF] ? [l[CONFIG_UDF] as string] : [])))];
-  const sources = side && tagged.length && o.configurator
-    ? await db.select().from(configuration).where(and(eq(configuration.quotationId, side.id), inArray(configuration.id, tagged))) : [];
+  // Its configurations: posted on it, in this company (a DocEntry means nothing in another).
+  const sources = conn.companyDb && tagged.length && o.configurator
+    ? await db.select().from(configuration).where(and(eq(configuration.tenantId, tenantId), eq(configuration.b1Company, conn.companyDb),
+      eq(configuration.b1DocEntry, docEntry), inArray(configuration.id, tagged))) : [];
   const ids = new Map(sources.map((c) => [c.id, crypto.randomUUID()]));
   const lines = sapLines.flatMap((l): DocLine[] => {
     const tag = typeof l[CONFIG_UDF] === "string" ? (l[CONFIG_UDF] as string) : "";
@@ -52,7 +52,7 @@ export async function duplicateQuotation(tenantId: string, userId: string, docEn
     return [id ? { ...copy, [CONFIG_UDF]: id } : (({ [CALC_PRICE_UDF]: _c, ...rest }) => rest as DocLine)(copy)];
   });
   if (sources.length) await db.insert(configuration).values(sources.map((c) => ({
-    id: ids.get(c.id)!, tenantId, quotationId: null, modelId: c.modelId, name: c.name, entries: c.entries, batches: c.batches,
+    id: ids.get(c.id)!, tenantId, modelId: c.modelId, name: c.name, entries: c.entries, batches: c.batches,
     margin: c.margin, tables: c.tables, sources: c.sources, candidates: c.candidates, selection: c.selection,
     calculatedAt: c.calculatedAt, createdBy: userId,
   })));

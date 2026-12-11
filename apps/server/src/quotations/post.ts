@@ -2,14 +2,14 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
-  canWrite, configModel, configuration, db, DocLineZ, quotation, request, QuotationHeaderZ, type DocLine, type RequestRow,
+  canWrite, configModel, configuration, db, DocLineZ, request, QuotationHeaderZ, type DocLine, type RequestRow,
 } from "@confire/db";
 import { ENGINE_EXCLUDED, engineBatches, engineRows, movedOn, pickOf, priceLines, regularOf, sameRows } from "@confire/db/draft-lines";
 import { B1Error, rowsOf, type B1Transport } from "@confire/b1";
 import { DEDUP_UDF, pricedOf, type ConfigurationRow } from "../configurator/config-quote.ts";
 import { calculateProject, linesOf } from "../configurator/config-project.ts";
-import { adoptPosted, fencedRequest, inputsOf, listFieldsOf } from "../lifecycle/lifecycle.ts";
-import { refreshListFields, sideFor } from "../lifecycle/walk.ts";
+import { fencedRequest, inputsOf, markPosted } from "../lifecycle/lifecycle.ts";
+import { notifyInBackground } from "../notifications/notify.ts";
 import { DERIVED_LINE, postWrite, prepareWrite, type WriteCtx } from "../entities/entity-write.ts";
 import { staffAccessOf } from "../access/sap-access.ts";
 import { tenantConnector, tenantCurrency, viaB1 } from "../sap/b1.ts";
@@ -20,10 +20,11 @@ import { t, type TextKey } from "../platform/i18n/index.ts";
 // SAP's create form's Save (spec 2026-12-07-configure-lines-design.md §5.6): the ONLY writer of the SAP quotations
 // Confire posts, through entity-write.ts (the SAP access check, the profile's fields). The form's lines are posted
 // as SAP DocumentLines, every configured line re-priced here from its configuration as stored (`priceLines`: the
-// server is the one source of every figure), with the U_CF_Key check-then-create; then the quotation's Confire side
-// is made at `quoted` — taking over a customer's request, its events, files and configurations (lifecycle.ts
-// adoptPosted) — and its configurations are linked to it, their figures frozen, in one transaction. A posted
-// quotation's edit is saved here too (`updateQuotation`, spec 2026-12-08-document-lines-edit-design.md §6.4).
+// server is the one source of every figure), with the U_CF_Key check-then-create; then its configurations are linked
+// to the SAP quotation (DocEntry and company: a pointer, never a copy), their figures frozen, and a customer's request
+// moves to `quoted` (lifecycle.ts markPosted), in one transaction. Confire keeps nothing else of the quotation (spec
+// 2026-12-11-no-quotation-table-design.md). A posted quotation's edit is saved here too (`updateQuotation`, spec
+// 2026-12-08-document-lines-edit-design.md §6.4).
 
 type Line = Record<string, unknown>;
 const bad = (key: TextKey, ...args: (string | number)[]) => new ORPCError("BAD_REQUEST", { message: t(key, ...args) });
@@ -53,16 +54,31 @@ async function quoteItems(tenantId: string): Promise<Map<string, string>> {
   return new Map(rows.flatMap((r) => (r.code ? [[r.code.trim().toUpperCase(), r.id] as const] : [])));
 }
 
-/** A configuration the form may post: no quotation yet, and the request this posts (`requestId`) or a staff draft
- *  (configured while posting it, or a staff quotation's) — never a customer's draft (`cardCode`). */
-const postable = (requestId: string | null) => and(isNull(configuration.quotationId), isNull(configuration.cardCode),
+/** A configuration the form may post: on no SAP quotation yet, and the request this posts (`requestId`) or a staff
+ *  draft (configured while posting it, or a staff quotation's) — never a customer's draft (`cardCode`). */
+const postable = (requestId: string | null) => and(isNull(configuration.b1DocEntry), isNull(configuration.cardCode),
   or(isNull(configuration.requestId), requestId ? eq(configuration.requestId, requestId) : undefined))!;
-const isPostable = (c: Pick<ConfigurationRow, "quotationId" | "requestId" | "cardCode">, requestId: string | null) =>
-  c.quotationId === null && c.cardCode === null && (c.requestId === null || c.requestId === requestId);
+type Owned = Pick<ConfigurationRow, "b1DocEntry" | "b1Company" | "requestId" | "cardCode">;
+const isPostable = (c: Owned, requestId: string | null) =>
+  c.b1DocEntry === null && c.cardCode === null && (c.requestId === null || c.requestId === requestId);
 
 /** Which configurations a write may name: the post's are postable with its request; an update's (`updateQuotation`)
  *  are this quotation's or staff drafts made during its edit. */
-type Mine = (c: Pick<ConfigurationRow, "quotationId" | "requestId" | "cardCode">) => boolean;
+type Mine = (c: Owned) => boolean;
+
+/** Link configurations to the SAP quotation, their figures frozen when `figures` has them: only one still on no
+ *  quotation or already on this one. */
+async function linkConfigs(q: Pick<typeof db, "update">, ids: string[], at: { company: string; docEntry: number },
+  figures: Map<string, { pick: number; value: number; cost: number } | null>) {
+  for (const id of ids) {
+    const f = figures.get(id);
+    await q.update(configuration).set({
+      b1DocEntry: at.docEntry, b1Company: at.company,
+      ...(f ? { selection: { candidateIdx: f.pick }, quotedValue: f.value.toFixed(4), quotedCost: f.cost.toFixed(4) } : {}),
+    }).where(and(eq(configuration.id, id), or(isNull(configuration.b1DocEntry),
+      and(eq(configuration.b1DocEntry, at.docEntry), eq(configuration.b1Company, at.company)))));
+  }
+}
 
 /**
  * The configurations the lines name, checked and brought up to date, in order of first appearance: each this
@@ -128,7 +144,7 @@ export async function previewLines(tenantId: string, lines: DocLine[], requestId
 
 // --- SAP reads -------------------------------------------------------------------------------------------
 
-/** What the side's list fields and the mail read off a quotation found by its key. */
+/** What the mail reads off a quotation found by its key. */
 const FOUND_SELECT = ["DocEntry", "DocNum", "CardCode", "CardName", "SalesPersonCode", "DocTotal", "DocCurrency"];
 
 /** The quotation an earlier call wrote with `key`: we POSTed, B1 created it, the answer never arrived. */
@@ -156,26 +172,33 @@ async function oneWriter<T>(key: string, run: () => Promise<T>): Promise<T> {
 
 /**
  * Post the create form (§5.6): SAP access (Write on Quotations), a request still sent, the configurations checked
- * and every configured line re-priced, the U_CF_Key check-then-create, then the side at `quoted` with its
- * configurations linked. A retry with the same `commandId` adopts the document the first wrote. `notify`: a
- * quotation of staff's own goes to the customer from the workspace's mailbox; a portal customer's is answered
- * through the portal (the `quoted` event's notification).
+ * and every configured line re-priced, the U_CF_Key check-then-create, then its configurations linked and a request
+ * `quoted`. A retry with the same `commandId` answers the document the first wrote — a request already quoted as it
+ * included, writing nothing. `notify`: a quotation of staff's own goes to the customer from the workspace's mailbox;
+ * a portal customer's is answered through the portal (the `quoted` event's notification).
  */
 export async function postQuotation(tenantId: string, userId: string, input: PostInput):
-  Promise<{ docEntry: number; docNum: number | null; id: string; mail: MailAnswer }> {
+  Promise<{ docEntry: number; docNum: number | null; mail: MailAnswer }> {
   const access = await staffAccessOf(tenantId, userId);
   if (!canWrite(access, "Quotations")) throw new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", "Quotations") });
   const requestId = input.requestId ?? null;
+  const conn = await tenantConnector(tenantId);
+  const ctx: WriteCtx = { tenantId, b1: conn.b1, companyDb: conn.companyDb, userId, access };
   let req: RequestRow | undefined;
   if (requestId) {
     [req] = await db.select().from(request).where(and(eq(request.id, requestId), eq(request.tenantId, tenantId))).limit(1);
-    if (fencedRequest(req, { userId, side: "internal" }).status !== "submitted") throw new ORPCError("CONFLICT", { message: t("REQUEST_POSTED") });
+    const status = fencedRequest(req, { userId, side: "internal" }).status;
+    // A retry after a lost answer: the request is quoted as the document this form's key wrote.
+    if (status === "quoted" && req!.b1Company === ctx.companyDb) {
+      const prior = await foundByKey(ctx.b1, input.commandId);
+      if (prior && Number(prior.DocEntry) === req!.b1DocEntry)
+        return { docEntry: req!.b1DocEntry, docNum: prior.DocNum === undefined || prior.DocNum === null ? null : Number(prior.DocNum), mail: null };
+    }
+    if (status !== "submitted") throw new ORPCError("CONFLICT", { message: t("REQUEST_POSTED") });
   }
   const { CardName: _name, ...header } = input.header;
   if (!header.CardCode) throw bad("QUOTE_NEEDS_CUSTOMER");
   if (req && header.CardCode !== req.cardCode) throw bad("PORTAL_CUSTOMER_IS_CLIENTS");
-  const conn = await tenantConnector(tenantId);
-  const ctx: WriteCtx = { tenantId, b1: conn.b1, companyDb: conn.companyDb, userId, access };
 
   const { doc, configs, lines, wrote } = await oneWriter(input.commandId, async () => {
     // A lost answer first (or a post of the same form that won the lock): SAP has the quotation.
@@ -203,27 +226,30 @@ export async function postQuotation(tenantId: string, userId: string, input: Pos
   const figures = new Map(configs.map((c) => [c.id, wrote ? quotedFigures(c, lines) : null]));
   const value = typeof doc.DocTotal === "number" ? doc.DocTotal : [...figures.values()].reduce((a, f) => a + (f?.value ?? 0), 0);
   const inputs = Object.fromEntries(configs.map((c) => [c.id, inputsOf(c)]));
-  // In the side's transaction, after a request's configurations moved to it: they become its own, their figures frozen.
-  const link = async (tx: Parameters<NonNullable<NonNullable<Parameters<typeof adoptPosted>[5]>["also"]>>[0], id: string) => {
-    for (const c of configs) {
-      const f = figures.get(c.id);
-      await tx.update(configuration).set({
-        quotationId: id,
-        ...(f ? { selection: { candidateIdx: f.pick }, quotedValue: f.value.toFixed(4), quotedCost: f.cost.toFixed(4) } : {}),
-      }).where(and(eq(configuration.id, c.id), or(isNull(configuration.quotationId), eq(configuration.quotationId, id))));
-    }
-  };
   // Every SAP answer names its company (b1.ts adoptCompany): none here is a broken agent, not a user's mistake.
-  if (!ctx.companyDb) throw new Error("posted to SAP with no company known");
-  const id = await adoptPosted(tenantId, ctx.companyDb, docEntry, listFieldsOf(doc), userId,
-    { quoted: { docNum, value, inputs }, ...(requestId ? { requestId } : {}), also: link });
-  if (input.dealId) await linkQuotation(tenantId, input.dealId, id);
+  const company = ctx.companyDb;
+  if (!company) throw new Error("posted to SAP with no company known");
+  // The configurations and the request in one transaction: a request is quoted with its blocks linked, or neither.
+  const eventId = await db.transaction(async (tx) => {
+    await linkConfigs(tx, configs.map((c) => c.id), { company, docEntry }, figures);
+    if (!requestId) return null;
+    // A second post of the same form that lost the race to the first: already recorded, nothing to add.
+    const [r] = await tx.select({ status: request.status, b1Company: request.b1Company, b1DocEntry: request.b1DocEntry })
+      .from(request).where(eq(request.id, requestId)).for("update");
+    if (r?.status === "quoted" && r.b1Company === company && r.b1DocEntry === docEntry) return null;
+    return markPosted(tx, tenantId, requestId, {
+      company, docEntry, docNum, value, inputs, salesPersonCode: header.SalesPersonCode ?? null,
+    }, userId);
+  });
+  if (eventId) notifyInBackground(tenantId, eventId);
+  if (input.dealId) await linkQuotation(tenantId, input.dealId, company, docEntry);
   const mail: MailAnswer = input.notify && !requestId ? await afterPost({
-    tenantId, userId, b1: ctx.b1, companyDb: ctx.companyDb, entity: "Quotations",
+    tenantId, userId, b1: ctx.b1, companyDb: company, entity: "Quotations",
     doc: wrote ? doc : { DocEntry: docEntry }, // the dedup path read a few fields: afterPost reads it
-    quotations: async () => [id],
+    // a staff-made quotation keeps no timeline: the mail leaves no record
+    quotations: async () => [],
   }) : null;
-  return { docEntry, docNum, id, mail };
+  return { docEntry, docNum, mail };
 }
 
 
@@ -243,8 +269,7 @@ export type UpdateInput = z.infer<typeof UpdateZ>;
  * (entity-write.ts `replaceLines`: a moved-on line is never changed or dropped). The configurations whose lines it
  * changes are checked as a post checks them — this quotation's, or made by Configure during the edit — but not
  * re-priced: the form put their prices on as they changed and a typed one stays; one with a moved-on line is frozen.
- * Then the side (made now for a SAP-made quotation) gets the new configurations, every configuration on the lines its
- * figures frozen again from the lines as saved, and its list fields off the re-read document.
+ * Then every configuration of it on the lines as saved is linked (the new ones) and its figures frozen again.
  */
 export async function updateQuotation(tenantId: string, userId: string, input: UpdateInput): Promise<{ row: Line; etag: string | null }> {
   const access = await staffAccessOf(tenantId, userId);
@@ -266,31 +291,20 @@ export async function updateQuotation(tenantId: string, userId: string, input: U
     ...input.lines.flatMap((l, i) => (changedAt.has(i) && l.U_CF_Config ? [l.U_CF_Config] : [])),
     ...before.flatMap((l) => (!kept.has(l.LineNum as number) && typeof l.U_CF_Config === "string" ? [l.U_CF_Config] : [])),
   ].filter((id) => !frozen.has(id)));
-  const [had] = ctx.companyDb ? await db.select({ id: quotation.id }).from(quotation).where(and(
-    eq(quotation.tenantId, tenantId), eq(quotation.b1Company, ctx.companyDb), eq(quotation.b1DocEntry, input.docEntry),
-  )).limit(1) : [];
-  const mine: Mine = (c) => (c.quotationId === null && c.requestId === null && c.cardCode === null) || (!!had && c.quotationId === had.id);
+  // A DocEntry means nothing in another company: this quotation's configurations are the ones posted on it here.
+  const mine: Mine = (c) => (c.b1DocEntry === null && c.requestId === null && c.cardCode === null)
+    || (!!ctx.companyDb && c.b1Company === ctx.companyDb && c.b1DocEntry === input.docEntry);
   // Only the lines that are new or changed, and the configurations whose lines are: a SAP user's line untouched
   // here is not judged.
   await checkedConfigs(tenantId, input.lines, mine, { ids: changed, lineAt: (i) => changedAt.has(i) });
 
   const saved = await postWrite(ctx, p);
-  const id = await sideFor(tenantId, input.docEntry, userId);
+  if (!ctx.companyDb) throw new Error("updated SAP with no company known");
   const lines = ((saved.row.DocumentLines as DocLine[] | undefined) ?? []);
   const ids = [...new Set(lines.flatMap((l) => (l.U_CF_Config ? [l.U_CF_Config] : [])))];
-  const configs = ids.length ? await db.select().from(configuration).where(and(eq(configuration.tenantId, tenantId), inArray(configuration.id, ids))) : [];
-  for (const c of configs) {
-    if (!mine(c) && c.quotationId !== id) continue;
-    const f = pickOf(pricedOf(c)) === null ? null : quotedFigures(c, lines);
-    await db.update(configuration).set({
-      quotationId: id, ...(f ? { selection: { candidateIdx: f.pick }, quotedValue: f.value.toFixed(4), quotedCost: f.cost.toFixed(4) } : {}),
-    }).where(and(eq(configuration.id, c.id), or(isNull(configuration.quotationId), eq(configuration.quotationId, id))));
-  }
-  // DocTotal moves with the lines.
-  const [side] = await db.select({
-    id: quotation.id, cardCode: quotation.cardCode, cardName: quotation.cardName, salesPersonCode: quotation.salesPersonCode,
-    docNum: quotation.docNum, docTotal: quotation.docTotal, currency: quotation.currency,
-  }).from(quotation).where(eq(quotation.id, id));
-  if (side) await refreshListFields(side, listFieldsOf(saved.row));
+  const configs = (ids.length ? await db.select().from(configuration).where(and(eq(configuration.tenantId, tenantId), inArray(configuration.id, ids))) : [])
+    .filter(mine);
+  const figures = new Map(configs.map((c) => [c.id, pickOf(pricedOf(c)) === null ? null : quotedFigures(c, lines)]));
+  await linkConfigs(db, configs.map((c) => c.id), { company: ctx.companyDb, docEntry: input.docEntry }, figures);
   return { row: saved.row, etag: saved.etag };
 }
