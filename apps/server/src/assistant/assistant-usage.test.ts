@@ -17,8 +17,8 @@ import { makeTenant, setTestLicense } from "../../test/harness.ts";
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
 afterEach(() => useTestAdapter(null));
 
-test("costOf: Sonnet 5.5 per MTok, cache reads at 0.20, 1-hour writes at 4", () => {
-  expect(costOf("claude-sonnet-5-5", { input: 1e6, cacheRead: 1e6, cacheWrite: 1e6, output: 1e6 })).toBeCloseTo(2 + 0.20 + 2.5 + 10);
+test("costOf: Sonnet 5.5 per MTok, cache reads at 0.10, 1-hour writes at 4", () => {
+  expect(costOf("claude-sonnet-5-5", { input: 1e6, cacheRead: 1e6, cacheWrite: 1e6, output: 1e6 })).toBeCloseTo(2 + 0.10 + 2.5 + 10);
   expect(costOf("claude-sonnet-5-5", { input: 0, cacheRead: 0, cacheWrite: 2e6, cacheWrite1h: 1e6, output: 0 })).toBeCloseTo(2.5 + 4);
   expect(costOf("claude-opus-5-5", { input: 1e6, cacheRead: 1e6, cacheWrite: 0, output: 1e6 })).toBeCloseTo(4 + 0.20 + 20);
 });

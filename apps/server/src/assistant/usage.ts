@@ -11,10 +11,11 @@ import { t as text } from "../platform/i18n/index.ts";
 // model call, tagged with the chat's skill and the tools it was for; the limit is what it protects.
 
 /** $ per million tokens; `cacheWrite` is the 5-minute write, `cacheWrite1h` the 1-hour one. Checked
- *  2026-11-02 against the Claude API skill's pricing (Sonnet 5.5 cache reads are $0.20, not 0.1x). */
+ *  2026-12-11 against the live pricing page. */
 type Price = { input: number; cacheWrite: number; cacheWrite1h: number; cacheRead: number; output: number; over100k?: Omit<Price, "over100k"> };
 const PRICES: Record<string, Price> = {
-  "claude-sonnet-5-5": { input: 2, cacheWrite: 2.5, cacheWrite1h: 4, cacheRead: 0.20, output: 10 },
+  // shortcut: past ai_usage rows overstate Sonnet cache reads 2x and are not rewritten; they age out of the monthly cap
+  "claude-sonnet-5-5": { input: 2, cacheWrite: 2.5, cacheWrite1h: 4, cacheRead: 0.10, output: 10 },
   "claude-opus-5-5": { input: 4, cacheWrite: 5, cacheWrite1h: 8, cacheRead: 0.20, output: 20 },
   "claude-haiku-5-5": {
     input: 0.10, cacheWrite: 0.125, cacheWrite1h: 0.20, cacheRead: 0.01, output: 0.50,
