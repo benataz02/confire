@@ -260,14 +260,12 @@ const slimGet = (out: unknown) => {
   return { ...rest, model };
 };
 
-/** The quotation's procedures as tools, the same in the chat and over MCP: the list (capped, its total
- *  counted), one quotation, and its history; the customers' requests, listed and read. A quotation is made by
+/** The quotation's procedures as tools, the same in the chat and over MCP: a quotation's history; the customers'
+ *  requests, listed and read. A quotation itself is SAP's (b1_read, entities_rows with its step); it is made by
  *  posting it (post_quotation), a request's too. */
-function quotationTools(ctx: CtxOf): Record<"quotations_rows" | "quotations_get" | "timeline_list" | "requests_rows" | "requests_get", AnyServerTool> {
+function quotationTools(ctx: CtxOf): Record<"timeline_list" | "requests_rows" | "requests_get", AnyServerTool> {
   const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
   return {
-    quotations_rows: t("quotations.rows", quotationsRouter.rows, { cap: true, prepare: (i) => ({ ...i, count: true }) }),
-    quotations_get: t("quotations.get", quotationsRouter.get),
     timeline_list: t("quotations.timeline.list", quotationsRouter.timeline.list, { name: "timeline_list" }),
     requests_rows: t("requests.rows", requestsRouter.rows, { cap: true }),
     requests_get: t("requests.get", requestsRouter.get),
@@ -370,7 +368,6 @@ export function procedureOf(name: string): AnyProcedure | undefined {
     configs_get: configsRouter.get, configs_calculate: configsRouter.calculate, configs_queryPage: configsRouter.queryPage,
     configs_similar: configsRouter.similar, configs_select: configsRouter.select, configs_models: configsRouter.models,
     configs_create: configsRouter.create,
-    quotations_rows: quotationsRouter.rows, quotations_get: quotationsRouter.get,
     requests_rows: requestsRouter.rows, requests_get: requestsRouter.get,
     post_quotation: quotationsRouter.post, timeline_list: quotationsRouter.timeline.list,
     home_overview: homeRouter.overview, entities_rows: entitiesRouter.rows, report_set: reportsRouter.set,
@@ -469,8 +466,6 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
   const t = (path: string, p: unknown, o?: Parameters<typeof procedureTool>[3]) => procedureTool(path, p as AnyProcedure, ctx, o);
   const q = quotationTools(ctx);
   return [
-    q.quotations_rows,
-    q.quotations_get,
     q.timeline_list,
     q.requests_rows,
     q.requests_get,
@@ -498,7 +493,7 @@ export function mcpTools(ctx: (call: unknown) => CallCtx): AnyServerTool[] {
 
 /** The names mcpTools registers: the MCP surface, which the tests hold to exactly. */
 export const MCP_TOOL_NAMES = [
-  "quotations_rows", "quotations_get", "timeline_list", "requests_rows", "requests_get",
+  "timeline_list", "requests_rows", "requests_get",
   "configs_models", "configs_create", "configs_get", "configs_calculate", "configs_queryPage", "configs_similar", "configs_select",
   "home_overview", "entities_rows",
   "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
@@ -530,7 +525,7 @@ const ADDS: Hints = { readOnlyHint: false, destructiveHint: false, idempotentHin
 const EDITS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 const POSTS: Hints = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 const HINTS: Record<McpToolName, Hints> = {
-  quotations_rows: READS, quotations_get: READS, timeline_list: READS, requests_rows: READS, requests_get: READS,
+  timeline_list: READS, requests_rows: READS, requests_get: READS,
   configs_models: READS, configs_get: READS, configs_queryPage: READS, configs_similar: READS,
   home_overview: READS, entities_rows: READS,
   b1_find: READS, b1_schema: READS, beas_schema: READS, b1_read: READS, beas_read: READS,

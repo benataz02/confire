@@ -31,7 +31,8 @@ test("empty texts, file labels and empty thinking draw nothing and split nothing
 const t = (k: string, ...a: string[]) => [k, ...a].join(" ");
 
 test("a step says what it found", () => {
-  expect(stepSummary("quotations_rows", {}, { rows: [1, 2], total: 7 }, t)).toBe("ASSISTANT_STEP_FOUND 7");
+  expect(stepSummary("entities_rows", {}, { rows: [1, 2], total: 7 }, t)).toBe("ASSISTANT_STEP_READ 2");
+  expect(stepSummary("requests_rows", {}, { rows: [1, 2] }, t)).toBe("ASSISTANT_STEP_READ 2");
   expect(stepSummary("configs_get", {}, { missing: [{}, {}], candidates: { rows: [] } }, t)).toBe("ASSISTANT_STEP_MISSING 2");
   expect(stepSummary("configs_select", {}, { missing: [], candidates: { rows: [{}] } }, t)).toBe("ASSISTANT_STEP_READY");
   expect(stepSummary("configs_calculate", { set: { a: 1, b: 2 }, batches: [10] }, {}, t)).toBe("ASSISTANT_STEP_WROTE 3");
@@ -39,7 +40,8 @@ test("a step says what it found", () => {
   expect(stepSummary("configs_models", {}, [{}, {}, {}], t)).toBe("ASSISTANT_STEP_MODELS 3");
   expect(stepSummary("home_overview", {}, { myRequests: 1 }, t)).toBe("");
   expect(stepSummary("b1_find", {}, { entities: [{}, {}], total: 12 }, t)).toBe("ASSISTANT_STEP_FOUND 12");
-  expect(stepSummary("b1_read", {}, { rows: [{}], total: 40 }, t)).toBe("ASSISTANT_STEP_FOUND 40");
+  expect(stepSummary("b1_read", {}, { rows: [{}], total: 40 }, t)).toBe("ASSISTANT_STEP_READ 1");
+  expect(stepSummary("b1_read", {}, { rows: [{}, {}], total: 2 }, t)).toBe("ASSISTANT_STEP_READ 2");
   expect(stepSummary("b1_read", { key: 5 }, { row: {}, etag: "x" }, t)).toBe("ASSISTANT_STEP_FOUND 1");
   expect(stepSummary("b1_schema", {}, { fields: [{}, {}, {}] }, t)).toBe("ASSISTANT_STEP_FIELDS 3");
 });

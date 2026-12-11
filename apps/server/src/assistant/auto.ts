@@ -17,12 +17,13 @@ export const workspaceAutoWrite = async (tenantId: string): Promise<boolean> => 
 export const userAutoWrite = async (tenantId: string, userId: string): Promise<boolean> =>
   (await getUserState(tenantId, userId, AUTO_WRITE_KEY)) === true;
 
-/** The tools whose answer can carry text a client wrote: the customers' requests and the quotations list (a posted
- *  request's reference and comments are in SAP's header), and — named by the input field holding it — any quotation
- *  a client wrote into (posted from its request, or one the customer answered or commented on in the portal), a
- *  configuration of a request or of such a quotation, or a post of a request. Read by the chat's guard (route.ts). */
-const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["quotations_rows", "requests_rows", "requests_get"]);
-const CLIENT_QUOTATION_TOOLS: ReadonlySet<string> = new Set(["quotations_get", "timeline_list"]);
+/** The tools whose answer can carry text a client wrote: the customers' requests, and — named by the input field
+ *  holding it — the timeline of a quotation a client wrote into (posted from its request, or one the customer
+ *  answered or commented on in the portal), a configuration of a request or of such a quotation, or a post of a
+ *  request. A quotation itself is not: staff posted its header, a request's reference and comments included.
+ *  Read by the chat's guard (route.ts). */
+const CLIENT_CONTENT_TOOLS: ReadonlySet<string> = new Set(["requests_rows", "requests_get"]);
+const CLIENT_QUOTATION_TOOLS: ReadonlySet<string> = new Set(["timeline_list"]);
 const CLIENT_BLOCK_TOOLS: Readonly<Record<string, string>> = {
   configs_get: "id", configs_calculate: "id", configs_select: "configId", configs_similar: "id",
 };

@@ -58,7 +58,7 @@ test("the MCP tool set follows the license: quotations are base, configured prod
 });
 
 const BASE_TOOLS = [
-  "quotations_rows", "quotations_get", "timeline_list", "requests_rows", "requests_get", "home_overview", "entities_rows",
+  "timeline_list", "requests_rows", "requests_get", "home_overview", "entities_rows",
   "b1_find", "b1_schema", "beas_schema", "b1_read", "beas_read", "b1_write", "b1_copy", "post_quotation",
 ];
 

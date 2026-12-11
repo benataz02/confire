@@ -37,15 +37,18 @@ export function blocks(parts: readonly Part[]): Block[] {
 
 const count = (v: unknown) => String(Array.isArray(v) ? v.length : 0);
 
+type T = (key: string, ...a: string[]) => string;
+/** A list read: the rows it fetched, not how many match (a `top: 5` of 8,392 is "5 read"). */
+const listed = (o: Record<string, any>, t: T) => t("ASSISTANT_STEP_READ", count(o.rows));
+
 /** What a finished step found, in a few words after its label ("12 found", "3 missing"). */
-export function stepSummary(name: string, input: unknown, output: unknown, t: (key: string, ...a: string[]) => string): string {
+export function stepSummary(name: string, input: unknown, output: unknown, t: T): string {
   const o = (output ?? {}) as Record<string, any>;
   const i = (input ?? {}) as Record<string, any>;
   switch (name) {
-    case "quotations_rows":
     case "requests_rows":
     case "entities_rows":
-      return t("ASSISTANT_STEP_FOUND", String(o.total ?? o.rows?.length ?? 0));
+      return listed(o, t);
     case "configs_get":
     case "configs_select":
       return o.missing?.length ? t("ASSISTANT_STEP_MISSING", count(o.missing))
@@ -62,7 +65,7 @@ export function stepSummary(name: string, input: unknown, output: unknown, t: (k
     case "timeline_list": return t("ASSISTANT_STEP_EVENTS", count(o.events));
     case "b1_find": return Array.isArray(o.entities) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.entities.length)) : "";
     case "beas_read":
-    case "b1_read": return o.row ? t("ASSISTANT_STEP_FOUND", "1") : Array.isArray(o.rows) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.rows.length)) : "";
+    case "b1_read": return o.row ? t("ASSISTANT_STEP_FOUND", "1") : Array.isArray(o.rows) ? listed(o, t) : "";
     case "b1_schema":
     case "beas_schema": return Array.isArray(o.fields) ? t("ASSISTANT_STEP_FIELDS", count(o.fields))
       : Array.isArray(o.entities) ? t("ASSISTANT_STEP_FOUND", String(o.total ?? o.entities.length)) : "";

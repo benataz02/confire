@@ -29,7 +29,7 @@ test("registry: a configuration's page configures; unknown routes are general", 
   expect(pageFor("/$slug/models/$id").kind).toBe("model");
   expect(pageFor("/$slug/whatever").kind).toBe("general");
   expect(pageFor("/$slug/whatever")).toBe(GENERAL);
-  for (const n of ["quotations_rows", "quotations_get", "configs_create", "post_quotation", "timeline_list", "requests_rows", "requests_get"]) expect(CHAT_TOOLS).toContain(n);
+  for (const n of ["configs_create", "post_quotation", "timeline_list", "requests_rows", "requests_get"]) expect(CHAT_TOOLS).toContain(n);
   for (const n of ["configs_rows", "quotations_create", "quotations_patch", "requests_patch", "propose_quotation"]) expect(CHAT_TOOLS).not.toContain(n);
   expect([...CHAT_TOOLS]).toEqual([...CHAT_TOOLS].sort()); // a fixed order: the prompt prefix stays the same
 });
@@ -139,7 +139,7 @@ test("a skill's own tools: the model skill's and report_set, each in CHAT_TOOLS"
 
 test("a skill's tools join the run once it loads the skill, as a mid-conversation addition", async () => {
   const tool = (name: string) => toolDefinition({ name, description: name, inputSchema: z.object({}) }).server(async () => ({ ok: true })) as AnyServerTool;
-  const tools = ["quotations_rows", "model_get", "report_set"].map(tool);
+  const tools = ["requests_rows", "model_get", "report_set"].map(tool);
   const fake = fakeText();
   // As the Anthropic adapter sets for the 5.5 models.
   Object.assign(fake, { midConversationChannels: { tools: true, systemPrompts: true } });
@@ -151,14 +151,14 @@ test("a skill's tools join the run once it loads the skill, as a mid-conversatio
     ({ request }) => { seen(request); return { text: "ok" }; },
   ]);
   await chat({ adapter: fake, threadId: "t", messages: [{ role: "user", content: "build a model" }], tools, middleware: [SKILLS, skillTools(tools)], stream: false });
-  expect(sent[0]!.tools).toEqual(["quotations_rows", "load_skill"]);
-  expect(sent[1]!.tools.toSorted()).toEqual(["load_skill", "model_get", "quotations_rows"]);
+  expect(sent[0]!.tools).toEqual(["requests_rows", "load_skill"]);
+  expect(sent[1]!.tools.toSorted()).toEqual(["load_skill", "model_get", "requests_rows"]);
   // Added after load_skill's result (where the API takes a system message), the start point untouched:
   // the cached prefix holds.
-  expect(sent[1]!.changes).toEqual({ start: { tools: ["quotations_rows", "load_skill"], systemPrompts: 0 }, changes: [{ before: 3, tools: ["model_get"] }] });
+  expect(sent[1]!.changes).toEqual({ start: { tools: ["requests_rows", "load_skill"], systemPrompts: 0 }, changes: [{ before: 3, tools: ["model_get"] }] });
   // A history that called one keeps it defined, skill loaded or not.
   const later = skillTools(tools).onConfig!({} as never, { messages: [{ role: "assistant", content: null, toolCalls: [{ id: "1", type: "function", function: { name: "report_set", arguments: "{}" } }] }], tools: [tools[0]!], systemPrompts: [] } as never);
-  expect((later as { tools: { name: string }[] }).tools.map((x) => x.name)).toEqual(["quotations_rows", "report_set"]);
+  expect((later as { tools: { name: string }[] }).tools.map((x) => x.name)).toEqual(["requests_rows", "report_set"]);
 });
 
 test("the Anthropic adapter opens both mid-conversation channels for the chat's model", () => {
@@ -206,7 +206,7 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
     const w = await world();
     const other = await makeTenant();
     const forged = { ...w.ctx, headers: tenantHeaders(other.slug, w.u.cookie) };
-    await expect(w.tool("quotations_rows", forged)({ query: NO_QUERY })).rejects.toThrow("Not a member of this workspace");
+    await expect(w.tool("requests_rows", forged)({ query: NO_QUERY })).rejects.toThrow("Not a member of this workspace");
   });
 
   test("configs_calculate without sources is refused back to the model, nothing written", async () => {
@@ -234,11 +234,11 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
     const out = await w.tool("requests_rows")({ query: NO_QUERY, top: 500 });
     expect(out.rows).toHaveLength(LIST_CAP);
     expect(out.total).toBe(25);
-    // SAP's count of its quotations (the mock's one)
-    expect((await w.tool("quotations_rows")({ query: NO_QUERY })).total).toBe(1);
-    expect((agent.calls.filter((c) => c.route === "/entity-set").at(-1)!.body as { qs: string }).qs).toContain("$count=true");
     const docs = await w.tool("entities_rows")({ entity: "Quotations", query: { ...NO_QUERY, select: ["DocNum"] } });
     expect(docs.rows).toHaveLength(1);
+    // SAP's count of its quotations (the mock's one)
+    expect(docs.total).toBe(1);
+    expect((agent.calls.filter((c) => c.route === "/entity-set").at(-1)!.body as { qs: string }).qs).toContain("$count=true");
     const sent = agent.calls.filter((c) => c.route === "/entity-set").at(-1)!.body as { query: { select: string[] } };
     expect(sent.query.select).toEqual(expect.arrayContaining(CARD_FIELDS.Quotations));
 
@@ -327,7 +327,6 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
 
 test("a report over Confire's configurations reads client content; one over SAP alone does not", async () => {
   expect(await readsClientContent("t", "requests_rows", {})).toBe(true);
-  expect(await readsClientContent("t", "quotations_rows", {})).toBe(true);
   const confire = { ...PIPELINE_INPUT, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } } };
   expect(await readsClientContent("t", "report_set", { definition: confire })).toBe(true);
   expect(await readsClientContent("t", "report_set", { definition: PIPELINE_INPUT })).toBe(false);
