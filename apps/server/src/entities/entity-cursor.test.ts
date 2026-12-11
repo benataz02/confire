@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 process.env.BETTER_AUTH_SECRET ??= "test-key-for-cursor-sealing-min-length";
-const { readRows } = await import("./entity-read.ts");
+const { readRows, MAX_QUERY } = await import("./entity-read.ts");
 
 // The list cursor is B1's own @odata.nextLink, encrypted. These cover the reason it is sealed
 // rather than sent as-is: readNext will fetch any URL under the Service Layer base, so an
@@ -100,5 +100,37 @@ describe("list paging cursor", () => {
     await expect(
       readRows(b1, schema, "Orders", { query, pageSize: 100, cursor: "Orders?$skip=0" }, internal),
     ).rejects.toThrow("Invalid page cursor");
+  });
+
+  test("a query string over the Service Layer's limit is split by its longest `in`, and paged across", async () => {
+    const codes = Array.from({ length: 90 }, (_, i) => `MP_AI_304_BA_BRILLO_${i}`);
+    const filter = [{ field: "CardCode", op: "in" as const, value: [...codes, codes[0]!] }];
+    const seen: { link: string; size?: number }[] = [];
+    // Each link answers the codes in its filter as rows, in pages of the asked size.
+    const b1 = {
+      readNext: async (link: string, size = 20) => {
+        seen.push({ link, size });
+        expect(link.length - "Orders?".length).toBeLessThanOrEqual(MAX_QUERY + 20);
+        const all = [...decodeURIComponent(link).matchAll(/CardCode eq '([^']+)'/g)].map((m) => m[1]!);
+        const skip = Number(/\$skip=(\d+)/.exec(link)?.[1] ?? 0);
+        const base = link.replace(/&\$skip=\d+/, "").replace(/&\$count=true/, "");
+        const value = all.slice(skip, skip + size).map((CardCode) => ({ CardCode }));
+        return { status: 200, data: {
+          value, ...(link.includes("$count=true") ? { "@odata.count": all.length } : {}),
+          ...(skip + size < all.length ? { "@odata.nextLink": `${base}&$skip=${skip + size}` } : {}),
+        } };
+      },
+    } as never;
+    const q = { ...query, filter };
+    const got: unknown[] = [];
+    let page = await readRows(b1, schema, "Orders", { query: q, pageSize: 50, count: true }, internal);
+    expect(page.total).toBe(90);
+    expect(page.rows).toHaveLength(50);
+    for (;;) {
+      got.push(...page.rows.map((r) => r.CardCode));
+      if (!page.nextCursor) break;
+      page = await readRows(b1, schema, "Orders", { query: q, pageSize: 50, cursor: page.nextCursor }, internal);
+    }
+    expect(got).toEqual(codes); // every code once, in order
   });
 });

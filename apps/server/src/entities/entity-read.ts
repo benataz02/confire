@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import {
-  andFilter, coerceKey, countOf, entitySetPath, nextLinkOf, rowsOf,
-  type B1EntitySchema, type B1Transport, type Key,
+  andFilter, coerceKey, countOf, entitySetPath, nextLinkOf, queryString, rowsOf,
+  type B1EntitySchema, type B1Transport, type Key, type QueryOptions,
 } from "@confire/b1";
 import type { AggSpec, ListQuery } from "@confire/db";
 import { compileAggregate, compileList } from "./entity-list.ts";
@@ -33,18 +33,20 @@ export type CursorFence = { tenantId: string; key: string };
  *  it can neither read the URL nor forge one, so `readNext`'s origin check is no longer the only
  *  thing standing between a browser and an arbitrary Service Layer query. Sealing reuses
  *  crypto.ts's AES-256-GCM — the auth tag is what makes a tampered cursor fail closed. */
-const sealCursor = (entity: string, f: CursorFence, nextLink: string): string =>
+const sealCursor = (entity: string, f: CursorFence, nextLink: string | string[]): string =>
   encryptSecret(JSON.stringify([f.tenantId, entity, f.key, nextLink]));
 
-const openCursor = (entity: string, f: CursorFence, cursor: string): string => {
+/** A string: B1's nextLink. An array: a split list's links still to read (splitLinks). */
+const openCursor = (entity: string, f: CursorFence, cursor: string): string | string[] => {
   let parts: unknown;
   try {
     parts = JSON.parse(decryptSecret(cursor));
   } catch {
     throw new ORPCError("BAD_REQUEST", { message: t("CURSOR_INVALID") });
   }
-  const [tenantId, ent, key, link] = parts as [string, string, string, string];
-  if (tenantId !== f.tenantId || ent !== entity || key !== f.key || typeof link !== "string")
+  const [tenantId, ent, key, link] = parts as [string, string, string, string | string[]];
+  const ok = typeof link === "string" || (Array.isArray(link) && link.length > 0 && link.every((l) => typeof l === "string"));
+  if (tenantId !== f.tenantId || ent !== entity || key !== f.key || !ok)
     throw new ORPCError("BAD_REQUEST", { message: t("CURSOR_OTHER_LIST") });
   return link;
 };
@@ -92,25 +94,38 @@ export async function readRows(
   extraFilter?: string,
 ) {
   let res;
-  let link: string;
+  let link: string | undefined;
+  let split: string[] | undefined;
   if (a.cursor) {
     // Continuing a list: the next page is wherever B1 said it is. Nothing is recomputed here, so
     // the filter/orderby/fence of page 1 cannot drift from page 2 — the link carries them.
-    link = openCursor(entity, fence, a.cursor);
-    res = await viaB1(() => b1.readNext(link, a.pageSize));
+    const c = openCursor(entity, fence, a.cursor);
+    if (Array.isArray(c)) split = c;
+    else {
+      link = c;
+      res = await viaB1(() => b1.readNext(c, a.pageSize));
+    }
   } else {
+    const compile = (query: ListQuery): QueryOptions => {
+      const q = compileList(schema, query, { pageSize: a.pageSize, count: a.count, beas: a.beas });
+      if (extraFilter) q.filter = andFilter(q.filter, extraFilter);
+      if (a.wholeRows) delete q.select;
+      return q;
+    };
     let q;
     try {
       q = a.aggregate
         ? compileAggregate(schema, a.query.filter, a.aggregate, { pageSize: a.pageSize, extraFilter })
-        : compileList(schema, a.query, { pageSize: a.pageSize, count: a.count, beas: a.beas });
+        : compile(a.query);
+      // ponytail: B1 rows only. Beas pages by $skip (beasNext) and a total does not split by group.
+      if (!a.aggregate && !a.beas && !fits(q)) split = splitLinks(entity, a.query, compile);
     } catch (e) {
       return bad(e);
     }
-    if (extraFilter && !a.aggregate) q.filter = andFilter(q.filter, extraFilter);
-    if (a.wholeRows) delete q.select;
-    link = entitySetPath(entity, q);
-    res = await viaB1(() => b1.readEntitySet(entity, q));
+    if (!split) {
+      link = entitySetPath(entity, q);
+      res = await viaB1(() => b1.readEntitySet(entity, q));
+    }
   }
 
   // No $select means B1 sends collections too. Drop them so an empty select still answers
@@ -118,20 +133,81 @@ export async function readRows(
   const drop = !a.wholeRows && !a.query.select.length
     ? new Set(schema.fields.filter((f) => f.kind === "collection").map((f) => f.name))
     : undefined;
-  const read = a.beas ? rowsOf(res.data).map(trimmed) : rowsOf(res.data);
-  const rows = drop?.size
-    ? read.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !drop.has(k))))
-    : read;
-  const next = a.beas ? beasNext(link, rows.length, a.pageSize) : nextLinkOf(res.data);
+  const shape = (data: unknown) => {
+    const read = a.beas ? rowsOf(data).map(trimmed) : rowsOf(data);
+    return drop?.size ? read.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !drop.has(k)))) : read;
+  };
+
+  if (split) {
+    // The links in order, each read on from where it stopped, until the page is full: the same rows
+    // one request would answer, in the same pages, but ordered within each run only.
+    const first = !a.cursor;
+    const rest = [...split];
+    const rows: Record<string, unknown>[] = [];
+    let total = 0;
+    while (rest.length && rows.length < a.pageSize) {
+      const at = rest.shift()!;
+      const r = await viaB1(() => b1.readNext(at, a.pageSize - rows.length));
+      rows.push(...shape(r.data));
+      total += countOf(r.data) ?? 0;
+      const next = nextLinkOf(r.data);
+      if (next) rest.unshift(next);
+    }
+    // A run the full page never reached still counts toward page 1's total: one row each to ask.
+    if (first && a.count) {
+      for (const at of rest.filter((l) => split.includes(l)))
+        total += countOf((await viaB1(() => b1.readNext(at, 1))).data) ?? 0;
+    }
+    return {
+      rows,
+      keys: schema.keys,
+      total: first && a.count ? total : undefined,
+      nextCursor: rest.length ? sealCursor(entity, fence, rest) : undefined,
+    };
+  }
+
+  const rows = shape(res!.data);
+  const next = a.beas ? beasNext(link!, rows.length, a.pageSize) : nextLinkOf(res!.data);
   return {
     rows,
     keys: schema.keys,
     // Only page 1 asks for $count; @odata.count does not ride along on a nextLink page.
-    total: countOf(res.data),
+    total: countOf(res!.data),
     // B1's own answer to "is there more", sealed. Never a row count we guessed at, and never a
     // URL the browser can read or edit.
     nextCursor: next ? sealCursor(entity, fence, next) : undefined,
   };
+}
+
+/** The Service Layer refuses a longer query string: "Query string exceeds the maximum length 2048."
+ *  (400, code 207, live B1, 2026-12-11), and the limit is not configurable. The margin is the `$skip` a nextLink adds. */
+export const MAX_QUERY = 2000;
+const fits = (q: QueryOptions) => queryString(q).length <= MAX_QUERY;
+
+/** A list query too long for one URL, as the first-page links of the same query with its `in` of the
+ *  most values cut into consecutive runs that each fit. `in` is an OR of equals, so the runs' rows are
+ *  the query's rows, each once (duplicate values dropped). Undefined when there is no `in` to cut: SAP
+ *  then refuses it with its own message. A run of one value that still does not fit is sent as is. */
+export function splitLinks(entity: string, query: ListQuery, compile: (q: ListQuery) => QueryOptions): string[] | undefined {
+  let at = -1;
+  query.filter.forEach((c, i) => {
+    const n = c.op === "in" && Array.isArray(c.value) ? c.value.length : 0;
+    if (n > 1 && n > ((query.filter[at]?.value as unknown[] | undefined)?.length ?? 0)) at = i;
+  });
+  if (at < 0) return undefined;
+  const values = [...new Set(query.filter[at]!.value as (string | number | boolean)[])];
+  const run = (v: typeof values) => compile({ ...query, filter: query.filter.map((c, i) => (i === at ? { ...c, value: v } : c)) });
+  const links: string[] = [];
+  let cur: typeof values = [];
+  for (const v of values) {
+    if (cur.length && !fits(run([...cur, v]))) {
+      links.push(entitySetPath(entity, run(cur)));
+      cur = [];
+    }
+    cur.push(v);
+  }
+  links.push(entitySetPath(entity, run(cur)));
+  return links;
 }
 
 /** One row, with its ETag — which is what makes an edit safe. The schema decides string
