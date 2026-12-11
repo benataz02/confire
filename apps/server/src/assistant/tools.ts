@@ -20,7 +20,6 @@ import { TENANT_HEADER } from "../platform/tenant.ts";
 import { homeRouter } from "../home/router.ts";
 import { reportsRouter } from "../reports/router.ts";
 import { startConfiguration } from "./router.ts";
-import { autoWrite } from "./auto.ts";
 import { extractInto, modelBlock } from "./extract.ts";
 import { fileParts } from "./files.ts";
 import { CUSTOMERS_ONLY, readRequest } from "./intake.ts";
@@ -41,13 +40,10 @@ import { modelsRouter } from "../models/router.ts";
 // few are stricter than their procedure (calculate needs a source per value) or shaped for a card
 // (lists capped at what the card shows). The SAP tools (`b1_*`, b1-tools spec) are the b1 router's
 // procedures as they are — MCP gets them bare, so their caps and proposals live in the handlers. Only
-// b1_write/b1_copy and post_quotation write to SAP, and outside auto mode they answer a proposal the user posts.
+// b1_write/b1_copy and post_quotation write to SAP, and they answer a proposal the user posts.
 
-/** `taint.client` turns true once the run reads something a client wrote (route.ts' guard): from then
- *  on its SAP writes are proposals whatever auto mode says (auto.ts). */
-export type Taint = { client: boolean };
 export type ToolCtx = {
-  headers: Headers; tenantId: string; userId: string; thread: Thread; meter: Meter; taint: Taint;
+  headers: Headers; tenantId: string; userId: string; thread: Thread; meter: Meter;
   /** the model open in the builder this turn (model-tools.ts) */
   model?: PageModel;
   /** this run's draft of a model, each accepted model_edit laid over the last */
@@ -75,18 +71,16 @@ const capped = (out: unknown) => {
 
 /** What a tool's procedure call runs as: the chat request's headers (and its thread), or over MCP the
  *  token's user. */
-export type CallCtx = { headers: Headers; thread?: { id: string }; taint?: Taint; mcpUserId?: string };
+export type CallCtx = { headers: Headers; thread?: { id: string }; mcpUserId?: string };
 /** The chat builds its tools per run around one CallCtx; MCP builds them once (mcp.ts) and reads the
  *  CallCtx off each tool call, which carries its own request's (createMCPServer's `ctx.context`). */
 export type CtxOf = CallCtx | ((call: unknown) => CallCtx);
 export const callCtxOf = (ctx: CtxOf, call: unknown): CallCtx => (typeof ctx === "function" ? ctx(call) : ctx);
-// The thread, its taint and the MCP user ride in the call's context, which no request can fill:
-// b1.write reads the thread and the taint for auto mode's client-content exception, and the MCP user
-// is who the call is (orpc/base.ts). The taint is read when the call runs, not when the tool is built.
+// The thread and the MCP user ride in the call's context, which no request can fill: the thread names the
+// chat (reports, files), and the MCP user is who the call is (orpc/base.ts).
 export const contextOf = (c: CallCtx) => ({
   headers: c.headers,
   ...(c.thread ? { assistantThreadId: c.thread.id } : {}),
-  ...(c.taint?.client ? { assistantClientContent: true } : {}),
   ...(c.mcpUserId ? { mcpUserId: c.mcpUserId } : {}),
 });
 
@@ -222,7 +216,7 @@ export const SAP_WRITES: ReadonlySet<string> = new Set([...B1_WRITES, "post_quot
 
 /** A b1 write's description without its proposal note (b1-router WRITE_NOTE): the chat's SYSTEM says
  *  that rule once for both, and MCP adds its own (CONFIRM_NOTE). */
-const b1Gist = (p: AnyProcedure) => (getOpenAPIMeta(p)?.description ?? "").split("Unless auto mode is on")[0]!.trim();
+const b1Gist = (p: AnyProcedure) => (getOpenAPIMeta(p)?.description ?? "").split("This writes nothing")[0]!.trim();
 
 /** The tool's name, which the route's loop strategy stops on. */
 export const ASK_USER = "ask_user";
@@ -311,8 +305,7 @@ const pricedFor = async (context: ReturnType<typeof contextOf>, a: PostArgs): Pr
  *  a retry of the same proposal never makes a second SAP document. */
 type QuotationProposal = { op: "post_quotation"; commandId: string; header: QuotationHeader; lines: DocLine[]; requestId?: string; dealId?: string; title: string; message: string };
 
-/** post_quotation in the chat (b1-tools spec §5.3's rule, for a quotation): a proposal the user posts with a
- *  click, unless auto mode is on — and never auto for a portal customer's request, whose content is the client's. */
+/** post_quotation in the chat: a proposal the user posts with a click. */
 function chatPost(ctx: ToolCtx): AnyServerTool {
   return toolDefinition({ name: "post_quotation", description: POST_GIST, inputSchema: PostZ }).server(async (args) => run(async () => {
     const a = args as PostArgs;
@@ -320,11 +313,6 @@ function chatPost(ctx: ToolCtx): AnyServerTool {
     if (no) return no;
     const context = contextOf(ctx);
     const commandId = crypto.randomUUID();
-    const auto = !a.requestId && await autoWrite(
-      { tenantId: ctx.tenantId, userId: ctx.userId, assistantThreadId: ctx.thread.id, assistantClientContent: ctx.taint.client },
-      { target: "Quotations" },
-    );
-    if (auto) return { written: await call(quotationsRouter.post, { ...a, commandId }, { context }) };
     const message = quotationMessage(a.header, await pricedFor(context, a));
     const proposal: QuotationProposal = { op: "post_quotation", commandId, ...a, title: message.split("\n")[0]!, message };
     return { proposal };
@@ -625,8 +613,7 @@ const remember = (key: string, value: unknown) => shownBefore.set(key, { at: Dat
 /** One MCP call's identity: its user, workspace, tool and arguments. */
 const callKey = (c: CallCtx, name: string, args: unknown) => JSON.stringify([c.mcpUserId, c.headers.get(TENANT_HEADER), name, args]);
 
-/** b1_write/b1_copy over MCP: the same procedure (auto mode never applies to an MCP call, auto.ts), so it
- *  answers a proposal; the user confirms it; then b1.post posts exactly that proposal, re-checked with
+/** b1_write/b1_copy over MCP: the same procedure, so it answers a proposal; the user confirms it; then b1.post posts exactly that proposal, re-checked with
  *  its ETag (a record changed since is CONFLICT). A b1_write of many records answers one bulk proposal:
  *  one confirmation listing them all, then b1.postMany posts each with its ETag (one changed since
  *  fails alone, named in `failed`). */
@@ -642,7 +629,7 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
     let proposal = recall<ManyProposal>(id) as Proposal | ManyProposal | undefined;
     if (!proposal) {
       const out = await run(() => call(p, args, { context })) as { proposal?: Proposal | ManyProposal };
-      if (!out.proposal) return out; // nothing to change, or written already: cannot happen over MCP (autoWrite), kept honest
+      if (!out.proposal) return out; // nothing to change
       proposal = out.proposal;
       if (proposal.op === "updateMany") remember(id, proposal);
     }
@@ -655,7 +642,7 @@ function confirmedB1(name: "b1_write" | "b1_copy", p: AnyProcedure, ctx: (call: 
 }
 
 /** post_quotation over MCP: the quotation as it will post, confirmed by the user, then `quotations.post` with the
- *  command id of what was shown (a retry posts no second document). Auto mode never applies over MCP. */
+ *  command id of what was shown (a retry posts no second document). */
 function postQuotation(ctx: (call: unknown) => CallCtx): AnyServerTool {
   return toolDefinition({ name: "post_quotation", description: `${POST_GIST} ${CONFIRM_NOTE}`, inputSchema: PostZ })
     .server(async (args: unknown, toolCall: unknown) => {

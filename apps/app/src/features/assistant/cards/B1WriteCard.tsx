@@ -10,7 +10,7 @@ import type { CardCtx } from "./registry.tsx";
 // A SAP write (tools `b1_write`, `b1_copy`; b1-tools spec §5.6). A proposal shows what it will write,
 // before → after, with Post and Discard: Post is the user's click (`b1.post`, which no tool reaches),
 // and either outcome goes to the chat as the user's next message, so the model knows. A written answer
-// (auto mode, or after Post) shows the record and opens it.
+// (after Post) shows the record and opens it.
 
 type Change = { before: unknown; after: unknown };
 type B1Proposal = {

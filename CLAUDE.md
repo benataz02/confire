@@ -194,8 +194,7 @@ Write these only through their module; both processes import them.
   `model.ts` is the provider seam. The prompt prefix must stay stable across turns (`route.ts`): a
   skill's tools and a page's model block join mid-thread through the adapter's channels, and the API
   drops replayed thinking that no longer binds. Threads are append-only. Tools are the oRPC procedures called with the user's
-  headers. **SAP writes are proposals** unless auto mode, which is off for client content and for
-  MCP; the model can never call `b1.post`. Metered (`usage.ts`) and capped; every tool call, chat or MCP, is logged (`actions.ts`, `ai_action`).
+  headers. **SAP writes are proposals** (MCP confirms them by elicitation); the model can never call `b1.post`. Metered (`usage.ts`) and capped; every tool call, chat or MCP, is logged (`actions.ts`, `ai_action`).
   Evals: `scripts/assistant-*eval.ts` (they cost money).
 - **MCP** (`mcp.ts`): Better Auth is the authorization server; the tenant comes from the token's
   claim, never the request. No SAP write without MCP elicitation.

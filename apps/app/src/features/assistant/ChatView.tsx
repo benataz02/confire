@@ -7,7 +7,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { UIMessage } from "@tanstack/ai-react";
 import { TextPart } from "@tanstack/ai-react/ui";
 import {
-  BusyIndicator, Button, FlexBox, Icon, Label, Link, MessageStrip, Tag, ToggleButton, Token, Tokenizer,
+  BusyIndicator, Button, FlexBox, Icon, Label, Link, MessageStrip, Tag, Token, Tokenizer,
   type TextAreaDomRef,
 } from "@ui5/webcomponents-react";
 import { Button as AiButton, ButtonState } from "@ui5/webcomponents-ai-react";
@@ -35,9 +35,6 @@ import { stampText, timeOf } from "./stamp.ts";
 import { QuestionCard } from "./cards/QuestionCard.tsx";
 import { CandidatesCard } from "./cards/CandidatesCard.tsx";
 import type { ExtractResult } from "./cards/ExtractionCard.tsx";
-
-/** The user's auto-mode switch, a ui_user_state key: the server's assistant/auto.ts AUTO_WRITE_KEY. */
-const AUTO_WRITE_KEY = "assistant:autoWrite";
 
 // The chat (assistant spec §4.2), drawn by the panel (Joule spec): its greeting is the panel's
 // (`empty`), its composer one row under the chat. Text is for words, steps for the agent's work (its thinking
@@ -598,20 +595,6 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
       <ButtonState name="generating" icon="stop" />
     </AiButton>
   );
-  // Auto mode, the user's own half (b1-tools spec §5.3): drawn only while the workspace allows it. The
-  // server reads the stored switch on every write; nothing here rides along with one.
-  const auto = status.data?.autoWrite;
-  const autoToggle = auto?.allowed ? (
-    <ToggleButton design="Transparent" icon="process" pressed={auto.on}
-      tooltip={t(auto.on ? "ASSISTANT_AUTO_ON" : "ASSISTANT_AUTO_OFF")} accessibleName={t("ASSISTANT_AUTO_TOGGLE")}
-      onClick={() => {
-        const on = !auto.on;
-        qc.setQueryData(orpc.assistant.status.queryKey(), (d: typeof status.data) => (d ? { ...d, autoWrite: { ...d.autoWrite, on } } : d));
-        void client.views.setState({ key: AUTO_WRITE_KEY, value: on ? true : null })
-          .finally(() => void qc.invalidateQueries({ queryKey: orpc.assistant.status.key() }));
-      }}>
-    </ToggleButton>
-  ) : null;
   // The composer: Joule's colours, the files above it. Enter sends, Shift+Enter breaks the line: a pasted
   // email keeps its lines.
   const composer = (
@@ -620,7 +603,7 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
       <Composer inputRef={input} value={text} onInput={setText} onSend={() => send(text)} disabled={disabled} readonly={busy}
         placeholder={t(kind === "report" ? "REPORT_PLACEHOLDER" : "ASSISTANT_PLACEHOLDER")}
         look={{ background: "var(--cf-a-page)", border: "var(--cf-a-accent)", focus: "var(--cf-a-focus)", hoverShadow: "var(--cf-a-hover-shadow)" }}
-        leading={<>{attach}{autoToggle}</>}
+        leading={attach}
         trailing={<>
           {text ? <Button design="Transparent" icon="decline" tooltip={t("ASSISTANT_CLEAR")} accessibleName={t("ASSISTANT_CLEAR")}
             onClick={() => { setText(""); input.current?.focus(); }} /> : null}

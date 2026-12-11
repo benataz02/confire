@@ -333,12 +333,9 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       },
     });
 
-    test("b1_write: nothing posts on a decline, even with auto mode on; an accept posts exactly the proposal", async () => {
+    test("b1_write: nothing posts on a decline; an accept posts exactly the proposal", async () => {
       agent.store.Orders = [order()];
       const w = await world();
-      // Auto mode fully on: over MCP it still asks.
-      await db.update(assistantSettings).set({ assistant: true, b1AutoWrite: true }).where(eq(assistantSettings.tenantId, w.tenantId));
-      await call(router.views.setState, { key: "assistant:autoWrite", value: true }, { context: { headers: tenantHeaders(w.slug, w.u.cookie) } });
       const write = tool("b1_write");
       const input = { entity: "Orders", key: 5, data: { Comments: "new" } };
 

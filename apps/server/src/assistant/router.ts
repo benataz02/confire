@@ -12,7 +12,6 @@ import {
   appendMessages, blankThread, deleteThread, dehydrate, lastDrop, linkProject, listThreads, ownThread, setThread,
   threadFor, withThread, type Thread, withoutContext,
 } from "./threads.ts";
-import { userAutoWrite, workspaceAutoWrite } from "./auto.ts";
 import { assistantOn, limitOf, monthUsage, offReason, rateLimit, usageReport } from "./usage.ts";
 import { actions, ActionsZ, mcpReport } from "./actions.ts";
 import { t as text } from "../platform/i18n/index.ts";
@@ -81,9 +80,6 @@ export const assistantRouter = {
       reason,
       limitReached: (await monthUsage(context.tenantId)).cost >= (await limitOf(context.tenantId)),
       isAdminHint: isAdmin(context.role),
-      /** auto mode (b1-tools spec §5.3): whether the workspace allows it (the chat box draws the
-       *  toggle only then), and this user's own switch */
-      autoWrite: { allowed: await workspaceAutoWrite(context.tenantId), on: await userAutoWrite(context.tenantId, context.userId) },
     };
   }),
 
@@ -165,25 +161,23 @@ export const assistantRouter = {
   /** The switches, whether this server can call Claude at all (an API key is set), and the MCP
    *  connector address the External AI switch opens (spec §4.10). */
   settings: adminProcedure.handler(async ({ context }) => ({
-    assistant: await assistantOn(context.tenantId), b1AutoWrite: await workspaceAutoWrite(context.tenantId),
+    assistant: await assistantOn(context.tenantId),
     mcp: await mcpOn(context.tenantId), mcpUrl, available: available(),
   })),
 
-  /** `b1AutoWrite` off stops auto mode at once for everyone: every write is read for it. */
   saveSettings: adminProcedure
     .input(z.object({
-      assistant: z.boolean(), b1AutoWrite: z.boolean().optional(), mcp: z.boolean().optional(),
+      assistant: z.boolean(), mcp: z.boolean().optional(),
     }))
     .handler(async ({ input, context }) => {
       const set = {
         assistant: input.assistant,
-        ...(input.b1AutoWrite !== undefined ? { b1AutoWrite: input.b1AutoWrite } : {}),
         ...(input.mcp !== undefined ? { mcp: input.mcp } : {}),
       };
       await db.insert(assistantSettings).values({ tenantId: context.tenantId, ...set })
         .onConflictDoUpdate({ target: assistantSettings.tenantId, set: { ...set, updatedAt: new Date() } });
       return {
-        assistant: input.assistant, b1AutoWrite: await workspaceAutoWrite(context.tenantId),
+        assistant: input.assistant,
         mcp: await mcpOn(context.tenantId), mcpUrl, available: available(),
       };
     }),

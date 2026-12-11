@@ -337,6 +337,13 @@
       "when": 1797001558486,
       "tag": "0047_small_makkari",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797018465422,
+      "tag": "0048_high_romulus",
+      "breakpoints": true
     }
   ]
 }

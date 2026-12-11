@@ -81,7 +81,6 @@ test("no runtime import cycle spans two server folders", () => {
 const TWO_WAY = [
   "access <-> entities",
   "access <-> orpc",
-  "assistant <-> entities",
   "assistant <-> reports",
   "billing <-> sap",
   "configurator <-> masterdata",

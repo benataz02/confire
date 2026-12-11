@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, assistantSettings, configModel, configuration } from "@confire/db";
+import { db, configModel, configuration } from "@confire/db";
 import { requireAdmin } from "../orpc/base.ts";
 import { CHAT_TOOLS, GENERAL, pageFor, SKILL_TOOLS, SYSTEM, systemFor } from "./pages.ts";
 import { SKILL_LIST, SKILLS, skillsFor } from "./skills.ts";
@@ -12,8 +12,6 @@ import { ASSISTANT_MODEL } from "./model.ts";
 import { CARD_FIELDS, chatTools, leanSchema, LIST_CAP, mcpTools, missingSources, procedureOf, skillTools, withoutVisuals, type ToolCtx } from "./tools.ts";
 import { newThread, ownThread } from "./threads.ts";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
-import { readsClientContent } from "./auto.ts";
-import { PIPELINE_INPUT } from "../../test/fixtures/pipeline-report.ts";
 import { router } from "../orpc/router.ts";
 import { call, makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
@@ -278,18 +276,16 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
   describe("post_quotation", () => {
     const QUOTES = { name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"], fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }] } as never;
     const ITEM = { ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 };
-    async function posting(auto: boolean) {
+    async function posting() {
       const w = await world();
       await connectTenant(w.tenantId, agent);
       await seedCache(w.tenantId, "schema", "Quotations", QUOTES);
-      await db.insert(assistantSettings).values({ tenantId: w.tenantId, assistant: true, b1AutoWrite: auto });
-      await call(router.views.setState, { key: "assistant:autoWrite", value: auto }, { context: { headers: w.ctx.headers } });
       const created = () => agent.calls.filter((c) => c.route === "/create" && c.body.entitySet === "Quotations").length;
       return { ...w, created };
     }
 
     test("a proposal the user posts with a click: the customer, the lines priced, the commandId the click posts with", async () => {
-      const w = await posting(false);
+      const w = await posting();
       await db.update(configuration).set({ entries: { material: "steel" }, batches: [100] }).where(eq(configuration.id, w.id));
       await call(router.configs.get, { id: w.id }, { context: { headers: w.ctx.headers } }); // calculates
       const lines = [ITEM, { ItemCode: "CFG", Quantity: 1, U_CF_Config: w.id }];
@@ -311,24 +307,5 @@ describe.skipIf(!process.env.DATABASE_URL)("through the builders", () => {
       const none = await w.tool("post_quotation")({ header: {}, lines: [ITEM] });
       expect([none.posted, none.proposal, none.note]).toEqual([false, undefined, expect.stringContaining("no customer")]);
     });
-
-    test("auto mode posts at once, and never a portal customer's request", async () => {
-      const w = await posting(true);
-      const out = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines: [ITEM] });
-      expect(out.written).toMatchObject({ docEntry: expect.any(Number) });
-      const theirs = await makeRequest(w.tenantId, { cardCode: "C1", lines: [ITEM] });
-      const before = w.created();
-      const p = await w.tool("post_quotation")({ header: { CardCode: "C1" }, lines: [ITEM], requestId: theirs.id });
-      expect(p.proposal).toMatchObject({ requestId: theirs.id });
-      expect(w.created()).toBe(before);
-    });
   });
-});
-
-test("a report over Confire's configurations reads client content; one over SAP alone does not", async () => {
-  expect(await readsClientContent("t", "requests_rows", {})).toBe(true);
-  const confire = { ...PIPELINE_INPUT, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } } };
-  expect(await readsClientContent("t", "report_set", { definition: confire })).toBe(true);
-  expect(await readsClientContent("t", "report_set", { definition: PIPELINE_INPUT })).toBe(false);
-  expect(await readsClientContent("t", "report_set", { definition: null })).toBe(false);
 });

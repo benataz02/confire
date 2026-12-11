@@ -239,14 +239,6 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     expect((await w.stored()).messages.map((m) => m.role)).toEqual(["user"]);
   });
 
-  test("a run that reads what clients wrote (the requests list) marks its messages: auto mode stays off in that chat", async () => {
-    const w = await world();
-    w.fake.setResponses([{ toolCalls: [{ name: "requests_rows", input: { query: { select: [], filter: [], orderby: [] } } }] }, { text: "One request." }]);
-    await (await w.post({ text: "Any new quotations?" })).text();
-    const t = await w.stored();
-    expect(t.messages.filter((m) => m.role === "assistant").every((m) => (m.metadata as { clientContent?: boolean } | undefined)?.clientContent)).toBe(true);
-  });
-
   test("the lease is its holder's: renewed and released by it alone", async () => {
     const w = await world();
     const a = await takeLease(w.thread.id);

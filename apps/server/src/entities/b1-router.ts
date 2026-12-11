@@ -14,7 +14,6 @@ import {
   type CopyInput, type Posted, type Prepared, type WriteCtx,
 } from "./entity-write.ts";
 import { flowsFrom } from "./doc-copy.ts";
-import { autoWrite } from "../assistant/auto.ts";
 import { t } from "../platform/i18n/index.ts";
 import { assertSap } from "../access/sap-access.ts";
 import { sidesOf } from "../lifecycle/lifecycle.ts";
@@ -26,8 +25,7 @@ import { sidesOf } from "../lifecycle/lifecycle.ts";
 //
 // Reads go over every entity set the Service Layer exposes that the user may read (sap-access.ts):
 // find leaves the others out, schema and read refuse them. Writes go to every set the user may write, with
-// every field of its schema — the `schema` field rule — and answer a proposal unless auto mode is on
-// (assistant/auto.ts).
+// every field of its schema — the `schema` field rule — and answer a proposal the user posts (b1.post).
 
 const MAX_FOUND = 30;
 
@@ -184,12 +182,6 @@ function written(p: Posted) {
   };
 }
 
-type Ctx = { tenantId: string; userId: string; assistantThreadId?: string; assistantClientContent?: boolean; mcpUserId?: string };
-
-/** Post it, or answer it as a proposal: auto mode decides (§5.3). */
-async function postOrPropose(c: Ctx, w: WriteCtx, p: Prepared) {
-  return (await autoWrite(c, { target: p.entity })) ? written(await postWrite(w, p)) : { proposal: proposalOf(p) };
-}
 
 // --- many records (bulk spec 2026-12-02) -----------------------------------------------------------
 
@@ -215,8 +207,8 @@ const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON
 const forbidden = (entity: string) => new ORPCError("FORBIDDEN", { message: t("ENTITY_FORBIDDEN", entity) });
 
 /** Every write through the one write core (its access, field rule and ETag), each record read for its
- *  before → after; records that would not change are left out. Auto mode decides, as for one write. */
-async function proposeMany(context: Ctx, c: WriteCtx, entity: string, writes: ManyWrite[]) {
+ *  before → after; records that would not change are left out. */
+async function proposeMany(c: WriteCtx, entity: string, writes: ManyWrite[]) {
   const fields = Object.keys(writes[0]!.data);
   const seen = new Set<string>();
   const rows: ManyProposal["rows"] = [];
@@ -243,7 +235,7 @@ async function proposeMany(context: Ctx, c: WriteCtx, entity: string, writes: Ma
     op: "updateMany", entity, title: t("B1_TITLE_UPDATE_MANY", String(rows.length), entity, fields.join(", ")), fields, rows,
     ...(unchanged ? { unchanged } : {}),
   };
-  return (await autoWrite(context, { target: entity })) ? postRows(c, proposal) : { proposal };
+  return { proposal };
 }
 
 type FromField = { from: string };
@@ -313,7 +305,7 @@ async function postRows(c: WriteCtx, p: ManyProposal): Promise<ManyPosted> {
   return { written: { entity: p.entity, count }, failed };
 }
 
-const WRITE_NOTE = "Unless auto mode is on, this writes nothing: it answers a `proposal` that the user posts or discards with a click. In Confire's chat your turn ends on that answer, so say in one short sentence what you propose before you call it. Never say a record was written unless the answer has `written`.";
+const WRITE_NOTE = "This writes nothing: it answers a `proposal` that the user posts or discards with a click. In Confire's chat your turn ends on that answer, so say in one short sentence what you propose before you call it. Never say a record was written unless the answer has `written`.";
 
 export const b1Router = {
   find: userProcedure
@@ -496,16 +488,16 @@ export const b1Router = {
         const p = await prepareWrite(c, "schema", input.key === undefined
           ? { op: "create", entity: input.entity, data: input.data! }
           : { op: "update", entity: input.entity, key: input.key, etag: input.etag, data: input.data! }, { readBefore: true });
-        return postOrPropose(context, c, p);
+        return { proposal: proposalOf(p) };
       }
       // Before any SAP read, so a member without Write sees no before-image.
       if (!canWrite(c.access, input.entity)) throw forbidden(input.entity);
-      if (rule) return proposeMany(context, c, input.entity, await ruleWrites(c, input.entity, input.where!, input.set!));
+      if (rule) return proposeMany(c, input.entity, await ruleWrites(c, input.entity, input.where!, input.set!));
       const writes = input.writes! as ManyWrite[];
       const shape = (d: Record<string, unknown>) => Object.keys(d).sort().join(",");
       if (!shape(writes[0]!.data) || writes.some((w) => shape(w.data) !== shape(writes[0]!.data)))
         throw new ORPCError("BAD_REQUEST", { message: t("B1_MANY_SAME_FIELDS") });
-      return proposeMany(context, c, input.entity, writes);
+      return proposeMany(c, input.entity, writes);
     }),
 
   copy: userProcedure
@@ -516,7 +508,7 @@ export const b1Router = {
     .input(CopyInputZ)
     .handler(async ({ input, context }) => {
       const c = await ctxOf(context);
-      return postOrPropose(context, c, await prepareWrite(c, "schema", { op: "copy", input }));
+      return { proposal: proposalOf(await prepareWrite(c, "schema", { op: "copy", input })) };
     }),
 
   /** The user's accept of a bulk proposal from b1.write (the card's Post all, MCP's elicitation): like `post`,

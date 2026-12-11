@@ -14,7 +14,6 @@ import { effectiveLicense } from "@confire/db/license";
 import { configVisible } from "../configurator/config-project.ts";
 import { errorStatus } from "../platform/serve.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
-import { chatHasClientContent, readsClientContent } from "./auto.ts";
 import { modelBlock } from "./extract.ts";
 import { CHAT_EFFORT, modelOptions, textAdapter } from "./model.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, LANGUAGES, pageFor, REPORT, systemFor } from "./pages.ts";
@@ -23,7 +22,7 @@ import {
   appendMessages, dehydrate, hydrate, ownThread, releaseLease, renewLease, takeLease,
 } from "./threads.ts";
 import { fileParts, FileRefZ, unlabeled, type FileRef } from "./files.ts";
-import { ASK_USER, chatTools, SAP_WRITES, skillTools, type Taint } from "./tools.ts";
+import { ASK_USER, chatTools, SAP_WRITES, skillTools } from "./tools.ts";
 import { ModelPropZ, type PageModel } from "./model-tools.ts";
 import { assertAssistant, budget, meter, rateLimit, REFUSAL_STATUS, type Meter } from "./usage.ts";
 import { actionLog } from "./actions.ts";
@@ -108,8 +107,7 @@ export const untilAsked: AgentLoopStrategy = (s) => {
  * How many of a run's messages make a history that can be stored as it is: the whole run once it
  * finished; else up to the last step whose every tool call has its result (just the user's turn when
  * none has). A run cut short — an API error, a disconnect, the budget — thus keeps every tool that
- * ran: a configuration it created, a value it wrote, a record auto mode posted to SAP (which a retry
- * would otherwise post twice). A half-streamed answer after them is dropped.
+ * ran: a configuration it created, a value it wrote. A half-streamed answer after them is dropped.
  */
 export function completeUpTo(msgs: ModelMessage[]): number {
   let cut = msgs.length ? 1 : 0;
@@ -203,7 +201,6 @@ export function assistantRoutes(): Hono {
     let hydrated: ModelMessage[];
     let files: ContentPart[] = [];
     let block: string | null = null;
-    const taint: Taint = { client: false };
     try {
       const fence = { threadId: thread.id, ...(thread.configId ? { configId: thread.configId } : {}) };
       hydrated = await hydrate(tenantId, thread.messages, fence);
@@ -212,7 +209,6 @@ export function assistantRoutes(): Hono {
       const refs = (props.refs ?? []) as FileRef[];
       files = refs.length ? await fileParts(tenantId, refs, fence) : [];
       if (files.length !== refs.length * 2) throw new ORPCError("BAD_REQUEST", { message: t("ASSISTANT_FILE_GONE") });
-      taint.client = await chatHasClientContent(tenantId, userId, thread.id);
       if (thread.configId) {
         const where = configVisible(tenantId, thread.configId);
         const { live, view } = await configView(tenantId, where).catch(() => ({ live: null, view: null }));
@@ -238,7 +234,7 @@ export function assistantRoutes(): Hono {
     const title = (text || (props.refs ?? []).map((r) => r.name).join(", ")).slice(0, 80);
 
     const m: Meter = { tenantId, userId, threadId: thread.id, configId: thread.configId, kind: "chat" };
-    const tools = chatTools({ headers, tenantId, userId, thread, meter: m, taint, ...(props.model ? { model: props.model as PageModel } : {}) });
+    const tools = chatTools({ headers, tenantId, userId, thread, meter: m, ...(props.model ? { model: props.model as PageModel } : {}) });
     const skills = skillsFor(configurator);
     // The model block joins a thread where it first appears (the adapter's system-prompt channel).
     const systemPrompts = [{ content: systemFor(configurator), metadata: CACHE }, ...(block ? [{ content: block, metadata: CACHE }] : [])];
@@ -249,12 +245,10 @@ export function assistantRoutes(): Hono {
     let stored = 0;
     let chain: Promise<void> = Promise.resolve();
     const runMessages = (ctx: { messages: ReadonlyArray<ModelMessage> }) => [user, ...ctx.messages.slice(hydrated.length + 1)];
-    const mark = (msg: ModelMessage): ModelMessage =>
-      msg.role === "assistant" && taint.client ? { ...msg, metadata: { ...msg.metadata, clientContent: true } } : msg;
     const store = (msgs: ModelMessage[], upTo: number) => {
       chain = chain.then(async () => {
         if (upTo <= stored) return;
-        const add = msgs.slice(stored, upTo).filter((x) => !empty(x)).map((x) => dehydrate(mark(x)));
+        const add = msgs.slice(stored, upTo).filter((x) => !empty(x)).map(dehydrate);
         stored = upTo;
         if (add.length) await appendMessages(thread.id, add, title);
       }).catch((e) => { Sentry.captureException(e); });
@@ -277,15 +271,6 @@ export function assistantRoutes(): Hono {
       onFinish: (ctx) => { const msgs = runMessages(ctx); return end(msgs, msgs.length); },
       onError: (ctx) => { const msgs = runMessages(ctx); return end(msgs, Math.max(completeUpTo(msgs), 1)); },
       onAbort: (ctx) => { const msgs = runMessages(ctx); return end(msgs, Math.max(completeUpTo(msgs), 1)); },
-    };
-
-    // Auto mode's client-content exception, for this run: a tool that reads what a client wrote taints
-    // it before it runs, so a SAP write later in the same step is already a proposal (auto.ts).
-    const guard: ChatMiddleware = {
-      name: "client-content",
-      onGuardToolCall: async (_ctx, call) => {
-        if (!taint.client && (await readsClientContent(tenantId, call.toolName, call.args))) taint.client = true;
-      },
     };
 
     // A declined answer (`stop_reason: "refusal"`) ends the run with no text: the panel says so.
@@ -316,7 +301,7 @@ export function assistantRoutes(): Hono {
       // Thinking summarized, so the panel can show it (and Sonnet 5.5's notes between tool calls).
       reasoning: { level: CHAT_EFFORT, summary: true },
       promptCache: "short",
-      middleware: [skills.middleware, skillTools(tools), meter(m), actionLog(m), budget(tenantId), guard, refusals, saver],
+      middleware: [skills.middleware, skillTools(tools), meter(m), actionLog(m), budget(tenantId), refusals, saver],
       abortController,
     });
     return toServerSentEventsResponse(stream, { abortController });

@@ -1,0 +1,1 @@
+ALTER TABLE "assistant_settings" DROP COLUMN "b1_auto_write";

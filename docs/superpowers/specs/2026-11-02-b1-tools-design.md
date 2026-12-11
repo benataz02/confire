@@ -188,6 +188,9 @@ quotations do) to the curated tables if that shows up.
 
 ### 5.3 Auto mode
 
+> **Superseded** by `2026-12-11-no-quotation-table-design.md` (2026-12-11): auto mode is removed; every SAP
+> write by the assistant is a proposal the user posts.
+
 Two switches, both required, read on every `b1.write`/`b1.copy`:
 
 - **Workspace (admin):** `assistant_settings.b1AutoWrite` boolean, default false, in Settings →
