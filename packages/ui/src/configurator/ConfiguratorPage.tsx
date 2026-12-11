@@ -64,7 +64,8 @@ export function ConfiguratorPage({
     started.current = true;
     editor.start(version);
   }, [canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = () => void editor.save().then(() => {
+  const save = () => void editor.save().then((saved) => {
+    if (!saved) return;
     toast(t("UI_CONFIG_SAVED"));
     onBack?.();
   }, (e: Error) => void errorBox({ title: t("UI_SAVE_FAILED"), message: e.message }));
@@ -104,7 +105,8 @@ export function ConfiguratorPage({
         <Bar design="FloatingFooter" className={editor.editing ? undefined : "confire-footer-out"}
           onAnimationEnd={(e) => { if (e.animationName === "confire-footer-out") setFooterUp(false); }}
           endContent={<>
-            <Button design="Emphasized" disabled={queue.busy || editor.saving} onClick={save}>{t("UI_SAVE")}</Button>
+            {/* Enabled while a preview is out (they are quick: disabling it flickered); Save waits for it. */}
+            <Button design="Emphasized" disabled={editor.saving} onClick={save}>{t("UI_SAVE")}</Button>
             <Button disabled={editor.saving} onClick={cancel}>{t("UI_CANCEL")}</Button>
           </>} />
       ) : undefined}>

@@ -97,6 +97,9 @@ export function usePatchQueue<A>(send: (op: QueueOp) => Promise<A>, on: { answer
   const [error, setError] = useState<{ refused: boolean; error: Error } | null>(null);
   const latest = useRef({ send, on });
   latest.current = { send, on };
+  // `settle`'s callers: woken with whether everything entered reached the server.
+  const waiters = useRef<((stored: boolean) => void)[]>([]);
+  const wake = (stored: boolean) => { for (const w of waiters.current.splice(0)) w(stored); };
 
   const pump = () => {
     const s = st.current;
@@ -112,6 +115,7 @@ export function usePatchQueue<A>(send: (op: QueueOp) => Promise<A>, on: { answer
         latest.current.on.answer(a);
         render();
         pump();
+        if (!s.flight) wake(true);
       },
       (e: unknown) => {
         s.flight = null;
@@ -127,6 +131,7 @@ export function usePatchQueue<A>(send: (op: QueueOp) => Promise<A>, on: { answer
           setError({ refused: false, error: err });
         }
         render();
+        wake(false);
       },
     );
   };
@@ -148,6 +153,8 @@ export function usePatchQueue<A>(send: (op: QueueOp) => Promise<A>, on: { answer
       render();
     },
     retry: () => { setError(null); pump(); },
+    /** Resolves once nothing is out: true when all the user entered was answered, false on a failure or refusal. */
+    settle: () => s.flight ? new Promise<boolean>((r) => waiters.current.push(r)) : Promise.resolve(!s.patch && !s.select),
     /** what the user entered and the server has not answered yet, as one patch */
     pending,
     /** the picks on their way, or null */
@@ -236,15 +243,20 @@ export function useConfigEdit<A>(o: {
       end();
       return true;
     },
-    /** Rejects with the server's refusal (a write since the edit began is CONFLICT); the edit stays. */
+    /**
+     * Waits for the preview in flight, then stores what it answered. Resolves whether it saved: not when an edit
+     * failed or was refused on the way (the page shows why). Rejects with the server's refusal (a write since the
+     * edit began is CONFLICT); the edit stays.
+     */
     save: async () => {
-      const cur = ed.current;
-      if (!cur || queue.busy) return;
       setSaving(true);
       try {
+        const cur = (await queue.settle()) ? ed.current : null;
+        if (!cur) return false;
         const a = await latest.current.save(cur.version, cur.now);
         end();
         latest.current.saved(a);
+        return true;
       } finally {
         setSaving(false);
       }

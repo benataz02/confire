@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BusyIndicator, MessageStrip, ObjectPageSection, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, Text, ToolbarItem,
+  BusyIndicator, MessageStrip, ObjectPageSection, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, Text,
 } from "@ui5/webcomponents-react";
 import type { PortalPrice } from "@confire/db/schema";
 import { configuratorSections } from "@confire/ui/configurator/ConfiguratorForm.tsx";
@@ -87,8 +87,7 @@ export function BlockPage({ id, back }: { id: string; back: Crumb & { onPress: (
     <ConfiguratorPage name={pending?.name ?? p.block.name} product={{ name: p.model.name }}
       crumbs={[{ text: t("PORTAL_REQUESTS"), to: "/Requests" }, back]} editor={editor}
       version={new Date(q.data!.block.updatedAt).toISOString()} canEdit={canEdit} onBack={back.onPress}
-      messages={messages} refused={refused} lineCount={p.lineCount} batches={batches}
-      tools={queue.sending ? <ToolbarItem><BusyIndicator active delay={0} size="S" /></ToolbarItem> : null}>
+      messages={messages} refused={refused} lineCount={p.lineCount} batches={batches}>
       {[
         ...configuratorSections({
           model: p.model.definition, form, tables: p.lookups.tables,

@@ -172,7 +172,15 @@ function QuotationForm({ v, isNew, me, rights, t, form, config }: {
       return fresh ? rowOf(fresh) : undefined;
     },
     onLeave: () => navigate({ to: list }),
+    // A new request lives on the list's path (`/Requests#create`): the same form with or without its configurator
+    // over it, its key in the URL says so (below), its pathname cannot. As staff's QuotationCreate.
+    ...(isNew ? { sameRecord: (c, n) => c.pathname === n.pathname && n.search.form === formKey } : {}),
   });
+  // A new request's URL names its form's key from the start, so the configurator's way back (Back, to this entry)
+  // lands on it and the leave guard sees the same form. Replaced, ignoring the guard: nothing is left.
+  useEffect(() => {
+    if (isNew && !form) void navigate({ to: "/$slug/Requests", hash: "create", search: { form: formKey }, replace: true, ignoreBlocker: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = record.formData.lines as Row[];
   // --- the actions ----------------------------------------------------------------------------------------
   const done = (msg: string) => () => { void invalidate(); toast(msg); };
