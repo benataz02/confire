@@ -113,6 +113,15 @@ function AgentBlocks() {
     else if (s && wasPending.current) { wasPending.current = false; reset(); }
   }, [s, reset]);
   const none = "—";
+  const service = (ok: boolean, down: "Negative" | "Critical") => (
+    <ObjectStatus state={ok ? "Positive" : down} showDefaultIcon>
+      {i18n.getText(ok ? "ADMIN_AGENT_CONNECTED" : "ADMIN_AGENT_NOT_CONNECTED")}
+    </ObjectStatus>
+  );
+  // What SAP or Beas answered, the row after the service that failed (the shell's popover leaves it here).
+  const error = (e: string | null) => e ? (
+    <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_ERROR")}</Label>}><Text>{e}</Text></FormItem>
+  ) : null;
 
   return (
     <>
@@ -123,16 +132,16 @@ function AgentBlocks() {
           : !s.paired ? <MessageStrip design="Information" hideCloseButton>{i18n.getText("ADMIN_AGENT_NOT_PAIRED")}</MessageStrip>
           : (
             <>
-              <ObjectStatus state={s.connected ? "Positive" : "Negative"} showDefaultIcon>
-                {i18n.getText(s.connected ? "ADMIN_AGENT_CONNECTED" : "ADMIN_AGENT_NOT_CONNECTED")}
-              </ObjectStatus>
-              {s.error ? <MessageStrip design="Negative" hideCloseButton>{s.error}</MessageStrip> : null}
               {s.updateAvailable ? <MessageStrip design="Information" hideCloseButton>{i18n.getText("ADMIN_AGENT_UPDATE", s.latestVersion ?? "")}</MessageStrip> : null}
               <Form layout={FORM_LAYOUT} accessibleMode="Display" itemSpacing="Large">
                 <FormGroup>
-                <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_COMPANY")}</Label>}><Text>{s.companyDb ?? none}</Text></FormItem>
-                <FormItem labelContent={<Label showColon>SAP B1</Label>}><Text>{s.services?.b1 ? "✓" : none}</Text></FormItem>
-                <FormItem labelContent={<Label showColon>Beas</Label>}><Text>{s.services?.beas ? "✓" : none}</Text></FormItem>
+                <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_COMPANY_DB")}</Label>}><Text>{s.companyDb ?? none}</Text></FormItem>
+                <FormItem labelContent={<Label showColon>SAP Business One</Label>}>{service(s.connected, "Negative")}</FormItem>
+                {error(s.error)}
+                <FormItem labelContent={<Label showColon>Beas</Label>}>
+                  {s.connected && s.services?.beas ? service(!s.beasError, "Critical") : <Text>{none}</Text>}
+                </FormItem>
+                {error(s.beasError)}
                 <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_PRINTING")}</Label>}>
                   <Text>{engines || none}</Text>
                 </FormItem>
@@ -143,6 +152,8 @@ function AgentBlocks() {
                         never rewrites a `selected` prop that did not change. */}
                     <SegmentedButton key={`${s.printEngine}|${engine.error ? engine.submittedAt : 0}`}
                       accessibleName={i18n.getText("ADMIN_AGENT_PRINT_ENGINE")} itemsFitContent
+                      // Unsized, the control takes the row and itemsFitContent leaves the rest an empty segment.
+                      style={{ width: "fit-content" }}
                       onSelectionChange={(e) => {
                         const next = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.engine as "gateway" | "crystal" | undefined;
                         if (next && next !== s.printEngine) engine.mutate({ engine: next });

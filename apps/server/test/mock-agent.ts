@@ -91,8 +91,8 @@ export type MockAgent = {
   pldLayouts: Set<string>;
   /** what /health reports as `services.print`: an old agent's entity list, or `{ gateway, crystal }`;
    *  `beas`: whether it serves Beas (its entity sets are `store["beas:<set>"]`, served whole, the filter
-   *  ignored — attribution, not the filter, keeps strangers out) */
-  health: { print: unknown; beas: boolean };
+   *  ignored — attribution, not the filter, keeps strangers out); `beasDown`: served, but Beas' calls fail */
+  health: { print: unknown; beas: boolean; beasDown?: boolean };
   /** the most rows the Service Layer serves a page of an entity list, whatever `maxpagesize` asked */
   limits: { page: number };
   /** routes (`/create`, `/update`) whose next answer is lost: the operation lands, the cloud hears 503 */
@@ -173,7 +173,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
   const limits = { page: Infinity };
   const defaultLayouts: Record<string, string> = {};
   const pldLayouts = new Set<string>();
-  const health: { print: unknown; beas: boolean } = { print: ["Quotations"], beas: false };
+  const health: { print: unknown; beas: boolean; beasDown?: boolean } = { print: ["Quotations"], beas: false };
   const lose = new Set<string>();
   const hooks: MockAgent["hooks"] = {};
   let nextDocEntry = 1;
@@ -199,6 +199,7 @@ export function startMockAgent(store: MockStore = {}): MockAgent {
       if (pathname === "/beas/request") {
         calls.push({ route: `/beas${route}`, body });
         if (!health.beas) return fail(503, null, "Beas is not set up on this agent");
+        if (health.beasDown) return fail(503, null, "Beas did not answer");
         if (route === "/metadata") return Response.json({ status: 200, data: metadata.beas });
         if (route !== "/entity-set") return fail(404, null, `Unknown Beas operation '${route}'`);
         const all = store[`beas:${body.entitySet}`] ?? [];

@@ -201,6 +201,26 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.agentStatus", () => {
     agent.health.beas = false;
   });
 
+  test("Beas down with SAP up: the connection stays green, Beas' error is its own", async () => {
+    const { tenantId, slug } = await makeTenant();
+    await upsertSapConnection(tenantId, { agentUrl: agent.url, secret: "test-agent-secret", companyDb: "SBODEMO" });
+    const admin = await makeUser("admin", tenantId);
+    const ctx = { context: { headers: tenantHeaders(slug, admin.cookie) } };
+    agent.health.beas = true;
+    try {
+      expect(await call(router.sap.agentStatus, undefined, ctx)).toMatchObject({ connected: true, error: null, beasError: null });
+      agent.health.beasDown = true;
+      expect(await call(router.sap.agentStatus, undefined, ctx)).toMatchObject({ connected: true, error: null, beasError: expect.stringContaining("Beas did not answer") });
+      // The shell's read says only that Beas is down, never the error.
+      const health = await call(router.sap.agentHealth, undefined, ctx);
+      expect(health).toMatchObject({ connected: true, beasDown: true });
+      expect(health).not.toHaveProperty("error");
+    } finally {
+      agent.health.beas = false;
+      agent.health.beasDown = false;
+    }
+  });
+
   test("a member cannot switch the engine", async () => {
     const { tenantId, slug } = await makeTenant();
     const member = await makeUser("member", tenantId);

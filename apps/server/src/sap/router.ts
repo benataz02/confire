@@ -82,8 +82,9 @@ export const sapRouter = {
   // The shell's connection indicator, for every staff member: the agent's health without the pairing or
   // print-engine settings. Each read stores the agent's Beas flag too (agentStatus), so `me.beas` follows the agent.
   agentHealth: userProcedure.handler(async ({ context }) => {
-    const { paired, connected, companyDb, lastOkAt, error, services } = await agentStatus(context.tenantId);
-    return { paired, connected, companyDb, lastOkAt, error, services };
+    const { paired, connected, companyDb, lastOkAt, beasError, services } = await agentStatus(context.tenantId);
+    // The errors themselves are Settings' (admins): the shell says only which service is down.
+    return { paired, connected, companyDb, lastOkAt, beasDown: !!beasError, services };
   }),
   // Settings → SAP agent's Printing choice (print spec §5.1). Direct only while the paired agent
   // reports it set up — which an agent too old to know the engine never does — so the order is the

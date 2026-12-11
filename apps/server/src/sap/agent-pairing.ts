@@ -262,7 +262,7 @@ export async function agentStatus(tenantId: string) {
     .limit(1);
   const base = {
     latestVersion: bundledAgentVersion, companyDb: row?.companyDb ?? null,
-    services: null as AgentServices | null, pairingPending: !!pending, printEngine: row?.printEngine ?? "gateway",
+    services: null as AgentServices | null, beasError: null as string | null, pairingPending: !!pending, printEngine: row?.printEngine ?? "gateway",
   };
   if (!row) return { ...base, paired: false, connected: false, updateAvailable: false, lastOkAt: null, error: null };
 
@@ -274,6 +274,12 @@ export async function agentStatus(tenantId: string) {
     await db.update(sapConnection).set({ beas: !!health.services?.beas }).where(eq(sapConnection.tenantId, tenantId));
     if (health.companyDb) await adoptCompany(tenantId, health.companyDb);
     const conn = await tenantConnector(tenantId);
+    // Beas is a service of its own behind the same agent: SAP can answer while Beas does not. One row,
+    // beside the B1 read; its failure is Beas' alone (`beasError`), never the connection's.
+    const beasCheck = health.services?.beas
+      ? conn.beas.readEntitySet("Workorder", { select: ["DocEntry"], orderby: "DocEntry", top: 1, skip: 0 })
+        .then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)))
+      : Promise.resolve(null);
     const { data } = await conn.b1.readEntitySet("CompanyService_GetAdminInfo");
     // Off the status's path: a UDF alters every table of its kind, which can take SAP a while.
     void ensureUdfs(tenantId, conn);
@@ -283,7 +289,7 @@ export async function agentStatus(tenantId: string) {
     await db.update(sapConnection).set({ status: "ok", lastOkAt, lastError: null }).where(eq(sapConnection.tenantId, tenantId));
     return {
       ...base, paired: true, connected: true, companyDb: health.companyDb, services: servicesOf(health),
-      updateAvailable: isNewer(bundledAgentVersion, health.version), lastOkAt, error: null,
+      updateAvailable: isNewer(bundledAgentVersion, health.version), lastOkAt, error: null, beasError: await beasCheck,
     };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
