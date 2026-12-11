@@ -254,9 +254,9 @@ export function ChatView({ thread, route, kind, head, welcome, wide = false, onT
   const stick = useRef(true);
   const latest = useRef(chat.messages);
   latest.current = chat.messages;
-  // The block's quotation's timeline: where the customer's files are.
-  const quotationId = view.data?.project.quotationId;
-  const timeline = useQuery({ ...orpc.quotations.timeline.list.queryOptions({ input: { id: quotationId ?? "" } }), enabled: !!quotationId });
+  // The block's request's timeline: where the customer's files are (a staff configuration has none).
+  const requestId = view.data?.project.requestId;
+  const timeline = useQuery({ ...orpc.requests.timeline.list.queryOptions({ input: { id: requestId ?? "" } }), enabled: !!requestId });
 
   const busy = chat.isLoading || !!pending;
   const empty = !chat.messages.length && !begun;

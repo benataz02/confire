@@ -12,7 +12,7 @@ import { HOME_KEY, type HomeLayout, type PinnedTile } from "@confire/ui/home/hom
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
 import type { ListQuery } from "@confire/ui/types.ts";
-import { meQuery, orpc, useCurrency, useIsAdmin } from "../../orpc.ts";
+import { meQuery, orpc, useIsAdmin } from "../../orpc.ts";
 import { canRead } from "@confire/db/sap-access";
 import { hasArea } from "../../roleAreas.ts";
 import { useI18n } from "../../i18n.ts";
@@ -70,7 +70,6 @@ function Home() {
   const qc = useQueryClient();
   const billing = useQuery({ ...orpc.billing.profile.queryOptions(), enabled: isAdmin });
   const billingMissing = isAdmin && billing.data === null;
-  const currency = useCurrency();
   const me = useQuery(meQuery).data;
   const { greeting, today } = useGreeting(me?.user);
   // Quotations need Read on SAP's Quotations (every quotations procedure checks it); a workspace without SAP has none.
@@ -122,19 +121,7 @@ function Home() {
     {
       id: "actions", title: t("HOME_QUICK_ACTIONS"),
       tiles: [
-        // The caller's own quotations: their sales employee's (`mine`), each tile its list filtered.
-        ...(quotations ? [
-          { title: t("QUOTATION_NEW"), icon: "add", to: "/Quotations", hash: "create" },
-          { title: t("HOME_AWAITING"), subtitle: t("HOME_AWAITING_SUB"), icon: "pending", value: o?.awaitingCustomer, to: "/Quotations", search: { Step: "quoted", mine: "yes" } },
-          { title: t("HOME_ACCEPTED"), subtitle: t("HOME_ACCEPTED_SUB"), icon: "accept", value: o?.accepted, state: flag(o?.accepted, "Critical"), to: "/Quotations", search: { Step: "accepted", mine: "yes" } },
-        ] : []),
-        // A figure, not a link: the report tiles' compact money ("€12.3K"), on a 2×1 — a square's
-        // number has no room for "123,5 mil €" beside the icon.
-        {
-          id: "myQuoted", title: t("HOME_MY_QUOTED"), icon: "sales-document", wide: true,
-          subtitle: o && t(o.myQuoted === 1 ? "HOME_QUOTATIONS_ONE" : "HOME_QUOTATIONS_MANY", String(o.myQuoted)),
-          value: o && formatValue(o.myQuotedValue, "money", currency ?? null),
-        },
+        ...(quotations ? [{ title: t("QUOTATION_NEW"), icon: "add", to: "/Quotations", hash: "create" }] : []),
       ],
     },
     {
@@ -148,7 +135,7 @@ function Home() {
       id: "reports", title: t("HOME_REPORTS"),
       tiles: [
         // The 11rem square holds the title and the figure; a money figure ("450,1 mil €") gets the
-        // wide tile, as My quoted value does. The report's subtitle stays on its page.
+        // wide tile. The report's subtitle stays on its page.
         ...(reports ?? []).map((r): TileProps => ({
           title: r.title || t("REPORT_UNTITLED"), icon: "business-objects-experience", wide: r.format === "money",
           value: r.value === null ? undefined : formatValue(r.value, r.format, r.currency),
@@ -159,11 +146,15 @@ function Home() {
     {
       id: "portal", title: t("NAV_PORTAL"),
       tiles: [
-        // Requests customers sent, waiting on staff: the caller's sales employee's, and everyone's.
+        // Customers' requests, each tile the list on its status: sent and waiting on staff (the caller's sales
+        // employee's, and everyone's); the caller's quoted and awaiting the customer; the caller's accepted, to copy to
+        // an order.
         ...(quotations && pageAllowed("/Requests", me?.license) ? [
           { title: t("HOME_MY_REQUESTS"), subtitle: t("HOME_MY_REQUESTS_SUB"), icon: "inbox", value: o?.myRequests, state: flag(o?.myRequests, "Critical"),
             to: "/Requests", search: { Status: "submitted", mine: "yes" } },
           { title: t("NAV_REQUESTS"), subtitle: t("HOME_NEW_FROM_PORTAL"), icon: "inbox", value: o?.requests, to: "/Requests", search: { Status: "submitted" } },
+          { title: t("HOME_AWAITING"), subtitle: t("HOME_AWAITING_SUB"), icon: "pending", value: o?.awaitingCustomer, to: "/Requests", search: { Status: "quoted", mine: "yes" } },
+          { title: t("HOME_ACCEPTED"), subtitle: t("HOME_ACCEPTED_SUB"), icon: "accept", value: o?.accepted, state: flag(o?.accepted, "Critical"), to: "/Requests", search: { Status: "accepted", mine: "yes" } },
         ] : []),
         ...(hasArea(me?.role, "invitations") ? [
           { title: t("NAV_INVITATIONS"), subtitle: t("HOME_OPEN"), icon: "paper-plane", value: o?.openInvitations, to: "/portal/invitations", search: { state: "pending" } },

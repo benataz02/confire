@@ -15,8 +15,8 @@ const refreshedBy = (proc: { mutationOptions(): object }) => {
   return seen.sort();
 };
 
-test("an SAP write made here refreshes the lists, the record walk, the board's SAP walk and the documents at once", () => {
-  const all = ["entities.neighbor", "entities.rows", "quotations.sync", "quotations.timeline.documents"];
+test("an SAP write made here refreshes the lists, the record walk, a quotation's documents and the requests at once", () => {
+  const all = ["entities.neighbor", "entities.rows", "quotations.documents", "requests"];
   const o = orpc as never as Record<string, Record<string, { mutationOptions(): object }>>;
   expect(refreshedBy(o.quotations!.post!)).toEqual(all);
   expect(refreshedBy(o.b1!.post!)).toEqual(all);

@@ -77,7 +77,7 @@ export function QuotationCreate({ feature: base, search }: { feature: EntityFeat
     staleTime: Infinity, gcTime: Infinity, refetchOnWindowFocus: false, retry: false,
   });
   const meta = useFieldConstraints("Quotations");
-  const feature = useMemo(() => quotationsFeature(text, (k) => ui.getText(k)), [i18n, ui]); // eslint-disable-line react-hooks/exhaustive-deps
+  const feature = useMemo(() => quotationsFeature(text), [i18n]); // eslint-disable-line react-hooks/exhaustive-deps
   const constraints = useCodeNames(feature, meta.data);
 
   const seed = useMemo<Row | undefined>(() => {

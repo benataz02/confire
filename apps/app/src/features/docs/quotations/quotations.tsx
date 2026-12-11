@@ -1,20 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lifecycleOf, stepState } from "@confire/db/lifecycle";
+import { lifecycleOf } from "@confire/db/lifecycle";
 import { QuotationTimeline, TimelineComposer } from "@confire/ui/timeline/QuotationTimeline.tsx";
-import { stepLabel } from "@confire/ui/timeline/stepView.ts";
 import { errorBox } from "@confire/ui/feedback/confirm.ts";
 import { uploadFile } from "@confire/ui/files.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
-import type { EntityFeature, FormContext, ListColumn, Section } from "@confire/ui/types.ts";
+import type { EntityFeature, FormContext, Section } from "@confire/ui/types.ts";
 import { orpc, useCurrency } from "../../../orpc.ts";
-import { documentFeature, MINE_FILTER } from "../documents.tsx";
+import { documentFeature } from "../documents.tsx";
 import { localizeFeature, type AdminText } from "../localize.ts";
 
 // The Quotations feature, declared (configure-lines spec §5.2, §5.3) as documents.tsx declares SAP's: the Sales
-// Quotations document feature with Confire's columns on its list (the step, from the portal), whose views stay
-// `b1:Quotations`'s — and the create form's sections (QuotationCreate.tsx): SAP's general and lines, whose grid gets
-// Configure, and the timeline, a customer's request's only. A posted quotation is SAP's: documents.tsx's own page
-// (Print, Copy to, Duplicate, Close).
+// Quotations document feature — SAP's alone, its views `b1:Quotations`'s (no-quotation-table spec §4.5) — and the
+// create form's sections (QuotationCreate.tsx): SAP's general and lines, whose grid gets Configure, and the timeline,
+// a customer's request's only. A posted quotation is SAP's: documents.tsx's own page (Print, Copy to, Duplicate,
+// Close); where a portal customer's order stands is its request's page.
 
 /** Every step a page may show, Beas' too (the server answers which apply). */
 const LC = lifecycleOf({ beas: true });
@@ -43,14 +42,8 @@ export function RequestComposer({ id }: { id: string }) {
 
 // --- the feature ------------------------------------------------------------------------------------
 
-export function quotationsFeature(t: AdminText, ui: (key: string) => string): EntityFeature {
+export function quotationsFeature(t: AdminText): EntityFeature {
   const base = documentFeature("Quotations", { label: "Quotations", one: "quotation", icon: "sales-quote" });
-  const yesNo = [{ value: "yes", label: t("ADMIN_YES") }, { value: "no", label: t("ADMIN_NO") }];
-  const confire: ListColumn[] = [
-    // Confire's: a filter on it lists Confire's sides only.
-    { key: "FromPortal", label: t("QUOTATION_COL_FROM_PORTAL"), type: "enum", hidden: true, options: yesNo },
-  ];
-  const at = base.list.columns.findIndex((c) => c.key === "DocumentStatus");
   const sections: Section[] = [
     // A customer's request only: a conversation needs someone there. Its first tab (QuotationCreate).
     { id: "timeline", label: t("QUOTATION_SECTION_TIMELINE"), visible: (r) => typeof r.requestId === "string" },
@@ -58,28 +51,10 @@ export function quotationsFeature(t: AdminText, ui: (key: string) => string): En
   ];
   const f: EntityFeature = {
     ...base,
-    list: {
-      ...base.list,
-      title: "Quotations",
-      columns: [...base.list.columns.slice(0, at), ...confire, ...base.list.columns.slice(at)],
-      filterFields: [
-        ...(base.list.filterFields ?? []).filter((x) => x.key !== MINE_FILTER.key),
-        { key: "FromPortal" }, MINE_FILTER,
-      ],
-    },
+    list: { ...base.list, title: "Quotations" },
     detail: {
       ...base.detail,
-      header: {
-        ...base.detail.header,
-        subtitleFields: ["CardName", "NumAtCard"],
-        facets: [
-          {
-            field: "Step", type: "status", label: t("QUOTATION_COL_STEP"),
-            statusMapping: Object.fromEntries(LC.steps.map((s) => [s.key, { state: stepState(LC, s.key), text: stepLabel(s, ui) }])),
-          },
-          ...(base.detail.header.facets ?? []),
-        ],
-      },
+      header: { ...base.detail.header, subtitleFields: ["CardName", "NumAtCard"] },
       sections,
       templates: { sectionTemplates: { timeline: (ctx) => <Timeline ctx={ctx} /> } },
     },

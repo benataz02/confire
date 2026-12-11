@@ -35,7 +35,7 @@ export function QuotationRecord({ routeKey, form, config }: { routeKey: string; 
   const i18n = useI18n();
   const ui = useUiI18n();
   const text = (k: string, ...a: Array<string | number>) => i18n.getText(k, ...a);
-  const feature = useMemo(() => quotationsFeature(text, (k) => ui.getText(k)), [i18n, ui]); // eslint-disable-line react-hooks/exhaustive-deps
+  const feature = useMemo(() => quotationsFeature(text), [i18n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Read as the record opens (a reload): the URL's `form` comes and goes with the configurator over the form.
   const stored = useMemo(() => {
     const r = str(form) ? loadForm(str(form)!) : null;

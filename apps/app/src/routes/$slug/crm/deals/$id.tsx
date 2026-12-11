@@ -163,10 +163,11 @@ function DealPage({ d }: { d: Detail }) {
 
 type Write<I> = { mutate: (input: I) => void; isPending: boolean };
 
-/** The quotations made for this deal, their steps and documents; New quotation (SAP's create form for the deal's
- *  company, linked to the deal as it posts) and Link existing. Unlink's refusal is the page's message. */
+/** The SAP quotations made for this deal, read live, where a portal request posted as one stands, and their
+ *  documents; New quotation (SAP's create form for the deal's company, linked to the deal as it posts) and Link
+ *  existing. Unlink's refusal is the page's message. */
 function DealQuotations({ d, unlink }: {
-  d: Detail; unlink: Write<{ id: string; quotationId: string }>;
+  d: Detail; unlink: Write<{ id: string; docEntry: number }>;
 }) {
   const t = useT();
   const navigate = useNavigate({ from: "/$slug" });
@@ -176,19 +177,19 @@ function DealQuotations({ d, unlink }: {
     <div className="confire-crm-people">
       {d.quotations.length === 0 ? <Text className="confire-crm-muted">{t("CRM_NO_QUOTATIONS")}</Text> : null}
       {d.quotations.map((c) => (
-        <article key={c.id} className="confire-crm-person">
+        <article key={c.docEntry} className="confire-crm-person">
           <header>
             <div>
               <Link onClick={() => void navigate(quotationLink(c))}>
-                {quotationName(t, { DocNum: c.docNum })}
+                {quotationName(t, { DocNum: c.docNum ?? c.docEntry })}
               </Link>
               <Text className="confire-crm-muted">{c.cardName}</Text>
             </div>
-            <div className="confire-crm-tags"><StepCell step={c.stepView} /></div>
+            <div className="confire-crm-tags"><StepCell step={c.stepView ?? undefined} /></div>
             <Button design="Transparent" icon="disconnected" tooltip={t("CRM_UNLINK")} accessibleName={t("CRM_UNLINK")} disabled={unlink.isPending}
-              onClick={() => unlink.mutate({ id: d.deal.id, quotationId: c.id })} />
+              onClick={() => unlink.mutate({ id: d.deal.id, docEntry: c.docEntry })} />
           </header>
-          {me.data?.sapOptional || c.docEntry === null ? null : <Documents quotationId={c.id} />}
+          {me.data?.sapOptional ? null : <Documents docEntry={c.docEntry} />}
         </article>
       ))}
       <div className="confire-crm-tags">
@@ -203,9 +204,9 @@ function DealQuotations({ d, unlink }: {
 }
 
 /** What SAP and Beas made of a quotation, live — a down agent costs these lines only. */
-function Documents({ quotationId }: { quotationId: string }) {
+function Documents({ docEntry }: { docEntry: number }) {
   const t = useT();
-  const docs = useQuery({ ...orpc.quotations.timeline.documents.queryOptions({ input: { id: quotationId } }), retry: false, staleTime: 60_000 });
+  const docs = useQuery({ ...orpc.quotations.documents.queryOptions({ input: { docEntry } }), retry: false, staleTime: 60_000 });
   if (docs.error) return <Text className="confire-crm-muted">{t("CRM_DOCUMENTS_UNAVAILABLE")}</Text>;
   const quotations = docs.data?.quotations ?? [];
   if (!quotations.length) return null;
@@ -225,25 +226,28 @@ function LinkQuotationDialog({ dealId, onClose }: { dealId: string; onClose: () 
   const t = useT();
   const invalidate = useCrmInvalidate();
   const [search, setSearch] = useState("");
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState<number | null>(null);
   const options = useQuery(orpc.crm.deals.linkable.queryOptions({ input: { search } }));
   const link = useMutation(orpc.crm.deals.link.mutationOptions({ onSuccess: () => { invalidate(); toast(t("CRM_LINKED")); onClose(); } }));
   return (
     <Dialog open headerText={t("CRM_LINK_QUOTATION")} onClose={onClose} style={{ width: "28rem" }}
       footer={
         <div className="confire-crm-dialog-footer">
-          <Button design="Emphasized" disabled={!picked || link.isPending} onClick={() => link.mutate({ id: dealId, quotationId: picked })}>{t("CRM_LINK")}</Button>
+          <Button design="Emphasized" disabled={picked === null || link.isPending} onClick={() => link.mutate({ id: dealId, docEntry: picked! })}>{t("CRM_LINK")}</Button>
           <Button design="Transparent" onClick={onClose}>{t("CRM_CANCEL")}</Button>
         </div>
       }>
       <Form layout="S1 M1 L1 XL1">
         <FormItem labelContent={<Label required>{t("CRM_QUOTATION")}</Label>}>
           <ComboBox filter="None" loading={options.isFetching}
-            value={(() => { const o = options.data?.find((x) => x.id === picked); return o ? quotationName(t, { DocNum: o.docNum }) : search; })()}
-            onInput={(e) => { setSearch(e.target.value); setPicked(""); }}
-            onSelectionChange={(e) => setPicked((e.detail.item as HTMLElement | null)?.dataset.id ?? "")}>
+            value={(() => { const o = options.data?.find((x) => x.docEntry === picked); return o ? quotationName(t, { DocNum: o.docNum ?? o.docEntry }) : search; })()}
+            onInput={(e) => { setSearch(e.target.value); setPicked(null); }}
+            onSelectionChange={(e) => {
+              const v = (e.detail.item as HTMLElement | null)?.dataset.docEntry;
+              setPicked(v ? Number(v) : null);
+            }}>
             {(options.data ?? []).map((o) => (
-              <ComboBoxItem key={o.id} data-id={o.id} text={quotationName(t, { DocNum: o.docNum })} additionalText={o.cardName ?? undefined} />
+              <ComboBoxItem key={o.docEntry} data-doc-entry={o.docEntry} text={quotationName(t, { DocNum: o.docNum ?? o.docEntry })} additionalText={o.cardName ?? undefined} />
             ))}
           </ComboBox>
         </FormItem>

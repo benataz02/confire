@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AnalyticalCardHeader, Button, Card, Link, ObjectStatus, Text } from "@ui5/webcomponents-react";
 import { useCanOpen } from "@confire/ui/shell/EntityLink.tsx";
-import { formatNumber, formatValue } from "@confire/ui/format/format.ts";
+import { formatValue } from "@confire/ui/format/format.ts";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { QuotationTimeline, type TimelineEvent } from "@confire/ui/timeline/QuotationTimeline.tsx";
@@ -279,17 +279,15 @@ function ChangedCard({ input, view, ctx }: { input: Record<string, any>; view: C
 function OverviewCard({ o }: { o: Record<string, number> }) {
   const t = useText();
   const open = useLinks();
-  const currency = useCurrency();
-  const tile = (title: string, value: number | string, link: CardLink | null, state: "None" | "Critical" = "None", scale?: string) => (
-    <Card key={title} header={<AnalyticalCardHeader titleText={title} value={String(value)} scale={scale} state={state}
-      onClick={link ? () => open(link) : undefined} />} />
+  const tile = (title: string, value: number, link: CardLink, state: "None" | "Critical" = "None") => (
+    <Card key={title} header={<AnalyticalCardHeader titleText={title} value={String(value)} state={state}
+      onClick={() => open(link)} />} />
   );
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))", gap: "0.5rem" }} aria-label={t("ASSISTANT_CARD_MONTH")}>
       {tile(t("HOME_MY_REQUESTS"), o.myRequests ?? 0, { to: "/Requests", search: { Status: "submitted", mine: "yes" } }, (o.myRequests ?? 0) > 0 ? "Critical" : "None")}
-      {tile(t("HOME_AWAITING"), o.awaitingCustomer ?? 0, { to: "/Quotations", search: { Step: "quoted", mine: "yes" } })}
-      {tile(t("HOME_ACCEPTED"), o.accepted ?? 0, { to: "/Quotations", search: { Step: "accepted", mine: "yes" } }, (o.accepted ?? 0) > 0 ? "Critical" : "None")}
-      {tile(t("HOME_MY_QUOTED"), formatNumber(o.myQuotedValue ?? 0, "compact"), null, "None", currency)}
+      {tile(t("HOME_AWAITING"), o.awaitingCustomer ?? 0, { to: "/Requests", search: { Status: "quoted", mine: "yes" } })}
+      {tile(t("HOME_ACCEPTED"), o.accepted ?? 0, { to: "/Requests", search: { Status: "accepted", mine: "yes" } }, (o.accepted ?? 0) > 0 ? "Critical" : "None")}
     </div>
   );
 }

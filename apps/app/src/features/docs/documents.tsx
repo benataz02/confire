@@ -1,16 +1,14 @@
 import { Fragment, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import { Label, Menu, MenuItem, MenuSeparator, Text, ToolbarButton, type ToolbarButtonDomRef } from "@ui5/webcomponents-react";
+import { Label, Menu, MenuItem, Text, ToolbarButton, type ToolbarButtonDomRef } from "@ui5/webcomponents-react";
 import { useI18n } from "../../i18n.ts";
 import { orpc, useCurrency } from "../../orpc.ts";
 import { money } from "@confire/ui/format/money.ts";
 import { documentTotals } from "./totals.ts";
 import { toast } from "@confire/ui/feedback/toast.ts";
-import { confirm, errorBox, promptNote } from "@confire/ui/feedback/confirm.ts";
-import { useUiI18n } from "@confire/ui/i18n.ts";
-import { stepIcon, stepLabel } from "@confire/ui/timeline/stepView.ts";
+import { confirm, errorBox } from "@confire/ui/feedback/confirm.ts";
 import { PrintActions } from "@confire/ui/feedback/PrintActions.tsx";
 import { DOCUMENT_STATUS } from "@confire/ui/format/documentStatus.ts";
 import { cfl } from "@confire/ui/cfl/cfl-configs.ts";
@@ -69,15 +67,11 @@ const TARGET: Record<string, string> = {
 /** Copy to: one button, the flows out of `entity` (Quotation -> Order -> Delivery -> Invoice) in its
  *  menu. Every row is a source — the Object Page's one record, or a List Report's selection, merged
  *  into one target, which B1 takes only from one business partner (the server checks again). It
- *  posts nothing: it opens the target's draft (`#copy` on the target's route), and Save there does.
- *  `steps`: after the flows, the steps a person moves the one record to (a portal customer's quotation:
- *  Accepted, Declined) — a step is a copy's sibling, SAP's documents move the rest. */
-export function CopyTo({ entity, flows, rows, disabled, steps = [], onStep }: {
+ *  posts nothing: it opens the target's draft (`#copy` on the target's route), and Save there does. */
+export function CopyTo({ entity, flows, rows, disabled }: {
   entity: string; flows: { target: string; label: string }[]; rows: Row[]; disabled?: boolean;
-  steps?: string[]; onStep?: (step: string) => void;
 }) {
   const i18n = useI18n();
-  const ui = useUiI18n();
   const navigate = useNavigate({ from: "/$slug" });
   const qc = useQueryClient();
   const opener = useRef<ToolbarButtonDomRef>(null);
@@ -99,7 +93,7 @@ export function CopyTo({ entity, flows, rows, disabled, steps = [], onStep }: {
     }),
     onError: (e) => void errorBox({ title: i18n.getText("ADMIN_COPY_TO"), message: e.message }),
   });
-  if (!flows.length && !steps.length) return null;
+  if (!flows.length) return null;
   const partners = new Set(rows.map((r) => r.CardCode)).size;
   // B1 copies nothing out of a closed document; a list view without the status column reads open.
   const closed = rows.some((r) => r.DocumentStatus === "bost_Close");
@@ -114,61 +108,25 @@ export function CopyTo({ entity, flows, rows, disabled, steps = [], onStep }: {
       {/* On the body: the button sits in a Toolbar, which takes toolbar items only. */}
       {open ? createPortal(
         <Menu open opener={opener.current} onClose={() => setOpen(false)}
-          onItemClick={(e) => {
-            const { target, step } = (e.detail.item as HTMLElement).dataset;
-            if (step) return onStep?.(step);
-            draft.mutate(target!);
-          }}>
+          onItemClick={(e) => draft.mutate((e.detail.item as HTMLElement).dataset.target!)}>
           {flows.map((f) => (
             <MenuItem key={f.target} data-target={f.target} text={TARGET[f.target] ? i18n.getText(TARGET[f.target]!) : f.label} />
-          ))}
-          {flows.length && steps.length ? <MenuSeparator /> : null}
-          {steps.map((s) => (
-            <MenuItem key={s} data-step={s} icon={stepIcon({ key: s })} text={stepLabel({ key: s }, (k) => ui.getText(k))} />
           ))}
         </Menu>, document.body) : null}
     </>
   );
 }
 
-/** quotations.move: a portal customer's answer, recorded by staff (movesFor). Declining asks an optional note,
- *  which goes on the timeline. Everything the step changes refetches: the lists, the board, the page. */
-function useMoveTo() {
-  const i18n = useI18n();
-  const ui = useUiI18n();
-  const qc = useQueryClient();
-  const mutation = useMutation(orpc.quotations.move.mutationOptions({
-    onSuccess: () => void qc.invalidateQueries({ queryKey: orpc.quotations.key() }),
-    onError: (e) => void errorBox({ title: i18n.getText("QUOTATION_ACTION_FAILED"), message: e.message }),
-  }));
-  const run = async (id: string, to: string) => {
-    const label = stepLabel({ key: to }, (k) => ui.getText(k));
-    let note: string | null | undefined;
-    if (to === "declined") {
-      note = await promptNote({ title: i18n.getText("QUOTATION_DECLINE_TITLE", label), actionText: label, message: i18n.getText("QUOTATION_DECLINE_MESSAGE") });
-      if (note === null) return false;
-    }
-    await mutation.mutateAsync({ id, to, ...(note ? { note } : {}) });
-    toast(i18n.getText("QUOTATION_TOAST_MOVED", label));
-    return true;
-  };
-  /** Resolves whether it moved: a declined note's Cancel, or a refusal (its message box), did not. */
-  return { run: (id: string, to: string) => run(id, to).catch(() => false), pending: mutation.isPending };
-}
-
-/** A SAP quotation's Copy to, the answers staff may record on a portal customer's quotation in the same menu
- *  (quotations.moves, by DocEntry), Duplicate (the create form filled from it) and Close. */
+/** A SAP quotation's Copy to, Duplicate (the create form filled from it) and Close. Where a portal customer's order
+ *  stands, and its answer, is its request's page. */
 function QuotationCopyTo({ ctx, docEntry }: { ctx: HeaderActionContext; docEntry: number }) {
   const i18n = useI18n();
   const navigate = useNavigate({ from: "/$slug" });
-  const side = useQuery(orpc.quotations.moves.queryOptions({ input: { docEntry } })).data;
-  const mover = useMoveTo();
   return (
     <>
       <ToolbarButton design="Transparent" icon="copy" text={i18n.getText("QUOTATION_DUPLICATE")}
         onClick={() => void navigate({ to: "/$slug/$entity", params: { entity: "Quotations" }, hash: "create", search: { duplicate: String(docEntry) } })} />
-      <CopyTo entity="Quotations" flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} disabled={mover.pending}
-        steps={side?.moves} onStep={(to) => mover.run(side!.id!, to)} />
+      <CopyTo entity="Quotations" flows={ctx.constraints?.flows ?? []} rows={[ctx.formData]} />
       {ctx.constraints?.writable ? <CloseQuotations rows={[ctx.formData]} /> : null}
     </>
   );

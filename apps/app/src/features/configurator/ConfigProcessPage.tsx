@@ -45,14 +45,15 @@ export function ConfigProcessPage({ id, back }: { id: string; back?: Crumb & { o
   const [page, setPage] = useState<HTMLElement | null>(null);
   const proc = useConfigProcess(id);
   const { q, view, project, form, selection, queue } = proc;
-  // The quotation it is linked to, once posted (the view's, never the URL's): the trail's name, and the step that
-  // says why it is read-only.
-  const quotationId = view?.project.quotationId ?? "";
-  const quotation = useQuery({ ...orpc.quotations.get.queryOptions({ input: { id: quotationId } }), enabled: !!quotationId && !back }).data;
+  // The SAP quotation it was posted on (the view's pointer, never the URL's): the trail's name, read live.
+  const docEntry = view?.project.docEntry ?? null;
+  const quotation = useQuery({
+    ...orpc.entities.one.queryOptions({ input: { entity: "Quotations", key: docEntry ?? 0 } }), enabled: docEntry !== null && !back,
+  }).data;
   // The trail: the form it is drawn over, else the posted quotation, else its request.
   const crumb: Crumb | null = back
-    ?? (quotation?.posted && quotation.docEntry
-      ? { text: quotationName(t, { DocNum: quotation.docNum }), to: `/Quotations/${quotation.docEntry}` }
+    ?? (docEntry !== null
+      ? { text: quotationName(t, { DocNum: quotation?.row.DocNum ?? docEntry }), to: `/Quotations/${docEntry}` }
       : view?.project.requestId ? { text: t("NAV_REQUESTS"), to: `/Requests/${view.project.requestId}` }
       : null);
   const { edit } = proc;
@@ -74,8 +75,9 @@ export function ConfigProcessPage({ id, back }: { id: string; back?: Crumb & { o
   // the page shows the configuration as stored.
   const readOnly = !!view && !view.canEdit;
   const locked = readOnly || !edit.editing;
-  const viewOnly = !!view?.project.quotationId && !back;
-  const cur = quotation?.step ? stepInfo(lifecycleOf({ beas: true }), quotation.step) : null;
+  const viewOnly = docEntry !== null && !back;
+  // Posted: read-only because it is quoted (its quotation's edit writes it).
+  const cur = docEntry !== null ? stepInfo(lifecycleOf({ beas: true }), "quoted") : null;
   // The assistant (spec §4.1): the page tells the panel when an edit is still on its way, and draws
   // which values the assistant wrote and which wait on a question in the panel.
   const assistant = useAssistantShell();
