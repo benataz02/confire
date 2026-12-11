@@ -382,6 +382,32 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       expect(agent.store.Orders!.map((o) => o.Comments)).toEqual(["N1", "N2", "old"]);
     });
 
+    test("an MCP confirmation asks with an empty form, and an accept without content posts", async () => {
+      agent.store.Orders = [order()];
+      const w = await world();
+      const bearer = await token(w.u.userId, w.tenantId);
+      // Spec 2026 over the wire: no handshake, each request carries the envelope, the answer comes on a second call.
+      const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } } };
+      const params = { name: "b1_write", arguments: { entity: "Orders", key: 5, data: { Comments: "new" } }, _meta };
+      const callTool = async (extra: object = {}) => {
+        const res = await post(bearer, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { ...params, ...extra } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "b1_write" });
+        const text = await res.text();
+        const body = res.headers.get("content-type")?.includes("text/event-stream")
+          ? text.split("\n").filter((l) => l.startsWith("data:")).at(-1)!.slice(5) : text;
+        const { result } = JSON.parse(body) as { result?: any };
+        if (!result) throw new Error(`${res.status} ${body}`);
+        return result;
+      };
+      const asked = await callTool();
+      expect(asked.resultType).toBe("input_required");
+      expect(asked.inputRequests.input.params.requestedSchema).toEqual({ type: "object", properties: {} });
+      expect(agent.store.Orders![0]!.Comments).toBe("old");
+
+      const result = await callTool({ inputResponses: { input: { action: "accept" } }, ...(asked.requestState ? { requestState: asked.requestState } : {}) });
+      expect(result.structuredContent ?? JSON.parse(result.content[0].text)).toMatchObject({ written: { entity: "Orders" } });
+      expect(agent.store.Orders![0]!.Comments).toBe("new");
+    });
+
     /** A model a builder would save, created by an admin of the workspace, who then works over MCP. */
     async function stored(w: { tenantId: string; slug: string }) {
       const u = await makeUser("admin", w.tenantId);

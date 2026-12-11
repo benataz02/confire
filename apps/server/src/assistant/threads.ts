@@ -160,9 +160,9 @@ export async function withThread<T>(threadId: string, fn: () => Promise<T>): Pro
 
 /** Each message with when it was stored (`metadata.at`), for the panel's stamps; one already stamped
  *  keeps its time. On the message, never on a part: the Anthropic adapter copies a part's metadata
- *  onto Claude's block, which refuses unknown keys (400, see `unlabeled`), and never reads a
- *  message's (`@tanstack/ai-anthropic` 1.0.0, `adapters/text.js`) — where `prefix` already lives, so
- *  the stamp never reaches the prompt or `prefixHash`. */
+ *  onto Claude's block, which refuses unknown keys (400, see `unlabeled`), and reads only its
+ *  compaction key off a message's (`@tanstack/ai-anthropic` 1.3.1, `adapters/text.js`) — where
+ *  `prefix` already lives, so the stamp never reaches the prompt or `prefixHash`. */
 export function stamped(msgs: ModelMessage[], at: Date): ModelMessage[] {
   return msgs.map((m) => ((m.metadata as MessageMeta | undefined)?.at ? m : { ...m, metadata: { ...m.metadata, at: at.toISOString() } }));
 }

@@ -16,7 +16,7 @@
     "@confire/ui": "workspace:*",
     "@orpc/client": "catalog:",
     "@orpc/tanstack-query": "catalog:",
-    "@tanstack/ai-react": "^1.0.0",
+    "@tanstack/ai-react": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@ui5/webcomponents": "catalog:",
