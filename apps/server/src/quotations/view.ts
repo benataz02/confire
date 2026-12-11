@@ -1,92 +1,31 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq } from "drizzle-orm";
-import {
-  db, movesFor, quotation, SAP_MADE,
-  type DocLine, type Quotation, type QuotationHeader, type StepKey,
-} from "@confire/db";
-import { fenced, lifecycleFor, listFieldsOf, stateOf, type Actor } from "../lifecycle/lifecycle.ts";
-import { refreshListFields } from "../lifecycle/walk.ts";
-import { stepViewOf, type StepView } from "../lifecycle/lifecycle-sql.ts";
+import type { DocLine, QuotationHeader } from "@confire/db";
+import type { Actor } from "../lifecycle/lifecycle.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
 import { sapHeader } from "./duplicate.ts";
-import { t } from "../platform/i18n/index.ts";
 
-// The one shape a quotation is read in (spec 2026-12-07-configure-lines-design.md §5.2), staff's and the portal's:
-// SAP's document, with Confire's step. Lines are SAP DocumentLines, configured ones tagged U_CF_Config. A request
-// before posting is read by requests/view.ts.
-
-/** A quotation by its Confire id, or a SAP quotation by its DocEntry in the agent's company. */
-export type QuotationRef = { id: string } | { docEntry: number };
+// A SAP quotation as it is read (spec 2026-12-11-no-quotation-table-design.md §4.4): SAP's document by DocEntry in
+// the agent's company, live — Confire keeps nothing of it. Lines are SAP DocumentLines, configured ones tagged
+// U_CF_Config. Where a portal customer's order stands is its request's (requests/view.ts).
 
 export type QuotationView = {
-  /** Confire's side; null for a SAP-made quotation nothing in Confire has needed one for yet */
-  id: string | null;
-  docEntry: number | null;
+  docEntry: number;
   docNum: number | null;
   posted: true;
   header: QuotationHeader & { DocTotal?: number; DocumentStatus?: string };
   lines: DocLine[];
-  step: string | null;
-  fromPortal: boolean;
-  updatedAt: string | null;
-  /** the answers the actor may give now (movesFor) */
-  moves: StepKey[];
-  /** the step as a tag draws it: a SAP-made quotation with no side stands at quoted */
-  stepView: StepView;
 };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** What the actor may answer from here, and where the quotation stands. A SAP-made quotation with no side yet is
- *  judged as one at `quoted`, where its side starts: nobody answers it. */
-async function stepOf(tenantId: string, side: Quotation | undefined, actor: Actor) {
-  const state = side ? await stateOf(db, side) : SAP_MADE;
-  const lc = await lifecycleFor(db, tenantId, state);
-  return { moves: movesFor(lc, state, actor.side === "external" ? "client" : "staff"), stepView: stepViewOf(state) };
-}
-
-/**
- * The quotation as it is read (by its side's id, or by DocEntry in the agent's company): one SAP read, the list
- * fields refreshed off it. The fence is lifecycle.ts' `fenced`; a customer proves a quotation is theirs by the
- * CardCode this very read returned, and NOT_FOUND precedes any answer.
- */
-export async function quotationView(tenantId: string, actor: Actor, ref: QuotationRef): Promise<QuotationView> {
-  let side: Quotation | undefined;
-  if ("id" in ref) {
-    [side] = await db.select().from(quotation).where(and(eq(quotation.id, ref.id), eq(quotation.tenantId, tenantId))).limit(1);
-    if (!side) throw new ORPCError("NOT_FOUND");
-  }
-  const common = async (s: Quotation) => ({
-    id: s.id, step: s.step, fromPortal: s.fromPortal, updatedAt: s.updatedAt.toISOString(),
-    ...(await stepOf(tenantId, s, actor)),
-  });
-
+/** One SAP read. A customer sees it only when this very read says its CardCode is the customer's: NOT_FOUND
+ *  precedes any answer. */
+export async function quotationView(tenantId: string, actor: Actor, docEntry: number): Promise<QuotationView> {
   const conn = await tenantConnector(tenantId);
-  if (side && side.b1Company !== conn.companyDb) {
-    // Fenced before the company is named: a customer cannot prove a quotation SAP cannot read is theirs.
-    if (actor.side === "external") throw new ORPCError("NOT_FOUND");
-    fenced(side, actor);
-    throw new ORPCError("CONFLICT", { message: t("QUOTATION_OTHER_COMPANY", side.b1Company ?? "?") });
-  }
-  const docEntry = side ? side.b1DocEntry! : (ref as { docEntry: number }).docEntry;
-  if (!side && conn.companyDb) {
-    [side] = await db.select().from(quotation).where(and(
-      eq(quotation.tenantId, tenantId), eq(quotation.b1Company, conn.companyDb), eq(quotation.b1DocEntry, docEntry),
-    )).limit(1);
-  }
-  const res = await viaB1(() => conn.b1.readEntity("Quotations", docEntry));
-  const doc = res.data as Record<string, unknown>;
-  const cardCode = typeof doc.CardCode === "string" ? doc.CardCode : undefined;
-  if (side) fenced(side, actor, cardCode);
-  else if (actor.side === "external" && (!actor.cardCode || cardCode !== actor.cardCode)) throw new ORPCError("NOT_FOUND");
-  if (side) await refreshListFields(side, listFieldsOf(doc));
-
+  const doc = (await viaB1(() => conn.b1.readEntity("Quotations", docEntry))).data as Record<string, unknown>;
+  if (actor.side === "external" && (!actor.cardCode || doc.CardCode !== actor.cardCode)) throw new ORPCError("NOT_FOUND");
   const status = typeof doc.DocumentStatus === "string" ? doc.DocumentStatus : undefined;
   return {
-    ...(side ? await common(side) : {
-      id: null, step: null, fromPortal: false, updatedAt: null,
-      ...(await stepOf(tenantId, undefined, actor)),
-    }),
     docEntry, docNum: num(doc.DocNum), posted: true,
     header: { ...sapHeader(doc), ...(num(doc.DocTotal) === null ? {} : { DocTotal: num(doc.DocTotal)! }), ...(status ? { DocumentStatus: status } : {}) },
     lines: (doc.DocumentLines as DocLine[] | undefined) ?? [],

@@ -12,7 +12,7 @@ import { procedureOf } from "../assistant/tools.ts";
 import { proposed, untilAsked } from "../assistant/route.ts";
 import { newThread } from "../assistant/threads.ts";
 import { storePreset } from "../access/sap-access.ts";
-import { call, makeQuotation, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
+import { call, makeRequest, makeTenant, makeUser, tenantHeaders } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // The SAP tools (b1-tools spec §8): one write core under two field rules, strict names on b1.read, the
@@ -220,18 +220,16 @@ describe.skipIf(!process.env.DATABASE_URL)("b1 tools", () => {
     expect((await call(router.b1.read, { entity: "Orders", key: 3 }, w.staff)).row).toMatchObject({ DocEntry: 3 });
   });
 
-  test("b1.read: a quotation carries Confire's QuotationId and Step, null where Confire has no side", async () => {
+  test("b1.read: a quotation is SAP's alone, no Confire fields on it", async () => {
     const w = await world();
     agent.store.Quotations = [{ ...order(), DocEntry: 40 }, { ...order(), DocEntry: 41 }];
-    const side = await makeQuotation(w.tenantId, { b1DocEntry: 40, step: "accepted" });
+    await makeRequest(w.tenantId, { cardCode: "C1", status: "accepted", b1DocEntry: 40 });
     const page = await call(router.b1.read, { entity: "Quotations", query: { select: ["DocNum"] } }, w.staff);
-    const rows = page.rows.map((r) => Object.fromEntries(page.columns.map((c, i) => [c, r[i]])));
-    expect(rows).toEqual([
-      expect.objectContaining({ DocEntry: 40, QuotationId: side.id, Step: "accepted" }),
-      expect.objectContaining({ DocEntry: 41, QuotationId: null, Step: null }),
-    ]);
-    expect((await call(router.b1.read, { entity: "Quotations", key: 40 }, w.staff)).row).toMatchObject({ QuotationId: side.id, Step: "accepted" });
-    expect((await call(router.b1.read, { entity: "Orders", key: 5 }, w.staff)).row).not.toHaveProperty("Step");
+    expect(page.columns).not.toContain("QuotationId");
+    expect(page.columns).not.toContain("Step");
+    const one = (await call(router.b1.read, { entity: "Quotations", key: 40 }, w.staff)).row;
+    expect(one).not.toHaveProperty("QuotationId");
+    expect(one).not.toHaveProperty("Step");
   });
 
   test("b1.read: aggregate goes to SAP as $apply, names checked, totals paged", async () => {

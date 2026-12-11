@@ -16,7 +16,6 @@ import {
 import { flowsFrom } from "./doc-copy.ts";
 import { t } from "../platform/i18n/index.ts";
 import { assertSap } from "../access/sap-access.ts";
-import { sidesOf } from "../lifecycle/lifecycle.ts";
 
 // The SAP tools (b1-tools spec §5.1): one implementation for the in-app assistant (tools.ts makes each
 // procedure a tool, `b1.read` → `b1_read`) and, in phase 3, MCP (`@orpc/mcp`). MCP gets the bare
@@ -106,17 +105,6 @@ const normal = (q: z.infer<typeof QueryZ> | undefined): ListQuery =>
 export function table(rows: Record<string, unknown>[]) {
   const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !k.startsWith("@odata."));
   return { columns, rows: rows.map((r) => columns.map((c) => r[c] ?? null)) };
-}
-
-/** A quotation's step is Confire's, not SAP's: `QuotationId`/`Step` ride on its rows (null: Confire has no side of it,
- *  as entities.rows). */
-async function withSteps(c: { tenantId: string; companyDb: string | null }, entity: string, rows: Record<string, unknown>[]) {
-  if (entity !== "Quotations" || !rows.length) return rows;
-  const sides = await sidesOf(c.tenantId, c.companyDb, rows.map((r) => Number(r.DocEntry)).filter(Number.isInteger));
-  return rows.map((r) => {
-    const s = sides.get(Number(r.DocEntry));
-    return { ...r, QuotationId: s?.id ?? null, Step: s?.step ?? null };
-  });
 }
 
 // --- proposals -----------------------------------------------------------------------------------
@@ -393,7 +381,7 @@ export const b1Router = {
   beasRead: userProcedure
     .meta(openapi({
       summary: "Read Beas records",
-      description: `Read Beas (manufacturing) records live, read-only, by Beas' own set and field names (beas_schema lists them). With \`key\`: that one record, whole. Else a list: \`query.select\` names fields (empty = every field), \`query.filter\` narrows (eq, ne, gt, ge, lt, le, contains, startswith, in — never on a date or time: Beas refuses them, so sort by the date and read until past the range), \`query.orderby\` sorts (the key, newest first, unless you say), \`query.search\` is free text over string fields. A list answers \`columns\` and \`rows\`, ${LIST_CAP} rows unless \`top\` says more (up to ${NARROW_CAP} when \`query.select\` names fields), \`total\` says how many match and \`nextCursor\` reads the next page. A quotation also carries Confire's \`QuotationId\` and \`Step\` (null until Confire has a side of it). A wrong field name is refused with the closest real ones.`,
+      description: `Read Beas (manufacturing) records live, read-only, by Beas' own set and field names (beas_schema lists them). With \`key\`: that one record, whole. Else a list: \`query.select\` names fields (empty = every field), \`query.filter\` narrows (eq, ne, gt, ge, lt, le, contains, startswith, in — never on a date or time: Beas refuses them, so sort by the date and read until past the range), \`query.orderby\` sorts (the key, newest first, unless you say), \`query.search\` is free text over string fields. A list answers \`columns\` and \`rows\`, ${LIST_CAP} rows unless \`top\` says more (up to ${NARROW_CAP} when \`query.select\` names fields), \`total\` says how many match and \`nextCursor\` reads the next page. A wrong field name is refused with the closest real ones.`,
     }))
     .input(z.object({
       entity: z.string().trim().min(1).max(100).describe("A Beas entity set's name"),
@@ -433,10 +421,7 @@ export const b1Router = {
     .handler(async ({ input, context }) => {
       const c = await ctxOf(context);
       const schema = await schemaOf(c, input.entity);
-      if (input.key !== undefined) {
-        const one = await readOne(c.b1, schema, input.entity, input.key);
-        return { ...one, row: (await withSteps(c, input.entity, [one.row]))[0]! };
-      }
+      if (input.key !== undefined) return readOne(c.b1, schema, input.entity, input.key);
       const query = normal(input.query);
       checkQueryNames(schema, query, input.aggregate);
       if (input.aggregate) {
@@ -456,7 +441,7 @@ export const b1Router = {
         { tenantId: context.tenantId, key: "b1-tool" });
       const keep = new Set([...schema.keys, ...query.select]);
       const rows = page.rows.slice(0, top).map((r) => (wholeRows ? Object.fromEntries(Object.entries(r).filter(([k]) => keep.has(k))) : r));
-      return { ...table(await withSteps(c, input.entity, rows)), keys: page.keys, total: page.total, nextCursor: page.nextCursor };
+      return { ...table(rows), keys: page.keys, total: page.total, nextCursor: page.nextCursor };
     }),
 
   write: userProcedure

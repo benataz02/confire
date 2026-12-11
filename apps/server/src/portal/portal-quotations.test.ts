@@ -73,10 +73,10 @@ const ordered = (card: string, ...codes: string[]) => {
   });
 };
 
-/** A new private request of the company, named: none is saved or sent without its reference. */
+/** A new draft request of the company, named: none is saved or sent without its reference. */
 const newRequest = (w: World) => call(portalRouter.requests.create, { header: { NumAtCard: "PO-1" }, lines: [] }, w.portal);
 
-/** A private request of the company with `lines`, read back for its `updatedAt`. */
+/** A draft request of the company with `lines`, read back for its `updatedAt`. */
 async function draftWith(w: World, lines: Record<string, unknown>[]) {
   const { id } = await newRequest(w);
   const v = await call(portalRouter.requests.get, { id }, w.portal);
@@ -106,20 +106,13 @@ describe("the fence", () => {
     const w = await world();
     agent.store.Quotations = [sapDoc(41, w.stranger.cardCode)];
     expect(await codeOf(call(portalRouter.quotations.get, { docEntry: 41 }, w.portal))).toBe("NOT_FOUND");
-    expect(await codeOf(call(portalRouter.quotations.timeline.comment, { docEntry: 41, note: "Hello" }, w.portal))).toBe("NOT_FOUND");
-    expect(await sides(w.tenantId)).toHaveLength(0);
-    // Its side, once staff made one, is no different: SAP says whose it is, never the side's list fields.
-    const side = await makeQuotation(w.tenantId, { b1DocEntry: 41, cardCode: w.card, fromPortal: true });
+    // A request of the company posted as it is no different: SAP says whose the quotation is.
+    await makeRequest(w.tenantId, { cardCode: w.card, status: "quoted", b1DocEntry: 41 });
     expect(await codeOf(call(portalRouter.quotations.get, { docEntry: 41 }, w.portal))).toBe("NOT_FOUND");
-    expect(await codeOf(call(portalRouter.quotations.timeline.list, { docEntry: 41 }, w.portal))).toBe("NOT_FOUND");
-    expect(await codeOf(call(portalRouter.quotations.answer, { id: side.id, accept: true }, w.portal))).toBe("NOT_FOUND");
-    // Posted in another SAP company than the agent serves now: its DocEntry names a stranger's document here.
-    agent.store.Quotations.push(sapDoc(44, w.card));
-    const elsewhere = await makeQuotation(w.tenantId, { b1DocEntry: 44, b1Company: "OTHER", cardCode: w.card, fromPortal: true });
-    expect(await codeOf(call(portalRouter.quotations.answer, { id: elsewhere.id, accept: true }, w.portal))).toBe("NOT_FOUND");
+    expect(await codeOf(call(portalRouter.quotations.print, { docEntry: 41 }, w.portal))).toBe("NOT_FOUND");
   });
 
-  test("another company's request and a private one stay where they belong", async () => {
+  test("another company's request and a draft stay where they belong", async () => {
     const w = await world();
     const { id } = await newRequest(w);
     expect(await codeOf(call(portalRouter.requests.get, { id }, w.strangerCtx))).toBe("NOT_FOUND");
@@ -140,6 +133,7 @@ describe("the fence", () => {
     expect(await codeOf(call(portalRouter.requests.get, { id }, as))).toBe("OK");
     expect(await codeOf(call(portalRouter.requests.create, { header: { NumAtCard: "PO-1" }, lines: [] }, as))).toBe("FORBIDDEN");
     expect(await codeOf(call(portalRouter.requests.submit, { id, expectUpdatedAt: new Date() }, as))).toBe("FORBIDDEN");
+    expect(await codeOf(call(portalRouter.requests.answer, { id, to: "accepted" }, as))).toBe("FORBIDDEN");
   });
 
   test("Documents no longer lists quotations", async () => {
@@ -162,7 +156,7 @@ describe("requesting and submitting", () => {
     const { id } = await newRequest(w);
     const v = await call(portalRouter.requests.get, { id }, w.portal);
     expect(v.header).toMatchObject({ CardCode: w.card, CardName: w.company.cardName, SalesPersonCode: 7 });
-    expect(v).toMatchObject({ posted: false, status: "private", canEdit: true, canSubmit: true });
+    expect(v).toMatchObject({ posted: false, status: "draft", canEdit: true, canSubmit: true });
     const at = new Date(v.updatedAt);
     expect(await codeOf(call(portalRouter.requests.patch, { id, header: { CardCode: "C9" } as never, expectUpdatedAt: at }, w.portal))).toBe("BAD_REQUEST");
     expect(await codeOf(call(portalRouter.requests.patch, { id, header: { SalesPersonCode: 1 } as never, expectUpdatedAt: at }, w.portal))).toBe("BAD_REQUEST");
@@ -177,7 +171,7 @@ describe("requesting and submitting", () => {
     const e = await messageOf(call(portalRouter.requests.submit, { id: d.id, expectUpdatedAt: d.updatedAt }, w.portal));
     expect(e).toContain("XZ-9");
     expect(e).not.toContain("BI-120");
-    expect((await requests(w.tenantId))[0]!.status).toBe("private");
+    expect((await requests(w.tenantId))[0]!.status).toBe("draft");
   });
 
   test("submit refuses another company's item", async () => {
@@ -389,49 +383,85 @@ describe("requesting and submitting", () => {
   });
 });
 
-describe("posted quotations", () => {
-  test("a quotation posted from the customer's request is accepted or declined once quoted; a staff-made one is not answered here", async () => {
+describe("posted requests and SAP's quotations", () => {
+  test("a request posted as a SAP quotation: the customer answers it once, on the request; the quotation is SAP's", async () => {
     const w = await world();
     agent.store.Quotations = [sapDoc(41, w.card), sapDoc(45, w.card)];
-    const staffMade = await makeQuotation(w.tenantId, { fromPortal: false, cardCode: w.card, b1DocEntry: 45, step: "quoted" });
-    expect((await call(portalRouter.quotations.get, { docEntry: 45 }, w.portal)).moves).toEqual([]);
-    expect(await codeOf(call(portalRouter.quotations.answer, { id: staffMade.id, accept: true }, w.portal))).toBe("CONFLICT");
-
-    const { id } = await makeQuotation(w.tenantId, { fromPortal: true, cardCode: w.card, b1DocEntry: 41, step: "quoted" });
+    const { id } = await makeRequest(w.tenantId, { cardCode: w.card, status: "quoted", b1DocEntry: 41 });
+    // The list is SAP's for the company; a row posted from one of its requests names it, and its status.
+    const page = await call(portalRouter.quotations.rows, Q, w.portal);
+    expect(page.rows.map((r) => [r.Key, r.requestId, r.status])).toEqual([["41", id, "quoted"], ["45", null, null]]);
     const v = await call(portalRouter.quotations.get, { docEntry: 41 }, w.portal);
-    expect(v).toMatchObject({ id, posted: true, docEntry: 41, step: "quoted", moves: ["accepted", "declined"] });
+    expect(v).toMatchObject({ requestId: id, posted: true, docEntry: 41 });
     // SAP's prices once posted; Comments stays home unless the supplier shows it.
     expect(v.lines[0]).toMatchObject({ ItemCode: "BI-120", UnitPrice: 1.2, LineTotal: 240 });
     expect(v.header.Comments).toBeUndefined();
-    expect(await call(portalRouter.quotations.answer, { id, accept: true, note: "Go" }, w.portal)).toEqual({ step: "accepted" });
-    expect((await sides(w.tenantId)).find((x) => x.id === id)!.step).toBe("accepted");
+    // A staff-made quotation is SAP's alone: nobody answers it here.
+    expect((await call(portalRouter.quotations.get, { docEntry: 45 }, w.portal)).requestId).toBeNull();
+
+    expect(await call(portalRouter.requests.get, { id }, w.portal)).toMatchObject({ status: "quoted", docEntry: 41, answers: ["accepted", "declined"] });
+    expect(await call(portalRouter.requests.answer, { id, to: "accepted", note: "Go" }, w.portal)).toMatchObject({ status: "accepted", answers: [] });
+    expect((await requests(w.tenantId)).find((x) => x.id === id)!.status).toBe("accepted");
     // Accepting is final.
-    expect(await codeOf(call(portalRouter.quotations.answer, { id, accept: false }, w.portal))).toBe("CONFLICT");
+    expect(await messageOf(call(portalRouter.requests.answer, { id, to: "declined" }, w.portal))).toBe(t("QUOTE_ALREADY_ANSWERED"));
+    // Another company never answers it.
+    expect(await codeOf(call(portalRouter.requests.answer, { id, to: "declined" }, w.strangerCtx))).toBe("NOT_FOUND");
   });
 
-  test("a SAP-made quotation: listed, never answered, its side made by a comment", async () => {
+  test("a SAP-made quotation: listed, read, never answered, nothing stored", async () => {
     const w = await world();
     await savePortalSettings(w.tenantId, { docFields: { Quotations: { header: ["Comments"], lines: ["ItemCode", "Quantity"] } } });
     agent.store.Quotations = [sapDoc(41, w.card), sapDoc(42, w.stranger.cardCode), sapDoc(43, w.card)];
     const page = await call(portalRouter.quotations.rows, Q, w.portal);
-    expect(page.rows.map((r) => [r.Key, r.Step])).toEqual([["41", null], ["43", null]]);
-    // Nothing is created by a read.
-    expect(await sides(w.tenantId)).toHaveLength(0);
-
+    expect(page.rows.map((r) => [r.Key, r.requestId])).toEqual([["41", null], ["43", null]]);
     const v = await call(portalRouter.quotations.get, { docEntry: 43 }, w.portal);
-    expect(v).toMatchObject({ id: null, posted: true, moves: [], header: { Comments: "Margin is thin, push the steel" } });
+    expect(v).toMatchObject({ requestId: null, posted: true, header: { Comments: "Margin is thin, push the steel" } });
     // The supplier shows no price: none leaves.
     expect(v.lines[0]).toEqual({ LineNum: 0, ItemCode: "BI-120", ItemDescription: "Bisagra inox", Quantity: 200 });
+    expect(await requests(w.tenantId)).toEqual([]);
+  });
 
-    await call(portalRouter.quotations.timeline.comment, { docEntry: 43, note: "Cheaper please" }, w.portal);
-    const side = (await sides(w.tenantId)).find((s) => s.b1DocEntry === 43)!;
-    expect(side).toMatchObject({ step: "quoted", fromPortal: false });
-    expect(await events(side.id)).toEqual(["created", "comment"]);
+  test("a quoted request whose SAP CardCode changed hides its SAP part, not its history", async () => {
+    const w = await world();
+    const { id } = await makeRequest(w.tenantId, { cardCode: w.card, status: "quoted", b1DocEntry: 40 });
+    await call(requestsRouter.timeline.comment, { id, note: "Sent today", internal: false }, w.staff);
+    // In the SAP client the quotation was given to another customer.
+    agent.store.Quotations = [sapDoc(40, w.stranger.cardCode)];
+    expect(await call(portalRouter.requests.get, { id }, w.portal)).toMatchObject({ id, status: "quoted" });
+    expect((await call(portalRouter.requests.timeline.list, { id }, w.portal)).events.map((e) => e.note ?? e.kind)).toEqual(["Sent today"]);
+    expect(await codeOf(call(portalRouter.requests.documents, { id }, w.portal))).toBe("NOT_FOUND");
+    expect(await codeOf(call(portalRouter.quotations.get, { docEntry: 40 }, w.portal))).toBe("NOT_FOUND");
+    // The new customer lists it, with no request: the old customer's is not theirs to see.
+    const theirs = await call(portalRouter.quotations.rows, Q, w.strangerCtx);
+    expect(theirs.rows.map((r) => [r.Key, r.requestId])).toEqual([["40", null]]);
+    expect((await call(portalRouter.quotations.get, { docEntry: 40 }, w.strangerCtx)).requestId).toBeNull();
+  });
 
-    // A step filter lists the company's quotations Confire has a side of, posted ones proven by SAP.
-    await makeQuotation(w.tenantId, { b1DocEntry: 42, cardCode: w.card });
-    const quoted = await call(portalRouter.quotations.rows, { query: { ...Q.query, filter: [{ field: "Step", op: "eq", value: "quoted" }] } }, w.portal);
-    expect(quoted.rows.map((r) => r.Key)).toEqual(["43"]);
+  test("documents and progress: the request's SAP part, the company's own documents only, fenced", async () => {
+    const w = await world();
+    const { id } = await makeRequest(w.tenantId, { cardCode: w.card, status: "quoted", b1DocEntry: 521 });
+    agent.store.Quotations = [sapDoc(521, w.card)];
+    const line = { LineNum: 0, BaseType: 23, BaseEntry: 521, BaseLine: 0 };
+    agent.store.Orders = [
+      { DocEntry: 620, DocNum: 620, DocDate: "2026-11-03", CardCode: w.card, DocumentLines: [line] },
+      { DocEntry: 621, DocNum: 621, DocDate: "2026-11-04", CardCode: w.stranger.cardCode, DocumentLines: [line] },
+    ];
+    expect(await codeOf(call(portalRouter.requests.progress, { id }, w.strangerCtx))).toBe("NOT_FOUND");
+    expect(await call(portalRouter.requests.progress, { id }, w.portal)).toEqual({ changed: true });
+    expect(await call(portalRouter.requests.progress, { id }, w.portal)).toEqual({ changed: false });
+    expect((await requests(w.tenantId))[0]!.status).toBe("ordered");
+    const docs = await call(portalRouter.requests.documents, { id }, w.portal);
+    expect(docs.quotations.map((q) => [q.quotation.docEntry, q.chain.map((d) => d.docEntry)])).toEqual([[521, [620]]]);
+    expect(await codeOf(call(portalRouter.requests.documents, { id }, w.strangerCtx))).toBe("NOT_FOUND");
+  });
+
+  test("progress with the agent down answers, the status stays", async () => {
+    const w = await world();
+    const { id } = await makeRequest(w.tenantId, { cardCode: w.card, status: "quoted", b1DocEntry: 530 });
+    await db.execute(sql`update sap_connection set agent_url = 'http://127.0.0.1:9' where tenant_id = ${w.tenantId}`);
+    expect((await call(portalRouter.requests.get, { id }, w.portal)).status).toBe("quoted");
+    expect(["SERVICE_UNAVAILABLE", "BAD_GATEWAY"]).toContain(await codeOf(call(portalRouter.requests.progress, { id }, w.portal)));
+    expect((await requests(w.tenantId))[0]!.status).toBe("quoted");
   });
 
   test("home: the company's requests and quotations, quotations only as SAP proves them; pins", async () => {
@@ -442,7 +472,7 @@ describe("posted quotations", () => {
     const declined = await makeRequest(w.tenantId, { cardCode: w.card, status: "declined" });
     const { id: draft } = await newRequest(w);
     const home = await call(portalRouter.home.overview, undefined, w.portal);
-    expect(home.inquiries.map((i) => [i.id, i.stepView.key, i.answer])).toEqual([[mine.id, "quoted", true], [draft, "private", false]]);
+    expect(home.inquiries.map((i) => [i.id, i.stepView.key, i.answer])).toEqual([[mine.id, "quoted", true], [draft, "draft", false]]);
     expect(home.inquiries[0]).toMatchObject({ docEntry: 41, docNum: 1041, total: 240, currency: "EUR" });
     expect(home.figures).toEqual({ needAnswer: 1, sent: 0, withSupplier: 0, inDelivery: 0 });
     // A finished one shows when pinned; another company's cannot be pinned.
@@ -460,7 +490,7 @@ describe("home", () => {
     const r = async (name: string, o: Parameters<typeof makeRequest>[1]) => [name, (await makeRequest(w.tenantId, o)).id] as const;
     agent.store.Quotations = [701, 702, 703, 704].map((d) => sapDoc(d, w.card));
     const ids = Object.fromEntries(await Promise.all([
-      r("draft", { cardCode: w.card, status: "private" }), r("sent", { cardCode: w.card }), r("declined", { cardCode: w.card, status: "declined" }),
+      r("draft", { cardCode: w.card, status: "draft" }), r("sent", { cardCode: w.card }), r("declined", { cardCode: w.card, status: "declined" }),
       q("answer", { ...mine, b1DocEntry: 701 }), q("accepted", { cardCode: w.card, b1DocEntry: 702, step: "accepted" }),
       q("ordered", { cardCode: w.card, b1DocEntry: 703, step: "ordered" }), q("invoiced", { cardCode: w.card, b1DocEntry: 704, step: "invoiced" }),
       r("elsewhere", { cardCode: w.stranger.cardCode }),
@@ -526,19 +556,7 @@ describe("home", () => {
     expect(await call(portalRouter.home.progress, undefined, w.portal)).toEqual({ changed: false });
   });
 
-  test("quotations.progress: one quotation's SAP step, fenced", async () => {
-    const w = await world();
-    await makeQuotation(w.tenantId, { cardCode: w.card, b1DocEntry: 521 });
-    const b = await makeQuotation(w.tenantId, { cardCode: w.card, b1DocEntry: 522 });
-    agent.store.Quotations = [sapDoc(521, w.card), sapDoc(522, w.stranger.cardCode)];
-    agent.store.Orders = [521, 522].map((q, i) => ({
-      DocEntry: 620 + i, DocNum: 620 + i, DocDate: "2026-11-03", CardCode: w.card, DocumentLines: [{ LineNum: 0, BaseType: 23, BaseEntry: q, BaseLine: 0 }],
-    }));
-    expect(await call(portalRouter.quotations.progress, { docEntry: 521 }, w.portal)).toEqual({ changed: true });
-    expect(await call(portalRouter.quotations.progress, { docEntry: 521 }, w.portal)).toEqual({ changed: false });
-    expect(await codeOf(call(portalRouter.quotations.progress, { docEntry: 522 }, w.portal))).toBe("NOT_FOUND");
-    expect((await db.select().from(quotation).where(eq(quotation.id, b.id)))[0]!.step).toBe("quoted");
-  });
+
 });
 
 describe("licenses", () => {

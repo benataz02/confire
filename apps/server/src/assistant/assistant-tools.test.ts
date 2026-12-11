@@ -27,7 +27,8 @@ test("registry: a configuration's page configures; unknown routes are general", 
   expect(pageFor("/$slug/models/$id").kind).toBe("model");
   expect(pageFor("/$slug/whatever").kind).toBe("general");
   expect(pageFor("/$slug/whatever")).toBe(GENERAL);
-  for (const n of ["configs_create", "post_quotation", "timeline_list", "requests_rows", "requests_get"]) expect(CHAT_TOOLS).toContain(n);
+  for (const n of ["configs_create", "post_quotation", "requests_rows", "requests_get"]) expect(CHAT_TOOLS).toContain(n);
+  for (const n of ["timeline_list", "quotations_get", "quotations_rows"]) expect(CHAT_TOOLS).not.toContain(n);
   for (const n of ["configs_rows", "quotations_create", "quotations_patch", "requests_patch", "propose_quotation"]) expect(CHAT_TOOLS).not.toContain(n);
   expect([...CHAT_TOOLS]).toEqual([...CHAT_TOOLS].sort()); // a fixed order: the prompt prefix stays the same
 });

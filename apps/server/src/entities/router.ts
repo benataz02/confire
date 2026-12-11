@@ -13,7 +13,6 @@ import { assertCopyAccess, CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite
 import { printDocument } from "../documents/print.ts";
 import { quotationsBehind } from "../lifecycle/doc-chain.ts";
 import { afterPost, quotationsOf } from "../documents/document-mail.ts";
-import { sidesOf } from "../lifecycle/lifecycle.ts";
 import type { DocumentMailType, SapAccess } from "@confire/db";
 import { bad, readOne, readRows } from "./entity-read.ts";
 import { t } from "../platform/i18n/index.ts";
@@ -91,7 +90,7 @@ export const entitiesRouter = {
       // Every staff member may pick a customer (spec call 5): the help's own narrow query needs no Read.
       const help = isCustomerHelp(input.entity, input.query);
       if (!help) await assertSap(context, "read", input.entity);
-      const { tr, beas, schema, companyDb } = await sourceOf(context.tenantId, input.entity);
+      const { tr, beas, schema } = await sourceOf(context.tenantId, input.entity);
       // A list's "Assigned to me": `mine` is the caller's sales employee, read only when asked for.
       const query = input.query.filter.some((c) => c.field === "mine")
         ? withMine(input.query, await salesPersonOf(context.tenantId, context.userId))
@@ -100,15 +99,7 @@ export const entitiesRouter = {
         // readRows follows a cursor and ignores the query, so the help's cursors are sealed apart:
         // a wide BusinessPartners cursor replayed beside a help-shaped query is CURSOR_OTHER_LIST.
         { tenantId: context.tenantId, key: help ? "customer-help" : "internal" });
-      // A quotation's step is Confire's, not SAP's: `QuotationId`/`Step` ride on the row (quotations.rows too).
-      // ponytail: quotations only — an order or invoice would walk its chain per row
-      // (quotationsBehind); add it when a later document's list needs it.
-      if (input.entity !== "Quotations" || !page.rows.length) return page;
-      const sides = await sidesOf(context.tenantId, companyDb, page.rows.map((r) => Number(r.DocEntry)));
-      return { ...page, rows: page.rows.map((r): Record<string, unknown> => {
-        const s = sides.get(Number(r.DocEntry));
-        return { ...r, QuotationId: s?.id ?? null, Step: s?.step ?? null };
-      }) };
+      return page;
     }),
 
   /** One row, with its ETag — which is what makes an edit safe. */

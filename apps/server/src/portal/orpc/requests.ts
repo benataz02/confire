@@ -8,15 +8,17 @@ import { toPortalPrices } from "../projection.ts";
 import { bad, createRequest, deleteRequest, hasReference, patchRequest } from "../../requests/requests.ts";
 import { requestView } from "../../requests/view.ts";
 import { REQUEST_FIELDS, requestCols, withStepView } from "../../requests/fields.ts";
-import { timelineEvents } from "../../quotations/timeline.ts";
-import { addComment, fencedRequest, submit, withdraw } from "../../lifecycle/lifecycle.ts";
+import { requestDocuments, requestProgress, timelineEvents } from "../../requests/timeline.ts";
+import { addComment, answer, fencedRequest, submit, withdraw } from "../../lifecycle/lifecycle.ts";
 import { actorOf, type Seat } from "../proof.ts";
 import { batchesOf } from "../../configurator/config-project.ts";
 import { compileQuery, ListPageZ, listPage, TOTAL } from "../../platform/list-sql.ts";
 import { t } from "../../platform/i18n/index.ts";
 
-// The customer's requests (spec 2026-12-08-requests-design.md; configure-lines spec §5.8): its company's, fenced by
-// the CardCode its creation locked — the session's company, never an input (portal/orpc/base.ts). Reads are any
+// The customer's requests (spec 2026-12-08-requests-design.md; configure-lines spec §5.8; no-quotation-table spec
+// §4.4): its company's, through their whole lifecycle, fenced by the CardCode its creation locked — the session's
+// company, never an input (portal/orpc/base.ts). Their SAP part (the quotation, its chain) only while SAP's live
+// CardCode is the company's too (requests/timeline.ts). Reads are any
 // seat's, writes a buyer's or owner's; configured lines need the Configurator besides the Portal. The rules are the
 // staff side's own modules — requests/ (the writer, the view), lifecycle/ (submit, withdraw) — this file fences and
 // shapes.
@@ -33,7 +35,7 @@ export async function lastSubmitted(requestId: string): Promise<FrozenInputs | n
 }
 
 /**
- * The customer sends its private request (configure-lines spec §5.8), checked here, at the trust boundary, on the
+ * The customer sends its draft (configure-lines spec §5.8), checked here, at the trust boundary, on the
  * request it read (`expectUpdatedAt`; lifecycle.ts' submit re-checks it under the lock): at least one line; every
  * item one its own company ordered before (one live read), or a published model's quote item on a configured line;
  * every configuration calculated. A refusal names what to fix. The submit freezes each indicative configuration's
@@ -70,8 +72,8 @@ async function submitRequest(c: Seat, id: string, expectUpdatedAt: Date) {
 }
 
 export const requestsRouter = {
-  /** The company's requests, newest first: its private ones, those it sent, and those declined. `mine`: made by
-   *  the caller. */
+  /** The company's requests, newest first, every status: its drafts, those it sent, and where each stands since.
+   *  `mine`: made by the caller. */
   rows: portalMemberProcedure.input(ListPageZ).handler(async ({ input, context }) => {
     const fields = { ...REQUEST_FIELDS, mine: { col: yesNo(sql`${request.createdBy} = ${context.user.id}`), kind: "enum" as const } };
     const { where, orderBy } = compileQuery(fields, input.query);
@@ -84,7 +86,7 @@ export const requestsRouter = {
 
   get: portalMemberProcedure.input(IdZ).handler(({ input, context }) => requestView(context.tenantId, actorOf(context), input.id)),
 
-  /** A new private request of the company, on the create form's Save: the customer's reference, comments and lines;
+  /** A new draft request of the company, on the create form's Save: the customer's reference, comments and lines;
    *  the rest of its header is the server's (createRequest). */
   create: portalBuyerProcedure
     .input(z.object({ header: PortalHeaderZ.strict(), lines: z.array(RequestLineZ).max(500) }))
@@ -99,7 +101,7 @@ export const requestsRouter = {
     }))
     .handler(({ input, context }) => patchRequest(context.tenantId, input.id, actorOf(context), input)),
 
-  /** The private request only: once sent, it is the supplier's record too. */
+  /** A draft only: once sent, it is the supplier's record too. */
   remove: portalBuyerProcedure.input(IdZ).handler(async ({ input, context }) => {
     await deleteRequest(context.tenantId, input.id, actorOf(context));
     return { id: input.id };
@@ -114,6 +116,24 @@ export const requestsRouter = {
     await withdraw(context.tenantId, input.id, actorOf(context));
     return requestView(context.tenantId, actorOf(context), input.id);
   }),
+
+  /** Accept or decline the quotation the request was posted as: final either way. Nothing is written to SAP: staff
+   *  copy an accepted one to an order. */
+  answer: portalBuyerProcedure
+    .input(z.object({ id: z.uuid(), to: z.enum(["accepted", "declined"]), note: z.string().trim().max(2000).optional() }))
+    .handler(async ({ input, context }) => {
+      await answer(context.tenantId, input.id, input.to, actorOf(context), input.note);
+      return requestView(context.tenantId, actorOf(context), input.id);
+    }),
+
+  /** How far SAP has taken it (the walk), on the page's open: it refetches `get` when it moved. */
+  progress: portalMemberProcedure.input(IdZ)
+    .handler(({ input, context }) => requestProgress(context.tenantId, input.id, actorOf(context))),
+
+  /** Live SAP, apart from `get`, so a down agent costs these rows only: the quotation it was posted as and its
+   *  documents of the company's CardCode — NOT_FOUND once SAP names another customer on it. */
+  documents: portalMemberProcedure.input(IdZ)
+    .handler(({ input, context }) => requestDocuments(context.tenantId, input.id, actorOf(context))),
 
   /** The timeline, customer side: external events only (timelineEvents' SQL is the fence). Every seat may comment,
    *  viewers included; a customer's comment is always external. */

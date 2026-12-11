@@ -3,7 +3,6 @@ import { and, eq } from "drizzle-orm";
 import { db, quotation, type Quotation } from "@confire/db";
 import { fenced, type Actor } from "../lifecycle/lifecycle.ts";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
-import type { QuotationRef } from "../quotations/view.ts";
 
 // The customer's proof that a quotation is its company's (quotations spec §5.7): the portal's procedures
 // (orpc/quotations.ts, orpc/home.ts, orpc/blocks.ts) and the portal's file downloads (files/files.ts) fence on it
@@ -11,6 +10,8 @@ import type { QuotationRef } from "../quotations/view.ts";
 // router's: no feature imports another's procedures.
 
 export type Seat = { tenantId: string; cardCode: string; user: { id: string } };
+/** Retired with `proof` (its importers go in Task 6). */
+type QuotationRef = { id: string } | { docEntry: number };
 export const actorOf = (c: Seat): Actor => ({ userId: c.user.id, side: "external", cardCode: c.cardCode });
 
 /**

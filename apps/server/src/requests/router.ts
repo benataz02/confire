@@ -1,18 +1,19 @@
 import { z } from "zod";
 import { openapi } from "@orpc/openapi";
 import { and, desc, eq } from "drizzle-orm";
-import { db, request } from "@confire/db";
+import { canRead, db, request } from "@confire/db";
 import { requireSap, userProcedure } from "../orpc/base.ts";
 import { compileQuery, ListPageZ, listPage, TOTAL } from "../platform/list-sql.ts";
-import { addComment, decline, staffVisible, type Actor } from "../lifecycle/lifecycle.ts";
+import { addComment, answer, decline, staffVisible, type Actor } from "../lifecycle/lifecycle.ts";
 import { salesPersonOf, withMine } from "../views/ui-views.ts";
-import { timelineEvents } from "../quotations/timeline.ts";
+import { requestDocuments, requestProgress, timelineEvents } from "./timeline.ts";
 import { REQUEST_FIELDS, requestCols, withStepView } from "./fields.ts";
 import { requestView } from "./view.ts";
 
-// The customers' requests, staff side (spec 2026-12-08-requests-design.md): the list of those sent (and declined),
-// one to post — SAP's create form filled from it, whose Save is `quotations.post` with its `requestId` — or decline,
-// and its timeline. Staff never edit a request. Read on SAP's Quotations, as every quotations procedure.
+// The customers' requests, staff side (spec 2026-12-08-requests-design.md, 2026-12-11-no-quotation-table-design.md):
+// every one sent, through its whole lifecycle — one to post (SAP's create form filled from it, whose Save is
+// `quotations.post` with its `requestId`) or decline, the customer's answer to record once quoted, where SAP has taken
+// it, and its timeline. Staff never edit a request. Read on SAP's Quotations, as every quotations procedure.
 
 const staff = (userId: string): Actor => ({ userId, side: "internal" });
 const requestsProcedure = userProcedure.use(requireSap("read").adaptInput(() => "Quotations"));
@@ -22,7 +23,7 @@ export const requestsRouter = {
   rows: requestsProcedure
     .meta(openapi({
       summary: "List the customers' requests",
-      description: "Portal customers' requests for a quotation, sent or declined, newest first: `Key` (the request's id), CardCode, CardName, SalesPersonCode, NumAtCard, DocDate, DocDueDate and `Status` (submitted, declined), plus `mine` (yes: the caller's sales employee). Post one with `quotations.post` and its `requestId`.",
+      description: "Portal customers' requests for a quotation, every one sent, newest first: `Key` (the request's id), CardCode, CardName, SalesPersonCode, NumAtCard, DocDate, DocDueDate and `Status` (submitted, quoted, accepted, declined, ordered, in_production, delivered, invoiced, reclamation), plus `mine` (yes: the caller's sales employee). Post a submitted one with `quotations.post` and its `requestId`.",
     }))
     .input(ListPageZ)
     .handler(async ({ input, context }) => {
@@ -39,7 +40,7 @@ export const requestsRouter = {
   get: requestsProcedure
     .meta(openapi({
       summary: "Read a customer's request",
-      description: "One request by `id`: header and lines (SAP's field names; a configured line tagged `U_CF_Config`), `status`, and whether it may be declined now (`canDecline`). Post it with `quotations.post`, its `requestId` and the header's CardCode.",
+      description: "One request by `id`: header and lines (SAP's field names; a configured line tagged `U_CF_Config`), `status`, whether it may be declined now (`canDecline`), the answers staff may record (`answers`), and once quoted `docEntry`, the SAP quotation it was posted as (read it with b1_read). Post a submitted one with `quotations.post`, its `requestId` and the header's CardCode.",
     }))
     .input(IdZ)
     .handler(({ input, context }) => requestView(context.tenantId, staff(context.userId), input.id)),
@@ -50,6 +51,26 @@ export const requestsRouter = {
     .handler(async ({ input, context }) => {
       await decline(context.tenantId, input.id, staff(context.userId), input.note);
       return requestView(context.tenantId, staff(context.userId), input.id);
+    }),
+
+  answer: requestsProcedure
+    .meta(openapi({ summary: "Record a customer's answer", description: "A quoted request: record the customer's answer, accepted or declined. Final either way; SAP documents move the rest." }))
+    .input(z.object({ id: z.uuid(), to: z.enum(["accepted", "declined"]), note: z.string().trim().max(2000).optional() }))
+    .handler(async ({ input, context }) => {
+      await answer(context.tenantId, input.id, input.to, staff(context.userId), input.note);
+      return requestView(context.tenantId, staff(context.userId), input.id);
+    }),
+
+  /** How far SAP has taken it (the walk), on the page's open: it refetches `get` when it moved. */
+  progress: requestsProcedure.input(IdZ)
+    .handler(({ input, context }) => requestProgress(context.tenantId, input.id, staff(context.userId))),
+
+  /** Live SAP: the quotation it was posted as and what it became, only the sets the user may read. Apart from `get`,
+   *  so a down agent costs these rows only. */
+  documents: requestsProcedure.input(IdZ)
+    .handler(async ({ input, context }) => {
+      const [a, docs] = await Promise.all([context.sapAccess(), requestDocuments(context.tenantId, input.id, staff(context.userId))]);
+      return { quotations: docs.quotations.map((q) => ({ ...q, chain: q.chain.filter((d) => canRead(a, d.entity)) })) };
     }),
 
   timeline: {
