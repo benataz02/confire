@@ -1,12 +1,14 @@
-// A quotation's lifecycle (spec 2026-12-06-quotations-design.md §5.4): one list of statuses fixed in code for
-// every quotation, and the moves between them. No drizzle import, on purpose: the server, @confire/ui and both
+// A portal request's lifecycle (spec 2026-12-11-no-quotation-table-design.md §4.2, amending
+// 2026-12-06-quotations-design.md §5.4): one list of statuses fixed in code, and the moves between them. SAP keeps
+// the quotation; the request keeps where the customer's order stands. No drizzle import, on purpose: the server, @confire/ui and both
 // SPAs import this file (`@confire/db/lifecycle`), so the page and the server judge a move by the same code.
-// The server's lifecycle.ts is the only writer; lifecycle-sql.ts mirrors these rules in SQL by mapping every
-// step through them.
+// The server's lifecycle.ts is the only writer of `request.status`; lifecycle-sql.ts mirrors these rules in SQL
+// by mapping every status through them.
 
 export type StepKey = "quoted" | "accepted" | "ordered" | "in_production" | "delivered" | "invoiced"
   | "reclamation" | "declined";
-export type FixedStepKey = "quoted" | "ordered" | "in_production" | "delivered" | "invoiced" | "reclamation";
+/** The statuses only SAP's (and Beas') documents enter. `quoted` is entered by posting alone. */
+export type FixedStepKey = "ordered" | "in_production" | "delivered" | "invoiced" | "reclamation";
 export type Turn = "staff" | "client";
 export type Outcome = "open" | "won" | "lost";
 /** A status: whose move it is, how it ends, and — for the fixed ones — which system's documents enter it
@@ -18,7 +20,6 @@ export type Lifecycle = { steps: Step[] };
 
 /** The fixed steps, in their one order. Each is entered only by its document (lifecycle.ts enterFixed). */
 export const FIXED_STEPS: readonly { key: FixedStepKey; needs: "sap" | "beas"; outcome: Outcome }[] = [
-  { key: "quoted", needs: "sap", outcome: "open" },
   { key: "ordered", needs: "sap", outcome: "won" },
   { key: "in_production", needs: "beas", outcome: "won" },
   { key: "delivered", needs: "sap", outcome: "won" },
@@ -33,9 +34,9 @@ const fixed = (key: FixedStepKey, turn: Turn = "staff"): Step =>
   ({ key, turn, outcome: FIXED.get(key)!.outcome, fixed: FIXED.get(key)!.needs });
 
 export const LIFECYCLE: readonly Step[] = [
-  // posted, where every quotation starts: a portal customer's waits for its answer (a request before it is
-  // posted is not a quotation: canSubmit and the rest below)
-  fixed("quoted", "client"),
+  // posted (markPosted): the customer's answer awaited. Before it, a request is `draft` or `submitted` (canSubmit
+  // and the rest below), which no document moves.
+  { key: "quoted", turn: "client", outcome: "open" },
   custom("accepted"),
   fixed("ordered"), fixed("in_production"), fixed("delivered"), fixed("invoiced"), fixed("reclamation"),
   // the customer said no, or staff will not quote what it sent
@@ -80,38 +81,49 @@ export const movesFor = (lc: Lifecycle, s: QuotationState, _actor: Turn): StepKe
 export const allowedMove = (lc: Lifecycle, s: QuotationState, actor: Turn, to: string): boolean =>
   movesFor(lc, s, actor).some((m) => m === to);
 
-// --- the request: a portal customer's quotation before SAP (spec 2026-12-08-requests-design.md) -----------
+// --- the request (spec 2026-12-08-requests-design.md, 2026-12-11-no-quotation-table-design.md) --------------
 
-/** `private`: the customer's, unsent, which staff never see; `submitted`: staff's to post or decline; `declined`. */
-export const REQUEST_STATUSES = ["private", "submitted", "declined"] as const;
+/** `draft`: the customer's, unsent, which staff never see; `submitted`: staff's to post or decline; then the
+ *  lifecycle (`reclamation` an overlay). */
+export const REQUEST_STATUSES = [
+  "draft", "submitted", "quoted", "accepted", "declined", "ordered", "in_production", "delivered", "invoiced", "reclamation",
+] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 /** A request as its rules judge it. `submitted.since`: something happened after the last Submit (an event, an
- *  edit) — a Withdraw is only for a submit nothing has followed. */
-export type RequestState = { status: RequestStatus; submitted: { since: boolean } | null };
+ *  edit) — a Withdraw is only for a submit nothing has followed. `answered`: it left `quoted` by an answer (the
+ *  customer's, or staff recording it), not by a document. */
+export type RequestState = { status: RequestStatus; submitted: { since: boolean } | null; answered: boolean };
 
-/** Whose a request's configurations are to write: the customer's while private, staff's once sent (they configure
- *  its lines as they post it). Its header and lines only ever the customer's (requests.ts). */
+/** Whose a request's configurations are to write: the customer's while a draft, staff's once sent (they configure
+ *  its lines as they post it). Quoted, it is frozen as sent: SAP holds the quotation. Its header and lines only
+ *  ever the customer's (requests.ts). */
 export const canEditRequest = (status: RequestStatus, actor: Turn): boolean =>
-  actor === "client" ? status === "private" : status === "submitted";
-/** The customer sends its private request to the supplier. */
-export const canSubmit = (status: RequestStatus, actor: Turn): boolean => actor === "client" && status === "private";
+  actor === "client" ? status === "draft" : status === "submitted";
+/** The customer sends its draft to the supplier. */
+export const canSubmit = (status: RequestStatus, actor: Turn): boolean => actor === "client" && status === "draft";
 /** The customer takes its sent request back while nothing has happened since its submit. */
 export const canWithdraw = (s: RequestState, actor: Turn): boolean =>
   actor === "client" && s.status === "submitted" && s.submitted?.since === false;
 /** Staff will not quote what the customer sent. */
 export const canDecline = (status: RequestStatus, actor: Turn): boolean => actor === "staff" && status === "submitted";
+/** The customer's answer to its quoted request, or staff recording it: accepted or declined, once. Accepting is
+ *  final; a document still moves a declined one on (fixedTarget). */
+export const answersFor = (s: RequestState): ("accepted" | "declined")[] =>
+  s.status === "quoted" ? ["accepted", "declined"] : [];
+
+const EVERY = lifecycleOf({ beas: true });
 /** A request's status as every list, card and page draws it: a step tag (`UI_STEP_<STATUS>`), its own colours. */
-export const requestStepView = (status: string): { key: string; state: StepState; color: StepColor } => ({
-  key: status, color: status === "declined" ? 17 : status === "submitted" ? 9 : 10,
-  state: status === "declined" ? "Negative" : status === "submitted" ? "Information" : "None",
-});
+export const requestStepView = (status: string): { key: string; state: StepState; color: StepColor } =>
+  status === "draft" ? { key: status, state: "None", color: 10 }
+    : status === "submitted" ? { key: status, state: "Information", color: 9 }
+    : { key: status, state: stepState(EVERY, status), color: stepColor(status) };
 
 /**
- * Rule 1: where a document takes a quotation standing on `step` — `key` is the fixed step the documents
- * reached, `{ dropTo }` the furthest one once no reclamation is open. From any custom step (an order on an
- * accepted or declined quotation still makes it Ordered), from a fixed step only forward (a jump is one
- * move), `reclamation` in and out as an overlay. Null: nothing to write — the step is not active, or it
- * would not be forward.
+ * Rule 1: where a document takes a request standing on `step` — `key` is the fixed step the documents
+ * reached, `{ dropTo }` the furthest one once no reclamation is open. From `quoted`, `accepted` or `declined`
+ * (an order on a declined quotation still makes it Ordered), from a fixed step only forward (a jump is one
+ * move), `reclamation` in and out as an overlay. Null: nothing to write — not posted yet (`draft`,
+ * `submitted`), the step is not active, or it would not be forward.
  */
 export function fixedTarget(lc: Lifecycle, step: string, key: FixedStepKey | { dropTo: FixedStepKey }): StepKey | null {
   const cur = lc.steps.find((s) => s.key === step);
@@ -121,8 +133,8 @@ export function fixedTarget(lc: Lifecycle, step: string, key: FixedStepKey | { d
     return lc.steps.filter((s) => s.fixed && s.key !== "reclamation" && rankOf(s.key) <= rank).at(-1)?.key ?? null;
   }
   const target = lc.steps.find((s) => s.key === key);
-  if (!target) return null;
-  if (cur?.fixed) {
+  if (!target || !cur) return null;
+  if (cur.fixed) {
     if (key === "reclamation" ? cur.key === "reclamation"
       : cur.key === "reclamation" || FIXED.get(key)!.rank <= rankOf(cur.key)) return null;
   }
@@ -137,7 +149,8 @@ export function stepState(lc: Lifecycle, step: string): StepState {
   if (!s) return "None";
   if (s.outcome === "lost") return "Negative";
   if (s.key === "reclamation") return "Critical";
-  if (s.outcome === "won" || s.fixed) return "Positive";
+  // quoted: posted, the customer's turn, yet a good place to stand (not "Critical")
+  if (s.outcome === "won" || s.fixed || s.key === "quoted") return "Positive";
   return s.turn === "client" ? "Critical" : "Information";
 }
 
