@@ -47,7 +47,7 @@ const chain = (cardCode = "C10482") => ({
   }],
 });
 const AGENT = {
-  latestVersion: "1.4.0", version: "1.4.0", companyDb: "DEMO", services: { b1: true, beas: true, print: { gateway: true, crystal: false } },
+  latestVersion: "1.4.0", companyDb: "DEMO", services: { b1: true, beas: true, print: { gateway: true, crystal: false } },
   pairingPending: false, printEngine: "gateway", paired: true, connected: true, updateAvailable: false, lastOkAt: null, error: null, // a Date would need oRPC's meta; "—" reads fine
 };
 const PORTAL_HOME = {

@@ -5,7 +5,7 @@ import { MessageStrip, ToolbarButton } from "@ui5/webcomponents-react";
 import { client, orpc, useIsAdmin } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
 import { canRead } from "@confire/db/sap-access";
-import { b1Feature } from "../../features/docs/index.ts";
+import { b1Feature, BEAS_PAGES } from "../../features/docs/index.ts";
 import { b1Label, localizedB1Feature, useCodeNames } from "../../features/docs/localize.ts";
 import { ListReport, ListReportSkeleton } from "@confire/ui/list-report/ListReport.tsx";
 import { viewsQuery } from "@confire/ui/views/views.ts";
@@ -40,6 +40,8 @@ export const Route = createFileRoute("/$slug/$entity")({
     if (!b1Feature(params.entity)) throw notFound();
     // The server refuses the read anyway; this shows the not-found page instead of an error.
     if (!canRead(context.me.sap, params.entity)) throw notFound();
+    // Beas' pages only while the agent serves Beas (`me.beas`), as the nav shows them.
+    if (BEAS_PAGES.has(params.entity) && !context.me.beas) throw notFound();
   },
   // The list's views alone (Postgres): the metadata and the rows go through the agent to SAP, which a
   // hover never calls. Not awaited, so a click never waits for it.

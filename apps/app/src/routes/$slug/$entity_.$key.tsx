@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useI18n } from "../../i18n.ts";
 import { canRead } from "@confire/db/sap-access";
-import { b1Feature } from "../../features/docs/index.ts";
+import { b1Feature, BEAS_PAGES } from "../../features/docs/index.ts";
 import { b1Label, localizedB1Feature, useCodeNames } from "../../features/docs/localize.ts";
 import { t, title } from "../../head.ts";
 import { ObjectPage } from "@confire/ui/object-page/ObjectPage.tsx";
@@ -33,6 +33,8 @@ export const Route = createFileRoute("/$slug/$entity_/$key")({
     if (!b1Feature(params.entity)) throw notFound();
     // The server refuses the read anyway; this shows the not-found page instead of an error.
     if (!canRead(context.me.sap, params.entity)) throw notFound();
+    // Beas' pages only while the agent serves Beas (`me.beas`), as the nav shows them.
+    if (BEAS_PAGES.has(params.entity) && !context.me.beas) throw notFound();
   },
   component: RecordPage,
 });
