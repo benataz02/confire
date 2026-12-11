@@ -261,7 +261,7 @@ export async function agentStatus(tenantId: string) {
     .where(and(like(verification.identifier, `${PREFIX}%`), eq(verification.value, tenantId), gt(verification.expiresAt, new Date())))
     .limit(1);
   const base = {
-    latestVersion: bundledAgentVersion, version: null as string | null, companyDb: row?.companyDb ?? null,
+    latestVersion: bundledAgentVersion, companyDb: row?.companyDb ?? null,
     services: null as AgentServices | null, pairingPending: !!pending, printEngine: row?.printEngine ?? "gateway",
   };
   if (!row) return { ...base, paired: false, connected: false, updateAvailable: false, lastOkAt: null, error: null };
@@ -282,14 +282,14 @@ export async function agentStatus(tenantId: string) {
     if (typeof cur === "string" && cur) await put(tenantId, "currency", [{ key: "", data: cur }], { company: conn.companyDb });
     await db.update(sapConnection).set({ status: "ok", lastOkAt, lastError: null }).where(eq(sapConnection.tenantId, tenantId));
     return {
-      ...base, paired: true, connected: true, version: health.version, companyDb: health.companyDb, services: servicesOf(health),
+      ...base, paired: true, connected: true, companyDb: health.companyDb, services: servicesOf(health),
       updateAvailable: isNewer(bundledAgentVersion, health.version), lastOkAt, error: null,
     };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     await db.update(sapConnection).set({ status: "error", lastError: error }).where(eq(sapConnection.tenantId, tenantId));
     return {
-      ...base, paired: true, connected: false, version: health?.version ?? null, services: servicesOf(health),
+      ...base, paired: true, connected: false, services: servicesOf(health),
       updateAvailable: isNewer(bundledAgentVersion, health?.version), lastOkAt: row.lastOkAt, error,
     };
   }

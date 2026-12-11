@@ -147,7 +147,7 @@ describe.skipIf(!process.env.DATABASE_URL)("sap.agentStatus", () => {
     await upsertSapConnection(tenantId, { agentUrl: agent.url, secret: "test-agent-secret", companyDb: "SBODEMO" });
     const green = await status();
     expect(green).toMatchObject({
-      paired: true, connected: true, version: "test", companyDb: agent.company.db,
+      paired: true, connected: true, companyDb: agent.company.db,
       services: { b1: true, beas: false, print: { gateway: true, crystal: false } }, printEngine: "gateway",
       updateAvailable: false, error: null, pairingPending: false,
     });

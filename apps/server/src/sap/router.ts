@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { hasOpenGrant } from "@confire/db/license";
 import { db, oauthClient, sapConnection } from "@confire/db";
 import { auth } from "../platform/auth.ts";
-import { adminProcedure, sessionProcedure } from "../orpc/base.ts";
+import { adminProcedure, sessionProcedure, userProcedure } from "../orpc/base.ts";
 import { sapConnectionExists } from "./seed-agent.ts";
 import { isAdmin, oneMembership, ownedTenant } from "./onboarding.ts";
 import { sapOptionalOf } from "./sap-optional.ts";
@@ -79,6 +79,12 @@ export const sapRouter = {
   // onboarding has no workspace in its path yet, so it resolves the user's one staff workspace.
   pairingCode: adminProcedure.handler(({ context }) => issuePairingCode(context.tenantId)),
   agentStatus: adminProcedure.handler(({ context }) => agentStatus(context.tenantId)),
+  // The shell's connection indicator, for every staff member: the agent's health without the pairing or
+  // print-engine settings. Each read stores the agent's Beas flag too (agentStatus), so `me.beas` follows the agent.
+  agentHealth: userProcedure.handler(async ({ context }) => {
+    const { paired, connected, companyDb, lastOkAt, error, services } = await agentStatus(context.tenantId);
+    return { paired, connected, companyDb, lastOkAt, error, services };
+  }),
   // Settings → SAP agent's Printing choice (print spec §5.1). Direct only while the paired agent
   // reports it set up — which an agent too old to know the engine never does — so the order is the
   // box's setup first, then this switch. The Gateway can always be chosen back.

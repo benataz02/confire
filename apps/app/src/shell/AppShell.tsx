@@ -1,7 +1,7 @@
 import { useRouter, useRouterState, Outlet } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Avatar, Button, NavigationLayout, ShellBar, ShellBarBranding, SideNavigation, SideNavigationGroup, SideNavigationItem,
+  Avatar, Button, NavigationLayout, ShellBar, ShellBarBranding, ShellBarSpacer, SideNavigation, SideNavigationGroup, SideNavigationItem,
   Tag, Text, ToggleButton, UserMenu, UserMenuAccount, UserMenuItem, UserSettingsItem, UserSettingsView,
 } from "@ui5/webcomponents-react";
 import type { NavigationLayoutDomRef, NavigationLayoutPropTypes } from "@ui5/webcomponents-react";
@@ -30,6 +30,7 @@ import { assistantToggle } from "../features/assistant/toggle.ts";
 import { licensed, pageAllowed, type ShellNeed } from "../features/license/license.ts";
 import { addonName, type Addon } from "../features/license/AddonPage.tsx";
 import { quotationName, requestName } from "../features/docs/quotations/name.ts";
+import { AgentStatus } from "./AgentStatus.tsx";
 
 /** A search hit's description: the parts that are set. */
 const join = (...v: (string | null | undefined)[]) => v.filter(Boolean).join(" · ") || undefined;
@@ -210,6 +211,10 @@ function Shell() {
   // /Quotations/41 the Quotations entry would not lead back to the list.
   const navItem = (i: SearchHit) => <SideNavigationItem key={i.to} text={i.text} icon={i.icon} selected={at(i.to)} onClick={() => go(i.to)} />;
 
+  // The SAP connection's dot (AgentStatus); a workspace without SAP has no agent to ask.
+  const [searchExpanded, setSearchExpanded] = useState(true);
+  const agentDot = !sapOptional && me.data ? <AgentStatus beas={!!me.data.beas} admin={admin} /> : null;
+
   const accounts = useAccounts(authClient.multiSession, user?.id, !!me.data?.impersonating);
   const signOut = async () => {
     await accounts.signOut(() => authClient.signOut());
@@ -239,7 +244,11 @@ function Shell() {
               {/* The SAP company this workspace works in (CompanyService_GetAdminInfo, cached a day). */}
               {me.data?.companyName && <Text>{me.data.companyName}</Text>}
               {license?.demo && <Tag colorScheme="8" design="Set2" hideStateIcon>{t("SHELL_DEMO")}</Tag>}
+              {/* The search collapsed to its icon: the agent's dot goes before it, at the content area's end. */}
+              {agentDot && !searchExpanded && <ShellBarSpacer />}
+              {!searchExpanded && agentDot}
             </>}
+            onSearchFieldToggle={(e) => setSearchExpanded(e.detail.expanded)}
             showSearchField
             profile={<Avatar id="user-menu-opener" initials={initials(user?.name ?? "")}>
               {user?.image ? <img src={user.image} alt={user.name} /> : null}
@@ -251,9 +260,13 @@ function Shell() {
               const target = e.detail.targetRef;
               setBellOpener((cur) => (cur ? null : target));
             }}
-            assistant={<ToggleButton icon="da" pressed={assistant.open} disabled={toggle.disabled}
-              tooltip={toggle.tooltip} accessibleName={toggle.tooltip} accessibilityAttributes={assistantAria}
-              onClick={assistant.toggle} />}
+            // The search expanded: the agent's dot sits left of the assistant's toggle.
+            assistant={<>
+              {searchExpanded && agentDot}
+              <ToggleButton icon="da" pressed={assistant.open} disabled={toggle.disabled}
+                tooltip={toggle.tooltip} accessibleName={toggle.tooltip} accessibilityAttributes={assistantAria}
+                onClick={assistant.toggle} />
+            </>}
             accessibilityAttributes={shellAria}
           />
           {me.data?.impersonating && <ImpersonationStrip name={user?.name ?? ""} />}

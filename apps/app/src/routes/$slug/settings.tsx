@@ -131,7 +131,6 @@ function AgentBlocks() {
               <Form layout={FORM_LAYOUT} accessibleMode="Display" itemSpacing="Large">
                 <FormGroup>
                 <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_COMPANY")}</Label>}><Text>{s.companyDb ?? none}</Text></FormItem>
-                <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_VERSION")}</Label>}><Text>{s.version ?? none}</Text></FormItem>
                 <FormItem labelContent={<Label showColon>SAP B1</Label>}><Text>{s.services?.b1 ? "✓" : none}</Text></FormItem>
                 <FormItem labelContent={<Label showColon>Beas</Label>}><Text>{s.services?.beas ? "✓" : none}</Text></FormItem>
                 <FormItem labelContent={<Label showColon>{i18n.getText("ADMIN_AGENT_PRINTING")}</Label>}>
