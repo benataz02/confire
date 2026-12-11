@@ -36,7 +36,7 @@ XAdES, encadenamiento, envío y código QR), sin componentes de facturación de 
   Google Workspace de su dominio y rol de operador asignado por configuración del servidor). El
   navegador no firma ni genera ficheros: solo envía las órdenes (crear borrador, emitir, reenviar,
   rectificar, anular) y muestra el resultado.
-- **Base de datos**: PostgreSQL 17 en el mismo servidor.
+- **Base de datos**: PostgreSQL 19 en el mismo servidor.
 
 Existe un único punto de emisión (el servidor) y, por entorno, una única cadena de facturas.
 

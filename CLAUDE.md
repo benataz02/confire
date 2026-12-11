@@ -10,7 +10,7 @@ spec before changing a feature. `docs/*.md` are operator guides; update them wit
 Everything runs on **Bun** (no npm).
 
 ```bash
-docker compose up -d db      # Postgres 17 on :5432
+docker compose up -d db      # Postgres 19 on :5432 (after a major bump: sh deploy/pg-upgrade.sh)
 bun install
 bun run dev                  # sign in at localhost:5173/login. staff :5173/<slug>/ (server :3000),
                              # portal :5180/<slug>/ (:3001), admin :5190 (:3002), site :4321,
@@ -48,7 +48,8 @@ Server 2012 R2).
 Versions live in the root catalog (`"catalog"` in `package.json`; workspaces say `"catalog:"`): bump
 them there. The `bunx auth@1.7.15` script (`apps/server`) follows `better-auth` by hand. **oRPC is
 v2**: pretrained knowledge is v1, so load the `orpc*` skills (no `ORPCError.status`; `errorStatus` in
-`serve.ts` maps codes). `react-email` pinned at 6.11.2.
+`serve.ts` maps codes). `react-email` pinned at 6.11.2. `drizzle-kit` is patched (`patches/`: on
+Postgres 18+ `push` read composite keys out of order and rebuilt them); a bump must carry the patch over.
 
 ## Processes
 

@@ -1,0 +1,26 @@
+diff --git a/bin.cjs b/bin.cjs
+index 07274ea6f53fd54a129b3d338892feda6e995cff..5c2fd7f49daefa3f2afbea8d3abf04ac01b2286c 100755
+--- a/bin.cjs
++++ b/bin.cjs
+@@ -17887,8 +17887,11 @@ WHERE
+               );
+               const cprimaryKey = tableConstraints.filter((mapRow) => mapRow.constraint_type === "PRIMARY KEY");
+               if (cprimaryKey.length > 1) {
++                // Confire patch: the columns in key order (conkey). From Postgres 18 the information_schema
++                // rows above come back in another order, and push would drop and re-add every composite key.
+                 const tableCompositePkName = await db.query(
+-                  `SELECT conname AS primary_key
++                  `SELECT conname AS primary_key, array(SELECT a.attname FROM unnest(conkey) WITH ORDINALITY k(n, i)
++              JOIN pg_attribute a ON a.attrelid = conrelid AND a.attnum = k.n ORDER BY k.i)::text[] AS columns
+             FROM   pg_constraint join pg_class on (pg_class.oid = conrelid)
+             WHERE  contype = 'p' 
+             AND    connamespace = $1::regnamespace  
+@@ -17897,7 +17900,7 @@ WHERE
+                 );
+                 primaryKeys[tableCompositePkName[0].primary_key] = {
+                   name: tableCompositePkName[0].primary_key,
+-                  columns: cprimaryKey.map((c3) => c3.column_name)
++                  columns: tableCompositePkName[0].columns
+                 };
+               }
+               let columnTypeMapped = columnType;

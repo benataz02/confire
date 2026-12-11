@@ -24,6 +24,9 @@ case $out in *"No schema changes"*) ;; *)
 esac
 docker tag confire:next confire:latest
 docker compose build -q backup
+# A Postgres major bump carries the data over first: anything below would start the new image on an
+# empty cluster.
+sh deploy/pg-upgrade.sh
 # The schema before the new code starts (committed migrations, never `push` here). The old containers
 # keep serving meanwhile; a failed migration rolls back whole and stops the deploy here.
 docker compose run --rm -T server bun --cwd packages/db drizzle-kit migrate

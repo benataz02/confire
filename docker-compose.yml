@@ -20,7 +20,9 @@
 # Microsoft: emit the optional `xms_edov` claim (a Microsoft email counts as verified only on it).
 services:
   db:
-    image: postgres:17
+    # A major bump moves the data with deploy/pg-upgrade.sh (update.sh runs it; dev by hand), and moves
+    # deploy/backup.Dockerfile's tag too.
+    image: postgres:19
     # A VPS reboot or a crash brings the stack back; `docker compose stop` still stops it.
     restart: unless-stopped
     environment:
@@ -32,10 +34,14 @@ services:
     # Loopback only: the dev server reaches it on localhost, the prod server over the compose network.
     ports:
       - "127.0.0.1:5432:5432"
+    # 18+ keeps each major's cluster in its own directory under this mount (/var/lib/postgresql/19/docker),
+    # so a bump starts a fresh one beside the old. `pgdata` (≤17's layout, mounted at …/data) is left over
+    # from the 17 → 19 move: `docker volume rm confire_pgdata` once the upgrade is trusted.
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql
+    # Over TCP: a fresh volume's init first runs a socket-only server that a plain pg_isready counts as up.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U confire"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U confire"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -168,5 +174,5 @@ services:
     profiles: ["tunnel"]
 
 volumes:
-  pgdata:
+  postgres:
   caddy_data:

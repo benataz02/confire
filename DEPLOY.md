@@ -187,8 +187,8 @@ previews (LinkedIn Post Inspector, Meta Sharing Debugger); Lighthouse on `/`, `/
 
 ## 4. The database
 
-Postgres 17, compose service `db`, volume `confire_pgdata`. It holds everything but `.env`, uploads
-included. Every command below runs in the VM's `~/confire` (`deploy/vm.sh ssh`).
+Postgres 19, compose service `db`, volume `confire_postgres` (the cluster in its `19/docker`). It holds
+everything but `.env`, uploads included. Every command below runs in the VM's `~/confire` (`deploy/vm.sh ssh`).
 
 ### Migrations
 
@@ -236,9 +236,23 @@ fails on them.
 
 ### psql
 
-`docker compose exec db psql -U confire`. A live edit; never `db:push` against it. A major Postgres
-upgrade (17 → 18) is dump, new volume, restore, and `postgres:17` moves in both `docker-compose.yml` and
-`deploy/backup.Dockerfile`.
+`docker compose exec db psql -U confire`. A live edit; never `db:push` against it.
+
+### Major upgrade
+
+Read the release notes' *Migration* section, move the tag in both `docker-compose.yml` (`db`) and
+`deploy/backup.Dockerfile`, and commit. The deploy runs `deploy/pg-upgrade.sh` before `migrate`: it sees the
+running cluster is older, stops `server` and `portal`, dumps every database to `~/pg-upgrade/`, lets compose
+start the new image (a fresh cluster in its own `<major>/docker` directory; the old one stays on disk) and
+restores into it. A minute or two down. **Dev:** `sh deploy/pg-upgrade.sh` once after pulling the bump, with
+`bun run dev` stopped, and never a `docker compose up -d db` before it (that starts the new image empty, and
+the script then has nothing to carry: revert the tag locally, `up -d db`, and run it).
+
+If it stops halfway, `~/pg-upgrade/` stays and every deploy refuses until it is gone: restore its dumps by
+hand (§Restore) or roll back (revert the tag; the old cluster is untouched), then delete it, since it holds
+customer data. 17 → 19 also moved the volume (from 18 the images keep the cluster under
+`/var/lib/postgresql/<major>/docker`): the old `confire_pgdata` goes with `docker volume rm confire_pgdata`
+once the new one is trusted.
 
 ## 5. Outside services
 
