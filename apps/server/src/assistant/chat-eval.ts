@@ -3,7 +3,7 @@
 // (it spends real money); `grade` is pure and tested.
 
 import { chat, toolDefinition, type AnyServerTool, type ModelMessage } from "@tanstack/ai";
-import { ASSISTANT_MODEL, chatAdapter, modelOptions } from "./model.ts";
+import { ASSISTANT_MODEL, modelOptions, textAdapter } from "./model.ts";
 import type { FormState, ModelDef } from "@confire/config-engine";
 import { modelBlock } from "./extract.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, SYSTEM } from "./pages.ts";
@@ -277,7 +277,7 @@ export async function runScenario(s: Scenario, effort: Effort): Promise<{ transc
   let cost = 0;
   try {
     const r = await chat({
-      adapter: chatAdapter(),
+      adapter: textAdapter(),
       threadId: `eval-${crypto.randomUUID()}`,
       messages,
       systemPrompts: [{ content: SYSTEM, metadata: cache }, ...(s.block ? [{ content: s.block, metadata: cache }] : [])],

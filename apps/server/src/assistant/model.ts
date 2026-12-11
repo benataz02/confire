@@ -22,22 +22,12 @@ export function useTestAdapter(a: AnyTextAdapter | null): void {
   testAdapter = a;
 }
 
-/** The adapter a call runs on. The key is read from ANTHROPIC_API_KEY, server env only. */
+/** The adapter a call runs on. The key is read from ANTHROPIC_API_KEY, server env only. For the 5.5
+ *  models it opens both mid-conversation channels (`@tanstack/ai-anthropic` 1.3.1), except through a
+ *  proxy (ANTHROPIC_BASE_URL): a skill's tools and a page's model block join a thread where they
+ *  arrive, so the cached prefix holds. */
 export function textAdapter(model: string = ASSISTANT_MODEL): AnyTextAdapter {
   return testAdapter ?? anthropicText(model as "claude-sonnet-5-5");
-}
-
-/** The chat's adapter, with Claude's mid-conversation tool changes on (beta): a skill's tools join a
- *  thread as a `tool_addition` (tools.ts `skillTools`), so the cached prefix and earlier thinking hold.
- *  The installed adapter turns the channel on for Opus 5.5 and Fable only; the 5.5 models all have it
- *  (Sonnet 5.5 took a tool_addition beside `fallbacks: "default"`, 2026-12-02). Tools only: the system
- *  prompts go out as before. Never through a proxy (ANTHROPIC_BASE_URL), as the adapter's own default. */
-export function chatAdapter(): AnyTextAdapter {
-  const a = textAdapter();
-  if (a !== testAdapter && /-5-5$/.test(ASSISTANT_MODEL) && !process.env.ANTHROPIC_BASE_URL) {
-    Object.assign(a, { midConversationChannels: { tools: true, systemPrompts: false } });
-  }
-  return a;
 }
 
 /** The server-side refusal fallback (`fallbacks: "default"`; the adapter adds the beta header) where

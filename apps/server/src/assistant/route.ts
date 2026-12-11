@@ -1,12 +1,10 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import * as Sentry from "@sentry/bun";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import {
-  chat, chatParamsFromRequestBody, convertSchemaToJsonSchema, maxIterations, toServerSentEventsResponse,
-  type AgentLoopStrategy, type AnyServerTool, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk, type UIMessage,
+  chat, chatParamsFromRequestBody, maxIterations, toServerSentEventsResponse,
+  type AgentLoopStrategy, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk, type UIMessage,
 } from "@tanstack/ai";
 import { readSession } from "../platform/auth.ts";
 import { configView } from "../configurator/config-view.ts";
@@ -18,11 +16,11 @@ import { errorStatus } from "../platform/serve.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
 import { chatHasClientContent, readsClientContent } from "./auto.ts";
 import { modelBlock } from "./extract.ts";
-import { ASSISTANT_MODEL, CHAT_EFFORT, chatAdapter, modelOptions } from "./model.ts";
+import { CHAT_EFFORT, modelOptions, textAdapter } from "./model.ts";
 import { CONFIGURE_CHAT, contextText, GENERAL, LANGUAGES, pageFor, REPORT, systemFor } from "./pages.ts";
 import { LOAD_SKILL, skillsFor } from "./skills.ts";
 import {
-  appendMessages, dehydrate, hydrate, ownThread, releaseLease, renewLease, replayable, takeLease, type MessageMeta,
+  appendMessages, dehydrate, hydrate, ownThread, releaseLease, renewLease, takeLease,
 } from "./threads.ts";
 import { fileParts, FileRefZ, unlabeled, type FileRef } from "./files.ts";
 import { ASK_USER, chatTools, SAP_WRITES, skillTools, type Taint } from "./tools.ts";
@@ -125,42 +123,6 @@ export function completeUpTo(msgs: ModelMessage[]): number {
 /** A message the model never filled (a refusal before any output): nothing to store or send back. */
 const empty = (m: ModelMessage) => m.role === "assistant" && !m.toolCalls?.length && !m.thinking?.length
   && (m.content === null || m.content === "" || (Array.isArray(m.content) && !m.content.length));
-
-// The adapter's version is part of the prefix: a new one may put the same tools on the wire differently.
-const ADAPTER_VERSION = (() => {
-  try {
-    return (JSON.parse(readFileSync(new URL("../../package.json", import.meta.resolve("@tanstack/ai-anthropic")), "utf8")) as { version: string }).version;
-  } catch {
-    return "unknown";
-  }
-})();
-
-/** A tool's schema as the adapter sends it (tools.ts leans it), not as zod alone would write it. */
-const schemaOf = (s: AnyServerTool["inputSchema"]): unknown => {
-  try {
-    return convertSchemaToJsonSchema(s) ?? null;
-  } catch {
-    return String(s);
-  }
-};
-
-/** What a thinking block is signed against, as one hash: the system prompts, every tool the run may
- *  send (a skill's own join mid-thread, appended; the skills middleware's `load_skill` by its fingerprint),
- *  the model and its thinking settings, the provider options and the adapter. A deploy that changes
- *  any of them changes the hash, and the thinking of earlier runs is then not sent back (threads.ts
- *  `replayable`). Bump THINKING_EPOCH to drop every stored block once. */
-const THINKING_EPOCH = 1;
-function prefixHash(system: { content: string }[], tools: AnyServerTool[], skills: string): string {
-  return createHash("sha256").update(JSON.stringify({
-    epoch: THINKING_EPOCH, adapter: ADAPTER_VERSION, model: ASSISTANT_MODEL, effort: CHAT_EFFORT, skills,
-    options: { ...modelOptions(), ...CHAT_OPTIONS },
-    system: system.map((p) => p.content),
-    tools: tools.map((x) => [x.name, x.description, schemaOf(x.inputSchema)]),
-  })).digest("hex").slice(0, 32);
-}
-
-/** The 400 of a thinking block replayed into a conversation it was not made in (see `replayable`). */
-const thinkingRefused = (e: unknown) => /thinking/i.test(String((e as Error)?.message ?? e)) && /signature|bound to a different/i.test(String((e as Error)?.message ?? e));
 
 /** A refusal as JSON with its code, so the panel can say why (off, over budget, busy…). */
 function refusal(c: Context, e: unknown) {
@@ -277,8 +239,8 @@ export function assistantRoutes(): Hono {
     const m: Meter = { tenantId, userId, threadId: thread.id, configId: thread.configId, kind: "chat" };
     const tools = chatTools({ headers, tenantId, userId, thread, meter: m, taint, ...(props.model ? { model: props.model as PageModel } : {}) });
     const skills = skillsFor(configurator);
+    // The model block joins a thread where it first appears (the adapter's system-prompt channel).
     const systemPrompts = [{ content: systemFor(configurator), metadata: CACHE }, ...(block ? [{ content: block, metadata: CACHE }] : [])];
-    const prefix = prefixHash(systemPrompts, tools, skills.fingerprint);
 
     // The run's messages are stored as they complete: after each step whose tools have all answered,
     // and once more when it ends, however it ends — so an error or a disconnect never loses what a
@@ -286,25 +248,20 @@ export function assistantRoutes(): Hono {
     let stored = 0;
     let chain: Promise<void> = Promise.resolve();
     const runMessages = (ctx: { messages: ReadonlyArray<ModelMessage> }) => [user, ...ctx.messages.slice(hydrated.length + 1)];
-    const mark = (msg: ModelMessage, resetThinking: boolean): ModelMessage => {
-      if (msg.role === "assistant") {
-        const meta: MessageMeta & { clientContent?: boolean } = { prefix, ...(taint.client ? { clientContent: true } : {}) };
-        return { ...msg, metadata: { ...msg.metadata, ...meta } };
-      }
-      return msg === user && resetThinking ? { ...msg, metadata: { ...msg.metadata, resetThinking: true } } : msg;
-    };
-    const store = (msgs: ModelMessage[], upTo: number, resetThinking = false) => {
+    const mark = (msg: ModelMessage): ModelMessage =>
+      msg.role === "assistant" && taint.client ? { ...msg, metadata: { ...msg.metadata, clientContent: true } } : msg;
+    const store = (msgs: ModelMessage[], upTo: number) => {
       chain = chain.then(async () => {
         if (upTo <= stored) return;
-        const add = msgs.slice(stored, upTo).filter((x) => !empty(x)).map((x) => dehydrate(mark(x, resetThinking)));
+        const add = msgs.slice(stored, upTo).filter((x) => !empty(x)).map((x) => dehydrate(mark(x)));
         stored = upTo;
         if (add.length) await appendMessages(thread.id, add, title);
       }).catch((e) => { Sentry.captureException(e); });
       return chain;
     };
-    const end = async (msgs: ModelMessage[], upTo: number, resetThinking = false) => {
+    const end = async (msgs: ModelMessage[], upTo: number) => {
       try {
-        await store(msgs, upTo, resetThinking);
+        await store(msgs, upTo);
       } finally {
         await releaseLease(thread.id, lease);
       }
@@ -317,13 +274,7 @@ export function assistantRoutes(): Hono {
         if (!(await renewLease(thread.id, lease))) ctx.abort("lease lost");
       },
       onFinish: (ctx) => { const msgs = runMessages(ctx); return end(msgs, msgs.length); },
-      onError: (ctx, info) => {
-        const msgs = runMessages(ctx);
-        // A replayed thinking block refused: this turn says so, and no older block is sent again.
-        const reset = thinkingRefused(info.error);
-        if (reset) Sentry.captureException(info.error);
-        return end(msgs, Math.max(completeUpTo(msgs), 1), reset);
-      },
+      onError: (ctx) => { const msgs = runMessages(ctx); return end(msgs, Math.max(completeUpTo(msgs), 1)); },
       onAbort: (ctx) => { const msgs = runMessages(ctx); return end(msgs, Math.max(completeUpTo(msgs), 1)); },
     };
 
@@ -349,10 +300,12 @@ export function assistantRoutes(): Hono {
     const abortController = new AbortController();
     c.req.raw.signal.addEventListener("abort", () => abortController.abort());
     const stream = chat({
-      adapter: chatAdapter(),
+      adapter: textAdapter(),
       ...ids,
+      // Thinking goes back as stored: the adapter asks the API to drop a block that no longer binds
+      // (`block_binding: drop_block`) rather than refuse the turn.
       messages: [
-        ...replayable(hydrated, prefix).map((h) => (Array.isArray(h.content) ? { ...h, content: unlabeled(h.content) } : h)),
+        ...hydrated.map((h) => (Array.isArray(h.content) ? { ...h, content: unlabeled(h.content) } : h)),
         { ...user, content: unlabeled(user.content as ContentPart[]) },
       ],
       systemPrompts,

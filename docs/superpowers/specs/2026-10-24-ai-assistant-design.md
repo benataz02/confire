@@ -626,3 +626,41 @@ as text (`assistant/sheet.ts`).
 - **Page** (): an Assistant | MCP selector, that source's report, then its action
   log (100 rows a page, a row's details in a dialog). Admins only (, );
   the admin panel's workspace page shows the same (, ).
+
+## 14. TanStack AI 1.13 (2026-12-11)
+
+Plan: `docs/superpowers/plans/2026-12-11-tanstack-ai-upgrade.md` (the measured token profile is there).
+Superseding §12's `chatAdapter` and the thinking guard of §4.7/§4.8.
+
+- **The set, pinned exactly** in the root catalog: `@tanstack/ai` 1.13.1, `ai-anthropic` 1.3.1,
+  `ai-mcp` 1.4.0 (patched), `ai-skills` 1.0.7, `ai-react` 1.4.0. The newest of ai-anthropic (1.4.0)
+  and ai-mcp (1.4.1) need an `@tanstack/ai` ^1.14.0 that is not published, so a caret would resolve
+  to a set that does not install. The ai-mcp patch (server `instructions`, an empty confirmation form,
+  an accept without content) is regenerated for 1.4.0; `mcp.test.ts` posts a spec-2026 accept over
+  the wire.
+- **The adapter owns both mid-conversation channels.** ai-anthropic 1.3.1 opens `{ tools, systemPrompts }`
+  for the 5.5 models (not through a proxy), so `model.ts` `chatAdapter` is gone and every call uses
+  `textAdapter()`. A skill's tools still join as a `tool_addition`; a page's model block that joins a
+  running thread (a configuration the chat just made) now goes in as a mid-conversation system
+  message, and the cached history holds.
+- **Thinking replay is the API's.** With thinking on, the adapter sends
+  `thinking.block_binding: { prefix_mismatch_behavior: "drop_block" }` and its beta: a replayed block
+  that no longer binds is dropped instead of refusing the turn (400). So `prefixHash`, `replayable`,
+  `thinkingRefused`, `resetThinking` and the skills `fingerprint` are deleted, and stored thinking
+  goes back as stored. They had also started to cost tokens: `replayable` stripped thinking whenever
+  the prefix changed, rewriting history the API would have kept. Messages stored before this carry a
+  `prefix` (and a user turn possibly `resetThinking`) in their metadata; nothing reads either, and the
+  adapter reads only its compaction key off a message's metadata, so they are harmless.
+- **Skipped, and why:**
+
+| Lever | Why not |
+|---|---|
+| 1-hour cache TTL | Its writes cost 2x base instead of 1.25x, so it pays only when turns are 5–60 minutes apart. There have been none since 2026-11-09. Revisit with a production gap histogram. |
+| Message threads (beta) | Not in the adapter, and can't be combined with context editing. |
+| Compaction (`withCompaction`) | No thread has passed 150k since 2026-11-09. |
+| Claude tool search, TanStack `lazy` tools | The skill tools are already held back until a skill is loaded (`tool_addition`). The rest are needed every turn. |
+| Programmatic tool calling, `eager_input_streaming`, `web_search_20260318` / `web_fetch_20260318` | `@tanstack/ai-anthropic` 1.3.1 doesn't expose them: its web tools are hard-coded to the basic variants. Research's quote check wants whole pages anyway. |
+| `setResultMetadata`, `@tanstack/ai-optimize` projections | Unmeasured: the dev threads are gone, and `ai_action` caps results at 8k characters. Measure per-tool result size in production first. |
+| Page `<context>` as a mid-conversation system message | It needs the system-prompt list to grow by every turn's context, and any change to the model block would move all of them back to the top. No token gain. |
+| Adapter `defaultModelOptions` for `fallbacks` | Every call already passes `modelOptions()`. Moving it saves six arguments, not tokens. |
+| Cache pre-warming (`max_tokens: 0`) | A latency lever; the thread-start write is paid either way. |

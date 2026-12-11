@@ -7,6 +7,8 @@ import { CHAT_TOOLS, GENERAL, pageFor, SKILL_TOOLS, SYSTEM, systemFor } from "./
 import { SKILL_LIST, SKILLS, skillsFor } from "./skills.ts";
 import { chat, convertSchemaToJsonSchema, toolDefinition, type AnyServerTool } from "@tanstack/ai";
 import { fakeText } from "@tanstack/ai/testing";
+import { createAnthropicChat } from "@tanstack/ai-anthropic";
+import { ASSISTANT_MODEL } from "./model.ts";
 import { CARD_FIELDS, chatTools, leanSchema, LIST_CAP, mcpTools, missingSources, procedureOf, skillTools, withoutVisuals, type ToolCtx } from "./tools.ts";
 import { newThread, ownThread } from "./threads.ts";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
@@ -61,7 +63,7 @@ test("the model skill is in the catalog, and the prompt routes to it", () => {
   expect(SYSTEM).toContain("→ model");
 });
 
-test("without the Configurator the chat offers only the report skill, under another fingerprint", async () => {
+test("without the Configurator the chat offers only the report skill", async () => {
   const catalog = async (configurator: boolean) => {
     const fake = fakeText();
     let desc = "";
@@ -73,7 +75,6 @@ test("without the Configurator the chat offers only the report skill, under anot
   for (const s of SKILL_LIST) expect(on).toContain(s.description);
   expect(off).toContain(SKILL_LIST.find((s) => s.name === "report")!.description);
   for (const s of SKILL_LIST.filter((s) => s.name !== "report")) expect(off).not.toContain(s.description);
-  expect(skillsFor(false).fingerprint).not.toBe(skillsFor(true).fingerprint);
   // and the prompt routes to no skill it lacks
   expect(systemFor(false)).not.toMatch(/→ (configure|model)\b/);
   expect(systemFor(false)).toContain("→ report");
@@ -140,8 +141,8 @@ test("a skill's tools join the run once it loads the skill, as a mid-conversatio
   const tool = (name: string) => toolDefinition({ name, description: name, inputSchema: z.object({}) }).server(async () => ({ ok: true })) as AnyServerTool;
   const tools = ["quotations_rows", "model_get", "report_set"].map(tool);
   const fake = fakeText();
-  // As chatAdapter() turns it on for the real adapter.
-  Object.assign(fake, { midConversationChannels: { tools: true, systemPrompts: false } });
+  // As the Anthropic adapter sets for the 5.5 models.
+  Object.assign(fake, { midConversationChannels: { tools: true, systemPrompts: true } });
   const sent: { tools: string[]; changes: unknown }[] = [];
   const seen = (request: { tools?: { name: string }[]; midConversationChanges?: unknown }) =>
     sent.push({ tools: (request.tools ?? []).map((x) => x.name), changes: request.midConversationChanges });
@@ -158,6 +159,11 @@ test("a skill's tools join the run once it loads the skill, as a mid-conversatio
   // A history that called one keeps it defined, skill loaded or not.
   const later = skillTools(tools).onConfig!({} as never, { messages: [{ role: "assistant", content: null, toolCalls: [{ id: "1", type: "function", function: { name: "report_set", arguments: "{}" } }] }], tools: [tools[0]!], systemPrompts: [] } as never);
   expect((later as { tools: { name: string }[] }).tools.map((x) => x.name)).toEqual(["quotations_rows", "report_set"]);
+});
+
+test("the Anthropic adapter opens both mid-conversation channels for the chat's model", () => {
+  expect(createAnthropicChat(ASSISTANT_MODEL as "claude-sonnet-5-5", "test-key").midConversationChannels)
+    .toEqual({ tools: true, systemPrompts: true });
 });
 
 test("the chat re-runs the intake steps and may ask: its history may hold their calls", () => {

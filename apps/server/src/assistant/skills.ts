@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { inlineSkill, withSkills } from "@tanstack/ai-skills";
 import type { ChatMiddleware } from "@tanstack/ai";
 
@@ -101,15 +100,12 @@ function build(configurator: boolean) {
   return {
     /** The chat's middleware: the `load_skill` tool, its catalog in the tool's description. */
     middleware: withSkills(list.map((s) => inlineSkill({ ...s })), { catalogPlacement: "tool-description", instructionTemplate: TEMPLATE }),
-    /** What `prefixHash` adds for the middleware's tool, which is not in the run's `tools`: a skill's
-     *  edit (or the license's set) changes the prefix the model is sent, so earlier thinking is no longer replayed. */
-    fingerprint: createHash("sha256").update(JSON.stringify({ TEMPLATE, SKILL_LIST: list })).digest("hex"),
   };
 }
 const BUILT = { true: build(true), false: build(false) };
 
 /** The chat's skills for the workspace's license: fixed per license, so a thread's prefix holds. */
-export const skillsFor = (configurator: boolean): { middleware: ChatMiddleware; fingerprint: string } => BUILT[`${configurator}`];
+export const skillsFor = (configurator: boolean): { middleware: ChatMiddleware } => BUILT[`${configurator}`];
 
 /** Every skill (evals and tests). */
 export const SKILLS = BUILT.true.middleware;

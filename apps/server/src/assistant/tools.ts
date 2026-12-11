@@ -444,7 +444,7 @@ function broughtBy(messages: ModelMessage[]): Set<string> {
 /**
  * The chat's tools on the wire: the run's `tools` less a skill's own (SKILL_TOOLS), which join from the
  * model call after the thread loads that skill — the model skill's ~8.2k tokens and report_set's ~4.5k,
- * of every turn that loads neither (2026-12-02). With the adapter's tools channel (model.ts `chatAdapter`) the engine sends
+ * of every turn that loads neither (2026-12-02). With the adapter's tools channel (model.ts `textAdapter`) the engine sends
  * them as a `tool_addition` where they joined, so the cached prefix and earlier thinking hold; a later
  * run of the thread brings them again from its history. Runs before every model call, so idempotent.
  */

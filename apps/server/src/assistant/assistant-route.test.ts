@@ -6,7 +6,7 @@ import type { ModelMessage } from "@tanstack/ai";
 import { useTestAdapter } from "./model.ts";
 import { assistantRoutes, CHAT_OPTIONS, completeUpTo, REFUSAL_EVENT } from "./route.ts";
 import { CHAT_TOOLS, SKILL_TOOLS } from "./pages.ts";
-import { newThread, releaseLease, renewLease, takeLease, threadFor } from "./threads.ts";
+import { appendMessages, newThread, releaseLease, renewLease, takeLease, threadFor } from "./threads.ts";
 import { limitOf } from "./usage.ts";
 import { router } from "../orpc/router.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
@@ -144,6 +144,36 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
     await (await w.post({ text: "What is missing?" })).text();
     expect(system).toContain("# Model: Cable");
     expect(tools).toEqual(FIRST);
+  });
+
+  test("a model block that joins mid-thread is a mid-conversation system prompt, and earlier thinking goes back", async () => {
+    const w = await world();
+    // As the Anthropic adapter sets for the 5.5 models.
+    Object.assign(w.fake, { midConversationChannels: { tools: true, systemPrompts: true } });
+    const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
+    w.fake.setResponses([
+      { toolCalls: [{ name: "configs_create", input: { modelId: m!.id } }] },
+      { thinking: "Made it for ACME.", text: "Created." },
+    ]);
+    await (await w.post({ text: "New cable for ACME" })).text();
+    let changes: { changes?: unknown[] } | undefined;
+    let messages: unknown;
+    w.fake.setResponses([({ request }) => { changes = request.midConversationChanges; messages = request.messages; return { text: "ok" }; }]);
+    await (await w.post({ text: "What is missing?" })).text();
+    expect(changes?.changes).toEqual([expect.objectContaining({ systemPrompts: 1 })]);
+    expect(JSON.stringify(messages)).toContain("Made it for ACME.");
+  });
+
+  test("a thread stored before 2026-12-11 continues: its thinking goes back, the old prefix stamp is ignored", async () => {
+    const w = await world();
+    await appendMessages(w.thread.id, [
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: "Hello", thinking: [{ content: "Greet back.", signature: "sig" }], metadata: { prefix: "0ld" } },
+    ]);
+    let messages: unknown;
+    w.fake.setResponses([({ request }) => { messages = request.messages; return { text: "ok" }; }]);
+    await (await w.post({ text: "How are you?" })).text();
+    expect(JSON.stringify(messages)).toContain("Greet back.");
   });
 
   test("an error mid-run keeps the user's message", async () => {

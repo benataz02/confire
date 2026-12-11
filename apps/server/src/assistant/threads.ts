@@ -161,8 +161,8 @@ export async function withThread<T>(threadId: string, fn: () => Promise<T>): Pro
 /** Each message with when it was stored (`metadata.at`), for the panel's stamps; one already stamped
  *  keeps its time. On the message, never on a part: the Anthropic adapter copies a part's metadata
  *  onto Claude's block, which refuses unknown keys (400, see `unlabeled`), and reads only its
- *  compaction key off a message's (`@tanstack/ai-anthropic` 1.3.1, `adapters/text.js`) — where
- *  `prefix` already lives, so the stamp never reaches the prompt or `prefixHash`. */
+ *  compaction key off a message's (`@tanstack/ai-anthropic` 1.3.1, `adapters/text.js`), so the stamp
+ *  never reaches the prompt. */
 export function stamped(msgs: ModelMessage[], at: Date): ModelMessage[] {
   return msgs.map((m) => ((m.metadata as MessageMeta | undefined)?.at ? m : { ...m, metadata: { ...m.metadata, at: at.toISOString() } }));
 }
@@ -200,34 +200,9 @@ export function withoutContext(ms: ModelMessage[]): ModelMessage[] {
     ? { ...m, content: m.content.filter((p) => !isContext(p)) } : m));
 }
 
-/** What an assistant message records about the run that produced it. `prefix` is the hash of that
- *  run's system prompts and tools (route.ts `prefixHash`); `resetThinking` on a user turn marks a
- *  thinking refusal, after which nothing older is replayed. `at` is when it was stored (`stamped`). */
-export type MessageMeta = { prefix?: string; resetThinking?: boolean; at?: string };
-const metaOf = (m: ModelMessage) => (m.metadata ?? {}) as MessageMeta;
-
-/** An earlier run's message without its thinking. */
-function withoutThinking(m: ModelMessage): ModelMessage {
-  if (!m.thinking?.length) return m;
-  const { thinking: _t, blockOrder, ...rest } = m;
-  const order = blockOrder?.filter((b) => b.type !== "thinking");
-  return order?.length ? { ...rest, blockOrder: order } : rest;
-}
-
-/**
- * Stored messages with the thinking that may be sent back. A thinking block is signed against the
- * conversation it was made in — system prompts and tools included — and replayed into another one it
- * is refused: "Invalid `signature` in `thinking` block. The block is bound to a different
- * conversation" (400, verified 2026-10-28). So a block goes back only when its run's prefix hash is
- * this run's (the same prompts, tools, model, effort and adapter), and never from before a
- * `resetThinking` turn. A message stripped once is stripped in every later run with this prefix too,
- * so what a kept block was made against is what it is sent with. The stored message keeps its
- * thinking either way, so the panel still shows it.
- */
-export function replayable(ms: ModelMessage[], prefix: string): ModelMessage[] {
-  const reset = ms.findLastIndex((m) => m.role === "user" && metaOf(m).resetThinking);
-  return ms.map((m, i) => (m.role === "assistant" && (i < reset || metaOf(m).prefix !== prefix) ? withoutThinking(m) : m));
-}
+/** What a stored message records: `at`, when it was stored (`stamped`). Messages stored before
+ *  2026-12-11 also carry a `prefix` hash, unread since the adapter owns thinking replay. */
+type MessageMeta = { at?: string };
 
 /** A message as it is stored: every file part keeps its reference and drops its bytes. */
 export function dehydrate(m: ModelMessage): ModelMessage {
