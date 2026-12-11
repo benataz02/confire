@@ -123,7 +123,8 @@ function composeView(live: Pick<LiveProject, "row" | "model" | "md" | "prices" |
 
   return {
     project: {
-      id: row.id, quotationId: row.quotationId, requestId: row.requestId, name: row.name, modelId: row.modelId,
+      // the SAP quotation it was posted on (a pointer), else none
+      id: row.id, docEntry: row.b1DocEntry, requestId: row.requestId, name: row.name, modelId: row.modelId,
       entries: row.entries, batches: row.batches, tables: row.tables, sources: row.sources, selection: row.selection,
       calculatedAt: row.calculatedAt, updatedAt: row.updatedAt,
     },

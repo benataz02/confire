@@ -1,24 +1,21 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, request, requestStepView } from "@confire/db";
+import { and, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { db, request, requestStepView, type RequestStatus } from "@confire/db";
 import { escapeLiteral, rowsOf, storedQueryRows, type B1Transport } from "@confire/b1";
 import { portalMemberProcedure } from "./base.ts";
-import { tenantConnector, viaB1 } from "../../sap/b1.ts";
+import { tenantCompany, tenantConnector, viaB1 } from "../../sap/b1.ts";
 import { ALWAYS, type DocEntity } from "../doc-fields.ts";
 import { DOCS, refused } from "../../home/open-counts.ts";
-import { advanceSapSteps } from "../../lifecycle/walk.ts";
+import { advanceRequests } from "../../lifecycle/walk.ts";
 import { getUserState, setUserState } from "../../views/ui-views.ts";
-import type { StepView } from "../../lifecycle/lifecycle-sql.ts";
-import { companySides, listRow, provenPosted } from "./quotations.ts";
-import { actorOf, assertOwn } from "../proof.ts";
+import { actorOf } from "../proof.ts";
 import { fencedRequest } from "../../lifecycle/lifecycle.ts";
 
-// The portal home (spec 2026-11-06-portal-home; quotations spec §5.7; requests spec 2026-12-08): the company's
-// requests and the quotations Confire has a side of, and its latest documents, in separate calls, so an agent that
-// is down costs the SAP parts — quotations (each proven by SAP: quotations.ts companySides), the walk, the
-// documents — never its requests. Every figure is by status or step (figuresOf), so each tile opens the requests or
-// quotations list filtered the same way.
+// The portal home (spec 2026-11-06-portal-home; requests spec 2026-12-08; no-quotation-table spec §4.4): the
+// company's requests — where each stands, from its draft to its invoice — and its latest documents, in separate calls,
+// so an agent that is down costs the SAP parts — the walk, the documents — never its requests. Every figure is by
+// status (figuresOf), so each tile opens the requests list filtered the same way.
 
 const doc = (entity: DocEntity, r: Record<string, unknown>) => ({
   entity, docEntry: Number(r.DocEntry), docNum: Number(r.DocNum ?? 0), docDate: String(r.DocDate ?? ""),
@@ -56,27 +53,22 @@ async function perSet(b1: B1Transport, cardCode: string) {
     .sort((a, b) => b.docDate.localeCompare(a.docDate) || b.docEntry - a.docEntry).slice(0, 5);
 }
 
-/** One of the company's requests (no DocEntry) or quotations on its home, with its status or step. */
+/** One of the company's requests on its home, with its status; `docEntry`: the SAP quotation it was posted as. */
 export type HomeInquiry = {
-  id: string; docEntry: number | null; docNum: number | null; docDate: string | null; numAtCard: string | null; pinned: boolean;
-  stepView: StepView; answer: boolean; at: string; total: number | null; currency: string | null;
+  id: string; docEntry: number | null; docDate: string | null; numAtCard: string | null; pinned: boolean;
+  stepView: ReturnType<typeof requestStepView>; answer: boolean; at: string;
 };
 
-type Side = { Step: string; fromPortal: boolean };
-/** The customer's to answer: a quotation posted from its request, quoted (lifecycle movesFor). */
-const toAnswer = (r: Side) => r.Step === "quoted" && r.fromPortal;
 /** Finished: invoiced or declined. They leave home unless pinned. */
-const FINISHED = new Set(["invoiced", "declined"]);
+const FINISHED: RequestStatus[] = ["invoiced", "declined"];
 
-/** The banner's to-dos. The portal home's tiles open the lists on the same filters: requests with Status submitted;
- *  quotations with Step quoted and FromPortal yes; Step accepted or reclamation; Step ordered, in_production or
- *  delivered. */
-export function figuresOf(rows: Side[], sent: number): { needAnswer: number; sent: number; withSupplier: number; inDelivery: number } {
-  const n = (f: (r: Side) => boolean) => rows.filter(f).length;
+/** The banner's to-dos, by status: the requests list opens on the same Status filter — quoted (the customer's to
+ *  answer); submitted; accepted or reclamation (with the supplier); ordered, in_production or delivered. */
+export function figuresOf(statuses: string[]): { needAnswer: number; sent: number; withSupplier: number; inDelivery: number } {
+  const n = (keys: string[]) => statuses.filter((s) => keys.includes(s)).length;
   return {
-    needAnswer: n(toAnswer), sent,
-    withSupplier: n((r) => ["accepted", "reclamation"].includes(r.Step)),
-    inDelivery: n((r) => ["ordered", "in_production", "delivered"].includes(r.Step)),
+    needAnswer: n(["quoted"]), sent: n(["submitted"]),
+    withSupplier: n(["accepted", "reclamation"]), inDelivery: n(["ordered", "in_production", "delivered"]),
   };
 }
 
@@ -91,45 +83,35 @@ async function pinsOf(tenantId: string, userId: string): Promise<string[]> {
 }
 
 export const homeRouter = {
-  /** The company's open requests and quotations — not finished, plus the caller's pins, finished or not — pinned
-   *  first, then the ones to answer, then the latest; and the banner's figures. `sapUnavailable`: its quotations
-   *  could not be proven now. */
+  /** The company's open requests — not finished, plus the caller's pins, finished or not — pinned first, then the
+   *  ones to answer, then the latest; and the banner's figures. Postgres only: an agent down costs nothing here. */
   overview: portalMemberProcedure.handler(async ({ context }) => {
     const pinned = new Set(await pinsOf(context.tenantId, context.user.id));
-    const [{ rows, sapUnavailable }, requests] = await Promise.all([
-      companySides(context),
-      // ponytail: no row cap — a company's open requests are few.
-      db.select({ id: request.id, status: request.status, header: request.header, updatedAt: request.updatedAt }).from(request)
-        .where(and(eq(request.tenantId, context.tenantId), eq(request.cardCode, context.cardCode),
-          pinned.size ? sql`(${request.status} <> 'declined' or ${inArray(request.id, [...pinned])})` : sql`${request.status} <> 'declined'`)),
-    ]);
-    // ponytail: no row cap past companySides' — a company's open quotations are few.
-    const quoted = rows.filter((r) => pinned.has(r.QuotationId) || !FINISHED.has(r.Step)).map((r): HomeInquiry & { sort: number } => ({
-      id: r.QuotationId, docEntry: r.DocEntry, docNum: r.DocNum, docDate: r.DocDate, numAtCard: null, pinned: pinned.has(r.QuotationId),
-      stepView: listRow(r).stepView, answer: toAnswer(r),
-      // its latest step's date: its SAP document's, else when it moved
-      at: r.sapStepAt ?? r.stepAt.toISOString(), total: r.DocTotal, currency: r.DocCurrency, sort: r.updatedAt.getTime(),
-    }));
-    const asked = requests.map((r): HomeInquiry & { sort: number } => ({
-      id: r.id, docEntry: null, docNum: null, docDate: r.header.DocDate ?? null, numAtCard: r.header.NumAtCard ?? null,
-      pinned: pinned.has(r.id), stepView: requestStepView(r.status), answer: false, at: r.updatedAt.toISOString(),
-      total: null, currency: null, sort: r.updatedAt.getTime(),
-    }));
-    const shown = [...asked, ...quoted].sort((a, b) => Number(b.pinned) - Number(a.pinned)
-      || Number(b.answer) - Number(a.answer) || b.sort - a.sort);
+    const company = await tenantCompany(context.tenantId);
+    // ponytail: no row cap — a company's open requests are few.
+    const requests = await db.select({
+      id: request.id, status: request.status, header: request.header, updatedAt: request.updatedAt, statusAt: request.statusAt,
+      sapStatusAt: request.sapStatusAt, b1DocEntry: request.b1DocEntry, b1Company: request.b1Company,
+    }).from(request).where(and(eq(request.tenantId, context.tenantId), eq(request.cardCode, context.cardCode),
+      pinned.size ? sql`(${notInArray(request.status, FINISHED)} or ${inArray(request.id, [...pinned])})` : notInArray(request.status, FINISHED)));
+    const shown = requests.map((r): HomeInquiry & { sort: number } => ({
+      id: r.id, docEntry: r.b1DocEntry !== null && r.b1Company === company ? r.b1DocEntry : null,
+      docDate: r.header.DocDate ?? null, numAtCard: r.header.NumAtCard ?? null,
+      pinned: pinned.has(r.id), stepView: requestStepView(r.status), answer: r.status === "quoted",
+      // its latest status's date: its SAP document's, else when it moved
+      at: r.sapStatusAt ?? r.statusAt.toISOString(), sort: r.updatedAt.getTime(),
+    })).sort((a, b) => Number(b.pinned) - Number(a.pinned) || Number(b.answer) - Number(a.answer) || b.sort - a.sort);
     return {
-      figures: figuresOf(rows, requests.filter((r) => r.status === "submitted").length),
+      figures: figuresOf(requests.filter((r) => !FINISHED.includes(r.status)).map((r) => r.status)),
       inquiries: shown.map(({ sort: _sort, ...i }): HomeInquiry => i),
-      ...(sapUnavailable ? { sapUnavailable } : {}),
     };
   }),
 
-  /** Pin or unpin one of the company's requests or quotations for the caller alone. */
+  /** Pin or unpin one of the company's requests for the caller alone. */
   pin: portalMemberProcedure.input(z.object({ id: z.uuid(), pinned: z.boolean() })).handler(async ({ input, context }) => {
     const [own] = await db.select({ cardCode: request.cardCode, status: request.status }).from(request)
       .where(and(eq(request.id, input.id), eq(request.tenantId, context.tenantId))).limit(1);
-    if (own) fencedRequest(own, actorOf(context));
-    else await assertOwn(context, input.id);
+    fencedRequest(own, actorOf(context));
     const rest = (await pinsOf(context.tenantId, context.user.id)).filter((id) => id !== input.id);
     const pins = input.pinned ? [input.id, ...rest] : rest;
     await setUserState(context.tenantId, context.user.id, PINS, pins);
@@ -152,9 +134,11 @@ export const homeRouter = {
     return { recent };
   }),
 
-  /** How far SAP has taken the company's posted quotations (advanceSapSteps). The page refetches the overview
-   *  when something changed. */
+  /** How far SAP has taken the company's posted requests (advanceRequests: only its own documents count). The page
+   *  refetches the overview when something changed. */
   progress: portalMemberProcedure.handler(async ({ context }) => {
-    return { changed: (await advanceSapSteps(context.tenantId, await provenPosted(context))).changed > 0 };
+    const posted = await db.select({ id: request.id }).from(request).where(and(
+      eq(request.tenantId, context.tenantId), eq(request.cardCode, context.cardCode), isNotNull(request.b1DocEntry)));
+    return { changed: (await advanceRequests(context.tenantId, posted.map((r) => r.id))).changed > 0 };
   }),
 };

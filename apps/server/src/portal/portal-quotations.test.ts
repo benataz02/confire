@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { and, asc, eq, or, sql } from "drizzle-orm";
-import { db, configModel, configuration, quotation, quotationEvent, request, uiUserState } from "@confire/db";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { db, configModel, configuration, quotationEvent, request, uiUserState } from "@confire/db";
 import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
 import type { B1EntitySchema, B1Field } from "@confire/b1";
 import { portalRouter } from "./orpc/router.ts";
@@ -11,7 +11,7 @@ import { savePortalSettings } from "./settings.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
 import { t } from "../platform/i18n/index.ts";
 import {
-  call, insertSeat, makeConfiguration, makePortalSeat, makePortalUser, makeQuotation, makeRequest, makeTenant, makeUser, seedCache, setTestLicense,
+  call, insertSeat, makeConfiguration, makePortalSeat, makePortalUser, makeRequest, makeTenant, makeUser, seedCache, setTestLicense,
   tenantHeaders, TEST_MODEL,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
@@ -95,10 +95,9 @@ async function configureNew(w: World, id: string, expectUpdatedAt: Date) {
 }
 const updatedAtOf = async (w: World, id: string) => new Date((await call(portalRouter.requests.get, { id }, w.portal)).updatedAt);
 
-const sides = (tenantId: string) => db.select().from(quotation).where(eq(quotation.tenantId, tenantId));
 const requests = (tenantId: string) => db.select().from(request).where(eq(request.tenantId, tenantId));
 const events = async (id: string) => (await db.select().from(quotationEvent)
-  .where(or(eq(quotationEvent.quotationId, id), eq(quotationEvent.requestId, id)))
+  .where(eq(quotationEvent.requestId, id))
   .orderBy(asc(quotationEvent.at))).map((e) => e.kind === "moved" ? `→${(e.payload as { to: string }).to}` : e.kind);
 
 describe("the fence", () => {
@@ -463,82 +462,60 @@ describe("posted requests and SAP's quotations", () => {
     expect(["SERVICE_UNAVAILABLE", "BAD_GATEWAY"]).toContain(await codeOf(call(portalRouter.requests.progress, { id }, w.portal)));
     expect((await requests(w.tenantId))[0]!.status).toBe("quoted");
   });
-
-  test("home: the company's requests and quotations, quotations only as SAP proves them; pins", async () => {
-    const w = await world();
-    agent.store.Quotations = [sapDoc(41, w.card), sapDoc(42, w.stranger.cardCode)];
-    const mine = await makeQuotation(w.tenantId, { b1DocEntry: 41, cardCode: w.card, fromPortal: true });
-    await makeQuotation(w.tenantId, { b1DocEntry: 42, cardCode: w.card });
-    const declined = await makeRequest(w.tenantId, { cardCode: w.card, status: "declined" });
-    const { id: draft } = await newRequest(w);
-    const home = await call(portalRouter.home.overview, undefined, w.portal);
-    expect(home.inquiries.map((i) => [i.id, i.stepView.key, i.answer])).toEqual([[mine.id, "quoted", true], [draft, "draft", false]]);
-    expect(home.inquiries[0]).toMatchObject({ docEntry: 41, docNum: 1041, total: 240, currency: "EUR" });
-    expect(home.figures).toEqual({ needAnswer: 1, sent: 0, withSupplier: 0, inDelivery: 0 });
-    // A finished one shows when pinned; another company's cannot be pinned.
-    await call(portalRouter.home.pin, { id: declined.id, pinned: true }, w.portal);
-    expect((await call(portalRouter.home.overview, undefined, w.portal)).inquiries[0]).toMatchObject({ id: declined.id, pinned: true, stepView: { key: "declined" } });
-    expect(await codeOf(call(portalRouter.home.pin, { id: draft, pinned: true }, w.strangerCtx))).toBe("NOT_FOUND");
-  });
 });
 
 describe("home", () => {
-  test("overview: open requests and quotations with their status or step and figures, fenced, finished ones only when pinned", async () => {
+  test("overview: open requests by status, fenced, finished ones only when pinned; Postgres only", async () => {
     const w = await world();
-    const mine = { fromPortal: true, cardCode: w.card };
-    const q = async (name: string, o: Parameters<typeof makeQuotation>[1]) => [name, (await makeQuotation(w.tenantId, o)).id] as const;
     const r = async (name: string, o: Parameters<typeof makeRequest>[1]) => [name, (await makeRequest(w.tenantId, o)).id] as const;
-    agent.store.Quotations = [701, 702, 703, 704].map((d) => sapDoc(d, w.card));
     const ids = Object.fromEntries(await Promise.all([
       r("draft", { cardCode: w.card, status: "draft" }), r("sent", { cardCode: w.card }), r("declined", { cardCode: w.card, status: "declined" }),
-      q("answer", { ...mine, b1DocEntry: 701 }), q("accepted", { cardCode: w.card, b1DocEntry: 702, step: "accepted" }),
-      q("ordered", { cardCode: w.card, b1DocEntry: 703, step: "ordered" }), q("invoiced", { cardCode: w.card, b1DocEntry: 704, step: "invoiced" }),
+      r("answer", { cardCode: w.card, status: "quoted", b1DocEntry: 701 }), r("accepted", { cardCode: w.card, status: "accepted", b1DocEntry: 702 }),
+      r("ordered", { cardCode: w.card, status: "ordered", b1DocEntry: 703 }), r("invoiced", { cardCode: w.card, status: "invoiced", b1DocEntry: 704 }),
       r("elsewhere", { cardCode: w.stranger.cardCode }),
     ]));
-    await db.update(quotation).set({ sapStepAt: "2026-11-01" }).where(eq(quotation.id, ids.ordered!));
+    await db.update(request).set({ sapStatusAt: "2026-11-01" }).where(eq(request.id, ids.ordered!));
     const name = (id: string) => Object.entries(ids).find(([, v]) => v === id)![0];
 
     const o = await call(portalRouter.home.overview, undefined, w.portal);
     expect(o.figures).toEqual({ needAnswer: 1, sent: 1, withSupplier: 1, inDelivery: 1 });
-    expect(o.inquiries.map((r) => name(r.id)).sort()).toEqual(["accepted", "answer", "draft", "ordered", "sent"]);
+    expect(o.inquiries.map((x) => name(x.id)).sort()).toEqual(["accepted", "answer", "draft", "ordered", "sent"]);
     expect(name(o.inquiries[0]!.id)).toBe("answer");
-    expect(o.inquiries.find((r) => r.id === ids.answer)).toMatchObject({ stepView: { key: "quoted" }, answer: true, total: 240, pinned: false });
-    // Each tile opens the list on the same filters it counts.
-    const listed = async (filter: { field: string; op: "eq" | "in"; value: string | string[] }[]) =>
-      (await call(portalRouter.quotations.rows, { query: { ...Q.query, filter } }, w.portal)).rows.map((r) => name(String(r.QuotationId))).sort();
-    expect(await listed([{ field: "Step", op: "eq", value: "quoted" }, { field: "FromPortal", op: "eq", value: "yes" }])).toEqual(["answer"]);
-    expect((await call(portalRouter.requests.rows, { query: { ...Q.query, filter: [{ field: "Status", op: "eq", value: "submitted" }] } }, w.portal))
-      .rows.map((x) => name(x.Key))).toEqual(["sent"]);
-    expect(await listed([{ field: "Step", op: "in", value: ["accepted", "reclamation"] }])).toEqual(["accepted"]);
-    expect(await listed([{ field: "Step", op: "in", value: ["ordered", "in_production", "delivered"] }])).toEqual(["ordered"]);
-    expect(o.inquiries.find((r) => r.id === ids.ordered)!.at).toStartWith("2026-11-01");
+    expect(o.inquiries.find((x) => x.id === ids.answer)).toMatchObject({ stepView: { key: "quoted" }, answer: true, docEntry: 701, pinned: false });
+    expect(o.inquiries.find((x) => x.id === ids.ordered)!.at).toStartWith("2026-11-01");
+    // Each tile opens the requests list on the same Status filter it counts.
+    const listed = async (value: string | string[]) => (await call(portalRouter.requests.rows,
+      { query: { ...Q.query, filter: [{ field: "Status", op: Array.isArray(value) ? "in" as const : "eq" as const, value }] }, top: 50 }, w.portal))
+      .rows.map((x) => name(x.Key)).sort();
+    expect(await listed("quoted")).toEqual(["answer"]);
+    expect(await listed("submitted")).toEqual(["sent"]);
+    expect(await listed(["accepted", "reclamation"])).toEqual(["accepted"]);
+    expect(await listed(["ordered", "in_production", "delivered"])).toEqual(["ordered"]);
 
-    // A pin is the user's own and keeps a finished quotation on top.
+    // A pin is the user's own and keeps a finished request on top.
     await call(portalRouter.home.pin, { id: ids.invoiced!, pinned: true }, w.portal);
     const pinned = await call(portalRouter.home.overview, undefined, w.portal);
     expect(pinned.inquiries[0]).toMatchObject({ id: ids.invoiced, pinned: true, stepView: { key: "invoiced" } });
     expect(pinned.figures).toEqual(o.figures);
     await call(portalRouter.home.pin, { id: ids.invoiced!, pinned: false }, w.portal);
-    expect((await call(portalRouter.home.overview, undefined, w.portal)).inquiries.map((r) => r.id)).not.toContain(ids.invoiced);
+    expect((await call(portalRouter.home.overview, undefined, w.portal)).inquiries.map((x) => x.id)).not.toContain(ids.invoiced);
     expect(await codeOf(call(portalRouter.home.pin, { id: ids.elsewhere!, pinned: true }, w.portal))).toBe("NOT_FOUND");
 
-    // A down agent costs the quotations, never the requests.
+    // A down agent costs the home nothing: it reads Postgres only.
     await db.execute(sql`update sap_connection set agent_url = 'http://127.0.0.1:9' where tenant_id = ${w.tenantId}`);
-    const down = await call(portalRouter.home.overview, undefined, w.portal);
-    expect(down).toMatchObject({ sapUnavailable: true });
-    expect(down.inquiries.map((r) => name(r.id)).sort()).toEqual(["draft", "sent"]);
+    expect((await call(portalRouter.home.overview, undefined, w.portal)).figures).toEqual(o.figures);
   });
 
-  test("overview: a pins row holding garbage or a deleted quotation is ignored", async () => {
+  test("overview: a pins row holding garbage or a deleted request is ignored", async () => {
     const w = await world();
     await db.insert(uiUserState).values({ tenantId: w.tenantId, userId: w.clientId, key: "portal:homePins", value: ["not-a-uuid", 5, crypto.randomUUID()] });
     expect((await call(portalRouter.home.overview, undefined, w.portal)).inquiries).toEqual([]);
   });
 
-  test("progress: the furthest SAP document moves the company's posted quotations, with the customer's bell, in the agent's company only", async () => {
+  test("progress: the furthest SAP document moves the company's posted requests, with the customer's bell, in the agent's company only", async () => {
     const w = await world();
-    const here = await makeQuotation(w.tenantId, { cardCode: w.card, b1DocEntry: 501 });
-    const there = await makeQuotation(w.tenantId, { cardCode: w.card, b1DocEntry: 502, b1Company: "OTHER" });
+    const here = await makeRequest(w.tenantId, { cardCode: w.card, status: "quoted", b1DocEntry: 501 });
+    const there = await makeRequest(w.tenantId, { cardCode: w.card, status: "quoted", b1DocEntry: 502, b1Company: "OTHER" });
     agent.store.Quotations = [501, 502].map((d) => sapDoc(d, w.card));
     const line = (BaseEntry: number) => ({ LineNum: 0, BaseType: 23, BaseEntry, BaseLine: 0 });
     agent.store.Orders = [
@@ -546,17 +523,15 @@ describe("home", () => {
       { DocEntry: 611, DocNum: 611, DocDate: "2026-11-01", CardCode: w.card, DocumentLines: [line(502)] },
     ];
     expect(await call(portalRouter.home.progress, undefined, w.portal)).toEqual({ changed: true });
-    const step = async (id: string) => (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!;
-    expect(await step(here.id)).toMatchObject({ step: "ordered", sapStepAt: "2026-11-01" });
-    expect((await step(there.id)).step).toBe("quoted");
-    const moved = await db.select().from(quotationEvent).where(and(eq(quotationEvent.quotationId, here.id), eq(quotationEvent.kind, "moved")));
+    const row = async (id: string) => (await db.select().from(request).where(eq(request.id, id)))[0]!;
+    expect(await row(here.id)).toMatchObject({ status: "ordered", sapStatusAt: "2026-11-01" });
+    expect((await row(there.id)).status).toBe("quoted");
+    const moved = await db.select().from(quotationEvent).where(and(eq(quotationEvent.requestId, here.id), eq(quotationEvent.kind, "moved")));
     expect(moved).toMatchObject([{ actorUserId: null, payload: { to: "ordered", from: "quoted", by: "sap", entity: "Orders", docEntry: 610 } }]);
     await notificationsSettled();
     expect(await call(portalRouter.notifications.list, undefined, w.portal)).toMatchObject([{ type: "quotation.client.order" }]);
     expect(await call(portalRouter.home.progress, undefined, w.portal)).toEqual({ changed: false });
   });
-
-
 });
 
 describe("licenses", () => {
@@ -579,10 +554,8 @@ describe("licenses", () => {
 });
 
 describe("the home's figures", () => {
-  test("by step: the customer's to answer, the supplier's, on their way; the requests sent", () => {
-    const r = (Step: string, fromPortal = true) => ({ Step, fromPortal });
-    expect(figuresOf([
-      r("quoted"), r("quoted", false), r("accepted"), r("reclamation"), r("ordered"), r("delivered"), r("invoiced"), r("declined"),
-    ], 2)).toEqual({ needAnswer: 1, sent: 2, withSupplier: 2, inDelivery: 2 });
+  test("by status: the customer's to answer, the supplier's, on their way; the requests sent", () => {
+    expect(figuresOf(["quoted", "submitted", "submitted", "accepted", "reclamation", "ordered", "delivered", "draft"]))
+      .toEqual({ needAnswer: 1, sent: 2, withSupplier: 2, inDelivery: 2 });
   });
 });

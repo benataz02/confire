@@ -7,7 +7,7 @@ import { notificationsSettled } from "../notifications/notify.ts";
 import { fileRoutes, imageType, cleanName } from "../files/files.ts";
 import { contrastOnWhite } from "./settings.ts";
 import {
-  call, insertSeat, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, seedCache, tenantHeaders } from "../../test/harness.ts";
+  call, insertSeat, makePortalSeat, makePortalUser, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Files on the timeline (D14), branding (D20) and the portal home's documents. Every hop goes through the real
@@ -80,7 +80,7 @@ describe("files", () => {
   const internal = fileRoutes("internal");
   const external = fileRoutes("external");
   // The tenant is the route's first segment (a download is a plain link: no x-tenant header).
-  /** `on`: a quotation's id, or `requests/<id>` for a request's timeline. */
+  /** `on`: `requests/<id>`, a request's timeline. */
   const upload = (app: typeof internal, slug: string, cookie: string, on: string, body: Uint8Array | string, q = "name=Zeichnung%20%C3%BC.pdf") =>
     app.request(`/files/${slug}/${on}?${q}`, { method: "POST", body, headers: { cookie, "content-type": "application/pdf" } });
   const download = (app: typeof internal, slug: string, fileId: string, cookie?: string) =>
@@ -138,27 +138,19 @@ describe("files", () => {
     expect((await upload(external, s.slug, s.buyer.cookie, on, new Uint8Array(10 * 1024 * 1024 + 1))).status).toBe(413);
   });
 
-  test("a posted quotation's file: the customer downloads it when SAP says the quotation is theirs, never by Confire's fields", async () => {
+  test("a posted request's files stay its customer's, whatever SAP says of the quotation now", async () => {
     const s = await setup();
     const stranger = await makePortalUser();
     const other = await makePortalSeat(s.tenantId, stranger.userId, "buyer", "Other GmbH");
-    (agent.store.Quotations ??= []).push(
-      { DocEntry: 9101, DocNum: 9101, CardCode: s.company.cardCode },
-      // Confire's list fields name the buyer's company; SAP says it is another's.
-      { DocEntry: 9102, DocNum: 9102, CardCode: other.cardCode },
-    );
-    const ours = await makeQuotation(s.tenantId, { b1DocEntry: 9101, cardCode: s.company.cardCode });
-    const theirs = await makeQuotation(s.tenantId, { b1DocEntry: 9102, cardCode: s.company.cardCode });
-    const fileOf = async (quotationId: string) =>
-      ((await (await upload(internal, s.slug, s.admin.cookie, quotationId, "%PDF-1.4 offer", "name=offer.pdf&internal=0")).json()) as { id: string }).id;
-    const [mine, notMine] = [await fileOf(ours.id), await fileOf(theirs.id)];
-
-    const got = await download(external, s.slug, mine, s.viewer.cookie);
+    // The SAP quotation now names another customer: the request's history is still its own customer's.
+    (agent.store.Quotations ??= []).push({ DocEntry: 9101, DocNum: 9101, CardCode: other.cardCode });
+    const { id } = await makeRequest(s.tenantId, { cardCode: s.company.cardCode, status: "quoted", b1DocEntry: 9101 });
+    const res = await upload(internal, s.slug, s.admin.cookie, `requests/${id}`, "%PDF-1.4 offer", "name=offer.pdf&internal=0");
+    const { id: fileId } = (await res.json()) as { id: string };
+    const got = await download(external, s.slug, fileId, s.viewer.cookie);
     expect(got.status).toBe(200);
     expect(await got.text()).toBe("%PDF-1.4 offer");
-    expect((await download(external, s.slug, mine, stranger.cookie)).status).toBe(404);
-    expect((await download(external, s.slug, notMine, s.buyer.cookie)).status).toBe(404);
-    expect((await download(external, s.slug, notMine, stranger.cookie)).status).toBe(200);
+    expect((await download(external, s.slug, fileId, stranger.cookie)).status).toBe(404);
   });
 
   test("what staff share after posting the customer reads", async () => {
@@ -167,26 +159,27 @@ describe("files", () => {
       name: "Quotations", entityType: "Document", table: "OQUT", label: "Sales Quotations", entityClass: "document", keys: ["DocEntry"],
       fields: [{ name: "DocEntry", kind: "number", edmType: "Edm.Int32" }],
     } as never);
-    // Staff quote in SAP's create form: nothing exists in Confire before it posts.
+    const id = await s.sent();
     let m = await mark();
-    const { id, docEntry } = await call(router.quotations.post, {
-      commandId: crypto.randomUUID(), header: { CardCode: s.company.cardCode }, lines: [{ ItemCode: "BI-120", ItemDescription: "Bisagra", Quantity: 2 }],
+    await call(router.quotations.post, {
+      commandId: crypto.randomUUID(), header: { CardCode: s.company.cardCode }, lines: [{ ItemCode: "KAB-1", Quantity: 1 }], requestId: id,
     }, s.as(s.admin.cookie));
-    await call(router.quotations.timeline.comment, { id, note: "for you", internal: false }, s.as(s.admin.cookie));
-    await call(router.quotations.timeline.comment, { id, note: "between us" }, s.as(s.admin.cookie)); // internal by default
-    const staffFile = (await (await upload(internal, s.slug, s.admin.cookie, id, "staff only")).json()) as { id: string };
-    const offer = (await (await upload(internal, s.slug, s.admin.cookie, id, "offer", "name=offer.pdf&internal=0")).json()) as { id: string };
+    await call(router.requests.timeline.comment, { id, note: "for you", internal: false }, s.as(s.admin.cookie));
+    await call(router.requests.timeline.comment, { id, note: "between us" }, s.as(s.admin.cookie)); // internal by default
+    const on = `requests/${id}`;
+    const staffFile = (await (await upload(internal, s.slug, s.admin.cookie, on, "staff only")).json()) as { id: string };
+    const offer = (await (await upload(internal, s.slug, s.admin.cookie, on, "offer", "name=offer.pdf&internal=0")).json()) as { id: string };
 
-    const seen = await call(portalRouter.quotations.timeline.list, { docEntry }, s.on(s.buyer.cookie));
+    const seen = await call(portalRouter.requests.timeline.list, { id }, s.on(s.buyer.cookie));
     expect(seen.events.map((e) => e.note ?? `${e.kind}${(e.payload as { to?: string } | null)?.to ? `:${(e.payload as { to: string }).to}` : ""}`))
-      .toEqual(["moved:quoted", "for you", "file"]);
-    expect(seen.events[2]!.payload).toMatchObject({ fileId: offer.id });
+      .toEqual(["created", "submitted", "moved:quoted", "for you", "file"]);
+    expect(seen.events[4]!.payload).toMatchObject({ fileId: offer.id });
     // The customer's copy of the quote names no SAP company and carries no Confire keys; staff's does.
-    expect(Object.keys(seen.events[0]!.payload!).sort()).toEqual(["by", "docEntry", "docNum", "from", "to", "value"]);
-    const staffSeen = await call(router.quotations.timeline.list, { id }, s.as(s.admin.cookie));
+    expect(Object.keys(seen.events[2]!.payload!).sort()).toEqual(["by", "docEntry", "docNum", "from", "to", "value"]);
+    const staffSeen = await call(router.requests.timeline.list, { id }, s.as(s.admin.cookie));
     expect(staffSeen.events.find((e) => e.kind === "moved" && (e.payload as { to: string }).to === "quoted")!.payload).toHaveProperty("company");
-    expect(staffSeen.events.map((e) => [e.kind, e.visibility])).toEqual([
-      ["created", "internal"], ["moved", "external"], ["comment", "external"], ["comment", "internal"], ["file", "internal"], ["file", "external"],
+    expect(staffSeen.events.slice(2).map((e) => [e.kind, e.visibility])).toEqual([
+      ["moved", "external"], ["comment", "external"], ["comment", "internal"], ["file", "internal"], ["file", "external"],
     ]);
     expect((await download(external, s.slug, staffFile.id, s.buyer.cookie)).status).toBe(404);
     expect((await download(external, s.slug, offer.id, s.buyer.cookie)).status).toBe(200);
@@ -194,17 +187,17 @@ describe("files", () => {
     expect((await mailSince(m))(s.buyer.email).map((x) => x.subject).some((x) => x.includes("between us"))).toBe(false);
   });
 
-  test("a customer uploads to a posted quotation SAP says is theirs; another company's buyer cannot", async () => {
+  test("a customer uploads to its posted request; another company's buyer cannot", async () => {
     const s = await setup();
     const stranger = await makePortalUser();
     await makePortalSeat(s.tenantId, stranger.userId, "buyer", "Other GmbH");
-    (agent.store.Quotations ??= []).push({ DocEntry: 9103, DocNum: 9103, CardCode: s.company.cardCode });
-    const { id } = await makeQuotation(s.tenantId, { b1DocEntry: 9103, cardCode: s.company.cardCode });
-    const res = await upload(external, s.slug, s.buyer.cookie, id, "%PDF-1.4 revised drawing");
+    const { id } = await makeRequest(s.tenantId, { cardCode: s.company.cardCode, status: "ordered", b1DocEntry: 9103 });
+    const on = `requests/${id}`;
+    const res = await upload(external, s.slug, s.buyer.cookie, on, "%PDF-1.4 revised drawing");
     expect(res.status).toBe(201);
     const { id: fileId } = (await res.json()) as { id: string };
     expect((await download(internal, s.slug, fileId, s.rep.cookie)).status).toBe(200);
-    expect((await upload(external, s.slug, stranger.cookie, id, "x")).status).toBe(404);
+    expect((await upload(external, s.slug, stranger.cookie, on, "x")).status).toBe(404);
   });
 
   test("the logo: admins upload a PNG or JPEG, anyone may fetch it, branding shows on the portal and in mail", async () => {

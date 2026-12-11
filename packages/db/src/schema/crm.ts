@@ -107,7 +107,7 @@ export const deal = pgTable("deal", {
   index("deal_company_idx").on(t.companyId),
 ]);
 
-/** A quotation made for a deal: one deal per quotation; deleting either side drops the link. */
+/** A SAP quotation made for a deal: one deal per quotation; deleting the deal drops the link. */
 export const dealQuotation = pgTable("deal_quotation", {
   tenantId: tenant(),
   dealId: uuid("deal_id").notNull().references(() => deal.id, { onDelete: "cascade" }),

@@ -153,9 +153,9 @@ test("the table: at most 2,000 rows, its sort, the derived month and the entity 
 
 test("SAP not connected: a b1 dataset is refused, a Confire-only report runs", async () => {
   const { src } = fakeSap({});
-  const off: Sources = { ...src, b1: null, confire: async () => ({ rows: [{ step: "quoted", DocTotal: 5 }, { step: "draft", DocTotal: null }], total: 2 }) };
+  const off: Sources = { ...src, b1: null, confire: async () => ({ rows: [{ status: "quoted", SalesPersonCode: 5 }, { status: "submitted", SalesPersonCode: null }], total: 2 }) };
   expect(await runWith(off, PIPELINE, all, today).catch((x: unknown) => x)).toBeInstanceOf(ReportInvalid);
-  const confire = ONE([{ kind: "kpi", title: "q", value: { dataset: "c", agg: "sum", field: "DocTotal", label: "q" } }], { c: { from: [{ source: "confire", entity: "Quotations" }] } });
+  const confire = ONE([{ kind: "kpi", title: "q", value: { dataset: "c", agg: "sum", field: "SalesPersonCode", label: "q" } }], { c: { from: [{ source: "confire", entity: "Requests" }] } });
   expect(((await runWith(off, confire, all, today)).widgets[0] as KpiResult).value).toBe(5);
 });
 

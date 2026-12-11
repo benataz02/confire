@@ -6,7 +6,7 @@ import { formState, referencedTables } from "@confire/config-engine";
 import { portalBuyerProcedure, portalMemberProcedure, requirePortalConfigurator } from "./base.ts";
 import { declaresWhere, toPortalForm, toPortalLookups, toPortalModelDef, toPortalPage, toPortalPrices, toPortalRows } from "../projection.ts";
 import { fencedRequest } from "../../lifecycle/lifecycle.ts";
-import { actorOf, proof, type Seat } from "../proof.ts";
+import { actorOf, proveQuotation, type Seat } from "../proof.ts";
 import { lastSubmitted } from "./requests.ts";
 import {
   batchesOf, createDraft, keepsCandidates, linesOf, linesPatch, liveProject, loadModel, notConfigurable, QueryPageZ, queryTablePage,
@@ -18,28 +18,29 @@ import { t } from "../../platform/i18n/index.ts";
 
 // The customer's configurations (spec §7.1; configure-lines spec §5.8): a draft its request form made (Configure,
 // `create`) until the form's Save links it, a configured line of its request, which it edits while the request is
-// private, or of a quotation posted from one, read-only. The projection of the model, form and lookups is the fence
+// a draft, read-only once posted (SAP's quotation then). The projection of the model, form and lookups is the fence
 // (projection.ts): never a candidate.
 
 const configuratorReads = portalMemberProcedure.use(requirePortalConfigurator);
 const configuratorWrites = portalBuyerProcedure.use(requirePortalConfigurator);
 
-/** Where a configuration belongs, fenced for the customer: its request by the CardCode its creation locked, its
- *  quotation by a live SAP read (`proof`), a draft by its company and creator (`draft`). Any other draft is staff's
- *  or another seat's: never this customer's. */
-async function ownerOf(c: Seat, configId: string): Promise<{ requestId: string } | { docEntry: number; quotationId: string } | { draft: true }> {
+/** Where a configuration belongs, fenced for the customer: its request by the CardCode its creation locked
+ *  (`posted`: on SAP's quotation now), a staff-made SAP quotation's by a live SAP read (`proveQuotation`), a draft by
+ *  its company and creator (`draft`). Any other draft is staff's or another seat's: never this customer's. */
+async function ownerOf(c: Seat, configId: string): Promise<{ requestId: string; posted: boolean } | { docEntry: number } | { draft: true }> {
   const [b] = await db.select({
-    requestId: configuration.requestId, quotationId: configuration.quotationId, cardCode: configuration.cardCode, createdBy: configuration.createdBy,
+    requestId: configuration.requestId, b1DocEntry: configuration.b1DocEntry, b1Company: configuration.b1Company,
+    cardCode: configuration.cardCode, createdBy: configuration.createdBy,
   }).from(configuration).where(and(eq(configuration.id, configId), eq(configuration.tenantId, c.tenantId))).limit(1);
   if (b?.requestId) {
     const [r] = await db.select().from(request).where(and(eq(request.id, b.requestId), eq(request.tenantId, c.tenantId))).limit(1);
     fencedRequest(r, actorOf(c));
-    return { requestId: b.requestId };
+    return { requestId: b.requestId, posted: b.b1DocEntry !== null };
   }
-  if (b && !b.quotationId && b.cardCode === c.cardCode && b.createdBy === c.user.id) return { draft: true };
-  if (!b?.quotationId) throw new ORPCError("NOT_FOUND");
-  const { side } = await proof(c, { id: b.quotationId });
-  return { quotationId: b.quotationId, docEntry: side!.b1DocEntry! };
+  if (b && b.b1DocEntry === null && b.cardCode === c.cardCode && b.createdBy === c.user.id) return { draft: true };
+  if (b?.b1DocEntry == null) throw new ORPCError("NOT_FOUND");
+  await proveQuotation(c, b.b1Company, b.b1DocEntry);
+  return { docEntry: b.b1DocEntry };
 }
 
 /**
@@ -72,7 +73,7 @@ async function blockPayload(c: Seat, configId: string, preview?: EditBuffer) {
     form,
     lookups: toPortalLookups(def, form, lookups),
     missing: live.missing,
-    prices: !indicative || "docEntry" in owner ? null
+    prices: !indicative || "docEntry" in owner || ("posted" in owner && owner.posted) ? null
       : writable || !("requestId" in owner) ? toPortalPrices(row.candidates, batchesOf(row))
       : (await lastSubmitted(owner.requestId))?.prices?.[row.id] ?? null,
     calcError: calc.state !== "failed" ? null : calc.noSolution ? calc.message ?? null : t("QUOTE_CONFIG_UNPRICED"),

@@ -2,13 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { Hono } from "hono";
 import * as Sentry from "@sentry/bun";
 import { z } from "zod";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import {
-  db, DOCUMENT_MAIL_TYPES, documentMail, organization, user, verification,
+  db, DOCUMENT_MAIL_TYPES, documentMail, organization, request, user, verification,
   type DocumentMailSettings, type DocumentMailType,
 } from "@confire/db";
 import type { B1Transport } from "@confire/b1";
-import { sideFor } from "../lifecycle/walk.ts";
 import { readSession } from "../platform/auth.ts";
 import { decryptSecret, encryptSecret } from "../platform/crypto.ts";
 import { letterHtml, letterSubject, letterTitle } from "./letter.tsx";
@@ -360,21 +359,23 @@ async function sendLetter(tenantId: string, l: Letter): Promise<void> {
   }
 }
 
-/** The quotations a document descends from (`docEntries`, quotationsBehind), as Confire's sides: each one's
- *  existing side, or one made now (sideFor, §5.1 — sending a document of it is a Confire write that needs one).
- *  Every line of a quotation is its own (spec 2026-12-06 §5.6): an order merging two quotations is on both
- *  timelines. One a side cannot be made for (the agent down, a DocEntry SAP lacks) is left out, never the rest. */
-export async function quotationsOf(tenantId: string, userId: string, docEntries: number[]): Promise<string[]> {
-  const sides = await Promise.allSettled(docEntries.map((d) => sideFor(tenantId, d, userId)));
-  for (const s of sides) if (s.status === "rejected") console.error("[document mail] quotation side", s.reason);
-  return [...new Set(sides.flatMap((s) => (s.status === "fulfilled" ? [s.value] : [])))];
+/** The portal requests a sent document lands on: those posted as the quotations it descends from (`docEntries`,
+ *  quotationsBehind), in the company it was posted in, and only the ones whose customer is the document's
+ *  (`cardCode`) — a request's history always shows to its customer, so another's document never lands there. Every
+ *  line of a quotation is its own (spec 2026-12-06 §5.6): an order merging two quotations is on both. A staff-made
+ *  quotation has no request: its documents leave no record. */
+async function requestsOf(tenantId: string, company: string | null, docEntries: number[], cardCode: string): Promise<string[]> {
+  if (!company || !docEntries.length || !cardCode) return [];
+  const rows = await db.select({ id: request.id }).from(request).where(and(eq(request.tenantId, tenantId),
+    eq(request.b1Company, company), inArray(request.b1DocEntry, docEntries), eq(request.cardCode, cardCode)));
+  return rows.map((r) => r.id);
 }
 
 type Post = {
   tenantId: string; userId: string; b1: B1Transport; companyDb: string | null;
   entity: DocumentMailType; doc: PostedDoc;
-  /** the quotations (Confire ids) the document belongs to — run after the response (a copy walks its sources) */
-  quotations: () => Promise<string[]>;
+  /** the SAP quotations (DocEntry) the document descends from — run after the response (a copy walks its sources) */
+  quotations: () => Promise<number[]>;
 };
 
 /**
@@ -393,12 +394,12 @@ async function run(p: Post, pl: Plan): Promise<void> {
   const docNum = p.doc.DocNum === undefined || p.doc.DocNum === null ? null : Number(p.doc.DocNum);
   const cardCode = String(p.doc.CardCode ?? "");
   const failed = (error: string) => notifyMailFailed({ tenantId: p.tenantId, posterId: p.userId, entity: p.entity, docEntry, docNum, cardCode, error });
-  const quotations = await p.quotations().catch((e) => {
-    console.error("[document mail] quotations", e);
+  const requests = await p.quotations().then((q) => requestsOf(p.tenantId, p.companyDb, q, cardCode)).catch((e) => {
+    console.error("[document mail] requests", e);
     return [] as string[];
   });
   // Nothing to send and no timeline to put it on: no print either.
-  if (!("to" in pl) && !quotations.length) return;
+  if (!("to" in pl) && !requests.length) return;
 
   let pdf;
   try {
@@ -431,11 +432,11 @@ async function run(p: Post, pl: Plan): Promise<void> {
       failed(error);
     }
   }
-  // After the send, so an entry never claims a mail that did not leave. One entry per quotation: an
-  // order merging two quotations is on both timelines.
-  for (const quotationId of quotations) {
-    await addDocumentSent(p.tenantId, quotationId, { userId: p.userId, side: "internal" }, { name, data }, {
+  // After the send, so an entry never claims a mail that did not leave. One entry per request: an order merging
+  // two requests' quotations is on both timelines.
+  for (const requestId of requests) {
+    await addDocumentSent(p.tenantId, requestId, { userId: p.userId, side: "internal" }, { name, data }, {
       entity: p.entity, docEntry, docNum, company: p.companyDb, to, ...(error ? { error } : {}),
-    }).catch((e) => console.error(`[document mail] timeline ${quotationId}`, e));
+    }).catch((e) => console.error(`[document mail] timeline ${requestId}`, e));
   }
 }

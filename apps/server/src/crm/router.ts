@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { activity, canRead, company, db, deal, person, pipeline, user } from "@confire/db";
@@ -16,6 +17,8 @@ import { notesContext, reviewCompany } from "./crm.ts";
 import { draftFollowUp, fillFromNotes } from "./research.ts";
 import { assertAssistant, rateLimit, type Meter } from "../assistant/usage.ts";
 import { staffOf } from "../notifications/notifications.ts";
+import { tenantCompany } from "../sap/b1.ts";
+import { t } from "../platform/i18n/index.ts";
 
 // The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3), staff of a workspace with the CRM add-on
 // (crmProcedure, licensing spec 2026-12-03); pipelines its admins (crmAdminProcedure). The writers are crm.ts, deals.ts and
@@ -24,6 +27,12 @@ import { staffOf } from "../notifications/notifications.ts";
 
 const Id = z.object({ id: z.uuid() });
 const quotationsProcedure = crmProcedure.use(requireSap("read").adaptInput(() => "Quotations"));
+/** The SAP company a DocEntry is in: the agent's. Unknown until it first answers. */
+async function companyOf(tenantId: string): Promise<string> {
+  const companyDb = await tenantCompany(tenantId);
+  if (!companyDb) throw new ORPCError("SERVICE_UNAVAILABLE", { message: t("SAP_UNREACHABLE") });
+  return companyDb;
+}
 const text = (max: number) => z.string().max(max).nullable().optional();
 const Day = z.coerce.date();
 
@@ -291,11 +300,18 @@ export const crmRouter = {
     move: crmProcedure.input(Id.extend({ to: z.string().min(1).max(40) }))
       .handler(({ input, context }) => moveDeal(context.tenantId, context.userId, input.id, input.to)),
     remove: crmProcedure.input(Id).handler(async ({ input, context }) => { await removeDeal(context.tenantId, input.id); return { ok: true }; }),
-    // A deal's quotations mirror SAP's: the caller's Read on Quotations is the fence (sap-access.ts).
-    link: quotationsProcedure.input(Id.extend({ quotationId: z.uuid() }))
-      .handler(async ({ input, context }) => { await linkQuotation(context.tenantId, input.id, input.quotationId); return { ok: true }; }),
-    unlink: quotationsProcedure.input(Id.extend({ quotationId: z.uuid() }))
-      .handler(async ({ input, context }) => { await unlinkQuotation(context.tenantId, input.id, input.quotationId); return { ok: true }; }),
+    // A deal's quotations are SAP's, by DocEntry in the agent's company: the caller's Read on Quotations is the fence
+    // (sap-access.ts).
+    link: quotationsProcedure.input(Id.extend({ docEntry: z.number().int().positive() }))
+      .handler(async ({ input, context }) => {
+        await linkQuotation(context.tenantId, input.id, await companyOf(context.tenantId), input.docEntry);
+        return { ok: true };
+      }),
+    unlink: quotationsProcedure.input(Id.extend({ docEntry: z.number().int().positive() }))
+      .handler(async ({ input, context }) => {
+        await unlinkQuotation(context.tenantId, input.id, await companyOf(context.tenantId), input.docEntry);
+        return { ok: true };
+      }),
     linkable: quotationsProcedure.input(z.object({ search: z.string().max(200).default("") }))
       .handler(({ input, context }) => linkableQuotations(context.tenantId, input.search)),
   },

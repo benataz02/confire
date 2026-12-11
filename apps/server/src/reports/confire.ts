@@ -1,34 +1,25 @@
 import { and, eq, sql, type Column, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import { db, quotation, user, type FilterCond } from "@confire/db";
+import { db, request, type FilterCond } from "@confire/db";
 import { compileQuery, TOTAL, type SqlFields } from "../platform/list-sql.ts";
-import { listedIn } from "../lifecycle/lifecycle-sql.ts";
-import { tenantCompany } from "../sap/b1.ts";
+import { staffVisible } from "../lifecycle/lifecycle.ts";
 
-// Confire's own data as a report source (reports spec §3.5): Confire's side of every quotation — its step and
-// dates — with the staff-side list fields it mirrors from SAP under SAP's names (quotations spec §5.1), so a
-// report filter on CardCode or SalesPersonCode applies to SAP datasets and this one alike. Configured blocks are
-// not a source, nor are the customers' requests. Tenant-filtered, the quotations the board lists (listedIn: sides in
-// the agent's company). It mirrors SAP's
-// Quotations, so it needs the reader's Read on them (validate.ts).
-
-const creator = alias(user, "report_creator");
+// Confire's own data as a report source (reports spec §3.5, no-quotation-table spec §4.4): the portal customers'
+// requests — where each stands, its dates, the customer as the request holds it, under SAP's field names, so a report
+// filter on CardCode or SalesPersonCode applies to SAP datasets and this one alike. Staff's view of them (a customer's
+// draft is not one). SAP's quotations themselves are the `b1` source. Gated by the reader's Read on SAP's Quotations
+// (run.ts), as every request procedure.
 
 export const CONFIRE_FIELDS = {
-  Quotations: {
-    step: { col: quotation.step, kind: "enum" },
-    stepAt: { col: quotation.stepAt, kind: "date" },
-    channel: { col: sql<string>`case when ${quotation.fromPortal} then 'portal' else 'internal' end`, kind: "enum" },
-    DocNum: { col: quotation.docNum, kind: "number" },
-    CardCode: { col: quotation.cardCode, kind: "string" },
-    CardName: { col: quotation.cardName, kind: "string" },
-    SalesPersonCode: { col: quotation.salesPersonCode, kind: "number" },
-    DocTotal: { col: sql<number>`${quotation.docTotal}::float8`, kind: "number" },
-    DocCurrency: { col: quotation.currency, kind: "string" },
-    createdAt: { col: quotation.createdAt, kind: "date" },
-    updatedAt: { col: quotation.updatedAt, kind: "date" },
-    quotedAt: { col: quotation.quotedAt, kind: "date" },
-    createdBy: { col: creator.name, kind: "string" },
+  Requests: {
+    Key: { col: request.id, kind: "string" },
+    CardCode: { col: request.cardCode, kind: "string" },
+    CardName: { col: request.cardName, kind: "string" },
+    SalesPersonCode: { col: request.salesPersonCode, kind: "number" },
+    NumAtCard: { col: sql<string | null>`${request.header}->>'NumAtCard'`, kind: "string" },
+    status: { col: request.status, kind: "enum" },
+    statusAt: { col: request.statusAt, kind: "date" },
+    quotedAt: { col: request.quotedAt, kind: "date" },
+    createdAt: { col: request.createdAt, kind: "date" },
   },
 } satisfies Record<string, SqlFields>;
 export type ConfireEntity = keyof typeof CONFIRE_FIELDS;
@@ -43,9 +34,8 @@ export async function readConfire(
   const { where, orderBy } = compileQuery(fields, { select: [], filter, orderby });
   const names = (select.length ? select : Object.keys(fields)).filter((n) => fields[n]);
   const cols: Record<string, Column | SQL> = Object.fromEntries(names.map((n) => [n, fields[n]!.col]));
-  const rows = await db.select({ ...cols, _total: TOTAL }).from(quotation)
-    .leftJoin(creator, eq(creator.id, quotation.createdBy))
-    .where(and(eq(quotation.tenantId, tenantId), listedIn(await tenantCompany(tenantId)), where))
+  const rows = await db.select({ ...cols, _total: TOTAL }).from(request)
+    .where(and(eq(request.tenantId, tenantId), staffVisible, where))
     .orderBy(...orderBy)
     .limit(cap);
   const total = Number((rows[0] as { _total?: number } | undefined)?._total ?? 0);

@@ -15,8 +15,8 @@ test("without Configurator: its routers refuse, naming it; SAP-side and home pas
   await expect(call(router.models.rows, Q, as(a, slug))).rejects.toMatchObject({ code: "FORBIDDEN", data: { license: "configurator" }, message: en.LICENSE_CONFIGURATOR });
   await expect(call(router.masterdata.rows, Q, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
   await expect(call(router.configs.create, { modelId: crypto.randomUUID() }, as(a, slug))).rejects.toMatchObject({ data: { license: "configurator" } });
-  // Quotations, their step and timeline are base (quotations spec §5.9): past the license, a missing one is NOT_FOUND.
-  await expect(call(router.quotations.timeline.list, { id: crypto.randomUUID() }, as(a, slug))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  // Requests and their timeline are base (quotations spec §5.9): past the license, a missing one is NOT_FOUND.
+  await expect(call(router.requests.timeline.list, { id: crypto.randomUUID() }, as(a, slug))).rejects.toMatchObject({ code: "NOT_FOUND" });
   expect(await call(router.home.overview, undefined, as(a, slug))).toBeDefined();
   expect((await call(router.me, undefined, as(a, slug))).license).toMatchObject({ active: true, configurator: false, portal: true });
 });
@@ -51,7 +51,7 @@ test("demo opens every router whatever the columns", async () => {
   const a = await makeUser("admin", tenantId);
   expect(await call(router.models.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect(await call(router.masterdata.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
-  expect(await call(router.quotations.board, {}, as(a, slug))).toMatchObject({ rows: [] });
+  expect(await call(router.requests.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect(await call(router.portalInvitations.rows, Q, as(a, slug))).toMatchObject({ rows: [] });
   expect((await call(router.me, undefined, as(a, slug))).license).toEqual({
     active: true, demo: true, configurator: true, portal: true, crm: true, band: "l",

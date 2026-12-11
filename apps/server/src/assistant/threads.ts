@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import type { ContentPart, ModelMessage } from "@tanstack/ai";
 import { and, desc, eq, ilike, isNull, or, lt, sql } from "drizzle-orm";
-import { db, assistantFile, assistantReport, assistantThread, configuration, quotation } from "@confire/db";
+import { db, assistantFile, assistantReport, assistantThread, configuration } from "@confire/db";
 import { configVisible } from "../configurator/config-project.ts";
 import { fileBytes, type Fence, type FileMeta, type FileRef } from "./files.ts";
 import { cachedSheetText } from "./sheet.ts";
@@ -27,7 +27,6 @@ const asThread = (r: { messages: Record<string, unknown>[] } & Omit<Thread, "mes
 export async function threadFor(tenantId: string, userId: string, configId: string | null): Promise<Thread> {
   if (configId) {
     const [p] = await db.select({ id: configuration.id }).from(configuration)
-      .leftJoin(quotation, eq(quotation.id, configuration.quotationId))
       .where(configVisible(tenantId, configId)).limit(1);
     if (!p) throw new ORPCError("NOT_FOUND");
     // The partial unique index (tenant, user, project) is what makes two first opens one thread.

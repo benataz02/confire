@@ -1,10 +1,9 @@
-import { and, eq, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
-import { db, fixedTarget, lifecycleOf, quotation, request } from "@confire/db";
+import { and, eq, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
+import { db, fixedTarget, lifecycleOf, request } from "@confire/db";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
-import { dueOf, furthestOf, quotationChain, type ChainEntity } from "./doc-chain.ts";
-import { adoptPosted, beasOf, enterFixed, listFieldsOf, type ListFields } from "./lifecycle.ts";
-import { t } from "../platform/i18n/index.ts";
+import { dueOf, furthestOf, quotationChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
+import { beasOf, enterFixed } from "./lifecycle.ts";
 
 // How far SAP has taken a posted request's quotation (spec 2026-12-11-no-quotation-table-design.md §4.3). Here, not
 // in requests/, because every feature that finds a SAP document reaches for it — a copy (entities/), a sent document
@@ -83,9 +82,6 @@ export async function advanceRequests(
   return { changed, due };
 }
 
-/** Retired: its importers (the quotations router, the timeline, the portal home) go in Tasks 5–6. */
-export const advanceSapSteps = advanceRequests;
-
 /** The posted requests behind these SAP quotations of `company` (a DocEntry means nothing in another): what a copy
  *  or a sent document advances. */
 export async function requestsPostedAs(tenantId: string, company: string, docEntries: number[]): Promise<string[]> {
@@ -96,34 +92,27 @@ export async function requestsPostedAs(tenantId: string, company: string, docEnt
   return rows.map((r) => r.id);
 }
 
-/** Retired (the quotation view and document mail import it until Tasks 5–6). The list fields as SAP has them now, written only when one differs (numeric doc_total compared as a number).
- *  Not `updated_at`: that stamps a write of the quotation's content (submit's stale check), and this is a mirror. */
-export async function refreshListFields(q: ListFields & { id: string }, now: ListFields) {
-  const same = (Object.keys(now) as (keyof ListFields)[]).every((k) =>
-    k === "docTotal" ? (q.docTotal === null ? null : Number(q.docTotal)) === (now.docTotal === null ? null : Number(now.docTotal)) : q[k] === now[k]);
-  if (!same) await db.update(quotation).set(now).where(eq(quotation.id, q.id));
-}
+export type QuotationDocuments = {
+  /** the SAP quotation (none before posting, or posted in another SAP company), and what SAP made of it */
+  quotations: { quotation: ChainDoc; chain: ChainDoc[]; current: boolean }[];
+};
 
-/**
- * Retired (document mail and the portal's quotations import it until Tasks 5–6). Confire's side of SAP quotation
- * `docEntry` in the agent's company, made on the first Confire write that needs
- * one (§5.1): an existing side as is (walked again while it has no SAP step yet, so a first walk that failed —
- * the agent down — does not leave it at `quoted` until a board's walk; best-effort, so a comment on a side never
- * needs SAP); else one read of the SAP quotation (its list fields; a DocEntry SAP does
- * not have is NOT_FOUND), adoptPosted, and a walk, so it starts at the step its documents reached (§5.4). Two
- * first writes at once agree on one side (adoptPosted). Unfenced: the caller has already decided the actor may
- * see the quotation. `userId`: whoever's write needs it; null for a background one.
- */
-export async function sideFor(tenantId: string, docEntry: number, userId: string | null): Promise<string> {
-  const { b1, companyDb } = await tenantConnector(tenantId);
-  // An agent that has not yet said which company it serves cannot name the quotation.
-  if (!companyDb) throw new ORPCError("SERVICE_UNAVAILABLE", { message: t("SAP_UNREACHABLE") });
-  const [had] = await db.select({ id: quotation.id }).from(quotation).where(and(
-    eq(quotation.tenantId, tenantId), eq(quotation.b1Company, companyDb), eq(quotation.b1DocEntry, docEntry),
-  )).limit(1);
-  if (had) return had.id;
-  const head = (await viaB1(() => b1.readEntity("Quotations", docEntry, {
-    select: ["DocEntry", "DocNum", "CardCode", "CardName", "SalesPersonCode", "DocTotal", "DocCurrency"],
-  }))).data as Record<string, unknown>;
-  return adoptPosted(tenantId, companyDb, docEntry, listFieldsOf(head), userId);
+/** SAP quotation `docEntry` in the agent's company, live, and what SAP made of it (§8): its header first (`keep`
+ *  decides from it whether the reader may see it at all — else NOT_FOUND), then its chain, of which `keep` decides
+ *  each document. A Beas failure leaves its documents out; SAP's still show. */
+export async function sapDocuments(tenantId: string, docEntry: number, keep: (d: ChainDoc) => boolean): Promise<QuotationDocuments> {
+  const conn = await tenantConnector(tenantId);
+  const beas = (await beasOf(db, tenantId)) ? conn.beas : undefined;
+  return viaB1(async () => {
+    const q = (await conn.b1.readEntity("Quotations", docEntry, {
+      select: ["DocEntry", "DocNum", "DocDate", "DocTotal", "DocumentStatus", "CardCode"],
+    })).data as Record<string, unknown>;
+    const head: ChainDoc = {
+      entity: "Quotations", docEntry, docNum: Number(q.DocNum ?? 0), docDate: String(q.DocDate ?? ""),
+      docTotal: Number(q.DocTotal ?? 0), docStatus: String(q.DocumentStatus ?? ""), cardCode: String(q.CardCode ?? "").trim(),
+    };
+    if (!keep(head)) throw new ORPCError("NOT_FOUND");
+    const { chains } = await quotationChain(conn.b1, [{ quotationId: String(docEntry), docEntry }], { beas });
+    return { quotations: [{ quotation: head, chain: (chains.get(String(docEntry)) ?? []).filter(keep), current: true }] };
+  });
 }

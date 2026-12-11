@@ -14,7 +14,7 @@ import { runReport } from "../reports/run.ts";
 import { documentMailRoutes } from "../documents/document-mail.ts";
 import { en } from "../platform/i18n/en.ts";
 import { TENANT_HEADER } from "../platform/tenant.ts";
-import { call, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_COMPANY, TEST_MODEL, makeQuotation, makeConfiguration } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, setTestLicense, tenantHeaders, TEST_COMPANY, TEST_MODEL, makeRequest, makeConfiguration } from "../../test/harness.ts";
 import { connectTenant, type MockAgent } from "../../test/mock-agent.ts";
 
 // The doors outside the procedures (licensing spec 2026-12-03 §5.2): each refuses before it reads
@@ -31,12 +31,12 @@ async function lapsed(over: Parameters<typeof setTestLicense>[1] = { configurato
   const headers = tenantHeaders(slug, admin.cookie);
   await db.insert(assistantSettings).values({ tenantId, assistant: true });
   const [m] = await db.insert(configModel).values({ tenantId, name: "Box", definition: TEST_MODEL }).returning({ id: configModel.id });
-  // An agent in TEST_COMPANY that is never called: the quotations Confire lists are that company's (listedIn).
+  // An agent in TEST_COMPANY that is never called.
   await connectTenant(tenantId, { url: "http://127.0.0.1:9", company: { db: TEST_COMPANY } } as MockAgent);
-  const { id: quotationId } = await makeQuotation(tenantId, { b1DocEntry: 1, fromPortal: true, cardCode: "C1" });
+  const { id: requestId } = await makeRequest(tenantId, { cardCode: "C1", status: "quoted", b1DocEntry: 1 });
   const { configId: id } = await makeConfiguration(tenantId, m!.id);
   await setTestLicense(tenantId, over);
-  return { tenantId, slug, admin, id: id!, quotationId, headers };
+  return { tenantId, slug, admin, id: id!, requestId, headers };
 }
 const usage = (tenantId: string) => db.select().from(aiUsage).where(eq(aiUsage.tenantId, tenantId));
 const REFUSED = { code: "FORBIDDEN", data: { license: "configurator" } };
@@ -52,10 +52,10 @@ test("startConfiguration, readRequest and extractInto refuse without Configurato
   expect(await usage(w.tenantId)).toHaveLength(0);
 });
 
-test("a quotation's files and a report over Confire's quotations are base: no Configurator needed", async () => {
+test("a request's files and a report over Confire's requests are base: no Configurator needed", async () => {
   const w = await lapsed();
   const files = fileRoutes("internal");
-  const up = await files.request(`/files/${w.slug}/${w.quotationId}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: w.admin.cookie, "content-type": "application/pdf" } });
+  const up = await files.request(`/files/${w.slug}/requests/${w.requestId}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: w.admin.cookie, "content-type": "application/pdf" } });
   expect(up.status).toBe(201);
   const { id: fileId } = (await up.json()) as { id: string };
   expect((await files.request(`/files/${w.slug}/${fileId}`, { headers: { cookie: w.admin.cookie } })).status).toBe(200);
@@ -63,7 +63,7 @@ test("a quotation's files and a report over Confire's quotations are base: no Co
   const ctx = { tenantId: w.tenantId, access: { fallback: "write" as const, levels: {} } };
   const kpi = ReportDefZ.parse({
     title: "t", assumptions: [],
-    datasets: { d: { from: [{ source: "confire", entity: "Quotations" }] } },
+    datasets: { d: { from: [{ source: "confire", entity: "Requests" }] } },
     widgets: [{ kind: "kpi", title: "n", value: { dataset: "d", agg: "count", label: "n" } }],
   });
   expect((await runReport(ctx, kpi)).widgets[0]).toMatchObject({ value: 1 });
@@ -72,7 +72,7 @@ test("a quotation's files and a report over Confire's quotations are base: no Co
 test("an inactive workspace's files answer 403", async () => {
   const w = await lapsed({ activeSince: null });
   const files = fileRoutes("internal");
-  const up = await files.request(`/files/${w.slug}/${w.quotationId}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: w.admin.cookie, "content-type": "application/pdf" } });
+  const up = await files.request(`/files/${w.slug}/requests/${w.requestId}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: w.admin.cookie, "content-type": "application/pdf" } });
   expect(up.status).toBe(403);
   expect((await files.request(`/files/${w.slug}/${crypto.randomUUID()}`, { headers: { cookie: w.admin.cookie } })).status).toBe(403);
 });

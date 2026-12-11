@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf, quotation,
+  account, configuration, db, EXTERNAL_ROLES, externalRole, license, licenseGrant, member, organization, portalCompany, portalRoleOf,
   request, session, user, type CacheKind, type PortalRole, type RequestLine, type RequestStatus,
 } from "@confire/db";
 import type { LineRow, ModelDef } from "@confire/config-engine";
@@ -37,21 +37,8 @@ export async function makeGrant(email: string, values: Partial<typeof licenseGra
   return g!.id;
 }
 
-/** The company a posted test quotation lives in unless said otherwise: the mock agent's (mock-agent.ts). */
+/** The company a posted test request's SAP quotation lives in unless said otherwise: the mock agent's (mock-agent.ts). */
 export const TEST_COMPANY = "SBODEMO";
-
-/** A quotation side as tests need it, inserted directly: at `quoted` in TEST_COMPANY, quoted now, unless said
- *  otherwise. */
-export async function makeQuotation(tenantId: string, o: {
-  b1DocEntry: number; fromPortal?: boolean; cardCode?: string; step?: string; b1Company?: string; salesPersonCode?: number; createdBy?: string;
-}): Promise<{ id: string }> {
-  const [q] = await db.insert(quotation).values({
-    tenantId, fromPortal: o.fromPortal ?? false, step: o.step ?? "quoted",
-    cardCode: o.cardCode ?? null, salesPersonCode: o.salesPersonCode ?? null, createdBy: o.createdBy ?? null,
-    b1DocEntry: o.b1DocEntry, b1Company: o.b1Company ?? TEST_COMPANY, quotedAt: new Date(),
-  }).returning({ id: quotation.id });
-  return q!;
-}
 
 /** A customer's request as tests need it, inserted directly: sent unless said otherwise. With `b1DocEntry`, posted as
  *  that SAP quotation (in TEST_COMPANY unless `b1Company`). */
@@ -68,11 +55,11 @@ export async function makeRequest(tenantId: string, o: {
   return r!;
 }
 
-/** A configuration of `modelId`: of no request or quotation unless `requestId` or `quotationId`, over `lines` (engine rows, in
+/** A configuration of `modelId`: of no request or SAP quotation unless `requestId` or `b1DocEntry`/`b1Company`, over `lines` (engine rows, in
  *  `tables.lines`; default one line of TEST_MODEL's quote item). */
 export async function makeConfiguration(
   tenantId: string, modelId: string,
-  o: Partial<typeof configuration.$inferInsert> & { quotationId?: string; lines?: LineRow[] } = {},
+  o: Partial<typeof configuration.$inferInsert> & { lines?: LineRow[] } = {},
 ): Promise<{ configId: string }> {
   const { lines = [{ ItemCode: "CFG", Quantity: 1 }], tables, ...rest } = o;
   const [c] = await db.insert(configuration).values({

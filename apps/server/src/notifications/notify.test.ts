@@ -1,27 +1,27 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, configuration, DEFAULT_PRESETS, member, portalCompany, quotation, quotationEvent, request, sapConnection, user, type PortalRole } from "@confire/db";
+import { db, configModel, configuration, DEFAULT_PRESETS, member, portalCompany, quotationEvent, request, sapConnection, user, type PortalRole, type RequestStatus } from "@confire/db";
 import { storePreset } from "../access/sap-access.ts";
 import { call } from "@orpc/server";
 import { devOutbox, mailDomain } from "../platform/mail/mailer.ts";
 import { quotationLabel } from "../portal/portal-mail.tsx";
-import { notificationsSettled, salesStaff } from "./notify.ts";
+import { notificationsSettled, notifyInBackground, salesStaff } from "./notify.ts";
 import { NOTIFICATION_TYPES } from "./notifications.ts";
 import { notificationsRouter } from "./router.ts";
 import { notificationsRouter as portalNotifications } from "../portal/orpc/notifications.ts";
 import { setUserState } from "../views/ui-views.ts";
 import {
-  addComment, addFile, adoptPosted, createRequest, decline, enterFixed, inputsOf, listFieldsOf, move, submit, withdraw, type Actor,
+  addComment, addFile, answer, createRequest, decline, enterFixed, inputsOf, markPosted, submit, withdraw, type Actor,
 } from "../lifecycle/lifecycle.ts";
 import {
-  insertSeat, makeConfiguration, makePortalSeat, makePortalUser, makeQuotation, makeTenant, makeUser, setTestLicense,
+  insertSeat, makeConfiguration, makePortalSeat, makePortalUser, makeTenant, makeUser, setTestLicense,
   tenantHeaders, TEST_COMPANY, TEST_MODEL,
 } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
-// Who hears of a quotation's or a request's event and how (spec 2026-12-06-quotations-design.md §5.5, §5.10;
-// notifications spec 2026-10-22 §4, §12): staff by the sales employee, else every staff member; the portal company's
-// seats for a quotation or a request; each user's own switches; the bell's fence.
+// Who hears of a request's event and how, before and after posting (spec 2026-12-06-quotations-design.md §5.5, §5.10;
+// no-quotation-table spec §4.4; notifications spec 2026-10-22 §4, §12): staff by the sales employee, else every staff
+// member; the portal company's seats; each user's own switches; the bell's fence.
 
 /** A request made today, as English mail names it. */
 const DRAFT = quotationLabel(null, new Date(), "en");
@@ -65,23 +65,28 @@ async function setup() {
     .returning();
   const client: Actor = { userId: buyer.userId, side: "external", cardCode: company.cardCode };
   const staff = (u: { userId: string }): Actor => ({ userId: u.userId, side: "internal" });
-  /** The buyer's private request, with sales employee `spc`. */
+  /** The buyer's draft request, with sales employee `spc`. */
   const portalDraft = (spc?: number, NumAtCard?: string) => createRequest(t.tenantId, client, { SalesPersonCode: spc, NumAtCard }).then((r) => r.id);
   const send = async (id: string) => {
     const [r] = await db.select({ updatedAt: request.updatedAt }).from(request).where(eq(request.id, id));
     return submit(t.tenantId, id, client, { expectUpdatedAt: r!.updatedAt });
   };
-  /** A posted quotation to the company, number `docNum`. */
-  const posted = async (docNum: number, o: Parameters<typeof makeQuotation>[1] = {}) => {
-    const { id } = await makeQuotation(t.tenantId, { b1DocEntry: docNum, cardCode: company.cardCode, salesPersonCode: 5, ...o });
-    await db.update(quotation).set({ docNum }).where(eq(quotation.id, id));
-    return id;
+  /** Staff post the request as SAP quotation `docNum`, as post.ts does. */
+  const quote = async (docNum: number, requestId: string) => {
+    const configs = await db.select().from(configuration).where(eq(configuration.requestId, requestId));
+    const eventId = await db.transaction((tx) => markPosted(tx, t.tenantId, requestId, {
+      company: TEST_COMPANY, docEntry: docNum, docNum, value: 6950, inputs: Object.fromEntries(configs.map((c) => [c.id, inputsOf(c)])), salesPersonCode: 5,
+    }, admin.userId));
+    notifyInBackground(t.tenantId, eventId);
   };
-  /** Staff post quotation `docNum` to the company, a request's (`requestId`) or their own, as post.ts does. */
-  const quote = async (docNum: number, requestId?: string) => {
-    const configs = requestId ? await db.select().from(configuration).where(eq(configuration.requestId, requestId)) : [];
-    return adoptPosted(t.tenantId, TEST_COMPANY, docNum, listFieldsOf({ CardCode: company.cardCode, DocNum: docNum, SalesPersonCode: 5 }),
-      admin.userId, { quoted: { docNum, value: 6950, inputs: Object.fromEntries(configs.map((c) => [c.id, inputsOf(c)])) }, ...(requestId ? { requestId } : {}) });
+  /** A request of the company sent and posted as SAP quotation `docNum`, standing on `status`. */
+  const posted = async (docNum: number, status: RequestStatus = "quoted") => {
+    const id = await portalDraft(5);
+    await send(id);
+    await quote(docNum, id);
+    if (status !== "quoted") await db.update(request).set({ status }).where(eq(request.id, id));
+    await notificationsSettled();
+    return id;
   };
   /** A user's bell at this tenant, newest first, once every notification in flight has landed. */
   const bell = async (u: { userId: string; cookie: string }) => {
@@ -145,7 +150,7 @@ describe("staff: by the quotation's sales employee", () => {
     expect(await s.bell(s.rep)).toHaveLength(0);
   });
 
-  test("a private request tells nobody; a withdraw tells nobody; a sales employee who has left counts as none", async () => {
+  test("a draft tells nobody; a withdraw tells nobody; a sales employee who has left counts as none", async () => {
     const s = await setup();
     const id = await s.portalDraft(5);
     let m = await mark();
@@ -204,27 +209,26 @@ describe("staff: by the quotation's sales employee", () => {
 
   test("answers: an accept and a decline tell the sales employee", async () => {
     const s = await setup();
-    const a = await s.posted(700, { fromPortal: true });
+    const a = await s.posted(700);
     let m = await mark();
-    await move(s.tenantId, a, "accepted", s.client, { proven: s.company.cardCode });
+    await answer(s.tenantId, a, "accepted", s.client);
     let to = await mailSince(m);
     expect(to(s.rep.email).map((x) => x.subject)).toEqual(["Kunde GmbH accepted Quotation 700"]);
     expect((await s.bell(s.rep))[0]).toMatchObject({ type: "quotation.moved", params: { step: "accepted", quotationNum: 700 } });
     expect([s.owner, s.admin].flatMap((u) => to(u.email))).toHaveLength(0);
 
-    const b = await s.posted(701, { fromPortal: true });
+    const b = await s.posted(701);
     m = await mark();
-    await move(s.tenantId, b, "declined", s.client, { proven: s.company.cardCode, note: "Too dear" });
+    await answer(s.tenantId, b, "declined", s.client, "Too dear");
     to = await mailSince(m);
     expect(to(s.rep.email).map((x) => x.subject)).toEqual(["Kunde GmbH declined Quotation 701"]);
     expect(to(s.rep.email)[0]!.text).toContain("Too dear");
   });
 
-  test("a reclamation tells the sales employee, on any quotation", async () => {
+  test("a reclamation tells the sales employee", async () => {
     const s = await setup();
     await db.update(sapConnection).set({ beas: true }).where(eq(sapConnection.tenantId, s.tenantId));
-    // No customer company: staff still hear of it.
-    const id = await s.posted(710, { step: "delivered", cardCode: undefined });
+    const id = await s.posted(710, "delivered");
     const m = await mark();
     await enterFixed(s.tenantId, id, "reclamation",
       { entity: "Reclamation", docEntry: 3, docNum: 33, docDate: "2026-12-01", company: TEST_COMPANY }, null);
@@ -236,20 +240,22 @@ describe("staff: by the quotation's sales employee", () => {
 });
 
 describe("client: the company's seats", () => {
-  test("a staff-made posted quotation reaches the portal company", async () => {
+  test("a posted request reaches the portal company", async () => {
     const s = await setup();
     const other = await makePortalUser();
     await makePortalSeat(s.tenantId, other.userId, "buyer", "Other GmbH");
+    const id = await s.portalDraft(5);
+    await s.send(id);
     const m = await mark();
-    await s.quote(501);
+    await s.quote(501, id);
     const to = await mailSince(m);
     for (const u of s.seats) {
       expect(to(u.email).map((x) => x.subject)).toEqual(["Quotation 501 is ready"]);
-      expect(await s.bell(u)).toMatchObject([{ type: "quotation.client.quoted", path: "/Quotations/501", params: { quotationNum: 501 } }]);
+      expect((await s.bell(u))[0]).toMatchObject({ type: "quotation.client.quoted", path: `/Requests/${id}`, params: { quotationNum: 501 } });
     }
-    // Client mail: the supplier's name, Confire's domain, the quotation's portal page, its value.
+    // Client mail: the supplier's name, Confire's domain, the request's portal page, its value.
     expect(to(s.buyer.email)[0]).toMatchObject({ from: `"${s.slug}" <${s.slug}@${mailDomain}>` });
-    expect(to(s.buyer.email)[0]!.text).toContain("/Quotations/501");
+    expect(to(s.buyer.email)[0]!.text).toContain(`/Requests/${id}`);
     expect(to(s.buyer.email)[0]!.text).toContain("6,950.00");
     expect(to(s.buyer.email)[0]).not.toHaveProperty("replyTo"); // no-reply notification mail
     expect(to(other.email)).toHaveLength(0);
@@ -328,7 +334,7 @@ describe("client: the company's seats", () => {
     expect(to(s.buyer.email)[0]!.text).toContain("Material: steel → alu");
   });
 
-  test("a document's step tells the seats once; a drop out of a reclamation tells nobody", async () => {
+  test("a document on a posted request notifies its customer", async () => {
     const s = await setup();
     const id = await s.posted(900);
     const m = await mark();
@@ -336,16 +342,18 @@ describe("client: the company's seats", () => {
       { entity: "Orders", docEntry: 610, docNum: 610, docDate: "2026-11-01", company: TEST_COMPANY }, null);
     const to = await mailSince(m);
     expect(to(s.buyer.email).map((x) => x.subject)).toEqual(["Order 610 for Quotation 900"]);
+    for (const u of s.seats) expect(to(u.email)).toHaveLength(1);
+    expect(staffOf(s).flatMap((u) => to(u.email))).toHaveLength(0);
     expect((await s.bell(s.viewer))[0]).toMatchObject({ type: "quotation.client.order", params: { entity: "Orders", docNum: 610, quotationNum: 900 } });
   });
 
   test("without the Portal license no client hears anything; staff still do", async () => {
     const s = await setup();
     await setTestLicense(s.tenantId, { portalSince: null });
-    const id = await s.posted(950, { fromPortal: true });
+    const id = await s.posted(950);
     const m = await mark();
-    await addComment(s.tenantId, { quotationId: id }, s.staff(s.admin), "Hi", false);
-    await move(s.tenantId, id, "accepted", s.client, { proven: s.company.cardCode });
+    await addComment(s.tenantId, { requestId: id }, s.staff(s.admin), "Hi", false);
+    await answer(s.tenantId, id, "accepted", s.client);
     const to = await mailSince(m);
     expect(s.seats.flatMap((u) => to(u.email))).toHaveLength(0);
     expect(to(s.rep.email)).toHaveLength(1);

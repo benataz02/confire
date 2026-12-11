@@ -1,11 +1,9 @@
-import { ORPCError } from "@orpc/server";
 import { and, asc, eq } from "drizzle-orm";
 import { db, configModel, configuration, quotationEvent, request, user, type QuotationEventPayload, type RequestRow } from "@confire/db";
 import { modelLabels } from "@confire/config-engine";
-import { tenantConnector, viaB1 } from "../sap/b1.ts";
-import { quotationChain, type ChainDoc } from "../lifecycle/doc-chain.ts";
-import { beasOf, eventsOf, fencedRequest, type Actor } from "../lifecycle/lifecycle.ts";
-import { advanceRequests } from "../lifecycle/walk.ts";
+import { tenantConnector } from "../sap/b1.ts";
+import { eventsOf, fencedRequest, type Actor } from "../lifecycle/lifecycle.ts";
+import { advanceRequests, sapDocuments, type QuotationDocuments } from "../lifecycle/walk.ts";
 
 // A request's timeline (spec 2026-12-11-no-quotation-table-design.md §4.3–4.4), for both sides: its events, and —
 // once posted — the SAP quotation and what SAP made of it. The two are separate reads on purpose: events are Postgres
@@ -63,31 +61,6 @@ export async function timelineEvents(tenantId: string, on: { requestId: string }
     })),
     labels: Object.fromEntries(blocks.map((b) => [b.id, modelLabels(b.definition)])),
   };
-}
-
-export type QuotationDocuments = {
-  /** the SAP quotation (none before posting, or posted in another SAP company), and what SAP made of it */
-  quotations: { quotation: ChainDoc; chain: ChainDoc[]; current: boolean }[];
-};
-
-/** SAP quotation `docEntry` in the agent's company, live, and what SAP made of it (§8): its header first (`keep`
- *  decides from it whether the reader may see it at all — else NOT_FOUND), then its chain, of which `keep` decides
- *  each document. A Beas failure leaves its documents out; SAP's still show. */
-export async function sapDocuments(tenantId: string, docEntry: number, keep: (d: ChainDoc) => boolean): Promise<QuotationDocuments> {
-  const conn = await tenantConnector(tenantId);
-  const beas = (await beasOf(db, tenantId)) ? conn.beas : undefined;
-  return viaB1(async () => {
-    const q = (await conn.b1.readEntity("Quotations", docEntry, {
-      select: ["DocEntry", "DocNum", "DocDate", "DocTotal", "DocumentStatus", "CardCode"],
-    })).data as Record<string, unknown>;
-    const head: ChainDoc = {
-      entity: "Quotations", docEntry, docNum: Number(q.DocNum ?? 0), docDate: String(q.DocDate ?? ""),
-      docTotal: Number(q.DocTotal ?? 0), docStatus: String(q.DocumentStatus ?? ""), cardCode: String(q.CardCode ?? "").trim(),
-    };
-    if (!keep(head)) throw new ORPCError("NOT_FOUND");
-    const { chains } = await quotationChain(conn.b1, [{ quotationId: String(docEntry), docEntry }], { beas });
-    return { quotations: [{ quotation: head, chain: (chains.get(String(docEntry)) ?? []).filter(keep), current: true }] };
-  });
 }
 
 /** The SAP quotation a request was posted as, and what SAP made of it. Nothing before posting, nor for one posted in

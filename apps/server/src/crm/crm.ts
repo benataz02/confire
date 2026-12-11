@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
-import { activity, company, crmSettings, db, deal, dealQuotation, person, pipeline, quotation, user } from "@confire/db";
+import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { activity, company, crmSettings, db, deal, dealQuotation, person, pipeline, request, requestStepView, user } from "@confire/db";
+import { escapeLiteral, readPages } from "@confire/b1";
 import { ADDON_NAME, type Addon } from "@confire/db/license";
 import {
   DEFAULT_SETTINGS, fitOf, intentOf, isStalled, nextStepOf, outcomeOf,
@@ -9,8 +10,7 @@ import {
 } from "@confire/db/crm";
 import { assertStaff, createDeal } from "./deals.ts";
 import { t } from "../platform/i18n/index.ts";
-import { listedIn, stepViewOf } from "../lifecycle/lifecycle-sql.ts";
-import { tenantCompany } from "../sap/b1.ts";
+import { tenantCompany, tenantConnector, viaB1 } from "../sap/b1.ts";
 
 // The CRM's companies, people, activities and channel permissions (spec 2026-11-23 §5.3) — their only
 // writer, and the reads the desk and the company page draw from. Deals and pipelines are deals.ts' and
@@ -339,17 +339,45 @@ export async function companyDetail(tenantId: string, id: string, now = new Date
   };
 }
 
-/** A quotation as the deal page lists it: its step and the staff-side list fields (§5.1). */
-const quotationCols = {
-  id: quotation.id, step: quotation.step, fromPortal: quotation.fromPortal, docEntry: quotation.b1DocEntry, docNum: quotation.docNum,
-  cardCode: quotation.cardCode, cardName: quotation.cardName,
-  docTotal: sql<number | null>`${quotation.docTotal}::float8`, currency: quotation.currency, updatedAt: quotation.updatedAt,
+/** A SAP quotation as the deal page lists it: SAP's fields, read live (Confire stores none), and — posted from a
+ *  portal customer's request — where that request stands. */
+export type DealQuotation = {
+  docEntry: number; docNum: number | null; cardCode: string | null; cardName: string | null; docTotal: number | null;
+  currency: string | null; documentStatus: string | null;
+  requestId: string | null; status: string | null; stepView: ReturnType<typeof requestStepView> | null;
 };
-const withStep = <T extends { step: string }>(rows: T[]) => rows.map((r) => ({ ...r, stepView: stepViewOf(r) }));
+/** ponytail: a deal's quotations and the picker's are SAP's newest 50 (one read): page on if a deal ever links more. */
+const QUOTE_CAP = 50;
+const QUOTE_SELECT = ["DocEntry", "DocNum", "CardCode", "CardName", "DocTotal", "DocCurrency", "DocumentStatus"];
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v: unknown) => (typeof v === "string" ? v : null);
 
-/** The deal page: the deal, its pipeline, its company and people, its activities, and the quotations made for it,
- *  their step as the app keeps it. `quotations`:
- *  whether the caller may read SAP's Quotations (their list fields mirror SAP's); without, none are listed. */
+/** One read of SAP's quotations in the agent's company (`filter`), each joined to the request posted as it. */
+async function sapQuotations(tenantId: string, filter: string | undefined): Promise<DealQuotation[]> {
+  const { b1, companyDb } = await tenantConnector(tenantId);
+  const { rows } = await viaB1(() => readPages(b1, "Quotations",
+    { ...(filter ? { filter } : {}), select: QUOTE_SELECT, orderby: "DocEntry desc", maxPageSize: QUOTE_CAP }, { maxPages: 1 }));
+  return withRequests(tenantId, companyDb, rows.map((r) => ({
+    docEntry: Number(r.DocEntry), docNum: num(r.DocNum), cardCode: str(r.CardCode), cardName: str(r.CardName), docTotal: num(r.DocTotal),
+    currency: str(r.DocCurrency), documentStatus: str(r.DocumentStatus),
+  })));
+}
+
+/** The requests posted as these SAP quotations (in `company`): their id and status on each row. */
+async function withRequests(tenantId: string, company: string | null, rows: Omit<DealQuotation, "requestId" | "status" | "stepView">[]):
+  Promise<DealQuotation[]> {
+  const posted = company && rows.length ? await db.select({ id: request.id, status: request.status, docEntry: request.b1DocEntry }).from(request)
+    .where(and(eq(request.tenantId, tenantId), eq(request.b1Company, company), inArray(request.b1DocEntry, rows.map((r) => r.docEntry)))) : [];
+  const by = new Map(posted.map((p) => [p.docEntry!, p]));
+  return rows.map((r) => {
+    const p = by.get(r.docEntry);
+    return { ...r, requestId: p?.id ?? null, status: p?.status ?? null, stepView: p ? requestStepView(p.status) : null };
+  });
+}
+
+/** The deal page: the deal, its pipeline, its company and people, its activities, and the SAP quotations made for
+ *  it, read live. `quotations`: whether the caller may read SAP's Quotations; without, none are listed. SAP down lists
+ *  them by DocEntry alone: the deal page never fails on it. */
 export async function dealDetail(tenantId: string, id: string, quotations: boolean, now = new Date()) {
   const [d] = await db.select().from(deal).where(and(eq(deal.id, id), eq(deal.tenantId, tenantId))).limit(1);
   if (!d) throw new ORPCError("NOT_FOUND");
@@ -364,12 +392,7 @@ export async function dealDetail(tenantId: string, id: string, quotations: boole
     }).from(activity).leftJoin(user, eq(user.id, activity.userId))
       .where(or(eq(activity.dealId, id), and(eq(activity.companyId, d.companyId), isNull(activity.dealId))))
       .orderBy(desc(activity.createdAt)).limit(100),
-    quotations
-      ? tenantCompany(tenantId).then((sapCompany) => db.select(quotationCols).from(dealQuotation)
-        .innerJoin(quotation, eq(quotation.id, dealQuotation.quotationId))
-        .where(and(eq(dealQuotation.dealId, id), eq(quotation.tenantId, tenantId), listedIn(sapCompany)))
-        .orderBy(desc(quotation.updatedAt)))
-      : Promise.resolve([]),
+    quotations ? dealQuotations(tenantId, id) : Promise.resolve([]),
     d.assigneeId ? db.select({ name: user.name }).from(user).where(eq(user.id, d.assigneeId)).limit(1) : Promise.resolve([]),
   ]);
   const s = p.steps.find((x) => x.key === d.step);
@@ -379,19 +402,36 @@ export async function dealDetail(tenantId: string, id: string, quotations: boole
     company: { id: c.id, name: c.name, cardCode: c.cardCode },
     people,
     activities,
-    quotations: withStep(linked),
+    quotations: linked,
   };
 }
 
-/** Quotations a deal could link: this tenant's, on no deal yet, by customer or number — for the picker. */
-export async function linkableQuotations(tenantId: string, search: string) {
-  const q = search.trim();
-  const like = `%${q}%`;
-  return withStep(await db.select(quotationCols).from(quotation)
-    .leftJoin(dealQuotation, eq(dealQuotation.quotationId, quotation.id))
-    .where(and(eq(quotation.tenantId, tenantId), listedIn(await tenantCompany(tenantId)), isNull(dealQuotation.dealId),
-      q ? or(sql`${quotation.cardName} ilike ${like}`, sql`${quotation.cardCode} ilike ${like}`, sql`${quotation.docNum}::text = ${q}`) : undefined))
-    .orderBy(desc(quotation.updatedAt)).limit(50));
+/** A deal's SAP quotations in the agent's company (a DocEntry means nothing in another): one read, DocEntry by
+ *  DocEntry. */
+async function dealQuotations(tenantId: string, dealId: string): Promise<DealQuotation[]> {
+  const company = await tenantCompany(tenantId);
+  if (!company) return [];
+  const links = await db.select({ docEntry: dealQuotation.b1DocEntry }).from(dealQuotation)
+    .where(and(eq(dealQuotation.tenantId, tenantId), eq(dealQuotation.dealId, dealId), eq(dealQuotation.b1Company, company)))
+    .orderBy(desc(dealQuotation.b1DocEntry)).limit(QUOTE_CAP);
+  if (!links.length) return [];
+  return sapQuotations(tenantId, links.map((l) => `DocEntry eq ${l.docEntry}`).join(" or ")).catch((e) => {
+    console.warn(`[crm] ${tenantId}: a deal's quotations not read:`, e instanceof Error ? e.message : e);
+    return withRequests(tenantId, company, links.map((l) => ({
+      docEntry: l.docEntry, docNum: null, cardCode: null, cardName: null, docTotal: null, currency: null, documentStatus: null,
+    })));
+  });
+}
+
+/** SAP quotations a deal could link: newest first, on no deal yet, by customer or number — for the picker. */
+export async function linkableQuotations(tenantId: string, search: string): Promise<DealQuotation[]> {
+  const q = escapeLiteral(search.trim());
+  const filter = q ? [`contains(CardName,'${q}')`, `contains(CardCode,'${q}')`, ...(/^\d+$/.test(q) ? [`DocNum eq ${q}`] : [])].join(" or ") : undefined;
+  const [rows, company] = await Promise.all([sapQuotations(tenantId, filter), tenantCompany(tenantId)]);
+  const linked = new Set(company ? (await db.select({ docEntry: dealQuotation.b1DocEntry }).from(dealQuotation)
+    .where(and(eq(dealQuotation.tenantId, tenantId), eq(dealQuotation.b1Company, company), inArray(dealQuotation.b1DocEntry, rows.map((r) => r.docEntry)))))
+    .map((l) => l.docEntry) : []);
+  return rows.filter((r) => !linked.has(r.docEntry));
 }
 
 // --- inbound demo requests --------------------------------------------------------------------------

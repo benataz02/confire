@@ -1,18 +1,17 @@
 import { z } from "zod";
-import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
-import { db, quotation, request, ListQueryZ, type DocLine, type QuotationHeader, type RequestStatus } from "@confire/db";
-import { escapeLiteral, readPages } from "@confire/b1";
+import { and, eq, inArray } from "drizzle-orm";
+import { db, request, ListQueryZ, type DocLine, type QuotationHeader, type RequestStatus } from "@confire/db";
+import { escapeLiteral } from "@confire/b1";
 import { PORTAL_LINE_FIELDS } from "@confire/db/draft-lines";
 import { portalMemberProcedure } from "./base.ts";
 import { docSchema, ownDoc, withNames } from "./docs.ts";
 import { ALWAYS, DOC_DEFAULTS, isDenied, projectRow } from "../doc-fields.ts";
 import { loadPortalSettings } from "../settings.ts";
 import { quotationView } from "../../quotations/view.ts";
-import { stepViewOf } from "../../lifecycle/lifecycle-sql.ts";
 import { actorOf, type Seat } from "../proof.ts";
 import { readRows } from "../../entities/entity-read.ts";
 import { printDocument } from "../../documents/print.ts";
-import { DEFAULT_PAGE, tenantCompany, tenantConnector, viaB1 } from "../../sap/b1.ts";
+import { DEFAULT_PAGE, tenantCompany, tenantConnector } from "../../sap/b1.ts";
 
 // The customer's quotations (spec 2026-12-11-no-quotation-table-design.md §4.4): every SAP quotation of its CardCode,
 // whoever made it, by its DocEntry, live, fenced by SAP's CardCode. The session's company is the only CardCode here
@@ -57,63 +56,6 @@ async function ownRequests(c: Seat, company: string | null, docEntries: number[]
     eq(request.tenantId, c.tenantId), eq(request.cardCode, c.cardCode), eq(request.b1Company, company), inArray(request.b1DocEntry, docEntries),
   ));
   return new Map(rows.map((r) => [r.docEntry!, { id: r.id, status: r.status }]));
-}
-
-/** Retired: the home's (portal/orpc/home.ts) until Task 6. ponytail: a side is proven among its company's newest 500 SAP quotations (one read); an older one leaves the board
- *  and the home, never the list — read more pages if a company keeps quoting past that. */
-const PROOF_CAP = 500;
-
-const sideCols = {
-  QuotationId: quotation.id, Step: quotation.step, fromPortal: quotation.fromPortal, DocEntry: quotation.b1DocEntry,
-  stepAt: quotation.stepAt, sapStepAt: quotation.sapStepAt, updatedAt: quotation.updatedAt,
-};
-
-const sideQuery = (tenantId: string, company: string, docEntries: number[], where: SQL | undefined, orderBy: SQL[]) =>
-  db.select(sideCols).from(quotation).where(and(eq(quotation.tenantId, tenantId),
-    eq(quotation.b1Company, company), inArray(quotation.b1DocEntry, docEntries), where))
-    .orderBy(...orderBy, desc(quotation.updatedAt), quotation.id);
-
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const str = (v: unknown) => (typeof v === "string" ? v : null);
-/** A side with SAP's header fields from the proving read. */
-export type SideRow = Awaited<ReturnType<typeof sideQuery>>[number] & {
-  DocNum: number | null; DocDate: string | null; DocTotal: number | null; DocCurrency: string | null;
-  DocumentStatus: string | null;
-};
-export const listRow = (r: SideRow) => ({ ...r, Key: String(r.DocEntry), stepView: stepViewOf({ step: r.Step }) });
-
-/** The company's quotations Confire has a side of: those SAP says are its CardCode's, with SAP's header fields from
- *  that same read. A down agent costs them all (`sapUnavailable`). */
-export async function companySides(c: Seat, where?: SQL, orderBy: SQL[] = [], select: string[] = ALWAYS):
-  Promise<{ rows: SideRow[]; sapUnavailable?: true }> {
-  try {
-    const conn = await tenantConnector(c.tenantId);
-    const sap = await viaB1(() => readPages(conn.b1, "Quotations", {
-      filter: `CardCode eq '${escapeLiteral(c.cardCode)}'`, select, orderby: "DocEntry desc", maxPageSize: PROOF_CAP,
-    }, { maxPages: 1 }));
-    const byEntry = new Map(sap.rows.map((r) => [Number(r.DocEntry), r]));
-    if (!conn.companyDb || !byEntry.size) return { rows: [] };
-    const sides = await sideQuery(c.tenantId, conn.companyDb, [...byEntry.keys()], where, orderBy);
-    return {
-      rows: sides.map((r): SideRow => {
-        const d = byEntry.get(r.DocEntry!)!;
-        return {
-          ...r, DocNum: num(d.DocNum), DocDate: str(d.DocDate)?.slice(0, 10) ?? null,
-          DocTotal: num(d.DocTotal), DocCurrency: str(d.DocCurrency), DocumentStatus: str(d.DocumentStatus),
-        };
-      }),
-    };
-  } catch (e) {
-    console.warn(`[portal quotations] ${c.tenantId}: quotations not proven:`, e instanceof Error ? e.message : e);
-    return { rows: [], sapUnavailable: true };
-  }
-}
-
-/** The company's quotations Confire has a side of, as SAP proves them: the home's walk. The proof reads DocEntry
- *  alone — the overview's own read carries the header fields. */
-export async function provenPosted(c: Seat): Promise<string[]> {
-  const { rows } = await companySides(c, undefined, [], ["DocEntry"]);
-  return rows.map((r) => r.QuotationId);
 }
 
 // --- the router ------------------------------------------------------------------------------------------

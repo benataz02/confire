@@ -41,22 +41,22 @@ describe("portal license", () => {
     expect(await refusal(call(portalRouter.onboarding.invitee, { id: ID }, s.on))).toBe("FORBIDDEN:portal");
   });
 
-  test("Portal without Configurator: configured products and models refuse; quotations and documents pass", async () => {
+  test("Portal without Configurator: configured products and models refuse; requests and documents pass", async () => {
     const s = await setup({ configuratorSince: null });
     expect(await call(portalRouter.me, undefined, s.on)).toMatchObject({ available: true, configurator: false });
     expect(await call(portalRouter.me, undefined, (await setup()).on)).toMatchObject({ available: true, configurator: true });
     expect(await refusal(call(portalRouter.blocks.create, { modelId: ID }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.blocks.get, { id: ID }, s.on))).toBe("FORBIDDEN:configurator");
     expect(await refusal(call(portalRouter.models.list, undefined, s.on))).toBe("FORBIDDEN:configurator");
-    expect(await refusal(call(portalRouter.quotations.steps, undefined, s.on))).toBe("OK");
+    expect(await refusal(call(portalRouter.requests.rows, { query: { select: [], filter: [], orderby: [] }, top: 10 }, s.on))).toBe("OK");
     expect(await refusal(call(portalRouter.requests.create, NEW, s.on))).toBe("OK");
     expect(await refusal(call(portalRouter.docs.metadata, { entity: "Orders" }, s.on))).not.toContain("FORBIDDEN:");
   });
 
-  test("without Portal, the portal's file routes answer 403; without Configurator the home still shows quotations", async () => {
+  test("without Portal, the portal's file routes answer 403; without Configurator the home still shows requests", async () => {
     const s = await setup({ portalSince: null });
     const files = fileRoutes("external");
-    const up = await files.request(`/files/${s.slug}/${ID}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: s.buyer.cookie, "content-type": "application/pdf" } });
+    const up = await files.request(`/files/${s.slug}/requests/${ID}?name=a.pdf`, { method: "POST", body: "x", headers: { cookie: s.buyer.cookie, "content-type": "application/pdf" } });
     expect(up.status).toBe(403);
     expect((await files.request(`/files/${s.slug}/${ID}`, { headers: { cookie: s.buyer.cookie } })).status).toBe(403);
 

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
+  check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Val } from "@confire/config-engine";
@@ -8,9 +8,9 @@ import { bytea } from "./bytea.ts";
 import { configuration, type ProjectInputs } from "./configurator.ts";
 import type { RequestStatus } from "../lifecycle.ts";
 
-// The quotation: Confire's side of a SAP quotation (spec 2026-12-06-quotations-design.md §5.1), and the request: a
-// portal customer's quotation before staff post it (spec 2026-12-08-requests-design.md). Their configurations
-// price their configured lines (spec 2026-12-07-configure-lines-design.md).
+// The request: a portal customer's quotation, from its draft through posting to where SAP has taken the order (spec
+// 2026-12-08-requests-design.md, 2026-12-11-no-quotation-table-design.md). SAP keeps the quotation itself: Confire
+// stores none of its fields. Configurations price their configured lines (spec 2026-12-07-configure-lines-design.md).
 
 // --- SAP's header and lines ------------------------------------------------------------------------------
 
@@ -92,56 +92,10 @@ export const request = pgTable(
 );
 export type RequestRow = typeof request.$inferSelect;
 
-// --- the quotation ---------------------------------------------------------------------------------------
-
-// Step columns are written only by lifecycle.ts; the rest only by the server's quotations/ module. A row exists
-// for every quotation Confire posted, and for one made in the SAP client from Confire's first write that needs one.
-export const quotation = pgTable(
-  "quotation",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: text("tenant_id").notNull(),
-    // Posted from a customer's request: the customer answers it (accepted, declined).
-    fromPortal: boolean("from_portal").notNull().default(false),
-    // Staff-side list fields, from Confire's every SAP read or write of the document. Board, home figures and
-    // notification routing; never the portal fence.
-    // ponytail: an edit made in the SAP client shows on the board after Confire next reads that quotation;
-    //           read the fields from sap_cache if that lag hurts.
-    cardCode: text("card_code"),
-    cardName: text("card_name"),
-    salesPersonCode: integer("sales_person_code"),
-    docNum: integer("doc_num"),
-    docTotal: numeric("doc_total", { precision: 18, scale: 4 }),
-    currency: text("currency"),
-    step: text("step").notNull(),
-    stepAt: timestamp("step_at", { withTimezone: true }).notNull().defaultNow(),
-    // The SAP quotation. A DocEntry means nothing in another company (`b1Company`): there no link shows.
-    b1DocEntry: integer("b1_doc_entry"),
-    b1Company: text("b1_company"),
-    quotedAt: timestamp("quoted_at", { withTimezone: true }),
-    // The DocDate of the SAP or Beas document behind the furthest fixed step past `quoted`, for the portal
-    // home's sub-line and the walk's 12-month window. Written by `enterFixed`.
-    sapStepAt: date("sap_step_at", { mode: "string" }),
-    // Null when the side was created lazily off a SAP read nobody in particular made.
-    createdBy: text("created_by"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    index("quotation_tenant_step_idx").on(t.tenantId, t.step),
-    index("quotation_tenant_card_idx").on(t.tenantId, t.cardCode),
-    // One Confire side per SAP quotation, an unknown company (null) included: coalesce stands in for NULLS NOT
-    // DISTINCT, which drizzle offers on unique constraints only, and a constraint cannot be partial.
-    uniqueIndex("quotation_b1_doc_uq").on(t.tenantId, sql`coalesce(${t.b1Company}, '')`, t.b1DocEntry)
-      .where(sql`${t.b1DocEntry} is not null`),
-  ],
-);
-export type Quotation = typeof quotation.$inferSelect;
-
 // --- its timeline ----------------------------------------------------------------------------------------
 
-/** A step change is one kind, `moved`, whatever moved it; a request's decline is one too (to `declined`).
- *  `submitted` / `withdrawn` flip a request between `private` and `submitted`. */
+/** A status change is one kind, `moved`, whatever moved it; a request's decline is one too (to `declined`).
+ *  `submitted` / `withdrawn` flip a request between `draft` and `submitted`. */
 export const QUOTATION_EVENT_KINDS = ["created", "moved", "submitted", "withdrawn", "revised", "comment", "file", "document_sent"] as const;
 export type QuotationEventKind = (typeof QUOTATION_EVENT_KINDS)[number];
 /** Indicative figures per batch quantity: what the client saw at submit. `from`: several candidates, so the
@@ -154,7 +108,7 @@ export type RevisionDiff = {
   /** row counts, before and after, for every table whose rows changed */
   tables: Record<string, [number, number]>;
 };
-/** Every block's inputs, by configuration id, frozen when the quotation reaches staff (`submitted`, a
+/** Every block's inputs, by configuration id, frozen when the request reaches staff (`submitted`, a
  *  client's move) or is quoted, with the figures the client saw. What `revised` diffs against. */
 /** `header`: on a `submitted` event, the reference and comments the customer sent — its own words, which it keeps
  *  reading while staff work on the request (portal/orpc/requests.ts). */
@@ -188,17 +142,16 @@ export type QuotationEventPayload =
    *  go, and `error` why not — staff only (the portal's copy drops it) */
   | DocumentSentPayload;
 
-// Append-only. lifecycle.ts writes every `moved` event in the same transaction as the guarded step UPDATE.
-// `visibility` is the portal fence: the portal reads `external` only, in SQL. A request's or a quotation's, never
-// both: posting moves a request's events to its quotation.
+// Append-only, a request's. lifecycle.ts writes every `moved` event in the same transaction as the guarded status
+// UPDATE. `visibility` is the portal fence: the portal reads `external` only, in SQL. (The table keeps its name:
+// renaming is churn.)
 export const quotationEvent = pgTable(
   "quotation_event",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
-    quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
-    requestId: uuid("request_id").references(() => request.id, { onDelete: "cascade" }),
-    // The block an event is about (`revised`); null for the quotation's own.
+    requestId: uuid("request_id").notNull().references(() => request.id, { onDelete: "cascade" }),
+    // The block an event is about (`revised`); null for the request's own.
     configurationId: uuid("configuration_id").references(() => configuration.id, { onDelete: "set null" }),
     // clock_timestamp(), not now(): now() is the transaction's start, and a move writes `revised` and its own
     // event in one transaction — they must not tie on the timeline.
@@ -215,7 +168,6 @@ export const quotationEvent = pgTable(
     mailedTo: text("mailed_to").array(),
   },
   (t) => [
-    index("quotation_event_quotation_idx").on(t.quotationId, t.at),
     index("quotation_event_request_idx").on(t.requestId, t.at),
     // a block's delete sets its events' configuration_id null: without this it scans the table
     index("quotation_event_configuration_idx").on(t.configurationId),
@@ -225,9 +177,9 @@ export type QuotationEvent = typeof quotationEvent.$inferSelect;
 
 // --- its files -------------------------------------------------------------------------------------------
 
-// Attachments in Postgres: a quotation's or a request's files, and the tenant's branding logo (both null — the one
-// row GET /files/:id serves without a session). Append-only like the timeline: nothing deletes a file. A
-// quotation's are written only by lifecycle.ts.
+// Attachments in Postgres: a request's files, and the tenant's branding logo (no request — the one row GET /files/:id
+// serves without a session). Append-only like the timeline: nothing deletes a file. A request's are written only by
+// lifecycle.ts.
 // ponytail: bytea in the main database; move `data` to S3-compatible storage (Bun's S3Client) when database
 //           size or backups hurt.
 export const quotationFile = pgTable(
@@ -235,7 +187,6 @@ export const quotationFile = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: text("tenant_id").notNull(),
-    quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
     requestId: uuid("request_id").references(() => request.id, { onDelete: "cascade" }),
     eventId: uuid("event_id").references(() => quotationEvent.id, { onDelete: "set null" }),
     name: text("name").notNull(),
@@ -247,5 +198,5 @@ export const quotationFile = pgTable(
     visibility: text("visibility").$type<"external" | "internal">().notNull().default("external"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("quotation_file_quotation_idx").on(t.quotationId), index("quotation_file_request_idx").on(t.requestId)],
+  (t) => [index("quotation_file_request_idx").on(t.requestId)],
 );

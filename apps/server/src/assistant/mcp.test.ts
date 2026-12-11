@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { aiAction, assistantSettings, configMasterdata, configModel, configModelVersion, configuration, db, member, quotation, quotationEvent } from "@confire/db";
+import { aiAction, assistantSettings, configMasterdata, configModel, configModelVersion, configuration, db, member, quotationEvent } from "@confire/db";
 import { starterModel } from "@confire/config-engine";
 import { createMCPClient } from "@tanstack/ai-mcp";
 import { ToolInputRequiredError } from "@tanstack/ai-mcp/server";
@@ -10,7 +10,7 @@ import { mcpUrl, TENANT_HEADER } from "../platform/tenant.ts";
 import { CONFIGURATOR_TOOLS, manyMessage, MCP_TOOL_NAMES, mcpToolNames, mcpTools, proposalMessage } from "./tools.ts";
 import type { Effective } from "@confire/db/license";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
-import { makeQuotation, makeTenant, makeUser, seedCache, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
+import { makeTenant, makeUser, seedCache, TEST_MODEL, call, tenantHeaders } from "../../test/harness.ts";
 import { router } from "../orpc/router.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
@@ -519,7 +519,7 @@ describe.skipIf(!process.env.DATABASE_URL)("mcp", () => {
       const [m] = await db.insert(configModel).values({ tenantId: w.tenantId, name: "M", definition: TEST_MODEL }).returning({ id: configModel.id });
       const created = await tool("configs_create").execute({ modelId: m!.id }, run(w, "none")) as { configId: string };
       const [c] = await db.select().from(configuration).where(eq(configuration.id, created.configId));
-      expect(c).toMatchObject({ quotationId: null, modelId: m!.id });
+      expect(c).toMatchObject({ b1DocEntry: null, modelId: m!.id });
     });
 
     test("post_quotation: nothing posts on a decline; an accept posts what was shown, once", async () => {

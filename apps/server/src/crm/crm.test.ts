@@ -1,16 +1,16 @@
 import { beforeAll, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { activity, company, db, deal, dealQuotation, DEFAULT_PRESETS, license, person, pipeline, quotation } from "@confire/db";
+import { activity, company, db, deal, dealQuotation, DEFAULT_PRESETS, license, person, pipeline } from "@confire/db";
 import { storePreset } from "../access/sap-access.ts";
 import { salesTenant } from "@confire/db/license";
 import { setLicense } from "../license/license.ts";
 import { router } from "../orpc/router.ts";
 import { demoRoutes } from "./demo-request.ts";
 import { seedPipeline } from "./pipelines.ts";
-import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_COMPANY } from "../../test/harness.ts";
-import { connectTenant, type MockAgent } from "../../test/mock-agent.ts";
+import { call, makeRequest, makeTenant, makeUser, tenantHeaders, TEST_COMPANY } from "../../test/harness.ts";
+import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
-/** An agent in TEST_COMPANY that is never called: the quotations Confire lists are that company's (listedIn). */
+/** An agent in TEST_COMPANY that never answers: a deal's quotations are read from SAP, down here. */
 const NO_AGENT = { url: "http://127.0.0.1:9", company: { db: TEST_COMPANY } } as MockAgent;
 
 // The CRM (spec 2026-11-23 §5.3): an add-on (licensing spec 2026-12-03), every table fenced on the tenant,
@@ -113,33 +113,42 @@ test("moveDeal writes a move activity per move, to any step of its pipeline", as
   expect(stalled.rows.map((r) => r.id)).toContain(id);
 });
 
-test("linkQuotation: this tenant's ones only, one deal each; deleting either side drops the link", async () => {
-  const { id: companyId } = await call(router.crm.companies.create, { name: "Link Co", cardCode: "C-LINK" }, as(member));
-  const { id: dealA } = await call(router.crm.deals.create, { companyId, name: "A" }, as(member));
-  const { id: dealB } = await call(router.crm.deals.create, { companyId, name: "B" }, as(member));
-  const q1 = await makeQuotation(sales.tenantId, { b1DocEntry: 1, cardCode: "C-LINK" });
+test("linkQuotation: a SAP quotation by DocEntry, one deal each, read live on the deal; deleting the deal drops the link", async () => {
+  const sapQ = (DocEntry: number, CardCode: string) =>
+    ({ DocEntry, DocNum: DocEntry + 1000, CardCode, CardName: "Link Co", DocTotal: 50, DocCurrency: "EUR", DocumentStatus: "bost_Open" });
+  const agent = startMockAgent({ Quotations: [sapQ(3, "OTHER"), sapQ(2, "C-LINK"), sapQ(1, "C-LINK")] });
+  try {
+    const t = await makeTenant();
+    await seedPipeline(t.tenantId);
+    await connectTenant(t.tenantId, agent);
+    const rep = await makeUser("member", t.tenantId);
+    const on = as(rep, t.slug);
+    const { id: companyId } = await call(router.crm.companies.create, { name: "Link Co", cardCode: "C-LINK" }, on);
+    const { id: dealA } = await call(router.crm.deals.create, { companyId, name: "A" }, on);
+    const { id: dealB } = await call(router.crm.deals.create, { companyId, name: "B" }, on);
+    const req = await makeRequest(t.tenantId, { cardCode: "C-LINK", status: "accepted", b1DocEntry: 1 });
 
-  const other = await makeTenant();
-  const foreign = await makeQuotation(other.tenantId, { b1DocEntry: 1 });
-  await expect(call(router.crm.deals.link, { id: dealA, quotationId: foreign.id }, as(member))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await call(router.crm.deals.link, { id: dealA, docEntry: 1 }, on);
+    await call(router.crm.deals.link, { id: dealA, docEntry: 1 }, on); // again: no-op
+    await expect(call(router.crm.deals.link, { id: dealB, docEntry: 1 }, on)).rejects.toMatchObject({ code: "CONFLICT" });
+    const page = await call(router.crm.deals.get, { id: dealA }, on);
+    expect(page.quotations).toEqual([expect.objectContaining({
+      docEntry: 1, docNum: 1001, cardCode: "C-LINK", docTotal: 50, requestId: req.id, status: "accepted", stepView: expect.objectContaining({ key: "accepted" }),
+    })]);
+    // The picker: SAP's, by customer, those on no deal.
+    expect((await call(router.crm.deals.linkable, { search: "c-link" }, on)).map((q) => q.docEntry)).toEqual([2]);
 
-  await call(router.crm.deals.link, { id: dealA, quotationId: q1.id }, as(member));
-  await call(router.crm.deals.link, { id: dealA, quotationId: q1.id }, as(member)); // again: no-op
-  await expect(call(router.crm.deals.link, { id: dealB, quotationId: q1.id }, as(member))).rejects.toMatchObject({ code: "CONFLICT" });
-  const page = await call(router.crm.deals.get, { id: dealA }, as(member));
-  expect(page.quotations).toEqual([expect.objectContaining({ id: q1.id, step: "quoted", cardCode: "C-LINK", stepView: expect.objectContaining({ key: "quoted" }) })]);
-  expect((await call(router.crm.deals.linkable, { search: "C-LINK" }, as(member))).map((q) => q.id)).not.toContain(q1.id);
-
-  await db.delete(quotation).where(eq(quotation.id, q1.id));
-  expect(await db.select().from(dealQuotation).where(eq(dealQuotation.dealId, dealA))).toHaveLength(0);
-  const q2 = await makeQuotation(sales.tenantId, { b1DocEntry: 2 });
-  await call(router.crm.deals.link, { id: dealB, quotationId: q2.id }, as(member));
-  await call(router.crm.deals.remove, { id: dealB }, as(member));
-  expect(await db.select().from(dealQuotation).where(eq(dealQuotation.quotationId, q2.id))).toHaveLength(0);
-  expect(await db.select().from(quotation).where(eq(quotation.id, q2.id))).toHaveLength(1); // the app's row stays
+    await call(router.crm.deals.link, { id: dealB, docEntry: 2 }, on);
+    await call(router.crm.deals.remove, { id: dealB }, on);
+    expect(await db.select().from(dealQuotation).where(eq(dealQuotation.tenantId, t.tenantId))).toHaveLength(1);
+    await call(router.crm.deals.unlink, { id: dealA, docEntry: 1 }, on);
+    expect(await db.select().from(dealQuotation).where(eq(dealQuotation.tenantId, t.tenantId))).toHaveLength(0);
+  } finally {
+    agent.stop();
+  }
 });
 
-test("without Read on Quotations a deal lists none, and linking one is refused", async () => {
+test("without Read on Quotations a deal lists none, and linking one is refused; SAP down lists the links bare", async () => {
   const t = await makeTenant();
   await seedPipeline(t.tenantId);
   const boss = await makeUser("admin", t.tenantId);
@@ -148,19 +157,18 @@ test("without Read on Quotations a deal lists none, and linking one is refused",
   const { id: companyId } = await call(router.crm.companies.create, { name: "Fenced Co" }, on(boss));
   const { id } = await call(router.crm.deals.create, { companyId, name: "F" }, on(boss));
   await connectTenant(t.tenantId, NO_AGENT);
-  const q = await makeQuotation(t.tenantId, { b1DocEntry: 1 });
-  await call(router.crm.deals.link, { id, quotationId: q.id }, on(boss));
+  await call(router.crm.deals.link, { id, docEntry: 1 }, on(boss));
   await storePreset(t.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "none" } });
 
-  expect((await call(router.crm.deals.get, { id }, on(boss))).quotations.map((r) => r.id)).toEqual([q.id]);
+  expect((await call(router.crm.deals.get, { id }, on(boss))).quotations.map((r) => [r.docEntry, r.docNum])).toEqual([[1, null]]);
   const page = await call(router.crm.deals.get, { id }, on(rep));
   expect(page.deal.id).toBe(id); // the deal itself is the CRM's
   expect(page.quotations).toEqual([]);
   const refused = { code: "FORBIDDEN" };
-  await expect(call(router.crm.deals.link, { id, quotationId: q.id }, on(rep))).rejects.toMatchObject(refused);
-  await expect(call(router.crm.deals.unlink, { id, quotationId: q.id }, on(rep))).rejects.toMatchObject(refused);
+  await expect(call(router.crm.deals.link, { id, docEntry: 1 }, on(rep))).rejects.toMatchObject(refused);
+  await expect(call(router.crm.deals.unlink, { id, docEntry: 1 }, on(rep))).rejects.toMatchObject(refused);
   await expect(call(router.crm.deals.linkable, { search: "" }, on(rep))).rejects.toMatchObject(refused);
-  expect(await db.select().from(quotation).where(eq(quotation.tenantId, t.tenantId))).toHaveLength(1);
+  expect(await db.select().from(dealQuotation).where(eq(dealQuotation.tenantId, t.tenantId))).toHaveLength(1);
 });
 
 test("pipelines: one refusal naming every problem; a step deals sit on cannot go; the default moves", async () => {

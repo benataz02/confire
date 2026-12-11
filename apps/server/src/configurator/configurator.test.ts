@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db, configMasterdata, configModel, configuration, quotation } from "@confire/db";
+import { db, configMasterdata, configModel, configuration } from "@confire/db";
 import { fill, forget } from "../sap/sap-cache.ts";
 import type { Entries, ModelDef, ResolvedLookups } from "@confire/config-engine";
 import { priceLines } from "@confire/db/draft-lines";
@@ -91,7 +91,7 @@ const load = async (id: string) =>
 
 describe.skipIf(!process.env.DATABASE_URL)("calculateProject (integration)", () => {
   afterAll(async () => {
-    await db.delete(quotation).where(eq(quotation.tenantId, tenantId));
+    await db.delete(configuration).where(eq(configuration.tenantId, tenantId));
     await db.delete(configModel).where(eq(configModel.tenantId, tenantId));
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, tenantId));
   });
@@ -437,7 +437,7 @@ describe.skipIf(!process.env.DATABASE_URL)("calculating with no agent at all", (
 
   afterAll(async () => {
     await forget(offlineTenant);
-    await db.delete(quotation).where(eq(quotation.tenantId, offlineTenant));
+    await db.delete(configuration).where(eq(configuration.tenantId, offlineTenant));
     await db.delete(configModel).where(eq(configModel.tenantId, offlineTenant));
     await db.delete(configMasterdata).where(eq(configMasterdata.tenantId, offlineTenant));
   });

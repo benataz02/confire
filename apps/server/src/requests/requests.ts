@@ -116,7 +116,7 @@ async function linkConfigs(tx: Tx, tenantId: string, requestId: string, actor: A
   if (tags.length) {
     await tx.update(configuration).set({ requestId, cardCode: null }).where(and(
       eq(configuration.tenantId, tenantId), inArray(configuration.id, tags), isNull(configuration.requestId),
-      isNull(configuration.quotationId), eq(configuration.cardCode, actor.cardCode!), eq(configuration.createdBy, actor.userId)));
+      isNull(configuration.b1DocEntry), eq(configuration.cardCode, actor.cardCode!), eq(configuration.createdBy, actor.userId)));
   }
   const configs = await configsOf(tx, requestId);
   const byId = new Map(configs.map((c) => [c.id, c]));

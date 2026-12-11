@@ -8,7 +8,7 @@ import {
   appendMessages, dehydrate, hydrate, lastDrop, newThread, ownThread, stamped, threadFor, withThread,
 } from "./threads.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeConfiguration, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeRequest, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 
 // Threads (assistant spec §4.7): one per (user, configuration) plus general ones, server-owned,
 // append-only, one run at a time; their dropped files stored apart and referenced, never inlined.
@@ -26,10 +26,10 @@ async function world() {
   const a = await makeUser("member", tenantId);
   const b = await makeUser("member", tenantId);
   const [m] = await db.insert(configModel).values({ tenantId, name: "Cable", definition: TEST_MODEL }).returning({ id: configModel.id });
-  // A portal customer's sent draft and its configuration: a quotation whose files a configuration's chat reads.
-  const { id: quotationId } = await makeQuotation(tenantId, { fromPortal: true, cardCode: "C1" });
-  const { configId } = await makeConfiguration(tenantId, m!.id, { quotationId, name: "Cable" });
-  return { tenantId, slug, a, b, quotationId, configId };
+  // A portal customer's sent request and its configuration: a request whose files a configuration's chat reads.
+  const { id: requestId } = await makeRequest(tenantId, { cardCode: "C1" });
+  const { configId } = await makeConfiguration(tenantId, m!.id, { requestId, name: "Cable" });
+  return { tenantId, slug, a, b, requestId, configId };
 }
 
 // The adapter spreads a text part's metadata onto Claude's block, which refuses `fileLabel` (400).
@@ -83,7 +83,7 @@ describe.skipIf(!process.env.DATABASE_URL)("threads", () => {
   test("append-only; files are stored as references and come back hydrated", async () => {
     const w = await world();
     const t = await newThread(w.tenantId, w.a.userId);
-    const [f] = await db.insert(quotationFile).values({ tenantId: w.tenantId, quotationId: w.quotationId, name: "RFQ.pdf", mime: "application/pdf", size: PDF.length, data: PDF }).returning({ id: quotationFile.id });
+    const [f] = await db.insert(quotationFile).values({ tenantId: w.tenantId, requestId: w.requestId, name: "RFQ.pdf", mime: "application/pdf", size: PDF.length, data: PDF }).returning({ id: quotationFile.id });
     const ref: FileRef = { kind: "project", id: f!.id, name: "RFQ.pdf", mime: "application/pdf" };
     const user: ModelMessage = {
       role: "user",

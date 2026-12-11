@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, configModel, documentMail, quotation, quotationFile, request } from "@confire/db";
+import { db, configModel, documentMail, quotationEvent, quotationFile, request } from "@confire/db";
 import type { B1EntitySchema } from "@confire/b1";
 import { router } from "../orpc/router.ts";
 import { portalRouter } from "../portal/orpc/router.ts";
@@ -13,8 +13,8 @@ import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-a
 
 // Document mail (spec docs/superpowers/specs/2026-11-06-document-mail-design.md): whom a posted
 // document goes to (§5.4), and the one post's three channels (§5.5) — the document mail from the
-// tenant's mailbox (documentOutbox: tests never reach Microsoft), the timeline entry of the quotation the
-// document descends from with the PDF as sent, and the portal client's notification.
+// tenant's mailbox (documentOutbox: tests never reach Microsoft), the timeline entry of the portal request the
+// document descends from with the PDF as sent (none for a staff-made quotation), and the portal client's notification.
 
 describe("recipientsOf", () => {
   const bp = {
@@ -83,7 +83,7 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
       await call(router.configs.calculate, { id: cid, lines: lines.filter((l) => l.U_CF_Config === cid) }, staff);
     return call(router.quotations.post, { commandId: crypto.randomUUID(), header: row!.header, lines, requestId, notify }, staff);
   };
-  /** A customer's request with a configured line, sent from the portal and posted by staff: the quotation's id and
+  /** A customer's request with a configured line, sent from the portal and posted by staff: the request's id and
    *  the post. */
   const quoted = async (notify?: boolean) => {
     const { configId, line } = await call(portalRouter.blocks.create, { modelId: model!.id }, client);
@@ -92,23 +92,24 @@ async function setup({ email = "ap@kunde.example" as string | null } = {}) {
     const at = async () => new Date((await call(portalRouter.requests.get, { id }, client)).updatedAt);
     await call(portalRouter.requests.submit, { id, expectUpdatedAt: await at() }, client);
     const posted = await post(id, notify);
-    return { id: posted.id, configId, posted };
+    return { id, configId, posted };
   };
   const copy = (sourceEntity: string, targetEntity: string, docEntry: number, notify?: boolean) =>
     call(router.entities.copy, { sourceEntity, targetEntity, docEntries: [docEntry], notify }, staff);
   const timeline = async (id: string, side: "staff" | "client") => {
     await notificationsSettled();
     return side === "staff"
-      ? (await call(router.quotations.timeline.list, { id }, staff)).events
-      : (await call(portalRouter.quotations.timeline.list,
-        { docEntry: (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!.b1DocEntry! }, client)).events;
+      ? (await call(router.requests.timeline.list, { id }, staff)).events
+      : (await call(portalRouter.requests.timeline.list, { id }, client)).events;
   };
   const bell = async (who: "admin" | "buyer") => {
     await notificationsSettled();
     return who === "admin" ? call(router.notifications.list, undefined, staff) : call(portalRouter.notifications.list, undefined, client);
   };
-  const step = async (id: string) => (await db.select({ step: quotation.step }).from(quotation).where(eq(quotation.id, id)))[0]!.step;
-  return { ...t, admin, buyer, company, model: model!, staff, connect, post, quoted, copy, timeline, bell, step };
+  const step = async (id: string) => (await db.select({ status: request.status }).from(request).where(eq(request.id, id)))[0]!.status;
+  /** Every timeline event of the workspace: a staff-made quotation's documents leave none. */
+  const events = () => db.select().from(quotationEvent).where(eq(quotationEvent.tenantId, t.tenantId));
+  return { ...t, admin, buyer, company, model: model!, staff, connect, post, quoted, copy, timeline, bell, step, events };
 }
 
 const mark = async () => {
@@ -128,7 +129,7 @@ describe("document mail", () => {
     expect((await s.timeline(id, "staff")).some((e) => e.kind === "document_sent")).toBe(false);
   });
 
-  test("an invoice copied under a portal quotation: the document mail, the PDF on both timelines, the client's bell", async () => {
+  test("an invoice copied under a portal request's quotation: the document mail, the PDF on both timelines, the client's bell", async () => {
     const s = await setup();
     const { id, posted } = await s.quoted();
     const order = await s.copy("Quotations", "Orders", posted.docEntry);
@@ -156,22 +157,22 @@ describe("document mail", () => {
       payload: { entity: "Invoices", docEntry: invoice.docEntry, docNum: invoice.docNum, company: "SBODEMO", to: ["ap@kunde.example"] },
     });
     const fileId = (sent!.payload as { fileId: string }).fileId;
-    const [file] = await db.select().from(quotationFile).where(and(eq(quotationFile.id, fileId), eq(quotationFile.quotationId, id)));
+    const [file] = await db.select().from(quotationFile).where(and(eq(quotationFile.id, fileId), eq(quotationFile.requestId, id)));
     expect(file).toMatchObject({ mime: "application/pdf", visibility: "external", name: `Factura ${invoice.docNum}.pdf` });
     expect(file!.data.toString()).toStartWith("%PDF-1.4\nInvoices:");
     expect((await s.timeline(id, "client")).find((e) => e.kind === "document_sent")?.payload).toMatchObject({ fileId, to: ["ap@kunde.example"] });
 
-    // 3. The client's bell and Confire's mail for the step the invoice is (the quotation is invoiced now),
-    // by their own switches: no attachment, a link to the quotation, in the company's stored language
+    // 3. The client's bell and Confire's mail for the status the invoice is (the request is invoiced now),
+    // by their own switches: no attachment, a link to the request, in the company's stored language
     // (unset here, so English) — not the letter's. Once: the mail itself tells nobody.
     expect((await s.bell("buyer")).slice(0, 2)).toMatchObject([
-      { type: "quotation.client.invoice", path: `/Quotations/${posted.docEntry}`, params: { docNum: invoice.docNum } },
+      { type: "quotation.client.invoice", path: `/Requests/${id}`, params: { docNum: invoice.docNum } },
       { type: "quotation.client.order", params: { docNum: order.docNum } },
     ]);
     expect(await s.step(id)).toBe("invoiced");
     const notice = since(devOutbox, m.mails).filter((x) => x.to === s.buyer.email);
     expect(notice.map((x) => x.subject)).toEqual([`Invoice ${invoice.docNum} for Quotation ${posted.docNum}`]);
-    expect(notice[0]!.text).toContain(`/Quotations/${posted.docEntry}`);
+    expect(notice[0]!.text).toContain(`/Requests/${id}`);
   });
 
   test("a client's request quoted with notify on: Confire's quoted notice only, never the tenant's mailbox", async () => {
@@ -186,7 +187,7 @@ describe("document mail", () => {
     expect((await s.bell("buyer")).map((n) => n.type)).toEqual(["quotation.client.quoted"]);
   });
 
-  test("a staff quotation goes from the tenant's mailbox; an order off it moves it on", async () => {
+  test("a staff quotation goes from the tenant's mailbox and leaves no record; nor does an order off it", async () => {
     const s = await setup();
     await s.connect();
     const m = await mark();
@@ -196,54 +197,37 @@ describe("document mail", () => {
     const posted = await call(router.quotations.post, {
       commandId: crypto.randomUUID(), header: { CardCode: s.company.cardCode }, lines: [{ ...line, U_CF_Config: configId }], notify: true,
     }, s.staff);
-    const id = posted.id;
     expect(posted.mail).toEqual({ to: ["ap@kunde.example"] });
     await notificationsSettled();
     expect(since(documentOutbox, m.docs).map((x) => x.subject)).toEqual([`${s.slug} — Oferta ${posted.docNum}`]);
-    // The quotation itself is the document: its PDF lands on its own timeline.
-    expect((await s.timeline(id, "staff")).find((e) => e.kind === "document_sent")?.payload)
-      .toMatchObject({ entity: "Quotations", docEntry: posted.docEntry, to: ["ap@kunde.example"] });
-
-    // An order off its quotation moves it on as it would a customer's: the step, and the move's event naming
-    // the order and who made it — mailed or not.
-    const order = await s.copy("Quotations", "Orders", posted.docEntry);
-    const ordered = (await s.timeline(id, "staff")).find((e) => e.kind === "moved" && (e.payload as { to: string }).to === "ordered");
-    expect(ordered).toMatchObject({ actorSide: "internal", payload: { by: "sap", entity: "Orders", docEntry: order.docEntry, docNum: order.docNum } });
-    expect(ordered!.actorName).not.toBeNull();
-    expect(await s.step(id)).toBe("ordered");
+    // SAP keeps the quotation; Confire no timeline of it.
+    await s.copy("Quotations", "Orders", posted.docEntry, true);
+    await notificationsSettled();
+    expect(since(documentOutbox, m.docs)).toHaveLength(2);
+    expect(await s.events()).toEqual([]);
   });
 
-  test("a SAP-made quotation an order is copied from gets its side, and the order lands on its timeline", async () => {
+  test("an order whose CardCode is not the request's records nothing on it, and moves it nowhere", async () => {
     const s = await setup();
-    // Posted by Confire, then forgotten by it: as a quotation made in the SAP client would be.
     const { id, posted } = await s.quoted();
-    await db.delete(quotation).where(eq(quotation.id, id));
+    // In the SAP client, the quotation was given to another customer before the order was copied from it.
+    const other = "C-OTHER";
+    agent.store.Quotations!.find((q) => q.DocEntry === posted.docEntry)!.CardCode = other;
+    (agent.store.BusinessPartners ??= []).push({ CardCode: other, EmailAddress: "ap@other.example", LanguageCode: 23, ContactEmployees: [] });
     await s.connect();
+    const m = await mark();
     const order = await s.copy("Quotations", "Orders", posted.docEntry, true);
-    expect(order.mail).toEqual({ to: ["ap@kunde.example"] });
     await notificationsSettled();
-    const [side] = await db.select().from(quotation).where(and(eq(quotation.tenantId, s.tenantId), eq(quotation.b1DocEntry, posted.docEntry)));
-    expect(side).toMatchObject({ step: "ordered", fromPortal: false, cardCode: s.company.cardCode });
-    expect((await s.timeline(side!.id, "staff")).find((e) => e.kind === "document_sent")?.payload)
-      .toMatchObject({ entity: "Orders", docEntry: order.docEntry, to: ["ap@kunde.example"] });
+    // The mail goes either way: SAP's customer is the other one now.
+    expect(since(documentOutbox, m.docs).map((x) => x.to)).toEqual([["ap@other.example"]]);
+    expect(order.mail).toEqual({ to: ["ap@other.example"] });
+    const timeline = await s.timeline(id, "staff");
+    expect(timeline.some((e) => e.kind === "document_sent")).toBe(false);
+    expect(timeline.some((e) => e.kind === "moved" && (e.payload as { to: string }).to === "ordered")).toBe(false);
+    expect(await s.step(id)).toBe("quoted");
   });
 
-  test("a quotation created on its SAP page with notify on lands on its own side's timeline", async () => {
-    const s = await setup();
-    await s.connect();
-    const { row, mail } = await call(router.entities.create, {
-      entity: "Quotations", notify: true,
-      data: { CardCode: s.company.cardCode, DocumentLines: [{ ItemCode: "CABLE", Quantity: 1, UnitPrice: 5 }] },
-    }, s.staff);
-    expect(mail).toEqual({ to: ["ap@kunde.example"] });
-    await notificationsSettled();
-    const [side] = await db.select().from(quotation).where(and(eq(quotation.tenantId, s.tenantId), eq(quotation.b1DocEntry, Number(row.DocEntry))));
-    expect(side).toMatchObject({ step: "quoted", cardCode: s.company.cardCode });
-    expect((await s.timeline(side!.id, "staff")).find((e) => e.kind === "document_sent")?.payload)
-      .toMatchObject({ entity: "Quotations", docEntry: Number(row.DocEntry), to: ["ap@kunde.example"] });
-  });
-
-  test("no email in SAP: said at once, and the quotation side still runs — the reason for staff only", async () => {
+  test("no email in SAP: said at once, and the request's record still runs — the reason for staff only", async () => {
     const s = await setup({ email: null });
     const { id, posted } = await s.quoted();
     await s.connect();
@@ -272,7 +256,7 @@ describe("document mail", () => {
       await notificationsSettled();
       expect(since(documentOutbox, m.docs)).toHaveLength(0);
       expect((await s.timeline(id, "staff")).some((e) => e.kind === "document_sent")).toBe(false);
-      // The order itself still moved the quotation on, and the client heard of that once.
+      // The order itself still moved the request on, and the client heard of that once.
       expect((await s.bell("buyer")).filter((n) => n.type === "quotation.client.order")).toHaveLength(1);
       const [failed] = await s.bell("admin");
       expect(failed).toMatchObject({

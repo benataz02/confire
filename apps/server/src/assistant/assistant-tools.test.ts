@@ -13,7 +13,7 @@ import { CARD_FIELDS, chatTools, leanSchema, LIST_CAP, mcpTools, missingSources,
 import { newThread, ownThread } from "./threads.ts";
 import { MASTERDATA_TOOLS, MODEL_TOOLS } from "./model-tools.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeConfiguration, makeRequest, makeTenant, makeUser, seedCache, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // The chat's tools (spec §4.3, §4.5): the existing procedures, run through their own builders with

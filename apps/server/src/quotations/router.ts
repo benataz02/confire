@@ -7,7 +7,7 @@ import { entitySchema } from "../entities/entity-meta.ts";
 import { bad as badQuery, readRows } from "../entities/entity-read.ts";
 import { DEFAULT_PAGE, tenantConnector, viaB1 } from "../sap/b1.ts";
 import { salesPersonOf, withMine } from "../views/ui-views.ts";
-import { sapDocuments } from "../requests/timeline.ts";
+import { sapDocuments } from "../lifecycle/walk.ts";
 import { duplicateQuotation } from "./duplicate.ts";
 import { PostZ, postQuotation, previewLines, updateQuotation, UpdateZ } from "./post.ts";
 

@@ -57,14 +57,14 @@ async function main(): Promise<void> {
   const { ASSISTANT_MODEL, INTAKE_MODEL } = await import("../apps/server/src/assistant/model.ts");
   const { costOf } = await import("../apps/server/src/assistant/usage.ts");
 
-  // Files first, sniffed: a case is a configured product whose quotation has at least one file the assistant reads.
+  // Files first, sniffed: a case is a configured product whose request has at least one file the assistant reads.
   const files = await db.select({
     id: quotationFile.id, name: quotationFile.name, mime: quotationFile.mime, data: quotationFile.data,
     configId: configuration.id, tenantId: quotationFile.tenantId,
   }).from(quotationFile)
-    .innerJoin(configuration, eq(configuration.quotationId, quotationFile.quotationId))
+    .innerJoin(configuration, eq(configuration.requestId, quotationFile.requestId))
     .innerJoin(assistantSettings, and(eq(assistantSettings.tenantId, quotationFile.tenantId), eq(assistantSettings.assistant, true)))
-    .where(isNotNull(quotationFile.quotationId));
+    .where(isNotNull(quotationFile.requestId));
   const byProject = new Map<string, typeof files>();
   for (const f of files) if (docType(f.data)) byProject.set(f.configId!, [...(byProject.get(f.configId!) ?? []), f]);
   const ids = [...byProject.keys()].slice(0, limit);

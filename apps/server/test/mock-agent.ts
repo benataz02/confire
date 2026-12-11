@@ -145,6 +145,15 @@ function operationOf(method: string, path: string, headers: Record<string, strin
  *  install's lookup need. Anything else matches nothing. */
 function applyFilter(rows: Record<string, unknown>[], filter: string | undefined): Record<string, unknown>[] {
   if (!filter) return rows;
+  // One OR group of `F eq 5`, `F eq 'x'` or `contains(F,'x')` (the CRM's reads): any clause matches.
+  if (/ or /.test(filter) || filter.startsWith("contains(") || /^\w+ eq -?\d+$/.test(filter)) {
+    const ors = filter.replace(/^\((.*)\)$/s, "$1").split(" or ").map((c) =>
+      /^(?:([A-Za-z_]\w*) eq (?:'(.*)'|(-?\d+))|contains\(([A-Za-z_]\w*),\s*'(.*)'\))$/s.exec(c.trim()));
+    if (ors.some((m) => !m)) return [];
+    return rows.filter((r) => ors.some((m) => m![4] !== undefined
+      ? String(r[m![4]] ?? "").toLowerCase().includes(m![5]!.replace(/''/g, "'").toLowerCase())
+      : m![2] !== undefined ? String(r[m![1]!] ?? "") === m![2].replace(/''/g, "'") : r[m![1]!] === Number(m![3])));
+  }
   const clauses = filter.split(" and ").map((c) => /^([A-Za-z_][A-Za-z0-9_]*) (?:eq '(.*)'|ne (\d+))$/s.exec(c));
   if (clauses.some((m) => !m)) return [];
   return rows.filter((r) => clauses.every((m) => m![2] !== undefined

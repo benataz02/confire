@@ -272,7 +272,7 @@ describe.skipIf(!process.env.DATABASE_URL)("POST /api/assistant", () => {
   // Reports (reports spec §5): a report's chat gets the guide and builds with report_set.
   const CONFIRE_REPORT = {
     title: "Configurations", assumptions: [{ label: "Data", value: "every configuration" }],
-    datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } },
+    datasets: { c: { from: [{ source: "confire", entity: "Requests" }] } },
     widgets: [{ kind: "kpi", title: "All", value: { dataset: "c", agg: "count", label: "n" } }],
   };
   test("a general chat asking for a report loads the report skill; its first report_set makes it the report's", async () => {

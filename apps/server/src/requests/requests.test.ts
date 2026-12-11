@@ -5,7 +5,7 @@ import { createRequest, deleteRequest, patchRequest } from "./requests.ts";
 import { createDraft, loadModel, writableConfig } from "../configurator/config-project.ts";
 import { submit, type Actor } from "../lifecycle/lifecycle.ts";
 import { notificationsSettled } from "../notifications/notify.ts";
-import { makeConfiguration, makeQuotation, makeRequest, makeTenant, makeUser, TEST_MODEL } from "../../test/harness.ts";
+import { makeConfiguration, makeRequest, makeTenant, makeUser, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // A portal customer's request (spec 2026-12-08-requests-design.md; configure-lines spec §5.2, §5.8): DocumentLines
@@ -136,8 +136,7 @@ describe("requests", () => {
     const { tenantId } = await makeTenant();
     const modelId = await testModel(tenantId);
     const { id } = await newRequest(tenantId);
-    const other = await makeQuotation(tenantId, { b1DocEntry: 7 });
-    const { configId: foreign } = await makeConfiguration(tenantId, modelId, { quotationId: other.id });
+    const { configId: foreign } = await makeConfiguration(tenantId, modelId, { b1DocEntry: 7, b1Company: TEST_COMPANY });
     const { configId: staffs } = await makeConfiguration(tenantId, modelId);
     const colleague = await draft(tenantId, modelId, undefined, { ...client, userId: "c2" });
     const stranger = await draft(tenantId, modelId, undefined, { userId: "c3", side: "external", cardCode: "C2" });

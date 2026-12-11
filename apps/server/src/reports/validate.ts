@@ -41,7 +41,7 @@ export function checkReport(def: ReportDef, schemas: Map<string, B1EntitySchema 
         const f = CONFIRE_FIELDS[s.entity as keyof typeof CONFIRE_FIELDS];
         if (!f) out.push(`${s.entity} is not a Confire source: Confire's is Quotations`);
         // Its rows mirror SAP's Quotations: the same Read fences them.
-        else if (!canRead("Quotations")) out.push(`Confire's Quotations are not open to you`);
+        else if (!canRead("Quotations")) out.push(`Confire's Requests are not open to you`);
         else names = Object.keys(f);
         if (ds.lines) out.push(`Dataset ${id}: lines are an SAP document's only`);
       } else {

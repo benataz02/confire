@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db, assistantReport, configModel, DEFAULT_PRESETS, quotation, sapCache, sapConnection } from "@confire/db";
+import { db, assistantReport, configModel, DEFAULT_PRESETS, sapCache, sapConnection } from "@confire/db";
 import { storePreset } from "../access/sap-access.ts";
 import { router } from "../orpc/router.ts";
 import { auth } from "../platform/auth.ts";
@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { storeResult } from "./store.ts";
 import { appendMessages, blankThread, listThreads, ownThread, releaseLease, takeLease, threadFor } from "../assistant/threads.ts";
 import type { ReportResult } from "./types.ts";
-import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeRequest, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
 import { connectTenant, startMockAgent, type MockAgent } from "../../test/mock-agent.ts";
 
 // Reports' storage and router (reports spec §4, §6.1, §7): a report and its chat, the chat's own
@@ -151,26 +151,25 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     expect(row).toMatchObject({ reportId: w.r.id, reportTitle: "Open quotations", configId: null });
   });
 
-  test("a Confire report reads this workspace's quotations as the board lists them", async () => {
+  test("a Confire report reads this workspace's requests as staff see them", async () => {
     const w = await world();
-    const q = async (o: Parameters<typeof makeQuotation>[1], docTotal: string) => {
-      const { id } = await makeQuotation(w.tenantId, o);
-      await db.update(quotation).set({ docTotal }).where(eq(quotation.id, id));
-    };
-    await q({ b1DocEntry: 1, salesPersonCode: 3 }, "100");
-    await q({ b1DocEntry: 2, salesPersonCode: 4 }, "50");
-    await q({ b1DocEntry: 3, b1Company: "OTHERDB" }, "7"); // posted in another SAP company: its DocEntry means nothing here
-    await makeQuotation((await makeTenant()).tenantId, { b1DocEntry: 1 }); // another workspace's
-    const def = { ...DEF, datasets: { c: { from: [{ source: "confire", entity: "Quotations" }] } },
-      widgets: [{ kind: "kpi", title: "Quoted", value: { dataset: "c", agg: "sum", field: "DocTotal", label: "q" } },
+    await makeRequest(w.tenantId, { cardCode: "C1", status: "quoted", b1DocEntry: 1, salesPersonCode: 3 });
+    await makeRequest(w.tenantId, { cardCode: "C2", status: "accepted", b1DocEntry: 2, salesPersonCode: 4 });
+    await makeRequest(w.tenantId, { cardCode: "C2" });
+    await makeRequest(w.tenantId, { cardCode: "C2", status: "draft" }); // a customer's draft: not staff's
+    await makeRequest((await makeTenant()).tenantId, { cardCode: "C1" }); // another workspace's
+    const def = { ...DEF, datasets: { c: { from: [{ source: "confire", entity: "Requests" }] } },
+      widgets: [{ kind: "kpi", title: "Quoted", value: { dataset: "c", agg: "count", label: "q", filter: [{ field: "status", op: "eq", value: "quoted" }] } },
         { kind: "kpi", title: "All", value: { dataset: "c", agg: "count", label: "n" } }] };
     const out = await call(router.reports.set, { definition: def }, w.chat);
-    expect(out.widgets).toEqual([{ kpi: "Quoted", value: 150, compare: null }, { kpi: "All", value: 2, compare: null }]);
-    // Blocks are no source: the old dataset is refused by name.
-    const old = { ...def, datasets: { c: { from: [{ source: "confire", entity: "Configurations" }] } } };
-    expect(await message(call(router.reports.set, { definition: old }, w.chat))).toContain("Configurations is not a Confire source");
+    expect(out.widgets).toEqual([{ kpi: "Quoted", value: 1, compare: null }, { kpi: "All", value: 3, compare: null }]);
+    // Old datasets are no source: refused by name — a stored report on Confire's former Quotations too.
+    for (const entity of ["Configurations", "Quotations"]) {
+      const old = { ...def, datasets: { c: { from: [{ source: "confire", entity }] } } };
+      expect(await message(call(router.reports.set, { definition: old }, w.chat))).toContain(`${entity} is not a Confire source`);
+    }
 
-    // Confire's Quotations mirror SAP's: a user without Read on them sees neither a live run nor a stored one.
+    // Requests are read with Read on Quotations: a user without it sees neither a live run nor a stored one.
     await call(router.reports.save, { id: w.r.id, saved: true }, w.staff);
     expect((await call(router.reports.tiles, undefined, w.staff)).map((x) => x.id)).toContain(w.r.id);
     expect((await call(router.reports.get, { id: w.r.id }, w.staff)).lastResult).not.toBeNull();
@@ -178,7 +177,7 @@ describe.skipIf(!process.env.DATABASE_URL)("reports", () => {
     expect((await call(router.reports.get, { id: w.r.id }, w.staff)).lastResult).toBeNull();
     expect((await call(router.reports.tiles, undefined, w.staff)).map((x) => x.id)).not.toContain(w.r.id);
     expect(await code(call(router.reports.run, { id: w.r.id }, w.staff))).toBe("FORBIDDEN");
-    expect(await message(call(router.reports.set, { definition: def }, w.chat))).toContain("Confire's Quotations are not open to you");
+    expect(await message(call(router.reports.set, { definition: def }, w.chat))).toContain("Confire's Requests are not open to you");
   });
 
   test("a live run gets two minutes before Bun's idle timeout; other calls the agent's 75 s", async () => {

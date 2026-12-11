@@ -12,7 +12,7 @@ import { buildCopy, draftConstraints, flowsFrom } from "./doc-copy.ts";
 import { assertCopyAccess, CopyInputZ, CopyZ, EntityZ, KeyZ, planCopy, postWrite, prepareWrite } from "./entity-write.ts";
 import { printDocument } from "../documents/print.ts";
 import { quotationsBehind } from "../lifecycle/doc-chain.ts";
-import { afterPost, quotationsOf } from "../documents/document-mail.ts";
+import { afterPost } from "../documents/document-mail.ts";
 import type { DocumentMailType, SapAccess } from "@confire/db";
 import { bad, readOne, readRows } from "./entity-read.ts";
 import { t } from "../platform/i18n/index.ts";
@@ -159,8 +159,7 @@ export const entitiesRouter = {
 
   /** Create. `prefer: representation` means the created document comes back in one call.
    *  `notify`: email the document to the customer (document-mail spec §5.3) — a sales document only;
-   *  absent is no. A created document descends from no quotation; a created quotation is itself one (its side,
-   *  as post.ts lands its own). */
+   *  absent is no. A created document descends from no quotation; a created quotation is itself one. */
   create: userProcedure
     .input(z.object({ entity: EntityZ, data: z.record(z.string(), z.unknown()), notify: z.boolean().optional() }))
     .handler(async ({ input, context }) => {
@@ -171,7 +170,7 @@ export const entitiesRouter = {
       const { row, etag } = await postWrite(ctx, await prepareWrite(ctx, "profile", { op: "create", entity: input.entity, data: input.data }));
       const mail = input.notify ? await afterPost({
         tenantId: context.tenantId, userId: context.userId, b1, companyDb, entity: input.entity as DocumentMailType, doc: row,
-        quotations: async () => (input.entity === "Quotations" ? quotationsOf(context.tenantId, context.userId, [Number(row.DocEntry)]) : []),
+        quotations: async () => (input.entity === "Quotations" ? [Number(row.DocEntry)] : []),
       }) : null;
       return { row, etag, mail };
     }),
@@ -214,8 +213,8 @@ export const entitiesRouter = {
       // company (document-mail spec §5.6).
       const mail = notify ? await afterPost({
         tenantId: context.tenantId, userId: context.userId, b1, companyDb, entity: entity as DocumentMailType, doc: row,
-        quotations: async () => quotationsOf(context.tenantId, context.userId, await viaB1(() =>
-          quotationsBehind(b1, input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as DocumentMailType, docEntry }))))),
+        quotations: () => viaB1(() =>
+          quotationsBehind(b1, input.docEntries.map((docEntry) => ({ entity: input.sourceEntity as DocumentMailType, docEntry })))),
       }) : null;
       return { entity, docEntry: Number(row.DocEntry), docNum: row.DocNum ?? null, row, mail };
     }),

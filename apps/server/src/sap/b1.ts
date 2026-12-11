@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { db, quotation, sapConnection } from "@confire/db";
+import { and, eq, sql } from "drizzle-orm";
+import { db, sapConnection } from "@confire/db";
 import {
   agentRequester, B1Error, COMPANY_CHANGED, DirectTransport, nextLinkOf, rowsOrThrow,
   type AgentTarget, type B1Transport, type Connector,
@@ -50,8 +50,6 @@ export async function adoptCompany(tenantId: string, companyDb: string): Promise
       .where(and(eq(sapConnection.tenantId, tenantId), sql`${sapConnection.companyDb} is distinct from ${companyDb}`))
       .returning({ tenantId: sapConnection.tenantId });
     if (!row) return false;
-    await tx.update(quotation).set({ b1Company: companyDb })
-      .where(and(eq(quotation.tenantId, tenantId), isNotNull(quotation.b1DocEntry), isNull(quotation.b1Company)));
     await forget(tenantId, {}, tx);
     return true;
   });

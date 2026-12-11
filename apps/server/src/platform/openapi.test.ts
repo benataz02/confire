@@ -18,7 +18,7 @@ const req = (a: ReturnType<typeof app>, path: string, init?: RequestInit) =>
 
 test("spec and docs: signed-in only, and every procedure of both routers converts", async () => {
   const { cookie } = await makeUser();
-  for (const [r, path] of [[router, "/configs/calculate"], [portalRouter, "/quotations/answer"]] as const) {
+  for (const [r, path] of [[router, "/configs/calculate"], [portalRouter, "/requests/answer"]] as const) {
     const a = app(r);
     expect((await req(a, "/api/openapi/spec.json")).status).toBe(404); // unmatched, as if not mounted
     expect((await req(a, "/api/openapi")).status).toBe(404);

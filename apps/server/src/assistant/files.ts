@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import type { ContentPart } from "@tanstack/ai";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, assistantFile, assistantThread, configuration, quotationFile } from "@confire/db";
 import { cleanName, FILE_MAX, handle, imageType, readCapped, UUID, whoFor } from "../files/files.ts";
 import { cachedSheetText, isSheet } from "./sheet.ts";
@@ -39,7 +39,7 @@ const REQUEST_FILE_CAP = 24 * 1024 * 1024;
 /** A file part's Confire metadata: the adapter forwards `title` only. */
 export type FileMeta = { title: string; file: FileRef };
 
-/** Where a call's refs may point beyond the tenant: a quotation's or a request's files to those of the chat's block
+/** Where a call's refs may point beyond the tenant: a request's files to those of the chat's block
  *  `configId` (none without one), a drop's to that thread — so a crafted ref cannot read a colleague's drop or
  *  another client's request. */
 export type Fence = { configId?: string; threadId?: string };
@@ -51,13 +51,12 @@ export async function fileBytes(tenantId: string, refs: FileRef[], fence: Fence 
   const ids = (kind: FileRef["kind"]) => refs.filter((r) => r.kind === kind).map((r) => r.id);
   const pIds = ids("project");
   const aIds = ids("assistant");
-  // A quotation's or a request's file only with its block named: tenant alone would let a crafted ref read any
-  // quotation's files, a client's private request included.
+  // A request's file only with its block named: tenant alone would let a crafted ref read any request's files, a
+  // client's draft included.
   const block = eq(configuration.id, configId ?? "");
   const pFence = pIds.length && configId ? and(
     eq(quotationFile.tenantId, tenantId), inArray(quotationFile.id, pIds),
-    or(inArray(quotationFile.quotationId, db.select({ id: configuration.quotationId }).from(configuration).where(block)),
-      inArray(quotationFile.requestId, db.select({ id: configuration.requestId }).from(configuration).where(block))),
+    inArray(quotationFile.requestId, db.select({ id: configuration.requestId }).from(configuration).where(block)),
   ) : null;
   const aFence = aIds.length ? and(eq(assistantFile.tenantId, tenantId), inArray(assistantFile.id, aIds), threadId ? eq(assistantFile.threadId, threadId) : undefined) : null;
   const sizes = [

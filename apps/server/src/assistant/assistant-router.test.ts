@@ -2,14 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mcpUrl } from "../platform/tenant.ts";
 import { and, eq } from "drizzle-orm";
 import { fakeText, type FakeTextAdapter } from "@tanstack/ai/testing";
-import { db, aiUsage, assistantSettings, assistantThread, configModel, configuration, quotation, quotationEvent, quotationFile } from "@confire/db";
+import { db, aiUsage, assistantSettings, assistantThread, configModel, configuration, DEFAULT_PRESETS, quotationEvent, quotationFile, request } from "@confire/db";
+import { storePreset } from "../access/sap-access.ts";
 import { fileParts, type FileRef } from "./files.ts";
 import { readRequest } from "./intake.ts";
 import { appendMessages, dehydrate } from "./threads.ts";
 import { useTestAdapter } from "./model.ts";
 import { limitOf } from "./usage.ts";
 import { router } from "../orpc/router.ts";
-import { call, makeQuotation, makeTenant, makeUser, tenantHeaders, TEST_MODEL } from "../../test/harness.ts";
+import { call, makeTenant, makeUser, tenantHeaders, TEST_COMPANY, TEST_MODEL } from "../../test/harness.ts";
 
 // The assistant's procedures (spec §4.1): the fixed steps — start the quotation read_request proposed,
 // with its configured product, read its values — plus the switch and the month's usage for admins. A drop is a chat turn
@@ -83,12 +84,12 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     const { configId, line } = await call(router.assistant.start, { threadId, modelId: w.modelId, lines, customer: { cardCode: "C1", cardName: "ACME" } }, w.staff);
     expect(line).toMatchObject({ ItemCode: "CFG" });
     const [c] = await db.select().from(configuration).where(eq(configuration.id, configId));
-    expect(c).toMatchObject({ quotationId: null, modelId: w.modelId, tables: { lines } });
+    expect(c).toMatchObject({ b1DocEntry: null, modelId: w.modelId, tables: { lines } });
     const [t] = await db.select().from(assistantThread).where(eq(assistantThread.id, threadId));
     expect(t!.configurationId).toBe(configId);
     expect(JSON.stringify(t!.messages.at(-1))).toContain("ACME (C1)");
-    // no quotation exists before it is posted
-    expect(await db.select().from(quotation).where(eq(quotation.tenantId, w.tenantId))).toEqual([]);
+    // nothing of a quotation exists before it is posted
+    expect(await db.select().from(request).where(eq(request.tenantId, w.tenantId))).toEqual([]);
     // a configuration's thread starts nothing else
     expect(await codeOf(call(router.assistant.start, { threadId, modelId: w.modelId }, w.staff))).toBe("BAD_REQUEST");
   });
@@ -111,9 +112,9 @@ describe.skipIf(!process.env.DATABASE_URL)("assistant router", () => {
     const [t] = await db.select().from(assistantThread).where(eq(assistantThread.id, threadId));
     expect(t!.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool"]);
     expect(JSON.stringify(t!.messages.at(-2))).toContain("extract_values");
-    // a refusal appends nothing: posted, it is the quotation's
-    const posted = await makeQuotation(w.tenantId, { b1DocEntry: 9 });
-    await db.update(configuration).set({ quotationId: posted.id }).where(eq(configuration.id, id));
+    // a refusal appends nothing: posted, it is the quotation's edit's, not a chat of one who only reads Quotations
+    await db.update(configuration).set({ b1DocEntry: 9, b1Company: TEST_COMPANY }).where(eq(configuration.id, id));
+    await storePreset(w.tenantId, "member", { fallback: "read", levels: { ...DEFAULT_PRESETS.member.levels, Quotations: "read" } });
     expect(await codeOf(call(router.assistant.extract, { threadId, configId: id }, w.staff))).toBe("CONFLICT");
     expect((await db.select().from(assistantThread).where(eq(assistantThread.id, threadId)))[0]!.messages).toHaveLength(3);
   });

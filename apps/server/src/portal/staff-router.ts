@@ -276,7 +276,7 @@ export const portalSettingsRouter = {
       }
       if (input.branding?.logoFileId) {
         const [logo] = await db.select({ id: quotationFile.id }).from(quotationFile).where(and(
-          eq(quotationFile.id, input.branding.logoFileId), eq(quotationFile.tenantId, context.tenantId), isNull(quotationFile.quotationId),
+          eq(quotationFile.id, input.branding.logoFileId), eq(quotationFile.tenantId, context.tenantId), isNull(quotationFile.requestId),
         )).limit(1);
         if (!logo) throw new ORPCError("BAD_REQUEST", { message: t("BRANDING_LOGO_AGAIN") });
       }

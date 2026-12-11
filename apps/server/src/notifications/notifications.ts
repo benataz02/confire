@@ -24,7 +24,7 @@ export const NOTIFICATION_TYPES = [
   { id: "quotation.moved", audience: "staff", group: "portal" },
   { id: "quotation.comment", audience: "staff", group: "portal" },
   { id: "quotation.file", audience: "staff", group: "portal" },
-  // A Beas reclamation opened on a quotation's delivery or invoice — whoever made the quotation.
+  // A Beas reclamation opened on a posted request's delivery or invoice.
   { id: "reclamation.opened", audience: "staff", group: "portal" },
   { id: "client.onboarded", audience: "staff", group: "portal" },
   // Staff recorded the customer's answer, or declined the request it sent. To every seat at its company.

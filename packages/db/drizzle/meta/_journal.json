@@ -344,6 +344,13 @@
       "when": 1797018465422,
       "tag": "0048_high_romulus",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797020900516,
+      "tag": "0049_fixed_siren",
+      "breakpoints": true
     }
   ]
 }
