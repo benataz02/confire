@@ -133,6 +133,10 @@ export const configuration = pgTable(
     tenantId: text("tenant_id").notNull(),
     quotationId: uuid("quotation_id").references(() => quotation.id, { onDelete: "cascade" }),
     requestId: uuid("request_id").references(() => request.id, { onDelete: "cascade" }),
+    // The SAP quotation it was posted on (quotations/post.ts): what "postable" and an update's "mine" test. A
+    // DocEntry means nothing in another company.
+    b1DocEntry: integer("b1_doc_entry"),
+    b1Company: text("b1_company"),
     // A customer's draft (portal Configure): its company, until its request's Save links it (then null). Staff
     // never see one; a draft without it is staff's.
     cardCode: text("card_code"),
@@ -168,7 +172,10 @@ export const configuration = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("configuration_quotation_idx").on(t.quotationId), index("configuration_request_idx").on(t.requestId)],
+  (t) => [
+    index("configuration_quotation_idx").on(t.quotationId), index("configuration_request_idx").on(t.requestId),
+    index("configuration_b1_doc_idx").on(t.tenantId, t.b1Company, t.b1DocEntry),
+  ],
 );
 
 export type Configuration = typeof configuration.$inferSelect;

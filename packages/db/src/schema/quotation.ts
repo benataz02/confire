@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
+  boolean, check, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Val } from "@confire/config-engine";
@@ -55,9 +55,9 @@ export type DocLine = z.infer<typeof DocLineZ>;
 
 // --- the request: a portal customer's quotation before SAP -------------------------------------------------
 
-// `status` is written only by lifecycle.ts; header, lines and the row's deletion only by requests/requests.ts.
-// Posting turns it into a quotation (quotations/post.ts): its events, files and configurations move there and the
-// row goes.
+// `status` and the SAP pointer are written only by lifecycle.ts; header, lines and the row's deletion only by
+// requests/requests.ts. Posting keeps the row (spec 2026-12-11-no-quotation-table-design.md §4.1): it points at the
+// SAP quotation and carries the customer's whole lifecycle, which the customer always sees.
 export const request = pgTable(
   "request",
   {
@@ -70,12 +70,25 @@ export const request = pgTable(
     salesPersonCode: integer("sales_person_code"),
     header: jsonb("header").$type<QuotationHeader>().notNull(),
     lines: jsonb("lines").$type<RequestLine[]>().notNull().default([]),
-    status: text("status").$type<RequestStatus>().notNull().default("private"),
+    status: text("status").$type<RequestStatus>().notNull().default("draft"),
+    statusAt: timestamp("status_at", { withTimezone: true }).notNull().defaultNow(),
+    // The SAP quotation it was posted as: a pointer, never a copy of SAP's fields. A DocEntry means nothing in
+    // another company. Null until posted; set together.
+    b1DocEntry: integer("b1_doc_entry"),
+    b1Company: text("b1_company"),
+    quotedAt: timestamp("quoted_at", { withTimezone: true }),
+    // The DocDate of the SAP or Beas document behind the furthest status past `quoted`: the walk's 12-month window
+    // and the portal's sub-line. Written by `enterFixed`.
+    sapStatusAt: date("sap_status_at", { mode: "string" }),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("request_tenant_status_idx").on(t.tenantId, t.status), index("request_tenant_card_idx").on(t.tenantId, t.cardCode)],
+  (t) => [
+    index("request_tenant_status_idx").on(t.tenantId, t.status), index("request_tenant_card_idx").on(t.tenantId, t.cardCode),
+    uniqueIndex("request_b1_doc_uq").on(t.tenantId, t.b1Company, t.b1DocEntry).where(sql`${t.b1DocEntry} is not null`),
+    check("request_b1_pointer_ck", sql`(${t.b1DocEntry} is null) = (${t.b1Company} is null)`),
+  ],
 );
 export type RequestRow = typeof request.$inferSelect;
 

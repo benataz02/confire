@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organization } from "./auth.ts";
-import { quotation } from "./quotation.ts";
 import type { Channels, CompanyState, CrmSettingsDoc, DealQualification, DealStep, Fact, Fit, PersonSource, RunFilters, RunStatus, Signal } from "../crm.ts";
 
 // The CRM (spec 2026-11-23-sales-lifecycle-crm-design.md §5.3): companies, people, deals on pipelines a
@@ -112,8 +111,10 @@ export const deal = pgTable("deal", {
 export const dealQuotation = pgTable("deal_quotation", {
   tenantId: tenant(),
   dealId: uuid("deal_id").notNull().references(() => deal.id, { onDelete: "cascade" }),
-  quotationId: uuid("quotation_id").notNull().references(() => quotation.id, { onDelete: "cascade" }),
-}, (t) => [primaryKey({ columns: [t.quotationId] }), index("deal_quotation_deal_idx").on(t.dealId)]);
+  // The SAP quotation, by pointer: SAP keeps the quotation (spec 2026-12-11-no-quotation-table-design.md).
+  b1Company: text("b1_company").notNull(),
+  b1DocEntry: integer("b1_doc_entry").notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.b1Company, t.b1DocEntry] }), index("deal_quotation_deal_idx").on(t.dealId)]);
 
 /** A logged call, meeting, email, note, task or move. A task is one with `due_at` and no `done_at`; a
  *  company's next step is its earliest open task. */

@@ -53,13 +53,17 @@ export async function makeQuotation(tenantId: string, o: {
   return q!;
 }
 
-/** A customer's request as tests need it, inserted directly: sent unless said otherwise. */
+/** A customer's request as tests need it, inserted directly: sent unless said otherwise. With `b1DocEntry`, posted as
+ *  that SAP quotation (in TEST_COMPANY unless `b1Company`). */
 export async function makeRequest(tenantId: string, o: {
   cardCode: string; status?: RequestStatus; lines?: RequestLine[]; salesPersonCode?: number; createdBy?: string;
+  b1DocEntry?: number; b1Company?: string;
 }): Promise<{ id: string }> {
+  const posted = o.b1DocEntry !== undefined;
   const [r] = await db.insert(request).values({
     tenantId, cardCode: o.cardCode, status: o.status ?? "submitted", header: { CardCode: o.cardCode }, lines: o.lines ?? [],
     salesPersonCode: o.salesPersonCode ?? null, createdBy: o.createdBy ?? null,
+    ...(posted ? { b1DocEntry: o.b1DocEntry, b1Company: o.b1Company ?? TEST_COMPANY, quotedAt: new Date() } : {}),
   }).returning({ id: request.id });
   return r!;
 }

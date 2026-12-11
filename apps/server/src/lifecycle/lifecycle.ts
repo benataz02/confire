@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   db, configuration, quotation, quotationEvent, quotationFile, request, sapConnection,
-  allowedMove, canDecline, canEditRequest, canSubmit, canWithdraw, fixedTarget, lifecycleOf,
+  allowedMove, answersFor, canDecline, canEditRequest, canSubmit, canWithdraw, fixedTarget, lifecycleOf,
   type Configuration, type DocumentSentPayload, type FixedStepKey, type FrozenInputs, type Lifecycle, type MoveRef,
   type PortalPrice, type ProjectInputs, type Quotation, type QuotationEventKind, type QuotationHeader,
   type QuotationEventPayload, type QuotationState, type QuotedPayload, type RequestLine, type RequestRow, type RequestState,
@@ -13,9 +13,8 @@ import { sameJson } from "../platform/canon.ts";
 import { notifyInBackground } from "../notifications/notify.ts";
 import { stepText, t } from "../platform/i18n/index.ts";
 
-// A quotation's lifecycle (spec 2026-12-06-quotations-design.md §5.4) and a request's (spec
-// 2026-12-08-requests-design.md): the ONLY writer of quotation.step, of request.status, of quotation_event, and of
-// the files of either. Both processes import it — the portal's customer moves and staff's — so the two sides cannot
+// A request's lifecycle (spec 2026-12-08-requests-design.md, 2026-12-11-no-quotation-table-design.md §4.2–4.3):
+// the ONLY writer of request.status and its SAP pointer, of quotation_event, and of timeline files. Both processes import it — the portal's customer moves and staff's — so the two sides cannot
 // enforce different rules (the portal/members.ts pattern). The rules themselves are pure, in @confire/db/lifecycle;
 // this module locks, checks and writes.
 //
@@ -24,7 +23,7 @@ import { stepText, t } from "../platform/i18n/index.ts";
 // Once a write commits, notify.ts tells whoever is eligible, off the request path.
 //
 // Every other writer of a request or its configurations (requests/, the configurator, the portal):
-// - checks `assertRequestWritable` first and writes under `lockRequest` (the request still private);
+// - checks `assertRequestWritable` first and writes under `lockRequest` (the request still a draft);
 // - bumps `request.updated_at` (`clock_timestamp()`, the events' clock) in the same transaction: `submit`'s
 //   stale-page check and `withdraw`'s "nothing since" read it.
 
@@ -46,7 +45,7 @@ export const eventsOf = (on: On) =>
   ("quotationId" in on ? eq(quotationEvent.quotationId, on.quotationId) : eq(quotationEvent.requestId, on.requestId));
 
 /** Staff never see a customer's unsent request: the SQL half, for lists and reads. */
-export const staffVisible = sql`${request.status} <> 'private'`;
+export const staffVisible = sql`${request.status} <> 'draft'`;
 /** A `moved` event into `quoted`: one per posting or update of the quotation (its payload names it). */
 export const quotedEvent = sql`(${quotationEvent.kind} = 'moved' and ${quotationEvent.payload}->>'to' = 'quoted')`;
 /** The database's clock, the one events' `at` defaults to: a row stamp and an event compare without skew. Every
@@ -60,10 +59,10 @@ export async function beasOf(q: DbOrTx, tenantId: string): Promise<boolean> {
   return c?.beas ?? false;
 }
 
-/** The lifecycle as every rule about a quotation reads it: the active steps, and the step it stands on
+/** The lifecycle as every rule about a request reads it: the active steps, and the status it stands on
  *  kept even when Beas has gone away. */
-export async function lifecycleFor(q: DbOrTx, tenantId: string, row: { step: string }): Promise<Lifecycle> {
-  return lifecycleOf({ beas: await beasOf(q, tenantId), at: row.step });
+export async function lifecycleFor(q: DbOrTx, tenantId: string, row: { step: string } | { status: string }): Promise<Lifecycle> {
+  return lifecycleOf({ beas: await beasOf(q, tenantId), at: "status" in row ? row.status : row.step });
 }
 
 export type QuotationRow = Pick<Quotation, "id" | "step" | "fromPortal">;
@@ -77,8 +76,8 @@ export async function stateOf(q: DbOrTx, row: QuotationRow): Promise<QuotationSt
   return { step: row.step, fromPortal: row.fromPortal, entered: m?.by && m.from ? { by: m.by, from: m.from } : null };
 }
 
-/** A request as the pure rules judge it: its status and its last submit — `since`: a later event, or a write of
- *  the row after it (`submit` stamps the row before its event). */
+/** A request as the pure rules judge it: its status, its last submit — `since`: a later event, or a write of
+ *  the row after it (`submit` stamps the row before its event) — and whether an answer took it off `quoted`. */
 export async function requestStateOf(q: DbOrTx, row: Pick<RequestRow, "id" | "status">): Promise<RequestState> {
   // In SQL: a timestamptz read back into JS loses its microseconds.
   const [sent] = await q.select({
@@ -87,7 +86,12 @@ export async function requestStateOf(q: DbOrTx, row: Pick<RequestRow, "id" | "st
   }).from(quotationEvent).innerJoin(request, eq(request.id, quotationEvent.requestId))
     .where(and(eq(quotationEvent.requestId, row.id), eq(quotationEvent.kind, "submitted")))
     .orderBy(desc(quotationEvent.at)).limit(1);
-  return { status: row.status, submitted: sent ? { since: sent.since } : null };
+  const [moved] = await q.select({ payload: quotationEvent.payload }).from(quotationEvent)
+    .where(and(eq(quotationEvent.requestId, row.id), eq(quotationEvent.kind, "moved")))
+    .orderBy(desc(quotationEvent.at)).limit(1);
+  const m = moved?.payload as Partial<MoveRef> | null | undefined;
+  const answered = m?.from === "quoted" && m.to === row.status && m.by !== "sap";
+  return { status: row.status, submitted: sent ? { since: sent.since } : null, answered };
 }
 
 export const inputsOf = (p: Pick<Configuration, "entries" | "batches" | "tables">): ProjectInputs =>
@@ -165,10 +169,10 @@ export function fenced<T>(row: T | undefined, actor: Actor, proven?: string): T 
   return row;
 }
 
-/** A request the actor may see, or NOT_FOUND: staff any but a customer's private one; a customer its company's,
+/** A request the actor may see, or NOT_FOUND: staff any but a customer's draft; a customer its company's,
  *  by the CardCode its creation locked. */
 export function fencedRequest<T extends Pick<RequestRow, "cardCode" | "status">>(row: T | undefined, actor: Actor): T {
-  if (!row || (actor.side === "internal" ? row.status === "private" : !actor.cardCode || row.cardCode !== actor.cardCode))
+  if (!row || (actor.side === "internal" ? row.status === "draft" : !actor.cardCode || row.cardCode !== actor.cardCode))
     throw new ORPCError("NOT_FOUND");
   return row;
 }
@@ -192,7 +196,7 @@ const lockReq = async (tx: Tx, tenantId: string, id: string) => (await tx.select
 // --- the request -----------------------------------------------------------------------------------------
 
 /**
- * A customer's new private request and its `created` event, in one transaction. Its CardCode is the seat's company,
+ * A customer's new draft request and its `created` event, in one transaction. Its CardCode is the seat's company,
  * never an input (it is the fence); the list fields are read off the header, so the two never disagree. `lines` are
  * requests.ts' to check; `also`, in the same transaction, links what they name (its configurations).
  */
@@ -213,7 +217,7 @@ export async function createRequest(tenantId: string, actor: Actor, header: Quot
 }
 
 /**
- * The customer sends its private request (§5.4): `submitted`, and a `submitted` event freezing every block's inputs
+ * The customer sends its draft (§5.4): `submitted`, and a `submitted` event freezing every block's inputs
  * — and `prices`, the figures it saw — in one transaction. `expectUpdatedAt` pins the submit to the request the
  * caller validated (every write bumps it), so a change in between is refused.
  */
@@ -226,7 +230,7 @@ export async function submit(tenantId: string, requestId: string, actor: Actor, 
     if (row.updatedAt.getTime() !== o.expectUpdatedAt.getTime())
       throw new ORPCError("CONFLICT", { message: t("QUOTATION_CHANGED_WHILE_CHECKING") });
     // Stamped before the event: the submit itself is not "since".
-    await tx.update(request).set({ status: "submitted", updatedAt: dbNow }).where(eq(request.id, row.id));
+    await tx.update(request).set({ status: "submitted", statusAt: dbNow, updatedAt: dbNow }).where(eq(request.id, row.id));
     const on = { requestId: row.id };
     return append(tx, {
       tenantId, on, kind: "submitted", actor,
@@ -237,13 +241,13 @@ export async function submit(tenantId: string, requestId: string, actor: Actor, 
   return { eventId };
 }
 
-/** The customer takes its sent request back while nothing has happened since the submit (canWithdraw): private
+/** The customer takes its sent request back while nothing has happened since the submit (canWithdraw): a draft
  *  again, gone from staff. */
 export async function withdraw(tenantId: string, requestId: string, actor: Actor): Promise<{ eventId: string }> {
   const eventId = await db.transaction(async (tx) => {
     const row = fencedRequest(await lockReq(tx, tenantId, requestId), actor);
     if (!canWithdraw(await requestStateOf(tx, row), turnOf(actor))) throw new ORPCError("CONFLICT", { message: t("REQUEST_MOVED_ON") });
-    await tx.update(request).set({ status: "private", updatedAt: dbNow }).where(eq(request.id, row.id));
+    await tx.update(request).set({ status: "draft", statusAt: dbNow, updatedAt: dbNow }).where(eq(request.id, row.id));
     return append(tx, { tenantId, on: { requestId: row.id }, kind: "withdrawn", actor });
   });
   notifyInBackground(tenantId, eventId);
@@ -255,7 +259,7 @@ export async function decline(tenantId: string, requestId: string, actor: Actor,
   const eventId = await db.transaction(async (tx) => {
     const row = fencedRequest(await lockReq(tx, tenantId, requestId), actor);
     if (!canDecline(row.status, turnOf(actor))) throw new ORPCError("CONFLICT", { message: t("REQUEST_MOVED_ON") });
-    await tx.update(request).set({ status: "declined", updatedAt: dbNow }).where(eq(request.id, row.id));
+    await tx.update(request).set({ status: "declined", statusAt: dbNow, updatedAt: dbNow }).where(eq(request.id, row.id));
     return append(tx, {
       tenantId, on: { requestId: row.id }, kind: "moved", actor, note: note?.trim() || null,
       payload: { to: "declined", from: row.status, by: "staff" } as QuotationEventPayload,
@@ -265,7 +269,7 @@ export async function decline(tenantId: string, requestId: string, actor: Actor,
   return { eventId };
 }
 
-/** Rule 4, for every handler that writes a request or its configurations: the customer's while private, staff's
+/** Rule 4, for every handler that writes a request or its configurations: the customer's while a draft, staff's
  *  configurations once sent (canEditRequest). Answers the row as read; the writer then locks it with `lockRequest`. */
 export async function assertRequestWritable(tenantId: string, requestId: string, actor: Actor, q: DbOrTx = db): Promise<RequestRow> {
   const row = fencedRequest(await requestRow(q, tenantId, requestId), actor);
@@ -276,7 +280,7 @@ export async function assertRequestWritable(tenantId: string, requestId: string,
 /** The request row, locked inside the writer's transaction, while it is still where `assertRequestWritable` found
  *  it (`status`); else CONFLICT: a submit, withdraw, decline or post landed in between. The writer then writes and
  *  stamps `updated_at` (`dbNow`) before it commits. */
-export async function lockRequest(tx: Tx, tenantId: string, requestId: string, status: RequestRow["status"] = "private"): Promise<RequestRow> {
+export async function lockRequest(tx: Tx, tenantId: string, requestId: string, status: RequestRow["status"] = "draft"): Promise<RequestRow> {
   const [row] = await tx.select().from(request)
     .where(and(eq(request.id, requestId), eq(request.tenantId, tenantId), eq(request.status, status))).for("update");
   if (!row) throw new ORPCError("CONFLICT", { message: t("REQUEST_STALE") });
@@ -326,7 +330,7 @@ export async function adoptPosted(
     if (ins) {
       const actor = { userId, side: "internal" as const };
       const on = { quotationId: ins.id };
-      if (req && o.quoted) await revise(tx, tenantId, ins.id, o.quoted.inputs, actor);
+      if (req && o.quoted) await revise(tx, tenantId, { quotationId: ins.id }, o.quoted.inputs, actor);
       // Confire's own post: made by staff, its history staff's until the `quoted` move (a SAP-made one's as it was).
       if (!req) await append(tx, { tenantId, on, kind: "created", actor, ...(o.quoted ? { visibility: "internal" as const } : {}) });
       if (o.quoted) notify = await append(tx, {
@@ -353,9 +357,9 @@ export async function sidesOf(tenantId: string, companyDb: string | null, docEnt
 
 /** The inputs frozen last — the customer's submit, or entering `quoted` — the baseline a revision is diffed
  *  against (§7.4), by configuration id. */
-async function lastFrozen(q: DbOrTx, quotationId: string): Promise<Record<string, ProjectInputs>> {
+async function lastFrozen(q: DbOrTx, on: On): Promise<Record<string, ProjectInputs>> {
   const [base] = await q.select({ payload: quotationEvent.payload }).from(quotationEvent)
-    .where(and(eq(quotationEvent.quotationId, quotationId), or(eq(quotationEvent.kind, "submitted"), quotedEvent)))
+    .where(and(eventsOf(on), or(eq(quotationEvent.kind, "submitted"), quotedEvent)))
     .orderBy(desc(quotationEvent.at)).limit(1);
   return (base?.payload as FrozenInputs | null | undefined)?.inputs ?? {};
 }
@@ -363,11 +367,11 @@ async function lastFrozen(q: DbOrTx, quotationId: string): Promise<Record<string
 /** One `revised` per changed block per round, written by the posting that hands the quotation to the
  *  customer — never per edit. It mails nobody on its own: the quote's own mail lists it. A block new since
  *  the baseline has nothing to diff against. */
-async function revise(tx: Tx, tenantId: string, quotationId: string, cur: Record<string, ProjectInputs>, actor: { userId: string | null; side: Side }) {
-  const base = await lastFrozen(tx, quotationId);
+async function revise(tx: Tx, tenantId: string, on: On, cur: Record<string, ProjectInputs>, actor: { userId: string | null; side: Side }) {
+  const base = await lastFrozen(tx, on);
   for (const [configurationId, inputs] of Object.entries(cur)) {
     const diff = base[configurationId] ? revisionDiff(base[configurationId], inputs) : null;
-    if (diff) await append(tx, { tenantId, on: { quotationId }, configurationId, kind: "revised", actor, payload: diff });
+    if (diff) await append(tx, { tenantId, on, configurationId, kind: "revised", actor, payload: diff });
   }
 }
 
@@ -399,51 +403,86 @@ export async function move(tenantId: string, quotationId: string, to: string, ac
   return { from: r.from, to, eventId: r.eventId };
 }
 
-/** Entering `quoted`: `inputs` default to the blocks' under the lock; the poster passes the inputs its lines
- *  were built from. */
-type QuotedDoc = Omit<QuotedPayload, "inputs"> & Partial<Pick<QuotedPayload, "inputs">>;
+// --- after posting: the request keeps the lifecycle ----------------------------------------------------
+
+/** What posting recorded: the SAP quotation, the engine's figures and every block's inputs it was built from, and the
+ *  SalesPersonCode Confire sent. */
+export type Posted = {
+  company: string; docEntry: number; docNum: number | null; value: number; inputs: Record<string, ProjectInputs>;
+  salesPersonCode: number | null;
+};
 
 /**
- * A SAP or Beas document took a quotation to a fixed step (rule 1) — its posting or update (`quoted`), an
- * order, a work order, a delivery, an invoice, a reclamation (the walk). From any custom step (an order on a
- * accepted or declined quotation still makes it Ordered: the document exists), from a fixed step only
- * forward — a jump is one move — and `reclamation` in and out as an overlay: `{ dropTo }` leaves it for the
- * furthest other step once no reclamation is open. A step the workspace cannot reach writes nothing (the
- * timeline still shows the document). Entering `quoted` freezes every block's inputs and revises each block
- * against the last frozen ones. `set`: what the quotations module writes beside the step (the SAP link, the list
- * fields off SAP's response). `also`: the quotations module's own writes that go with
- * the move (its blocks' frozen figures), in the same transaction, given the row as locked before it — run only
- * when it moves. `userId`: whoever made the document through Confire; null when a SAP read found it. Answers
- * whether it moved.
+ * Staff posted a submitted request (quotations/post.ts), in the post's transaction: `quoted`, the SAP pointer, the
+ * posted SalesPersonCode (SAP's -1 is none), each block revised against what the customer sent, and the `moved`
+ * event. Nothing is deleted: the request keeps its story. Answers the event id; the caller notifies after commit
+ * (`notifyInBackground`). A request no longer `submitted` is CONFLICT.
+ */
+export async function markPosted(tx: Tx, tenantId: string, requestId: string, posted: Posted, userId: string): Promise<string> {
+  const row = await lockReq(tx, tenantId, requestId);
+  if (row?.status !== "submitted") throw new ORPCError("CONFLICT", { message: t("REQUEST_POSTED") });
+  const on = { requestId: row.id };
+  const actor = { userId, side: "internal" as const };
+  await revise(tx, tenantId, on, posted.inputs, actor);
+  const sp = posted.salesPersonCode;
+  await tx.update(request).set({
+    status: "quoted", statusAt: dbNow, updatedAt: dbNow, quotedAt: dbNow,
+    b1DocEntry: posted.docEntry, b1Company: posted.company, salesPersonCode: sp !== null && sp >= 0 ? sp : null,
+  }).where(eq(request.id, row.id));
+  const { salesPersonCode: _sp, ...doc } = posted;
+  return append(tx, {
+    tenantId, on, kind: "moved", actor,
+    payload: { to: "quoted", from: row.status, by: "staff", ...doc } as QuotationEventPayload,
+  });
+}
+
+/**
+ * The customer's answer to its quoted request (answersFor), given in the portal or recorded by staff, with its
+ * `moved` event, in one transaction — then its notifications. Accepting is final: a second answer from a stale page
+ * is CONFLICT `QUOTE_ALREADY_ANSWERED`.
+ */
+export async function answer(
+  tenantId: string, requestId: string, to: "accepted" | "declined", actor: Actor, note?: string | null,
+): Promise<{ eventId: string }> {
+  const eventId = await db.transaction(async (tx) => {
+    const row = fencedRequest(await lockReq(tx, tenantId, requestId), actor);
+    const state = await requestStateOf(tx, row);
+    if (!answersFor(state).includes(to))
+      throw new ORPCError("CONFLICT", { message: state.answered ? t("QUOTE_ALREADY_ANSWERED") : t("QUOTATION_MOVED_ON", stepText(row.status)) });
+    await tx.update(request).set({ status: to, statusAt: dbNow, updatedAt: dbNow }).where(eq(request.id, row.id));
+    return append(tx, {
+      tenantId, on: { requestId: row.id }, kind: "moved", actor, note: note?.trim() || null,
+      payload: { to, from: row.status, by: turnOf(actor) } as QuotationEventPayload,
+    });
+  });
+  notifyInBackground(tenantId, eventId);
+  return { eventId };
+}
+
+/**
+ * A SAP or Beas document took a posted request to a fixed status (rule 1): an order, a work order, a delivery, an
+ * invoice, a reclamation (the walk). From `quoted`, `accepted` or `declined`, from a fixed status only forward — a
+ * jump is one move — and `reclamation` in and out as an overlay: `{ dropTo }` leaves it for the furthest other
+ * status once no reclamation is open. A status the workspace cannot reach writes nothing (the page still shows the
+ * document). `userId`: whoever made the document through Confire; null when a read found it. Answers whether it
+ * moved.
  */
 export async function enterFixed(
-  tenantId: string, quotationId: string, key: FixedStepKey | { dropTo: FixedStepKey },
-  doc: SapStepPayload | QuotedDoc, userId: string | null,
-  set: Partial<Pick<Quotation, "b1DocEntry" | "b1Company" | "quotedAt"> & ListFields> = {},
-  also?: (tx: Tx, before: Quotation) => Promise<void>,
+  tenantId: string, requestId: string, key: FixedStepKey | { dropTo: FixedStepKey }, doc: SapStepPayload, userId: string | null,
 ): Promise<boolean> {
   const eventId = await db.transaction(async (tx) => {
-    const row = await lockRow(tx, tenantId, quotationId);
+    const row = await lockReq(tx, tenantId, requestId);
     if (!row) return null;
-    const to = fixedTarget(await lifecycleFor(tx, tenantId, row), row.step, key);
+    const to = fixedTarget(await lifecycleFor(tx, tenantId, row), row.status, key);
     if (!to) return null;
-    const actor = { userId, side: "internal" as const };
-    const quoted = to === "quoted"
-      ? { ...doc, inputs: (doc as QuotedDoc).inputs ?? await blockInputs(tx, { quotationId: row.id }) } as QuotedPayload : null;
-    if (quoted) await revise(tx, tenantId, row.id, quoted.inputs, actor);
-    await tx.update(quotation).set({
-      step: to, stepAt: dbNow, updatedAt: dbNow,
-      // Posting starts the SAP walk: the next SAP read takes it on from the quotation now linked.
+    await tx.update(request).set({
+      status: to, statusAt: dbNow, updatedAt: dbNow,
       // Dropping back keeps the later date, so the 12-month walk window still covers a closed reclamation.
-      sapStepAt: quoted ? null
-        : "docDate" in doc ? (typeof key === "object" && row.sapStepAt && row.sapStepAt > doc.docDate ? row.sapStepAt : doc.docDate)
-        : row.sapStepAt,
-      ...set,
-    }).where(eq(quotation.id, row.id));
-    await also?.(tx, row);
+      sapStatusAt: typeof key === "object" && row.sapStatusAt && row.sapStatusAt > doc.docDate ? row.sapStatusAt : doc.docDate,
+    }).where(eq(request.id, row.id));
     return append(tx, {
-      tenantId, on: { quotationId: row.id }, kind: "moved", actor,
-      payload: { to, from: row.step, by: quoted ? "staff" : "sap", ...(quoted ?? doc) } as QuotationEventPayload,
+      tenantId, on: { requestId: row.id }, kind: "moved", actor: { userId, side: "internal" },
+      payload: { to, from: row.status, by: "sap", ...doc } as QuotationEventPayload,
     });
   });
   if (eventId) notifyInBackground(tenantId, eventId);

@@ -1,28 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { and, asc, eq } from "drizzle-orm";
-import { db, configuration, quotation, quotationEvent, request, type FrozenInputs, type QuotationEventKind } from "@confire/db";
+import { db, configuration, quotationEvent, request, type QuotationEventKind } from "@confire/db";
 import {
-  addComment, addFile, adoptPosted, assertRequestWritable, createRequest, decline, enterFixed, listFieldsOf, lockRequest, move,
+  addComment, addFile, answer, assertRequestWritable, createRequest, decline, enterFixed, lockRequest, markPosted,
   quotationFileFor, revisionDiff, submit, withdraw, type Actor,
 } from "./lifecycle.ts";
 import { t } from "../platform/i18n/index.ts";
-import { makeConfiguration, makeQuotation, makeRequest, makeTenant, TEST_COMPANY } from "../../test/harness.ts";
+import { makeConfiguration, makeRequest, makeTenant, TEST_COMPANY } from "../../test/harness.ts";
 
-// The quotation's lifecycle (spec 2026-12-06-quotations-design.md §5.4, §5.7) and the request's (spec
-// 2026-12-08-requests-design.md): lifecycle.ts locks, fences, checks the pure rules and writes the step or status
-// and the timeline in one transaction.
+// The request's lifecycle (spec 2026-12-08-requests-design.md, 2026-12-11-no-quotation-table-design.md §4.2):
+// lifecycle.ts locks, fences, checks the pure rules and writes the status and the timeline in one transaction.
 
-const row = async (id: string) => (await db.select().from(quotation).where(eq(quotation.id, id)))[0]!;
 const req = async (id: string) => (await db.select().from(request).where(eq(request.id, id)))[0];
-const eventsOf = (id: string, kind?: QuotationEventKind) => db.select().from(quotationEvent)
-  .where(and(eq(quotationEvent.quotationId, id), kind ? eq(quotationEvent.kind, kind) : undefined))
-  .orderBy(asc(quotationEvent.at));
 const requestEvents = (id: string, kind?: QuotationEventKind) => db.select().from(quotationEvent)
   .where(and(eq(quotationEvent.requestId, id), kind ? eq(quotationEvent.kind, kind) : undefined))
   .orderBy(asc(quotationEvent.at));
 const codeOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code);
 const messageOf = (p: Promise<unknown>) => p.then(() => "OK", (e: { message?: string }) => e.message);
-const LIST = listFieldsOf({ CardCode: "C1", CardName: "Acme", SalesPersonCode: -1, DocNum: 410, DocTotal: 99.5, DocCurrency: "EUR" });
 
 const client: Actor = { userId: "u1", side: "external", cardCode: "C1" };
 const staff: Actor = { userId: "s1", side: "internal" };
@@ -42,22 +36,13 @@ describe("revisionDiff", () => {
   });
 });
 
-describe("listFieldsOf", () => {
-  test("reads a request's header or a SAP row; SAP's -1 is no sales employee", () => {
-    expect(LIST).toEqual({ cardCode: "C1", cardName: "Acme", salesPersonCode: null, docNum: 410, docTotal: "99.5", currency: "EUR" });
-    expect(listFieldsOf({ SalesPersonCode: 5 })).toEqual({
-      cardCode: null, cardName: null, salesPersonCode: 5, docNum: null, docTotal: null, currency: null,
-    });
-  });
-});
-
 describe("the request", () => {
-  test("a request is private until submitted, then staff's: its configurations theirs, never its header", async () => {
+  test("a request is a draft until submitted, then staff's: its configurations theirs, never its header", async () => {
     const { tenantId } = await makeTenant();
     const { id } = await newRequest(tenantId);
-    expect(await req(id)).toMatchObject({ status: "private", cardCode: "C1", createdBy: "u1" });
+    expect(await req(id)).toMatchObject({ status: "draft", cardCode: "C1", createdBy: "u1" });
     expect(await requestEvents(id, "created")).toHaveLength(1);
-    expect((await assertRequestWritable(tenantId, id, client)).status).toBe("private");
+    expect((await assertRequestWritable(tenantId, id, client)).status).toBe("draft");
     expect(await codeOf(assertRequestWritable(tenantId, id, staff))).toBe("NOT_FOUND");
     await submitNow(tenantId, id);
     expect((await req(id))!.status).toBe("submitted");
@@ -78,13 +63,13 @@ describe("the request", () => {
   test("a write checked before a submit or a withdraw lands nowhere after it", async () => {
     const { tenantId } = await makeTenant();
     const { id } = await newRequest(tenantId);
-    const lock = (status: "private" | "submitted") => codeOf(db.transaction((tx) => lockRequest(tx, tenantId, id, status)));
+    const lock = (status: "draft" | "submitted") => codeOf(db.transaction((tx) => lockRequest(tx, tenantId, id, status)));
     const byClient = await assertRequestWritable(tenantId, id, client);
     await submitNow(tenantId, id);
     expect(await lock(byClient.status)).toBe("CONFLICT"); // sent: its inputs are frozen
     const byStaff = await assertRequestWritable(tenantId, id, staff);
     await withdraw(tenantId, id, client);
-    expect(await lock(byStaff.status)).toBe("CONFLICT"); // private again: not staff's
+    expect(await lock(byStaff.status)).toBe("CONFLICT"); // a draft again: not staff's
     expect(await lock((await assertRequestWritable(tenantId, id, client)).status)).toBe("OK");
   });
 
@@ -101,7 +86,7 @@ describe("the request", () => {
     const { id } = await newRequest(tenantId);
     await submitNow(tenantId, id);
     await withdraw(tenantId, id, client);
-    expect((await req(id))!.status).toBe("private");
+    expect((await req(id))!.status).toBe("draft");
     expect(await codeOf(assertRequestWritable(tenantId, id, staff))).toBe("NOT_FOUND");
     await submitNow(tenantId, id);
     await addComment(tenantId, { requestId: id }, staff, "Looking at it", false);
@@ -116,7 +101,7 @@ describe("the request", () => {
     const { updatedAt } = (await req(id))!;
     const stale = submit(tenantId, id, client, { expectUpdatedAt: new Date(updatedAt.getTime() - 1000) });
     expect(await messageOf(stale)).toBe(t("QUOTATION_CHANGED_WHILE_CHECKING"));
-    expect((await req(id))!.status).toBe("private");
+    expect((await req(id))!.status).toBe("draft");
     const prices = { [configId]: [{ batchQty: 10, unitPrice: 2, total: 20, from: false }] };
     await submit(tenantId, id, client, { expectUpdatedAt: updatedAt, prices });
     expect((await requestEvents(id, "submitted"))[0]!.payload).toEqual({
@@ -124,9 +109,9 @@ describe("the request", () => {
     });
   });
 
-  test("staff decline a sent request, once; never a private one", async () => {
+  test("staff decline a sent request, once; never a draft", async () => {
     const { tenantId } = await makeTenant();
-    const mine = await makeRequest(tenantId, { cardCode: "C1", status: "private" });
+    const mine = await makeRequest(tenantId, { cardCode: "C1", status: "draft" });
     expect(await codeOf(decline(tenantId, mine.id, staff))).toBe("NOT_FOUND");
     const sent = await makeRequest(tenantId, { cardCode: "C1" });
     expect(await codeOf(decline(tenantId, sent.id, client))).toBe("CONFLICT");
@@ -137,27 +122,30 @@ describe("the request", () => {
     expect(await codeOf(decline(tenantId, sent.id, staff))).toBe("CONFLICT");
   });
 
-  test("posting takes a sent request over: its history, files and blocks become the quotation's, each block diffed", async () => {
+  test("posting moves a submitted request to quoted and keeps it, its events and files", async () => {
     const { tenantId } = await makeTenant();
     const { id } = await newRequest(tenantId);
     const a = await makeConfiguration(tenantId, MODEL, { requestId: id, entries: { len: 1 } });
-    const b = await makeConfiguration(tenantId, MODEL, { requestId: id, entries: { len: 2 } });
     const file = await addFile(tenantId, { requestId: id }, client, { name: "plan.pdf", mime: "application/pdf", data: Buffer.from("p") }, false);
-    expect(await codeOf(adoptPosted(tenantId, TEST_COMPANY, 7, LIST, "s1", { requestId: id }))).toBe("CONFLICT"); // still private
+    const posted = (inputs: Record<string, never> | Record<string, unknown>) =>
+      ({ company: TEST_COMPANY, docEntry: 7, docNum: 410, value: 100, inputs: inputs as never, salesPersonCode: 3 });
+    expect(await codeOf(db.transaction((tx) => markPosted(tx, tenantId, id, posted({}), "s1")))).toBe("CONFLICT"); // still a draft
     await submitNow(tenantId, id);
     await db.update(configuration).set({ entries: { len: 5 } }).where(eq(configuration.id, a.configId));
     const inputs = Object.fromEntries((await db.select().from(configuration).where(eq(configuration.requestId, id)))
       .map((c) => [c.id, { entries: c.entries, batches: c.batches, tables: c.tables }]));
-    const q = await adoptPosted(tenantId, TEST_COMPANY, 7, LIST, "s1", { quoted: { docNum: 410, value: 100, inputs }, requestId: id });
-    expect(await req(id)).toBeUndefined();
-    expect(await row(q)).toMatchObject({ step: "quoted", fromPortal: true, createdBy: "u1", b1DocEntry: 7, cardCode: "C1" });
-    expect((await eventsOf(q)).map((e) => e.kind)).toEqual(["created", "file", "submitted", "revised", "moved"]);
-    const [moved] = await eventsOf(q, "moved");
-    expect(moved!.payload).toMatchObject({ to: "quoted", from: "request", by: "staff", docEntry: 7 });
-    expect((await eventsOf(q, "revised")).map((e) => [e.configurationId, e.payload])).toEqual([[a.configId, { entries: { len: [1, 5] }, tables: {} }]]);
-    expect((await db.select().from(configuration).where(eq(configuration.quotationId, q))).map((c) => c.id).sort()).toEqual([a.configId, b.configId].sort());
-    // The customer's file follows, still the customer's to read once SAP proves the quotation is its own.
-    expect((await quotationFileFor(tenantId, file.id, client, "C1")).name).toBe("plan.pdf");
+    await db.transaction((tx) => markPosted(tx, tenantId, id, posted(inputs), "s1"));
+    expect(await req(id)).toMatchObject({ status: "quoted", b1DocEntry: 7, b1Company: TEST_COMPANY, salesPersonCode: 3, createdBy: "u1" });
+    expect((await req(id))!.quotedAt).not.toBeNull();
+    expect((await requestEvents(id)).map((e) => e.kind)).toEqual(["created", "file", "submitted", "revised", "moved"]);
+    const [moved] = await requestEvents(id, "moved");
+    expect(moved!.payload).toMatchObject({ to: "quoted", from: "submitted", by: "staff", docEntry: 7, company: TEST_COMPANY });
+    expect((await requestEvents(id, "revised")).map((e) => [e.configurationId, e.payload])).toEqual([[a.configId, { entries: { len: [1, 5] }, tables: {} }]]);
+    // The customer's file stays the customer's to read.
+    expect((await quotationFileFor(tenantId, file.id, client)).name).toBe("plan.pdf");
+    // Quoted: frozen as sent, and posted once.
+    expect(await codeOf(assertRequestWritable(tenantId, id, staff))).toBe("CONFLICT");
+    expect(await messageOf(db.transaction((tx) => markPosted(tx, tenantId, id, posted(inputs), "s1")))).toBe(t("REQUEST_POSTED"));
   });
 
   test("files: staff's internal ones never reach the portal; the portal sees its own", async () => {
@@ -174,58 +162,45 @@ describe("the request", () => {
   });
 });
 
-describe("the quotation lifecycle", () => {
-  test("the customer answers its own quotation: accepted or declined, final either way", async () => {
+describe("after posting", () => {
+  const doc = (entity: string, docDate: string) => ({ entity, docEntry: 1, docNum: 1, docDate, company: TEST_COMPANY });
+
+  test("the customer answers a quoted request once", async () => {
     const { tenantId } = await makeTenant();
-    const { id } = await makeQuotation(tenantId, { b1DocEntry: 41, fromPortal: true });
-    // A posted quotation is the customer's only through the caller's live SAP check.
-    expect(await codeOf(move(tenantId, id, "accepted", client))).toBe("NOT_FOUND");
-    expect(await codeOf(move(tenantId, id, "accepted", client, { proven: "C2" }))).toBe("NOT_FOUND");
-    expect(await codeOf(move(tenantId, id, "quoted", client, { proven: "C1" }))).toBe("CONFLICT"); // quoted is SAP's
-    await move(tenantId, id, "accepted", client, { proven: "C1" });
-    expect((await row(id)).step).toBe("accepted");
-    expect(await messageOf(move(tenantId, id, "declined", client, { proven: "C1" }))).toBe(t("QUOTE_ALREADY_ANSWERED"));
+    const { id } = await makeRequest(tenantId, { cardCode: "C1", status: "quoted", b1DocEntry: 41 });
+    expect(await codeOf(answer(tenantId, id, "accepted", { ...client, cardCode: "C2" }))).toBe("NOT_FOUND");
+    await answer(tenantId, id, "accepted", client);
+    expect((await req(id))!.status).toBe("accepted");
+    // A second answer from a stale page: accepting is final.
+    expect(await messageOf(answer(tenantId, id, "declined", staff))).toBe(t("QUOTE_ALREADY_ANSWERED"));
+    expect(await messageOf(answer(tenantId, id, "declined", client))).toBe(t("QUOTE_ALREADY_ANSWERED"));
 
-    const other = await makeQuotation(tenantId, { b1DocEntry: 42, fromPortal: true });
-    await move(tenantId, other.id, "declined", client, { proven: "C1", note: "Too dear" });
-    const [moved] = await eventsOf(other.id, "moved");
-    expect(moved!.payload).toEqual({ to: "declined", from: "quoted", by: "client" });
-    expect(moved!.note).toBe("Too dear");
+    const other = await makeRequest(tenantId, { cardCode: "C1", status: "quoted", b1DocEntry: 42 });
+    await answer(tenantId, other.id, "declined", staff, "Too dear");
+    const [moved] = await requestEvents(other.id, "moved");
+    expect([moved!.payload, moved!.note]).toEqual([{ to: "declined", from: "quoted", by: "staff" }, "Too dear"]);
 
-    // A quotation staff made is answered by its documents alone.
-    const staffs = await makeQuotation(tenantId, { b1DocEntry: 44 });
-    expect(await codeOf(move(tenantId, staffs.id, "accepted", client, { proven: "C1" }))).toBe("CONFLICT");
+    // Not quoted yet: nothing to answer.
+    const sent = await makeRequest(tenantId, { cardCode: "C1" });
+    expect(await codeOf(answer(tenantId, sent.id, "accepted", client))).toBe("CONFLICT");
   });
 
-  test("staff record a portal customer's answer, and move nothing else", async () => {
+  test("a document moves a posted request forward only", async () => {
     const { tenantId } = await makeTenant();
-    const own = await makeQuotation(tenantId, { b1DocEntry: 43 });
-    for (const to of ["ordered", "draft", "accepted", "declined"]) expect(await codeOf(move(tenantId, own.id, to, staff))).toBe("CONFLICT");
-
-    const answered = await makeQuotation(tenantId, { b1DocEntry: 45, fromPortal: true });
-    await move(tenantId, answered.id, "accepted", staff);
-    expect(await codeOf(move(tenantId, answered.id, "declined", staff))).toBe("CONFLICT");
-  });
-
-  test("enterFixed: forward only, sapStepAt from the document, a reclamation drops back keeping the later date", async () => {
-    const { tenantId } = await makeTenant();
-    const { id } = await makeQuotation(tenantId, { b1DocEntry: 44 });
-    const doc = (entity: string, docDate: string) => ({ entity, docEntry: 1, docNum: 1, docDate, company: TEST_COMPANY });
-    expect(await enterFixed(tenantId, id, "delivered", doc("DeliveryNotes", "2026-11-02"), null)).toBe(true);
+    const { id } = await makeRequest(tenantId, { cardCode: "C1", status: "accepted", b1DocEntry: 44 });
+    expect(await enterFixed(tenantId, id, "ordered", doc("Orders", "2026-11-01"), null)).toBe(true);
+    expect(await req(id)).toMatchObject({ status: "ordered", sapStatusAt: "2026-11-01" });
     expect(await enterFixed(tenantId, id, "ordered", doc("Orders", "2026-11-01"), null)).toBe(false);
+    expect(await enterFixed(tenantId, id, "delivered", doc("DeliveryNotes", "2026-11-02"), null)).toBe(true);
     // Beas is off in this workspace: its steps are not active.
     expect(await enterFixed(tenantId, id, "reclamation", doc("Reclamation", "2026-11-05"), null)).toBe(false);
-    expect(await row(id)).toMatchObject({ step: "delivered", sapStepAt: "2026-11-02" });
-    expect((await eventsOf(id, "moved"))[0]!.payload).toMatchObject({ to: "delivered", from: "quoted", by: "sap" });
-  });
-
-  test("adoptPosted is one side per SAP quotation", async () => {
-    const { tenantId } = await makeTenant();
-    const [a, b] = await Promise.all([adoptPosted(tenantId, "SBO_A", 41, LIST, null), adoptPosted(tenantId, "SBO_A", 41, LIST, null)]);
-    expect(a).toBe(b);
-    expect(await eventsOf(a, "created")).toHaveLength(1);
-    expect(await row(a)).toMatchObject({ step: "quoted", b1Company: "SBO_A", b1DocEntry: 41, cardCode: "C1", docNum: 410 });
-    // Another company's DocEntry 41 is another quotation.
-    expect(await adoptPosted(tenantId, "SBO_B", 41, LIST, "s1")).not.toBe(a);
+    expect(await req(id)).toMatchObject({ status: "delivered", sapStatusAt: "2026-11-02" });
+    expect((await requestEvents(id, "moved")).map((e) => e.payload)).toEqual([
+      expect.objectContaining({ to: "ordered", from: "accepted", by: "sap", entity: "Orders" }),
+      expect.objectContaining({ to: "delivered", from: "ordered", by: "sap" }),
+    ]);
+    // Never before posting.
+    const sent = await makeRequest(tenantId, { cardCode: "C1" });
+    expect(await enterFixed(tenantId, sent.id, "ordered", doc("Orders", "2026-11-01"), null)).toBe(false);
   });
 });
