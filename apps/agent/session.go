@@ -186,15 +186,18 @@ func (s *Session) login() (_ *http.Client, err error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	// The endpoint and user, never the password: a log that says where a login went.
+	s.log.Printf("%s login: POST %s as %s, company %s", s.Name, at.Redacted(), s.user, s.company)
 	res, err := client.Do(s.traced(req, "login", client))
 	if err != nil {
+		s.log.Printf("%s login to %s failed: %v", s.Name, at.Redacted(), err)
 		return nil, &SAPError{Status: 503, Message: fmt.Sprintf("%s is unreachable at %s: %v", s.Name, s.Base, err)}
 	}
 	payload, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	res.Body.Close()
 	if res.StatusCode >= 300 {
 		e := parseSAPError(res.StatusCode, payload)
-		s.log.Printf("%s login to %s failed (%d): %s", s.Name, s.company, e.Status, e.Message)
+		s.log.Printf("%s login to %s failed (%d): %s", s.Name, at.Redacted(), e.Status, e.Message)
 		return nil, e
 	}
 	if s.bearer {
@@ -205,6 +208,7 @@ func (s *Session) login() (_ *http.Client, err error) {
 			Text string `json:"ret_text"`
 		}
 		if json.Unmarshal(payload, &b) != nil || b.ID == "" {
+			s.log.Printf("%s login to %s answered %d without a session: %.500s", s.Name, at.Redacted(), res.StatusCode, payload)
 			return nil, &SAPError{Status: 502, Message: s.Name + " login failed: " + or(b.Text, "no beas-sessionid in its answer"), Body: string(payload)}
 		}
 		client.Transport = bearerTransport{sapTransport, "Bearer " + b.ID}
