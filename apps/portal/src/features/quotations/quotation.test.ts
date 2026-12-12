@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createInput, mayDraft, patchInput, quotationTitle, requestTitle, rightsOf } from "./quotation.ts";
 
 const draft = { canEdit: true, canSubmit: true, canWithdraw: false };
-const quoted = { moves: ["accepted", "declined"] };
+const quoted = { answers: ["accepted", "declined"] };
 
 test("a viewer reads: no Add, no Save, no Submit, no answer; a buyer and an owner do all of it", () => {
   expect(rightsOf("viewer", draft)).toEqual({ edit: false, submit: false, withdraw: false, remove: false, answer: false, upload: false });
@@ -19,8 +19,9 @@ test("a viewer reads: no Add, no Save, no Submit, no answer; a buyer and an owne
 test("a sent request is no longer the customer's; only a quotation with answers left is answered", () => {
   const sent = { ...draft, canEdit: false, canSubmit: false, canWithdraw: true };
   expect(rightsOf("buyer", sent)).toMatchObject({ edit: false, remove: false, withdraw: true, answer: false });
-  // accepted, or a staff-made quotation: the server lists no answer
-  expect(rightsOf("buyer", { ...quoted, moves: [] }).answer).toBe(false);
+  // accepted, or a staff-made quotation (no request): no answer
+  expect(rightsOf("buyer", { ...quoted, answers: [] }).answer).toBe(false);
+  expect(rightsOf("buyer", {}).answer).toBe(false);
 });
 
 test("Save sends what changed, guarded by the read the edits began on", () => {

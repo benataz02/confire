@@ -44,7 +44,7 @@ export const eventsOf = (on: On) => eq(quotationEvent.requestId, on.requestId);
 /** Staff never see a customer's unsent request: the SQL half, for lists and reads. */
 export const staffVisible = sql`${request.status} <> 'draft'`;
 /** A `moved` event into `quoted`: one per posting (its payload names the SAP quotation). */
-export const quotedEvent = sql`(${quotationEvent.kind} = 'moved' and ${quotationEvent.payload}->>'to' = 'quoted')`;
+const quotedEvent = sql`(${quotationEvent.kind} = 'moved' and ${quotationEvent.payload}->>'to' = 'quoted')`;
 /** The database's clock, the one events' `at` defaults to: a row stamp and an event compare without skew. Every
  *  writer of a request or its configurations stamps `updated_at` with it. */
 export const dbNow = sql<Date>`clock_timestamp()`;
@@ -58,7 +58,7 @@ export async function beasOf(q: DbOrTx, tenantId: string): Promise<boolean> {
 
 /** The lifecycle as every rule about a request reads it: the active steps, and the status it stands on
  *  kept even when Beas has gone away. */
-export async function lifecycleFor(q: DbOrTx, tenantId: string, row: { status: string }): Promise<Lifecycle> {
+async function lifecycleFor(q: DbOrTx, tenantId: string, row: { status: string }): Promise<Lifecycle> {
   return lifecycleOf({ beas: await beasOf(q, tenantId), at: row.status });
 }
 

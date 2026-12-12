@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ListReport } from "@confire/ui/list-report/ListReport.tsx";
+import { useBoardView, ViewToggle } from "@confire/ui/list-report/ViewToggle.tsx";
 import { useListView } from "@confire/ui/views/useListView.ts";
 import { viewsQuery } from "@confire/ui/views/views.ts";
 import { stepLabel } from "@confire/ui/timeline/stepView.ts";
@@ -13,12 +14,15 @@ import { REQUEST_STATUSES } from "@confire/db/lifecycle";
 import type { TextFn } from "../../features/documents/labels.ts";
 import { mayDraft } from "../../features/quotations/quotation.ts";
 import { QuotationPage } from "../../features/quotations/QuotationPage.tsx";
+import { Board } from "../../features/quotations/Board.tsx";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 
-// Requests (spec 2026-12-08-requests-design.md): the company's requests for a quotation, newest first — its private
-// ones, those it sent, those declined. Personal views only. `#create` (a buyer's or owner's) is a new request's form, as
-// the staff app's create forms are (QuotationPage): nothing is stored until its Save, which opens the request.
+// Requests (spec 2026-12-08-requests-design.md, no-quotation-table spec §4.5): the company's requests for a
+// quotation, newest first, through their whole lifecycle — its drafts, those it sent, quoted, ordered, invoiced;
+// `?view=board` draws them a column per status. Personal views only. `#create` (a buyer's or owner's) is a new
+// request's form, as the staff app's create forms are (QuotationPage): nothing is stored until its Save, which opens
+// the request.
 
 const TABLE = "portal:requests";
 
@@ -68,6 +72,7 @@ function Requests() {
   const ui = useUiI18n();
   const me = useQuery(meQuery).data;
   const [query, setQuery] = useState<ListQuery | null>(null);
+  const board = useBoardView();
   const data = useListView(
     {
       ...orpc.requests.rows.infiniteOptions({
@@ -75,15 +80,20 @@ function Requests() {
         initialPageParam: undefined as number | undefined,
         getNextPageParam: (last) => last.nextSkip,
       }),
-      enabled: !!query,
+      enabled: !!query && !board,
     },
     { route: "/Requests", keyOf: (r) => r.Key, ...(mayDraft(me?.company?.role) ? { create: true as const } : {}) },
   );
+  // ponytail: the board's first 500 only (ListPageZ's cap); page it if a company keeps more under one filter.
+  const cards = useQuery({ ...orpc.requests.rows.queryOptions({ input: { query: query!, top: 500 } }), enabled: !!query && board });
   const statuses = REQUEST_STATUSES.map((value) => ({ value, label: stepLabel({ key: value }, (k) => ui.getText(k)) }));
   return (
     <ListReport feature={requestsFeature(t, statuses)} data={data} onQuery={setQuery} keyOf={(r) => String(r.Key)}
       cellTemplates={{
         Status: (r: Row) => <StepCell step={r.stepView as never} />,
-      }} />
+      }}
+      viewSwitch={<ViewToggle />}
+      error={board ? cards.error : null}
+      content={board ? <Board title={t("PORTAL_REQUESTS")} toggle={<ViewToggle />} rows={cards.data?.rows ?? []} fetching={cards.isFetching} /> : undefined} />
   );
 }

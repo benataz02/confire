@@ -15,19 +15,19 @@ import { formatDate } from "@confire/ui/format/format.ts";
 import { useGreeting } from "@confire/ui/home/greeting.ts";
 import { client, meQuery, orpc } from "../../orpc.ts";
 import { DOC_PAGES } from "../../features/documents/documents.ts";
-import { mayDraft, quotationTitle, requestTitle } from "../../features/quotations/quotation.ts";
+import { mayDraft, requestTitle } from "../../features/quotations/quotation.ts";
 import { useI18n } from "../../i18n.ts";
 
-// The portal home (spec 2026-11-06-portal-home; quotations spec §5.7): the company's open requests and quotations
-// and the status or step each is on, with the to-dos as tiles above them and the latest documents below. The server
-// decides every step and figure; Postgres and SAP are separate calls, so a down agent costs the quotations, the
-// steps' refresh and the documents, never the requests.
+// The portal home (spec 2026-11-06-portal-home; no-quotation-table spec §4.4): the company's open requests and the
+// status each is on, from its draft to its invoice, with the to-dos as tiles above them and the latest documents
+// below. The server decides every status and figure; Postgres and SAP are separate calls, so a down agent costs the
+// statuses' refresh and the documents, never the requests.
 export const Route = createFileRoute("/$slug/")({ component: Home });
 
 type HomeInquiry = Awaited<ReturnType<typeof client.home.overview>>["inquiries"][number];
 
-/** Where a row opens: a request's page, or the quotation's by its DocEntry (Tile's way: the slug the current one). */
-const linkOf = (r: HomeInquiry) => ({ to: `/$slug${r.docEntry === null ? `/Requests/${r.id}` : `/Quotations/${r.docEntry}`}` as string });
+/** Where a row opens: the request's page, which carries its quotation once quoted (Tile's way: the slug the current one). */
+const linkOf = (r: HomeInquiry) => ({ to: `/$slug/Requests/${r.id}` as string });
 
 /** The latest documents' words: Documents' own, and a quotation's (it lives under Quotations). */
 const LATEST = { ...DOC_PAGES, Quotations: { icon: "sales-quote", numKey: "PORTAL_QUOTATION_NUM" } };
@@ -44,7 +44,7 @@ function Home() {
   // Primed by $slug's beforeLoad, which only lets a user with a seat through.
   const me = useQuery(meQuery).data!;
   const overview = useQuery(orpc.home.overview.queryOptions());
-  // SAP, off the page's path: walks the posted quotations, then the overview redraws with their steps.
+  // SAP, off the page's path: walks the posted requests, then the overview redraws with their statuses.
   const progress = useQuery({ ...orpc.home.progress.queryOptions(), retry: false });
   const documents = useQuery({ ...orpc.home.documents.queryOptions(), retry: false });
   const refresh = () => qc.invalidateQueries({ queryKey: orpc.home.overview.key() });
@@ -60,9 +60,6 @@ function Home() {
   const f = overview.data?.figures;
   const sapError = progress.error ?? documents.error;
 
-  // When it reached its step; what is to answer, for how much.
-  const since = (r: HomeInquiry) =>
-    r.answer && r.total !== null ? `${day(r.at)} · ${money(r.total, r.currency || me.currency || undefined)}` : day(r.at);
 
   return (
     <ObjectPage
@@ -74,19 +71,19 @@ function Home() {
         />
       }
     >
-      {/* The staff home's launchpad squares. Each figure opens the requests or quotations list on what it counts (the
-          server's figuresOf, portal/orpc/home.ts: the same filters). */}
+      {/* The staff home's launchpad squares. Each figure opens the requests list on what it counts (the server's
+          figuresOf, portal/orpc/home.ts: the same statuses). */}
       <ObjectPageSection id="actions" titleText={t("PORTAL_HOME_QUICK_ACTIONS")}>
         <div className="cf-tiles">
           {canCreate ? <Tile title={t("PORTAL_HOME_NEW_REQUEST")} icon="add" to="/Requests" hash="create" /> : null}
           <Tile title={t("PORTAL_HOME_SENT", me.tenant.name)} icon="paper-plane" loading={overview.isPending} value={f?.sent}
             to="/Requests" search={{ Status: "submitted" }} />
           <Tile title={t("PORTAL_HOME_NEED_ANSWER")} icon="message-warning" loading={overview.isPending}
-            value={f?.needAnswer} state={f?.needAnswer ? "Critical" : undefined} to="/Quotations" search={{ Step: "quoted", FromPortal: "yes" }} />
+            value={f?.needAnswer} state={f?.needAnswer ? "Critical" : undefined} to="/Requests" search={{ Status: "quoted" }} />
           <Tile title={t("PORTAL_HOME_WITH_SUPPLIER", me.tenant.name)} icon="process" loading={overview.isPending} value={f?.withSupplier}
-            to="/Quotations" search={{ Step: "accepted,reclamation" }} />
+            to="/Requests" search={{ Status: "accepted,reclamation" }} />
           <Tile title={t("PORTAL_HOME_IN_DELIVERY")} icon="shipping-status" loading={overview.isPending} value={f?.inDelivery}
-            to="/Quotations" search={{ Step: "ordered,in_production,delivered" }} />
+            to="/Requests" search={{ Status: "ordered,in_production,delivered" }} />
         </div>
       </ObjectPageSection>
 
@@ -97,11 +94,11 @@ function Home() {
           <CardHeader titleText={t("PORTAL_HOME_INQUIRIES")}
             // UI5 pulls the action slot up and out by .5rem (::slotted, sized for a Button's padding):
             // a Link has none, so it would sit above the title's line. Inline wins over ::slotted.
-            action={<RouterLink from="/$slug" to="/$slug/Quotations" style={{ top: 0, insetInlineEnd: 0 }}>{t("PORTAL_HOME_ALL_QUOTATIONS")}</RouterLink>} />
+            action={<RouterLink from="/$slug" to="/$slug/Requests" style={{ top: 0, insetInlineEnd: 0 }}>{t("PORTAL_HOME_ALL_REQUESTS")}</RouterLink>} />
         }>
           {overview.data && !overview.data.inquiries.length ? (
-            <IllustratedMessage name="NoEntries" design="Spot" titleText={t("PORTAL_HOME_NO_QUOTATIONS")}
-              subtitleText={t("PORTAL_HOME_NO_QUOTATIONS_SUB", me.tenant.name)}>
+            <IllustratedMessage name="NoEntries" design="Spot" titleText={t("PORTAL_HOME_NO_REQUESTS")}
+              subtitleText={t("PORTAL_HOME_NO_REQUESTS_SUB", me.tenant.name)}>
               {canCreate ? <Button icon="add" design="Emphasized" onClick={newRequest}>{t("PORTAL_HOME_NEW_REQUEST")}</Button> : null}
             </IllustratedMessage>
           ) : (
@@ -129,10 +126,9 @@ function Home() {
                     <FlexBox direction="Column" style={{ gap: "0.125rem" }}>
                       {/* A real href (new tab, middle-click); the router's own navigation and preload on a plain click. */}
                       <RouterLink from="/$slug" {...linkOf(r)} style={{ fontFamily: "var(--sapFontSemiboldDuplexFamily)" }}>
-                        {r.docEntry === null ? requestTitle(t, { NumAtCard: r.numAtCard })
-                          : [quotationTitle(t, { DocNum: r.docNum }), r.numAtCard].filter(Boolean).join(" · ")}
+                        {requestTitle(t, { NumAtCard: r.numAtCard })}
                       </RouterLink>
-                      <Text style={{ color: "var(--sapContent_LabelColor)", fontSize: "var(--sapFontSmallSize)" }}>{since(r)}</Text>
+                      <Text style={{ color: "var(--sapContent_LabelColor)", fontSize: "var(--sapFontSmallSize)" }}>{day(r.at)}</Text>
                     </FlexBox>
                   </TableCell>
                   <TableCell><StepCell step={r.stepView} /></TableCell>

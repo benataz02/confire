@@ -16,15 +16,13 @@ export const requestTitle = (t: T, r: { NumAtCard?: string | null }): string => 
 /** A seat's role on the portal (me.company.role). */
 export type Role = "owner" | "buyer" | "viewer";
 
-/** What the view says the customer side may do: a request's rights (portal requests.get), a quotation's answers
- *  (portal quotations.get). */
-type Rights = { canEdit?: boolean; canSubmit?: boolean; canWithdraw?: boolean; moves?: readonly unknown[] };
+/** What the request's view (portal requests.get) says the customer side may do; a staff-made quotation has none. */
+type Rights = { canEdit?: boolean; canSubmit?: boolean; canWithdraw?: boolean; answers?: readonly unknown[] };
 
 /**
- * A seat's moves on one request or quotation. Buyers and owners draft and answer; a viewer reads and comments only,
- * so it gets no Add buttons, no Save, no Submit. `edit`: the lines and the reference while the request is its own,
- * not yet sent (`canEdit`); `remove`: that private request too. `answer`: Accept or Decline, on a quotation posted
- * from its request, once quoted (the server's `moves`).
+ * A seat's moves on one request. Buyers and owners draft and answer; a viewer reads and comments only, so it gets no
+ * Add buttons, no Save, no Submit. `edit`: the lines and the reference while the request is its own draft
+ * (`canEdit`); `remove`: that draft too. `answer`: Accept or Decline, once quoted (the server's `answers`).
  */
 export function rightsOf(role: Role | undefined, v: Rights) {
   const buyer = !!role && role !== "viewer";
@@ -33,7 +31,7 @@ export function rightsOf(role: Role | undefined, v: Rights) {
     submit: buyer && !!v.canSubmit,
     withdraw: buyer && !!v.canWithdraw,
     remove: buyer && !!v.canEdit,
-    answer: buyer && !!v.moves?.length,
+    answer: buyer && !!v.answers?.length,
     upload: buyer,
   };
 }

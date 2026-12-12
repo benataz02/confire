@@ -1,41 +1,31 @@
-import { useEffect, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { Bar, BusyIndicator, Card, Title } from "@ui5/webcomponents-react";
-import { lifecycleOf, stepColor, stepState } from "@confire/db/lifecycle";
+import { REQUEST_STATUSES, requestStepView } from "@confire/db/lifecycle";
 import { useUiI18n } from "@confire/ui/i18n.ts";
 import { formatDate } from "@confire/ui/format/format.ts";
-import { money } from "@confire/ui/format/money.ts";
 import { stepCountLabel } from "@confire/ui/timeline/stepView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
-import { meQuery, orpc } from "../../orpc.ts";
+import type { client } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
-import { quotationTitle } from "./quotation.ts";
+import { requestTitle } from "./quotation.ts";
 
-// The quotations as a board, behind `?view=board` as on the staff list: the company's quotations Confire has a side
-// of (those SAP proves are its own — quotations.board), a column per step of the one lifecycle, declined last.
-// Read-only: a customer's answers have their gates and notes on the quotation page; a card opens it.
-// ponytail: the board ignores the list's filters and search (quotations.board takes none); give the procedure
-// the list's query if a company's board grows past a glance.
+// The requests as a board, behind `?view=board` (no-quotation-table spec §4.5): the company's requests under the
+// list's filters (the list reads them), a column per status, declined last. Read-only: Submit, Accept and the rest
+// have their gates and notes on the request page; a card opens it.
 
-export function Board({ title, toggle, onProblem }: {
-  title: string;
-  toggle: ReactElement;
-  /** a failed read, or SAP not answering: the list reports it */
-  onProblem: (problem: Error | null) => void;
-}) {
+/** Beas' statuses only show with a request on them: the portal does not know whether the supplier runs Beas. */
+const BEAS = new Set(["in_production", "reclamation"]);
+const COLUMNS = [...REQUEST_STATUSES.filter((s) => s !== "declined"), "declined" as const];
+
+type RequestRow = Awaited<ReturnType<typeof client.requests.rows>>["rows"][number];
+
+export function Board({ title, toggle, rows: cards, fetching }: { title: string; toggle: ReactElement; rows: RequestRow[]; fetching: boolean }) {
   const i18n = useI18n();
   const ui = useUiI18n();
   const t = (k: string, ...a: string[]) => i18n.getText(k, ...a);
   const navigate = useNavigate({ from: "/$slug" });
-  const me = useQuery(meQuery).data;
-  const board = useQuery(orpc.quotations.board.queryOptions());
-  const problem = board.error ?? (board.data?.sapUnavailable ? new Error(t("PORTAL_HOME_SAP_DOWN", me?.tenant.name ?? "", "SAP")) : null);
-  const problemText = problem?.message ?? null;
-  useEffect(() => onProblem(problem), [problemText]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lifecycle = lifecycleOf({ beas: board.data?.beas ?? false });
-  const columns = [...lifecycle.steps.filter((s) => s.outcome !== "lost"), ...lifecycle.steps.filter((s) => s.outcome === "lost")];
-  const cards = board.data?.rows ?? [];
+  const columns = COLUMNS.filter((s) => !BEAS.has(s) || cards.some((c) => c.Status === s));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -43,7 +33,7 @@ export function Board({ title, toggle, onProblem }: {
         startContent={
           <>
             <Title level="H5">{title} ({cards.length})</Title>
-            {board.isFetching ? <BusyIndicator active size="S" delay={300} /> : null}
+            {fetching ?<BusyIndicator active size="S" delay={300} /> : null}
           </>
         }
         endContent={<div style={{ display: "flex", alignItems: "center" }}>{toggle}</div>}
@@ -51,29 +41,26 @@ export function Board({ title, toggle, onProblem }: {
       <div role="list" aria-label={title}
         style={{ flex: 1, minHeight: 0, display: "flex", gap: "0.75rem", overflow: "auto", padding: "0 0.75rem 0.75rem", alignItems: "stretch" }}>
         {columns.map((s) => {
-          const here = cards.filter((c) => c.Step === s.key);
-          const label = stepCountLabel(s, here.length, (k) => ui.getText(k));
+          const here = cards.filter((c) => c.Status === s);
+          const label = stepCountLabel({ key: s }, here.length, (k) => ui.getText(k));
           return (
-            <section key={s.key} role="listitem" aria-label={label}
+            <section key={s} role="listitem" aria-label={label}
               style={{ flex: "0 0 18rem", display: "flex", flexDirection: "column", minHeight: 0,
                 borderRadius: "var(--sapTile_BorderCornerRadius)", background: "var(--sapBackgroundColor)" }}>
               <header style={{ padding: "0.75rem 0.75rem 0.125rem" }}>
-                <StepCell step={{ key: s.key, label, state: stepState(lifecycle, s.key), color: stepColor(s.key) }} />
+                <StepCell step={{ ...requestStepView(s), label }} />
               </header>
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.375rem 0.5rem 0.5rem" }}>
                 {here.map((c) => {
-                  const name = quotationTitle(t, c);
+                  const name = requestTitle(t, c);
                   return (
-                    <Card key={c.QuotationId} accessibleName={name}>
+                    <Card key={c.Key} accessibleName={name}>
                       <div className="confire-board-card confire-board-card-body" style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                         <button type="button" className="confire-board-card-open"
-                          onClick={() => void navigate({ to: "/$slug/Quotations/$docEntry", params: { docEntry: String(c.DocEntry) } })}>
+                          onClick={() => void navigate({ to: "/$slug/Requests/$id", params: { id: c.Key } })}>
                           {name}
                         </button>
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
-                          <span className="confire-board-small">{c.DocTotal === null ? "" : money(c.DocTotal, c.DocCurrency || me?.currency || undefined)}</span>
-                          <span className="confire-board-small">{formatDate(c.updatedAt, "dayMonth")}</span>
-                        </div>
+                        <span className="confire-board-small">{formatDate(c.updatedAt, "dayMonth")}</span>
                       </div>
                     </Card>
                   );
