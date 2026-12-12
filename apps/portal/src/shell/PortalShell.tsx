@@ -21,7 +21,8 @@ import { useAccounts } from "@confire/ui/shell/accounts.ts";
 import { NotificationsPopover, useUnreadCount } from "@confire/ui/notifications/Notifications.tsx";
 import { DOC_PAGES } from "../features/documents/documents.ts";
 import { ShellSearch, type SearchHit, type SearchPage, type SearchSource } from "@confire/ui/shell/ShellSearch.tsx";
-import { quotationTitle, requestTitle } from "../features/quotations/quotation.ts";
+import { quotationTitle } from "../features/quotations/quotation.ts";
+import { requestTitle } from "../features/requests/request.ts";
 
 // The supplier's portal chrome (spec §9): the same NavigationLayout + ShellBar + SideNavigation
 // pattern as the internal AppShell, wearing the supplier's name and logo (D20): a Back button as the

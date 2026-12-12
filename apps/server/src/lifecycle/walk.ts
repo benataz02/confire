@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { db, fixedTarget, lifecycleOf, request } from "@confire/db";
 import { tenantConnector, viaB1 } from "../sap/b1.ts";
-import { dueOf, furthestOf, quotationChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
+import { furthestOf, quotationChain, type ChainDoc, type ChainEntity } from "./doc-chain.ts";
 import { beasOf, enterFixed } from "./lifecycle.ts";
 
 // How far SAP has taken a posted request's quotation (spec 2026-12-11-no-quotation-table-design.md §4.3). Here, not
@@ -21,18 +21,17 @@ import { beasOf, enterFixed } from "./lifecycle.ts";
  * read.
  * `credit`: the copy that made a document through Confire — its maker is the actor of the move that document
  * causes; every other move a walk finds is SAP's own (null).
- * Answers how many moved, and each one's due date while its goods are on their way (dueOf).
+ * Answers how many moved.
  * ponytail: a 12-month window after the last fixed status, and on `reclamation` 12 months after it opened (a
  * reclamation Beas never finishes is not walked forever); a workspace setting if a tenant's warranty runs longer.
  */
 export async function advanceRequests(
   tenantId: string, requestIds: string[], credit: { userId: string; entity: ChainEntity } | null = null,
-): Promise<{ changed: number; due: Record<string, string> }> {
-  const due: Record<string, string> = {};
-  if (!requestIds.length) return { changed: 0, due };
+): Promise<{ changed: number }> {
+  if (!requestIds.length) return { changed: 0 };
   const conn = await tenantConnector(tenantId);
   const { b1, companyDb } = conn;
-  if (!companyDb) return { changed: 0, due };
+  if (!companyDb) return { changed: 0 };
   // Read Beas when the agent serves it (spec §5.2).
   const withBeas = await beasOf(db, tenantId);
   const open = await db.select({ id: request.id, docEntry: request.b1DocEntry, status: request.status, cardCode: request.cardCode })
@@ -46,7 +45,7 @@ export async function advanceRequests(
         sql`coalesce(${request.sapStatusAt}::timestamptz, ${request.quotedAt}, ${request.createdAt}) > now() - interval '12 months'`,
       ),
     ));
-  if (!open.length) return { changed: 0, due };
+  if (!open.length) return { changed: 0 };
   let beasRead = withBeas;
   const { chains: found, heads } = await viaB1(() => quotationChain(b1, open.map((q) => ({ quotationId: q.id, docEntry: q.docEntry! })),
     { beas: withBeas ? conn.beas : undefined, onBeasFailure: () => { beasRead = false; } }));
@@ -76,10 +75,8 @@ export async function advanceRequests(
       moved = await enterFixed(tenantId, q.id, { dropTo: furthest!.step }, doc, null) || moved;
     }
     if (moved) changed++;
-    const day = dueOf(docs, status);
-    if (day) due[q.id] = day;
   }
-  return { changed, due };
+  return { changed };
 }
 
 /** The posted requests behind these SAP quotations of `company` (a DocEntry means nothing in another): what a copy

@@ -407,7 +407,7 @@ ui5-shellbar-branding > img[src="/confire-logo.png"] {
   overflow-wrap: anywhere;
 }
 .confire-board-card-body { content-visibility: auto; contain-intrinsic-size: auto 4rem; }
-/* A board card (apps/app Board.tsx) is one clickable part, as an interactive CardHeader is: its title is
+/* A board card (the CRM's DealBoard.tsx, the portal's requests Board.tsx) is one clickable part, as an interactive CardHeader is: its title is
    the button, stretched over the card by ::after (no button inside a button), and the Move menu sits
    above that layer. Colours are an interactive tile's. */
 .confire-board-card {

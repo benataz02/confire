@@ -148,12 +148,11 @@ describe("advanceRequests with Beas: the reclamation overlay", () => {
     expect(await w.step()).toBe("ordered");
   });
 
-  test("a work order on an order line puts it in production, due by its position", async () => {
+  test("a work order on an order line puts it in production", async () => {
     const w = await beasWorld();
-    agent.store["beas:WorkorderPos"] = [{ DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 7070, BaseLineNumber2: 1, DeliveryDate: "2026-12-01T00:00:00Z" }];
+    agent.store["beas:WorkorderPos"] = [{ DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 7070, BaseLineNumber2: 1 }];
     agent.store["beas:Workorder"] = [{ DocEntry: 501, DocNum: "001501", DocDate: "2026-11-05T00:00Z", CardCode: "C1", Closed: 0 }];
-    const r = await w.walk();
+    await w.walk();
     expect(await w.step()).toBe("in_production");
-    expect(r.due).toEqual({ [w.id]: "2026-12-01" });
   });
 });

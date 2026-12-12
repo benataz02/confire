@@ -188,7 +188,7 @@ const fits = (q: QueryOptions) => queryString(q).length <= MAX_QUERY;
  *  most values cut into consecutive runs that each fit. `in` is an OR of equals, so the runs' rows are
  *  the query's rows, each once (duplicate values dropped). Undefined when there is no `in` to cut: SAP
  *  then refuses it with its own message. A run of one value that still does not fit is sent as is. */
-export function splitLinks(entity: string, query: ListQuery, compile: (q: ListQuery) => QueryOptions): string[] | undefined {
+function splitLinks(entity: string, query: ListQuery, compile: (q: ListQuery) => QueryOptions): string[] | undefined {
   let at = -1;
   query.filter.forEach((c, i) => {
     const n = c.op === "in" && Array.isArray(c.value) ? c.value.length : 0;

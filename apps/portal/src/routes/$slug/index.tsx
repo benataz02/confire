@@ -15,7 +15,7 @@ import { formatDate } from "@confire/ui/format/format.ts";
 import { useGreeting } from "@confire/ui/home/greeting.ts";
 import { client, meQuery, orpc } from "../../orpc.ts";
 import { DOC_PAGES } from "../../features/documents/documents.ts";
-import { mayDraft, requestTitle } from "../../features/quotations/quotation.ts";
+import { mayDraft, requestTitle } from "../../features/requests/request.ts";
 import { useI18n } from "../../i18n.ts";
 
 // The portal home (spec 2026-11-06-portal-home; no-quotation-table spec §4.4): the company's open requests and the

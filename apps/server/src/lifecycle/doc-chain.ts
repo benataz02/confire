@@ -32,9 +32,6 @@ export type ChainDoc = {
   docStatus: string;
   /** the portal's fence: a client sees a document only when it is theirs (spec §8) */
   cardCode: string;
-  /** when the owner's lines on it are due, the earliest: SAP's line ShipDate, a work order position's
-   *  DeliveryDate (yyyy-MM-dd; absent when none says) */
-  due?: string;
 };
 
 export type DocRef = { entity: ChainEntity; docEntry: number };
@@ -124,9 +121,10 @@ const trimmed = (v: unknown) => String(v ?? "").trim();
 // `IN (1, 2)` are created and answer. Each later
 // document joins back line by line (BaseEntry + BaseLine) to the quotation it descends from, the line
 // equality in WHERE rather than a two-condition ON.
-// ponytail: 50 quotations per call (a board's usual quoted cards in one); more slots if boards outgrow it.
+// ponytail: 50 quotations per call (a company's posted requests, the portal home's walk, in one); more slots if a
+// customer keeps more.
 const SLOTS = 50;
-const COLS = "H.ObjType, L.DocEntry, L.LineNum, L.BaseType, L.BaseEntry, L.BaseLine, L.ShipDate, " +
+const COLS = "H.ObjType, L.DocEntry, L.LineNum, L.BaseType, L.BaseEntry, L.BaseLine, " +
   "H.DocNum, H.DocDate, H.DocStatus, H.CardCode, H.DocTotal, H.CardName, H.SlpCode, H.DocCur";
 const OURS = `(${Array.from({ length: SLOTS }, (_, i) => `Q.DocEntry = :q${i + 1}`).join(" OR ")})`;
 const CHAIN_SQL = [
@@ -144,7 +142,7 @@ const CHAIN_SQL = [
 /** Derived from the text, so a changed query is a new entry (open-counts.ts). */
 export const CHAIN_CODE = `CF_DC_${createHash("sha1").update(CHAIN_SQL).digest("hex").slice(0, 8)}`;
 // ponytail: 20 pages of 500 lines per call (10,000 lines of documents per 50 quotations); raise it if a
-//           board's quotations ever carry more.
+//           company's quotations ever carry more.
 const SQL_PAGE = 500;
 const SQL_PAGES = 20;
 
@@ -171,7 +169,7 @@ export function sqlPairs(rows: Record<string, unknown>[]): Record<SapEntity, Rec
       },
       [`${entity}/DocumentLines`]: {
         LineNum: Number(col("LineNum")), BaseType: Number(col("BaseType")), BaseEntry: Number(col("BaseEntry")),
-        BaseLine: Number(col("BaseLine")), ShipDate: isoDay(col("ShipDate")),
+        BaseLine: Number(col("BaseLine")),
       },
     });
   }
@@ -219,10 +217,8 @@ export async function quotationChain(
   const add = (owner: string, doc: ChainDoc) => {
     const docs = out.get(owner) ?? [];
     out.set(owner, docs);
-    // One entry per document; its due is the earliest of the owner's lines on it. A copy: owners share `doc`.
-    const had = docs.find((d) => d.entity === doc.entity && d.docEntry === doc.docEntry);
-    if (!had) docs.push({ ...doc });
-    else if (doc.due && (!had.due || doc.due < had.due)) had.due = doc.due;
+    // One entry per document, however many of the owner's lines are on it. A copy: owners share `doc`.
+    if (!docs.some((d) => d.entity === doc.entity && d.docEntry === doc.docEntry)) docs.push({ ...doc });
   };
   /** `<type>:<docEntry>:<LineNum>` → the quotations it is a line of, or descends from */
   const credit = new Map<string, Set<string>>();
@@ -239,7 +235,7 @@ export async function quotationChain(
       const docEntry = Number(d.DocEntry ?? 0);
       if (!by || !docEntry) continue;
       credit.set(`${TYPE[entity]}:${docEntry}:${Number(l.LineNum)}`, by);
-      const doc = { ...docOf(entity, d), due: String(l.ShipDate ?? "") || undefined };
+      const doc = docOf(entity, d);
       credited.set(docEntry, doc.docNum);
       for (const ow of by) add(ow, doc);
     }
@@ -284,12 +280,10 @@ async function beasHops(
   for (const [entry, num] of orders) byNum.set(num, [...(byNum.get(num) ?? []), entry]);
   /** work order → its owners */
   const wo = new Map<number, Set<string>>();
-  /** `<work order>|<owner>` → the earliest DeliveryDate of the owner's positions on it */
-  const due = new Map<string, string>();
   for (const part of chunks([...byNum.keys()])) {
     const pos = await readPages(beas, "WorkorderPos", {
       filter: `BaseType eq '${BEAS_ORDER}' and (${ors("BaseDocEntry", part)})`,
-      select: ["DocEntry", "LineNumber", "BaseType", "BaseDocEntry", "BaseLineNumber2", "DeliveryDate"], orderby: "DocEntry", top: BEAS_TOP, skip: 0,
+      select: ["DocEntry", "LineNumber", "BaseType", "BaseDocEntry", "BaseLineNumber2"], orderby: "DocEntry", top: BEAS_TOP, skip: 0,
     }, BEAS_PAGES);
     for (const r of pos.rows) {
       if (trimmed(r.BaseType) !== BEAS_ORDER) continue;
@@ -297,11 +291,6 @@ async function beasHops(
         const owners = credit.get(`17:${entry}:${Number(r.BaseLineNumber2)}`);
         if (!owners) continue;
         wo.set(Number(r.DocEntry), new Set([...(wo.get(Number(r.DocEntry)) ?? []), ...owners]));
-        const day = isoDay(r.DeliveryDate);
-        for (const ow of owners) {
-          const k = `${Number(r.DocEntry)}|${ow}`;
-          if (day && (!due.has(k) || day < due.get(k)!)) due.set(k, day);
-        }
       }
     }
   }
@@ -317,7 +306,7 @@ async function beasHops(
         entity: "Workorder", docEntry: Number(h.DocEntry), docNum: Number(h.DocNum ?? 0), docDate: String(h.DocDate ?? ""),
         docTotal: 0, docStatus: yes(h.Closed) ? "closed" : "open", cardCode: trimmed(h.CardCode),
       };
-      for (const ow of owners) add(ow, { ...doc, due: due.get(`${doc.docEntry}|${ow}`) });
+      for (const ow of owners) add(ow, doc);
     }
   }
   for (const part of chunks([...orders.keys()])) await reclamations(beas, part, credit, add);
@@ -348,15 +337,6 @@ export type FurthestStep = { step: FixedStepKey; entity: ChainEntity; docEntry: 
 const STEP_OF: Partial<Record<ChainEntity, FixedStepKey>> = {
   Orders: "ordered", Workorder: "in_production", DeliveryNotes: "delivered", Invoices: "invoiced",
 };
-/** When a quotation's goods are due while they are on their way: in production, its work orders'
- *  earliest DeliveryDate (else its orders'); ordered, its order lines' earliest ShipDate. None before an
- *  order or once delivered — the board's date. */
-export function dueOf(docs: ChainDoc[], step: string): string | null {
-  const earliest = (entity: ChainEntity) => docs.filter((d) => d.entity === entity && d.due).map((d) => d.due!).sort()[0] ?? null;
-  if (step === "in_production") return earliest("Workorder") ?? earliest("Orders");
-  return step === "ordered" ? earliest("Orders") : null;
-}
-
 const rank = (s: FixedStepKey) => FIXED_STEPS.findIndex((f) => f.key === s);
 
 /** A quotation's chain read: the latest document of the furthest fixed step (the reclamation overlay

@@ -50,16 +50,16 @@ function Loaded({ id, view }: { id: string; view: View }) {
   }, [progress.data, qc]);
   const answer = useMutation(orpc.requests.answer.mutationOptions({
     onSuccess: () => void qc.invalidateQueries({ queryKey: orpc.requests.key() }),
-    onError: (e) => void errorBox({ title: text("QUOTATION_ACTION_FAILED"), message: e.message }),
+    onError: (e) => void errorBox({ title: text("REQUEST_ACTION_FAILED"), message: e.message }),
   }));
   const record = async (to: "accepted" | "declined") => {
     const label = stepLabel({ key: to }, (k) => ui.getText(k));
     const note = to === "declined"
-      ? await promptNote({ title: text("QUOTATION_DECLINE_TITLE", label), actionText: label, message: text("QUOTATION_DECLINE_MESSAGE") })
+      ? await promptNote({ title: text("REQUEST_DECLINE_TITLE", label), actionText: label, message: text("REQUEST_DECLINE_MESSAGE") })
       : undefined;
     if (note === null) return;
     await answer.mutateAsync({ id, to, ...(note ? { note } : {}) }).catch(() => undefined);
-    toast(text("QUOTATION_TOAST_MOVED", label));
+    toast(text("REQUEST_TOAST_MOVED", label));
   };
 
   const data = useMemo<Row>(() => ({
@@ -106,7 +106,7 @@ function Loaded({ id, view }: { id: string; view: View }) {
             onOpenDocument={(entity, docEntry) => void navigate({ to: "/$slug/$entity/$key", params: { entity, key: String(docEntry) } })} />
         ),
       }}
-      messages={progress.error ? [{ id: "progress", type: "Critical", text: text("BOARD_PROGRESS_FAILED"), detail: progress.error.message, group: text("QUOTATION_SECTION_TIMELINE") }] : []}
+      messages={progress.error ? [{ id: "progress", type: "Critical", text: text("REQUEST_PROGRESS_FAILED"), detail: progress.error.message, group: text("QUOTATION_SECTION_TIMELINE") }] : []}
       breadcrumbs={[{ text: text("NAV_REQUESTS"), to: "/Requests" }]} />
   );
 }

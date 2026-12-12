@@ -91,7 +91,8 @@ server ─ HTTPS (agentUrl) ─▶ confire-agent (Go Windows service on the SAP 
   frame), `src/features/<feature>/` (pages, declared configs, and in the staff app the feature's i18n
   part `<area>.<locale>.properties`; nav/shell/notifications/admin parts stay in `i18n/parts/`).
   `features/quotations/` (staff: `features/docs/quotations/`, beside the B1 documents in `features/docs/`):
-  the Quotations list and page; the portal's also the request page and the Requests board.
+  the Quotations list and page; the portal's page is also the request page. `features/requests/`: the
+  Requests list (the portal's with a board by status) and, on staff, the request page.
 - **`@confire/ui`**: `shell/`, `feedback/` (toast, confirm, PageMessages), `format/`, `views/`,
   `home/`, `list-report/`, `object-page/`, `timeline/`, `cfl/`, `configurator/`, `journey/` …; the root keeps host, i18n, source, client (the apps' QueryClient and RPC
   link), types.

@@ -90,7 +90,7 @@ export type AuthMailProps = { brand: Brand; lang: Lang; kind: Kind; name: string
 
 const copyOf = (p: AuthMailProps) => COPY[p.lang][p.kind](p.brand.name, p.newEmail ?? "");
 
-export function AccountMail(p: AuthMailProps) {
+function AccountMail(p: AuthMailProps) {
   const c = copyOf(p);
   return (
     <Layout brand={p.brand} preview={c.preview} lang={p.lang}>

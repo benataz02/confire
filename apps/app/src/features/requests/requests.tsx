@@ -66,14 +66,14 @@ export function useDeclineRequest() {
   const qc = useQueryClient();
   const mutation = useMutation(orpc.requests.decline.mutationOptions({
     onSuccess: () => void qc.invalidateQueries({ queryKey: orpc.requests.key() }),
-    onError: (e) => void errorBox({ title: i18n.getText("QUOTATION_ACTION_FAILED"), message: e.message }),
+    onError: (e) => void errorBox({ title: i18n.getText("REQUEST_ACTION_FAILED"), message: e.message }),
   }));
   const run = async (id: string) => {
     const label = stepLabel({ key: "declined" }, (k) => ui.getText(k));
-    const note = await promptNote({ title: i18n.getText("QUOTATION_DECLINE_TITLE", label), actionText: label, message: i18n.getText("QUOTATION_DECLINE_MESSAGE") });
+    const note = await promptNote({ title: i18n.getText("REQUEST_DECLINE_TITLE", label), actionText: label, message: i18n.getText("REQUEST_DECLINE_MESSAGE") });
     if (note === null) return false;
     await mutation.mutateAsync({ id, ...(note ? { note } : {}) });
-    toast(i18n.getText("QUOTATION_TOAST_MOVED", label));
+    toast(i18n.getText("REQUEST_TOAST_MOVED", label));
     return true;
   };
   return { run: (id: string) => run(id).catch(() => false), pending: mutation.isPending };

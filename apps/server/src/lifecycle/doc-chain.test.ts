@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { B1Error } from "@confire/b1";
-import { dueOf, furthestOf, quotationChain, sqlPairs, type ChainDoc } from "./doc-chain.ts";
+import { furthestOf, quotationChain, sqlPairs, type ChainDoc } from "./doc-chain.ts";
 import { chainSqlRows } from "../../test/mock-agent.ts";
 
 // The walk from a quotation (quotations spec §5.6): every line of the root is the quotation's, and every later
 // document is credited to it only through a line whose BaseType/BaseEntry/BaseLine points at a line already
 // credited to it.
 
-type Line = { LineNum: number; BaseType?: number; BaseEntry?: number; BaseLine?: number; U_CF_Config?: string | null; ShipDate?: string };
+type Line = { LineNum: number; BaseType?: number; BaseEntry?: number; BaseLine?: number; U_CF_Config?: string | null };
 const doc = (DocEntry: number, DocDate: string, lines: Line[]) => ({
   DocEntry, DocNum: DocEntry, DocDate, DocTotal: 0, DocumentStatus: "bost_Open", CardCode: "C1", DocumentLines: lines,
 });
@@ -100,7 +100,7 @@ test("quotationChain: SAP refusing the query fails the walk — there is no othe
 
 test("sqlPairs: HANA's upper-cased columns, SQL's compact dates, a hop newest first", () => {
   const row = (DOCENTRY: number, DOCDATE: string) => ({
-    OBJTYPE: "17", DOCENTRY, LINENUM: 0, BASETYPE: 23, BASEENTRY: 1, BASELINE: 0, SHIPDATE: "20261120",
+    OBJTYPE: "17", DOCENTRY, LINENUM: 0, BASETYPE: 23, BASEENTRY: 1, BASELINE: 0,
     DOCNUM: DOCENTRY, DOCDATE, DOCSTATUS: "C", CARDCODE: "C1 ", DOCTOTAL: "12.5", CARDNAME: "Fagor ", SLPCODE: 4, DOCCUR: "EUR",
   });
   const p = sqlPairs([row(10, "20261001"), row(11, "2026-10-03T00:00:00Z"), { ...row(12, "2026-10-02"), OBJTYPE: "202" }]);
@@ -108,7 +108,7 @@ test("sqlPairs: HANA's upper-cased columns, SQL's compact dates, a hop newest fi
     { DocEntry: 11, DocNum: 11, DocDate: "2026-10-03", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1", CardName: "Fagor", SalesPersonCode: 4, DocCurrency: "EUR" },
     { DocEntry: 10, DocNum: 10, DocDate: "2026-10-01", DocTotal: 12.5, DocumentStatus: "C", CardCode: "C1", CardName: "Fagor", SalesPersonCode: 4, DocCurrency: "EUR" },
   ]);
-  expect(p.Orders[0]!["Orders/DocumentLines"]).toEqual({ LineNum: 0, BaseType: 23, BaseEntry: 1, BaseLine: 0, ShipDate: "2026-11-20" });
+  expect(p.Orders[0]!["Orders/DocumentLines"]).toEqual({ LineNum: 0, BaseType: 23, BaseEntry: 1, BaseLine: 0 });
 });
 
 test("quotationChain: DocEntry is per document type — an unrelated delivery 10 never follows order 10", async () => {
@@ -134,9 +134,9 @@ test("quotationChain: a copy of a line the quotation does not have is not follow
 // its LineNum. Read on the Beas transport, credited per line like SAP's.
 const BEAS = {
   WorkorderPos: [
-    { DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 3, BaseLineNumber2: 0, DeliveryDate: "2026-12-04T00:00:00Z" }, // order 9010's line 0: quotation 1's (A)
-    { DocEntry: 501, LineNumber: 20, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 3, BaseLineNumber2: 0, DeliveryDate: "2026-12-01T00:00:00Z" }, // its earlier position
-    { DocEntry: 502, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 0, BaseLineNumber2: 1, DeliveryDate: null }, // order 9010's line 1: quotation 2's (B)
+    { DocEntry: 501, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 3, BaseLineNumber2: 0 }, // order 9010's line 0: quotation 1's (A)
+    { DocEntry: 501, LineNumber: 20, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 3, BaseLineNumber2: 0 }, // its second position: still one work order
+    { DocEntry: 502, LineNumber: 10, BaseType: "K", BaseDocEntry: 9010, BaseLineNumber: 0, BaseLineNumber2: 1 }, // order 9010's line 1: quotation 2's (B)
     // another order, whose DocNum is 10 — our order's DocEntry: never our order's work order
     { DocEntry: 504, LineNumber: 10, BaseType: "K", BaseDocEntry: 10, BaseLineNumber: 0, BaseLineNumber2: 0 },
     { DocEntry: 503, LineNumber: 10, BaseType: " ", BaseDocEntry: 0, BaseLineNumber: 0, BaseLineNumber2: 0 },
@@ -165,7 +165,7 @@ const fakeBeas = (store = BEAS) => {
 // One order of two quotations' lines: line 0 is quotation 1's, line 1 quotation 2's.
 const SAP_FOR_BEAS = {
   Quotations: [doc(1, "2026-09-01", [{ LineNum: 0 }]), doc(2, "2026-09-01", [{ LineNum: 0 }])],
-  Orders: [{ ...doc(10, "2026-10-01", [{ ...from(0, 23, 1, 0), ShipDate: "2026-12-10" }, { ...from(1, 23, 2, 0), ShipDate: "2026-12-12" }]), DocNum: 9010 }],
+  Orders: [{ ...doc(10, "2026-10-01", [from(0, 23, 1, 0), from(1, 23, 2, 0)]), DocNum: 9010 }],
 };
 const BOTH = [{ quotationId: "A", docEntry: 1 }, { quotationId: "B", docEntry: 2 }];
 const ONE = [{ quotationId: "A", docEntry: 1 }];
@@ -178,12 +178,6 @@ test("quotationChain with Beas: work orders and reclamations follow the order's 
   const recl = r.get("A")!.filter((d) => d.entity === "Reclamation");
   expect(recl.map((d) => [d.docNum, d.docStatus, d.docDate.slice(0, 10)])).toEqual([[7, "open", "2026-10-20"], [8, "closed", "2026-10-10"]]);
   expect(r.get("B")!.find((d) => d.entity === "Workorder")?.docStatus).toBe("closed"); // a char flag
-  // Each owner's own due: the earliest of its lines (A's two positions), B's order line, none on B's work order.
-  const dues = (p: string) => r.get(p)!.filter((d) => d.entity !== "Reclamation").map((d) => `${d.entity}:${d.due ?? "-"}`);
-  expect(dues("A")).toEqual(["Orders:2026-12-10", "Workorder:2026-12-01"]);
-  expect(dues("B")).toEqual(["Orders:2026-12-12", "Workorder:-"]);
-  expect([dueOf(r.get("A")!, "in_production"), dueOf(r.get("B")!, "in_production")]).toEqual(["2026-12-01", "2026-12-12"]);
-  expect([dueOf(r.get("A")!, "ordered"), dueOf(r.get("A")!, "delivered")]).toEqual(["2026-12-10", null]);
   // A position names the order by its DocNum, a reclamation by its DocEntry; an order and a page size every time (Beas wants both).
   expect(beas.reads[0]).toStartWith("WorkorderPos?BaseType eq 'K' and (BaseDocEntry eq 9010)|DocEntry|");
   expect(beas.reads.find((x) => x.startsWith("Reclamation"))).toStartWith("Reclamation?baseObjType eq 'O' and (baseDocEntry eq 10)|id|");

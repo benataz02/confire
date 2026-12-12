@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { createInput, mayDraft, patchInput, quotationTitle, requestTitle, rightsOf } from "./quotation.ts";
+import { quotationTitle } from "../quotations/quotation.ts";
+import { createInput, mayDraft, patchInput, requestTitle, rightsOf } from "./request.ts";
 
 const draft = { canEdit: true, canSubmit: true, canWithdraw: false };
 const quoted = { answers: ["accepted", "declined"] };

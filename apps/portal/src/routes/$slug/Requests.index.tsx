@@ -12,9 +12,9 @@ import { configSearch } from "@confire/ui/configurator/lines.ts";
 import type { ListFeature, ListQuery, Row } from "@confire/ui/types.ts";
 import { REQUEST_STATUSES } from "@confire/db/lifecycle";
 import type { TextFn } from "../../features/documents/labels.ts";
-import { mayDraft } from "../../features/quotations/quotation.ts";
+import { mayDraft } from "../../features/requests/request.ts";
 import { QuotationPage } from "../../features/quotations/QuotationPage.tsx";
-import { Board } from "../../features/quotations/Board.tsx";
+import { Board } from "../../features/requests/Board.tsx";
 import { useI18n } from "../../i18n.ts";
 import { meQuery, orpc } from "../../orpc.ts";
 

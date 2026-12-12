@@ -19,7 +19,8 @@ import { useUiI18n } from "@confire/ui/i18n.ts";
 import type { CflDialogConfig, FormField, HeaderConfig, ListColumn, Row, Section } from "@confire/ui/types.ts";
 import { client, meQuery, orpc, type Me } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
-import { createInput, lineInvalid, patchInput, quotationTitle, requestLine, requestTitle, rightsOf } from "./quotation.ts";
+import { createInput, lineInvalid, patchInput, requestLine, requestTitle, rightsOf } from "../requests/request.ts";
+import { quotationTitle } from "./quotation.ts";
 import { BlockPage } from "./BlockPage.tsx";
 
 // One of the company's requests or SAP quotations (requests spec 2026-12-08, configure-lines spec §5.8,

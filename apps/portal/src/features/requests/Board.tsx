@@ -8,7 +8,7 @@ import { stepCountLabel } from "@confire/ui/timeline/stepView.ts";
 import { StepCell } from "@confire/ui/timeline/StepTag.tsx";
 import type { client } from "../../orpc.ts";
 import { useI18n } from "../../i18n.ts";
-import { requestTitle } from "./quotation.ts";
+import { requestTitle } from "./request.ts";
 
 // The requests as a board, behind `?view=board` (no-quotation-table spec §4.5): the company's requests under the
 // list's filters (the list reads them), a column per status, declined last. Read-only: Submit, Accept and the rest
